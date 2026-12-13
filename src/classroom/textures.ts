@@ -14,8 +14,8 @@ export interface ClassroomTextures {
   worn: PBRSet;
   asphalt: PBRSet;
   sky: T.Texture[];
-  weathering:T.Texture;
-  soil:T.Texture;
+  weathering: T.Texture;
+  soil: T.Texture;
   plaster: PBRSet;
   exteriorPlaster: PBRSet;
   whiteTile: PBRSet;
@@ -216,7 +216,6 @@ function createBlackboardTex(): T.CanvasTexture {
     bot.addColorStop(1, 'rgba(225,232,224,0.16)');
     ctx.fillStyle = bot;
     ctx.fillRect(0, h - 110, w, 110);
-
   });
 }
 
@@ -232,11 +231,14 @@ function createRearBlackboardTex(): T.CanvasTexture {
     c.fillText('六月 · 考前备忘', 72, 104);
     c.font = '36px "Kaiti SC", serif';
     c.fillStyle = '#d2dfda';
-    ['准考证、身份证', '黑色签字笔、2B 铅笔、橡皮', '直尺、圆规、三角板'].forEach((line,i) => c.fillText(line, 88, 210 + 85*i));
+    ['准考证、身份证', '黑色签字笔、2B 铅笔、橡皮', '直尺、圆规、三角板'].forEach((line, i) =>
+      c.fillText(line, 88, 210 + 85 * i),
+    );
     c.strokeStyle = '#ccd9c4';
-    for (let i=0; i<7; i++) {
+    for (let i = 0; i < 7; i++) {
       c.beginPath();
-      for (let x=740; x<1490; x+=4) c.lineTo(x, 380 - i*29 + Math.sin(x*.014+i)*39 + Math.sin(x*.033+i)*11);
+      for (let x = 740; x < 1490; x += 4)
+        c.lineTo(x, 380 - i * 29 + Math.sin(x * 0.014 + i) * 39 + Math.sin(x * 0.033 + i) * 11);
       c.stroke();
     }
   });
@@ -343,10 +345,10 @@ function createExamPaperTex(): T.CanvasTexture {
     ctx.fillStyle = 'rgba(26, 72, 168, 0.84)';
     ctx.font = 'italic 21px "Kaiti SC", "STKaiti", cursive';
     const sol = [
-      '解：(1) f\'(x) = eˣ - a',
-      '① 当 a ≤ 0 时，f\'(x) > 0 恒成立，',
+      "解：(1) f'(x) = eˣ - a",
+      "① 当 a ≤ 0 时，f'(x) > 0 恒成立，",
       '   f(x) 在 R 上单调递增。',
-      '② 当 a > 0 时，令 f\'(x) = 0 得 x = ln a',
+      "② 当 a > 0 时，令 f'(x) = 0 得 x = ln a",
       '   x ∈ (-∞, ln a) 时单调递减，',
       '   x ∈ (ln a, +∞) 时单调递增。',
       '(2) 由 (1) 知只需 a ≤ 1 即可。',
@@ -426,92 +428,106 @@ function createMottoPlaqueTex(text: string): T.CanvasTexture {
     c.textBaseline = 'middle';
     c.lineWidth = 21;
     c.font = 'bold 380px "Kaiti SC","STKaiti","Songti SC",serif';
-    [...text].forEach((ch,i) => {
-      c.strokeRect(i*512+14,14,484,484);
-      c.fillText(ch,i*512+256,264);
+    [...text].forEach((ch, i) => {
+      c.strokeRect(i * 512 + 14, 14, 484, 484);
+      c.fillText(ch, i * 512 + 256, 264);
     });
   });
 }
 
 function createNotice(title: string, warm: boolean) {
-  return makeCanvasTex(512, 768, (c,w,h) => {
+  return makeCanvasTex(512, 768, (c, w, h) => {
     const rng = seededRandom(title.charCodeAt(0));
     c.fillStyle = warm ? '#f9ce69' : '#f8f8ef';
-    c.fillRect(0,0,w,h);
+    c.fillRect(0, 0, w, h);
     c.fillStyle = warm ? '#ae2027' : '#434958';
     c.textAlign = 'center';
     c.font = 'bold 52px serif';
-    c.fillText(title,w/2,85);
-    for(let y=122; y<710; y+=95) {
-      for(let x=18;x<480;x+=159) {
+    c.fillText(title, w / 2, 85);
+    for (let y = 122; y < 710; y += 95) {
+      for (let x = 18; x < 480; x += 159) {
         c.fillStyle = warm ? '#ae2920' : '#abb7c6';
-        c.fillRect(x,y,145,28);
+        c.fillRect(x, y, 145, 28);
         c.fillStyle = '#65615a';
-        for(let j=0;j<5;j++) c.fillRect(x+4,y+36+j*9,84+52*rng(),3);
+        for (let j = 0; j < 5; j++) c.fillRect(x + 4, y + 36 + j * 9, 84 + 52 * rng(), 3);
       }
     }
   });
 }
 
 function createBroadcast() {
-  return makeCanvasTex(1024,576,(c,w,h) => {
-    const backdrop = c.createLinearGradient(0,0,w,h);
-    backdrop.addColorStop(0,'#a51e34');
-    backdrop.addColorStop(.54,'#cf4242');
-    backdrop.addColorStop(.55,'#8c5846');
-    backdrop.addColorStop(1,'#dfac78');
+  return makeCanvasTex(1024, 576, (c, w, h) => {
+    const backdrop = c.createLinearGradient(0, 0, w, h);
+    backdrop.addColorStop(0, '#a51e34');
+    backdrop.addColorStop(0.54, '#cf4242');
+    backdrop.addColorStop(0.55, '#8c5846');
+    backdrop.addColorStop(1, '#dfac78');
     c.fillStyle = backdrop;
-    c.fillRect(0,0,w,h);
-    for (let x=660; x<1024; x+=74) {
+    c.fillRect(0, 0, w, h);
+    for (let x = 660; x < 1024; x += 74) {
       c.fillStyle = '#ffffff28';
-      c.fillRect(x,0,4,h);
+      c.fillRect(x, 0, 4, h);
     }
     // Original auditorium pictogram, with no photographic input.
-    const oval = (x:number,y:number,a:number,b:number,color:string) => {
-      c.fillStyle=color;
-      c.beginPath(); c.ellipse(x,y,a,b,0,0,Math.PI*2); c.fill();
+    const oval = (x: number, y: number, a: number, b: number, color: string) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.ellipse(x, y, a, b, 0, 0, Math.PI * 2);
+      c.fill();
     };
     // A generic figure in a flight suit, drawn for the TV panel.
-    const shape = (fill:string, path:string) => {
-      c.fillStyle=fill;
+    const shape = (fill: string, path: string) => {
+      c.fillStyle = fill;
       c.fill(new Path2D(path));
     };
-    shape('#28252c','M439 209 Q418 120 478 99 Q574 69 578 202 L553 242 L463 242Z');
-    shape('#ecba99','M453 164 Q489 148 510 122 Q521 149 562 163 L555 219 L528 250 L485 250 L455 211Z');
-    shape('#14326d','M330 464 L366 330 Q378 301 467 273 L544 273 Q625 298 644 324 L682 457Z');
-    shape('#1e529c','M403 439 L387 319 L452 288 L504 339 L561 284 L624 317 L612 436Z');
-    shape('#cb9174','M483 240 L483 275 L506 307 L535 270 L534 236Z');
-    shape('#f4f2e5','M463 270 L506 298 L549 266 L530 299 L504 331Z');
-    shape('#6495bb','M444 285 L467 266 L506 317 L545 265 L578 284 L514 337 L514 442 L498 442 L498 335Z');
-    for(const side of [-1,1]){
-      oval(506+side*24,180,10,3,'#422e29');
-      oval(506+side*24,169,14,2,'#51362d');
-      oval(506+side*112,337,12,10,'#23252d');
-      c.fillStyle='#c5c5ce'; c.fillRect(504+side*112,344,5,99);
+    shape('#28252c', 'M439 209 Q418 120 478 99 Q574 69 578 202 L553 242 L463 242Z');
+    shape('#ecba99', 'M453 164 Q489 148 510 122 Q521 149 562 163 L555 219 L528 250 L485 250 L455 211Z');
+    shape('#14326d', 'M330 464 L366 330 Q378 301 467 273 L544 273 Q625 298 644 324 L682 457Z');
+    shape('#1e529c', 'M403 439 L387 319 L452 288 L504 339 L561 284 L624 317 L612 436Z');
+    shape('#cb9174', 'M483 240 L483 275 L506 307 L535 270 L534 236Z');
+    shape('#f4f2e5', 'M463 270 L506 298 L549 266 L530 299 L504 331Z');
+    shape('#6495bb', 'M444 285 L467 266 L506 317 L545 265 L578 284 L514 337 L514 442 L498 442 L498 335Z');
+    for (const side of [-1, 1]) {
+      oval(506 + side * 24, 180, 10, 3, '#422e29');
+      oval(506 + side * 24, 169, 14, 2, '#51362d');
+      oval(506 + side * 112, 337, 12, 10, '#23252d');
+      c.fillStyle = '#c5c5ce';
+      c.fillRect(504 + side * 112, 344, 5, 99);
     }
-    oval(506,218,13,3,'#af5b54');
-    oval(460,376,22,22,'#f6ede0');
-    oval(460,376,17,17,'#2358b5');
-    c.fillStyle='#bf1e28'; c.fillRect(537,342,49,31);
-    c.fillStyle='#ffe583'; c.fillRect(543,347,7,7);
-    c.fillStyle='#fff'; c.font='italic 900 38px sans-serif';
-    c.fillText('CCTV-13',48,70);
-    c.font='bold 22px sans-serif'; c.fillText('新  闻',87,99);
-    c.fillStyle='#133978'; c.fillRect(45,457,936,76);
-    c.fillStyle='#b21c2d'; c.fillRect(45,528,936,7);
-    c.fillStyle='#fff'; c.fillRect(160,443,821,80);
-    c.font='bold 27px sans-serif'; c.fillText('新闻',72,503);
-    c.fillStyle='#1c2537'; c.font='bold 44px "PingFang SC",sans-serif';
-    c.fillText('航天员刘洋十年之后再次出征太空',192,499,758);
+    oval(506, 218, 13, 3, '#af5b54');
+    oval(460, 376, 22, 22, '#f6ede0');
+    oval(460, 376, 17, 17, '#2358b5');
+    c.fillStyle = '#bf1e28';
+    c.fillRect(537, 342, 49, 31);
+    c.fillStyle = '#ffe583';
+    c.fillRect(543, 347, 7, 7);
+    c.fillStyle = '#fff';
+    c.font = 'italic 900 38px sans-serif';
+    c.fillText('CCTV-13', 48, 70);
+    c.font = 'bold 22px sans-serif';
+    c.fillText('新  闻', 87, 99);
+    c.fillStyle = '#133978';
+    c.fillRect(45, 457, 936, 76);
+    c.fillStyle = '#b21c2d';
+    c.fillRect(45, 528, 936, 7);
+    c.fillStyle = '#fff';
+    c.fillRect(160, 443, 821, 80);
+    c.font = 'bold 27px sans-serif';
+    c.fillText('新闻', 72, 503);
+    c.fillStyle = '#1c2537';
+    c.font = 'bold 44px "PingFang SC",sans-serif';
+    c.fillText('航天员刘洋十年之后再次出征太空', 192, 499, 758);
   });
 }
 
 function createBanner(text: string) {
-  return makeCanvasTex(1536,224,(c,w,h) => {
-    c.fillStyle='#be1426'; c.fillRect(0,0,w,h);
-    c.font='bold 142px "PingFang SC",sans-serif';
-    c.fillStyle='#ffcc51'; c.textAlign='center';
-    c.fillText(text,w/2,165,w-80);
+  return makeCanvasTex(1536, 224, (c, w, h) => {
+    c.fillStyle = '#be1426';
+    c.fillRect(0, 0, w, h);
+    c.font = 'bold 142px "PingFang SC",sans-serif';
+    c.fillStyle = '#ffcc51';
+    c.textAlign = 'center';
+    c.fillText(text, w / 2, 165, w - 80);
   });
 }
 
@@ -576,17 +592,21 @@ function createLeafClusterTex(): T.CanvasTexture {
       const dist = Math.pow(rng(), 0.58) * w * 0.47;
       const lx = w * 0.5 + Math.cos(angle) * dist;
       const ly = h * 0.5 + Math.sin(angle) * dist;
-      const rot = angle*.32 + (rng() - 0.5) * 2.8;
+      const rot = angle * 0.32 + (rng() - 0.5) * 2.8;
       const len = 10 + rng() * 23;
       const wid = len * (0.34 + rng() * 0.16);
-      const bright = 0.5 + rng() * 0.66 + .25 * (1-ly/h);
+      const bright = 0.5 + rng() * 0.66 + 0.25 * (1 - ly / h);
       const r = Math.round(73 * bright + rng() * 24);
       const g = Math.round(91 * bright + rng() * 36);
       const b = Math.round(36 * bright + rng() * 14);
 
-      if(i%14===0) {
-        ctx.strokeStyle='#615138'; ctx.lineWidth=1.7;
-        ctx.beginPath(); ctx.moveTo(w*.5,h*.55); ctx.lineTo(lx,ly); ctx.stroke();
+      if (i % 14 === 0) {
+        ctx.strokeStyle = '#615138';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5, h * 0.55);
+        ctx.lineTo(lx, ly);
+        ctx.stroke();
       }
       ctx.save();
       ctx.translate(lx, ly);
@@ -646,7 +666,7 @@ function createLawnTex(): T.CanvasTexture {
     },
     true,
   );
-  tex.repeat.set(1,1);
+  tex.repeat.set(1, 1);
   return tex;
 }
 
@@ -678,7 +698,7 @@ function createPavingTex(): T.CanvasTexture {
     },
     true,
   );
-  tex.repeat.set(1,1);
+  tex.repeat.set(1, 1);
   return tex;
 }
 
@@ -730,57 +750,79 @@ function createPatinaNoise(): T.DataTexture {
 }
 
 export async function loadClassroomTextures(): Promise<ClassroomTextures> {
-  const surface=async(name:string)=>configureTex(await loader.loadAsync(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`),1,1,true);
-  const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster,worn,asphalt,sky,weathering,soil] = await Promise.all([
-    loadPBR('terrazzo_tiles', 6.5, 8.2),
-    loadPBR('plywood', 1.2, 1.0),
-    loadPBR('wood_table_worn', 1.0, 2.0),
-    loadPBR('painted_plaster_wall', 4.0, 2.2),
-    loadPBR('beige_wall_001', 6.0, 3.0),
-    loadPBR('concrete_floor_worn_001',1,1),loadPBR('asphalt_02',1,1),
-    Promise.all(['kloofendal_48d_partly_cloudy','qwantani_sunrise'].map(surface)),
-    surface('weathering'),surface('soil'),
-  ]);
+  const surface = async (name: string) =>
+    configureTex(await loader.loadAsync(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`), 1, 1, true);
+  const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster, worn, asphalt, sky, weathering, soil] =
+    await Promise.all([
+      loadPBR('terrazzo_tiles', 6.5, 8.2),
+      loadPBR('plywood', 1.2, 1.0),
+      loadPBR('wood_table_worn', 1.0, 2.0),
+      loadPBR('painted_plaster_wall', 4.0, 2.2),
+      loadPBR('beige_wall_001', 6.0, 3.0),
+      loadPBR('concrete_floor_worn_001', 1, 1),
+      loadPBR('asphalt_02', 1, 1),
+      Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
+      surface('weathering'),
+      surface('soil'),
+    ]);
 
   return {
     terrazzo,
     deskWood,
     doorWood,
     plaster,
-    exteriorPlaster,worn,asphalt,sky,weathering,soil,
+    exteriorPlaster,
+    worn,
+    asphalt,
+    sky,
+    weathering,
+    soil,
     whiteTile: createWhiteTileSet(),
     blackboard: createBlackboardTex(),
     rearBlackboard: createRearBlackboardTex(),
     examPaper: createExamPaperTex(),
     clockFace: createClockFaceTex(),
-    campusSigns:['格物楼','艺术楼','安徽省青阳中学'].map((name,i)=>
-      makeCanvasTex(i===2?2048:1024,384,(c,w,h)=>{
-        const random=seededRandom(307+i);
-        const relief=i===2;
-        c.fillStyle=relief?'#777672':'#414953';c.fillRect(0,0,w,h);
-        for(let k=0;k<44000;k++){
-          c.fillStyle=random()>.5?'#e0d5b033':'#26252326';
-          c.fillRect(random()*w,random()*h,random()*4,random()*3);
+    campusSigns: ['格物楼', '艺术楼', '安徽省青阳中学'].map((name, i) =>
+      makeCanvasTex(i === 2 ? 2048 : 1024, 384, (c, w, h) => {
+        const random = seededRandom(307 + i);
+        const relief = i === 2;
+        c.fillStyle = relief ? '#777672' : '#414953';
+        c.fillRect(0, 0, w, h);
+        for (let k = 0; k < 44000; k++) {
+          c.fillStyle = random() > 0.5 ? '#e0d5b033' : '#26252326';
+          c.fillRect(random() * w, random() * h, random() * 4, random() * 3);
         }
-        if(relief){
-          for(let i=0;i<74;i++){
-            c.strokeStyle=i%2?'#aca69e':'#494740';
+        if (relief) {
+          for (let i = 0; i < 74; i++) {
+            c.strokeStyle = i % 2 ? '#aca69e' : '#494740';
             c.beginPath();
-            for(let u=0;u<=w;u+=4){
-              const v=385-i*2.4-72*Math.cos(.011*u+i*.008)-13*Math.sin(.057*u+i*.06)-13*random();
-              c.lineTo(u,v+167*Math.sin(u/w*Math.PI));
+            for (let u = 0; u <= w; u += 4) {
+              const v =
+                385 -
+                i * 2.4 -
+                72 * Math.cos(0.011 * u + i * 0.008) -
+                13 * Math.sin(0.057 * u + i * 0.06) -
+                13 * random();
+              c.lineTo(u, v + 167 * Math.sin((u / w) * Math.PI));
             }
             c.stroke();
           }
         }
-        c.font='bold 233px "Kaiti SC","Songti SC",serif';
-        c.textAlign='center';c.textBaseline='middle';
-        c.shadowBlur=4;c.shadowOffsetY=6;c.shadowColor='#191c1f';
-        c.fillStyle=relief?'#e8d0a2':'#eee7d5';c.fillText(name,w/2,h*.52,w*.85);
-      })),
-    plaques: ['欲戴王冠','必承其重',...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g,'')].map(createMottoPlaqueTex),
-    notices: [createNotice('通知栏',false),createNotice('高考加油',true),createNotice('考场安排',false)],
-    banners: ['真抓实干  奋力突破','直面问题  精学细研','静心备考  全力以赴'].map(createBanner),
+        c.font = 'bold 233px "Kaiti SC","Songti SC",serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.shadowBlur = 4;
+        c.shadowOffsetY = 6;
+        c.shadowColor = '#191c1f';
+        c.fillStyle = relief ? '#e8d0a2' : '#eee7d5';
+        c.fillText(name, w / 2, h * 0.52, w * 0.85);
+      }),
+    ),
+    plaques: ['欲戴王冠', '必承其重', ...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g, '')].map(
+      createMottoPlaqueTex,
+    ),
+    notices: [createNotice('通知栏', false), createNotice('高考加油', true), createNotice('考场安排', false)],
+    banners: ['真抓实干  奋力突破', '直面问题  精学细研', '静心备考  全力以赴'].map(createBanner),
     broadcast: createBroadcast(),
     classPlaque: createClassPlaqueTex(),
     bookCovers: createBookCovers(),

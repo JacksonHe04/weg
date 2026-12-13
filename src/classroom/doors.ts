@@ -74,11 +74,38 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     const frameGroup = new T.Group();
     const jambW = 0.042;
     const jambDepth = ROOM.wallThick + 0.035;
-    addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh * 0.5, spec.z0 + jambW * 0.5, jambDepth, dh, jambW);
-    addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh * 0.5, spec.z1 - jambW * 0.5, jambDepth, dh, jambW);
+    addBox(
+      frameGroup,
+      frameMat,
+      ROOM.halfW + ROOM.wallThick * 0.5,
+      dh * 0.5,
+      spec.z0 + jambW * 0.5,
+      jambDepth,
+      dh,
+      jambW,
+    );
+    addBox(
+      frameGroup,
+      frameMat,
+      ROOM.halfW + ROOM.wallThick * 0.5,
+      dh * 0.5,
+      spec.z1 - jambW * 0.5,
+      jambDepth,
+      dh,
+      jambW,
+    );
     addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh - jambW * 0.5, dzMid, jambDepth, jambW, dw);
     // Low aluminum threshold strip
-    const thresh = addBox(frameGroup, thresholdMat, ROOM.halfW + ROOM.wallThick * 0.5, 0.006, dzMid, ROOM.wallThick, 0.012, dw - jambW * 2);
+    const thresh = addBox(
+      frameGroup,
+      thresholdMat,
+      ROOM.halfW + ROOM.wallThick * 0.5,
+      0.006,
+      dzMid,
+      ROOM.wallThick,
+      0.012,
+      dw - jambW * 2,
+    );
     thresh.castShadow = false;
     root.add(frameGroup);
 
@@ -111,22 +138,36 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     const m4 = addBox(pivot, doorWoodMat, 0, winTop + topRailH * 0.5, cz, leafThick, topRailH, leafW - stileW * 2);
 
     // Stepped joinery and a dark reveal against the rails.
-    const groove=makePaint(0x452712,.75);
-    for(const side of [-1,1]){
-      for(const y of [.478,.963]){
-        const h=y>.8?.352:.481;
-        const w=leafW-.321;
-        addBox(pivot,groove,side*.024,y,cz,.003,h+.038,w+.038);
-        addSlab(pivot,doorWoodMat,side*.027,y,cz,.009,h,w,.004);
-        for(const sign of [-1,1]){
-          addSlab(pivot,panelTrimMat,side*.028,y+sign*(h*.5+.012),cz,.016,.016,w+.039,.004);
-          addSlab(pivot,panelTrimMat,side*.028,y,cz+sign*(w*.5+.012),.016,h+.013,.016,.004);
+    const groove = makePaint(0x452712, 0.75);
+    for (const side of [-1, 1]) {
+      for (const y of [0.478, 0.963]) {
+        const h = y > 0.8 ? 0.352 : 0.481;
+        const w = leafW - 0.321;
+        addBox(pivot, groove, side * 0.024, y, cz, 0.003, h + 0.038, w + 0.038);
+        addSlab(pivot, doorWoodMat, side * 0.027, y, cz, 0.009, h, w, 0.004);
+        for (const sign of [-1, 1]) {
+          addSlab(pivot, panelTrimMat, side * 0.028, y + sign * (h * 0.5 + 0.012), cz, 0.016, 0.016, w + 0.039, 0.004);
+          addSlab(pivot, panelTrimMat, side * 0.028, y, cz + sign * (w * 0.5 + 0.012), 0.016, h + 0.013, 0.016, 0.004);
         }
       }
-      for(const z of [cz-.391,cz+.391])for(const y of [.044,.172]){
-        addCylinder(pivot,handleSteelMat,side*.031,y,z,.005,.005,.004,8,0,0,Math.PI/2);
-      }
-      addCylinder(pivot,groove,side*.036,.935,leafDirZ*(leafW-.095),.011,.011,.005,12,0,0,Math.PI/2);
+      for (const z of [cz - 0.391, cz + 0.391])
+        for (const y of [0.044, 0.172]) {
+          addCylinder(pivot, handleSteelMat, side * 0.031, y, z, 0.005, 0.005, 0.004, 8, 0, 0, Math.PI / 2);
+        }
+      addCylinder(
+        pivot,
+        groove,
+        side * 0.036,
+        0.935,
+        leafDirZ * (leafW - 0.095),
+        0.011,
+        0.011,
+        0.005,
+        12,
+        0,
+        0,
+        Math.PI / 2,
+      );
     }
     // Brushed stainless kick plate at bottom
     addBox(pivot, kickPlateMat, leafThick * 0.5 + 0.004, 0.11, cz, 0.006, 0.2, leafW - 0.06);
@@ -139,9 +180,9 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     addBox(pivot, panelTrimMat, 0, lowerH + 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
     addBox(pivot, panelTrimMat, 0, winTop - 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
     addBox(pivot, panelTrimMat, 0, winY, cz, 0.026, winH, 0.022);
-    for(const side of [-1,1]){
-      addSlab(pivot,panelTrimMat,0,winY,cz+side*(winW*.5-.009),.057,winH,.02,.004);
-      addBox(pivot,groove,0,winY,cz+side*(winW*.5-.023),.018,winH-.055,.008);
+    for (const side of [-1, 1]) {
+      addSlab(pivot, panelTrimMat, 0, winY, cz + side * (winW * 0.5 - 0.009), 0.057, winH, 0.02, 0.004);
+      addBox(pivot, groove, 0, winY, cz + side * (winW * 0.5 - 0.023), 0.018, winH - 0.055, 0.008);
     }
     const glass = addBox(pivot, doorGlassMat, 0, winY, cz, 0.008, winH - 0.04, winW - 0.02);
     glass.castShadow = false;

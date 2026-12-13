@@ -29,7 +29,8 @@ export class ClassroomAudio {
       }
       return;
     }
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = (this.ctx = new AudioCtx());
@@ -142,10 +143,10 @@ export class ClassroomAudio {
       const d2 = (playerX - f.x) ** 2 + (playerZ - f.z) ** 2;
       if (d2 < minFanDist2) minFanDist2 = d2;
     }
-    const outside = Math.abs(playerX) > ROOM.halfW + 0.1 || Math.abs(playerZ)>ROOM.halfL;
+    const outside = Math.abs(playerX) > ROOM.halfW + 0.1 || Math.abs(playerZ) > ROOM.halfL;
 
     // Fan audible in room, softly attenuated outside in corridor (louder if door is open!)
-    const roomGain = (outside ? .19+.39*doorOpenAmount : .82)/(1+minFanDist2*.06);
+    const roomGain = (outside ? 0.19 + 0.39 * doorOpenAmount : 0.82) / (1 + minFanDist2 * 0.06);
     this.fanBus?.gain.setTargetAtTime(roomGain, now, 0.08);
 
     // Phase-locked rhythmic blade whoosh (3 blades per revolution)
@@ -208,7 +209,7 @@ export class ClassroomAudio {
     src.start(t, Math.random() * 2.5, dur + 0.02);
   }
 
-  playStep(speed: number, inCorridor: boolean): void {
+  playStep(speed: number, outside: boolean): void {
     if (!this.ctx || this.muted) return;
     const v = Math.min(speed / 1.8, 1.35);
     // Heel thud + terrazzo sole tap (slightly crispier in open corridor)

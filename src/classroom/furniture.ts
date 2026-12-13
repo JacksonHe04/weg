@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { seatClassmate } from './classmates';
 import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
-import { addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
+import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
 import type { ClassroomTextures } from './textures';
 
 export interface FanInstance {
@@ -42,34 +42,44 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   // --- Shared PBR Materials ---
   // Moulded polypropylene, worn matte in the middle, polished on the lip.
   const deskTopMat = new T.MeshPhysicalMaterial({
-    color: 0x527fc5, normalMap: tex.deskWood.normalMap,
-    normalScale: new T.Vector2(0.065, 0.065), roughness: 0.49,
-    clearcoat: 0.29, clearcoatRoughness: 0.28,
+    color: 0x527fc5,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.065, 0.065),
+    roughness: 0.49,
+    clearcoat: 0.29,
+    clearcoatRoughness: 0.28,
   });
   deskTopMat.userData.finish = 'polymer';
   const chairMat = deskTopMat.clone();
   chairMat.color.setHex(0x436bb6);
   // A single bent, injection-moulded shell with a through grip and a rolled edge.
-  const profile=new T.Shape();
-  profile.moveTo(-.183,-.056);
-  profile.quadraticCurveTo(0,-.127,.183,-.056);
-  profile.lineTo(.183,.052);
-  profile.quadraticCurveTo(.18,.094,.132,.094);
-  profile.lineTo(-.132,.094);
-  profile.quadraticCurveTo(-.18,.094,-.183,.052);
+  const profile = new T.Shape();
+  profile.moveTo(-0.183, -0.056);
+  profile.quadraticCurveTo(0, -0.127, 0.183, -0.056);
+  profile.lineTo(0.183, 0.052);
+  profile.quadraticCurveTo(0.18, 0.094, 0.132, 0.094);
+  profile.lineTo(-0.132, 0.094);
+  profile.quadraticCurveTo(-0.18, 0.094, -0.183, 0.052);
   profile.closePath();
-  const handle=new T.Path();
-  handle.absellipse(0,.063,.054,.016,0,Math.PI*2,true);
+  const handle = new T.Path();
+  handle.absellipse(0, 0.063, 0.054, 0.016, 0, Math.PI * 2, true);
   profile.holes.push(handle);
-  const shell=new T.ExtrudeGeometry(profile,{curveSegments:5,depth:.02,bevelSize:.005,bevelThickness:.005,bevelSegments:1});
-  const shellPos=shell.attributes.position;
-  for(let i=0;i<shellPos.count;i++){
-    const x=shellPos.getX(i),y=shellPos.getY(i);
-    shellPos.setZ(i,shellPos.getZ(i)-.63*x*x+.12*y);
+  const shell = new T.ExtrudeGeometry(profile, {
+    curveSegments: 5,
+    depth: 0.02,
+    bevelSize: 0.005,
+    bevelThickness: 0.005,
+    bevelSegments: 1,
+  });
+  const shellPos = shell.attributes.position;
+  for (let i = 0; i < shellPos.count; i++) {
+    const x = shellPos.getX(i),
+      y = shellPos.getY(i);
+    shellPos.setZ(i, shellPos.getZ(i) - 0.63 * x * x + 0.12 * y);
   }
   shell.computeVertexNormals();
-  const edge=makePaint(0x3e5996,.34,.16);
-  const screw=makePaint(0x949598,.28,.68);
+  const edge = makePaint(0x3e5996, 0.34, 0.16);
+  const screw = makePaint(0x949598, 0.28, 0.68);
 
   // Teacher's lectern wood (Poly Haven worn table)
   const lecternMat = new T.MeshPhysicalMaterial({
@@ -97,7 +107,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   const podiumTrimMat = makePaint(0x7c5a3c, 0.52, 0.05);
   const alumTrimMat = makePaint(0xb6bcc2, 0.28, 0.84);
   const screenGlassMat = new T.MeshPhysicalMaterial({
-    map: tex.broadcast, emissiveMap: tex.broadcast, emissive: 0xffffff, emissiveIntensity: 0.58,
+    map: tex.broadcast,
+    emissiveMap: tex.broadcast,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.58,
     roughness: 0.14,
     metalness: 0.1,
     clearcoat: 0.24,
@@ -209,7 +222,20 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   });
   addCylinder(bezel, clockBezelMat, clockX, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
   addCylinder(bezel, clockFaceMat, clockX, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
-  const cGlass = addCylinder(bezel, clockGlassMat, clockX, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
+  const cGlass = addCylinder(
+    bezel,
+    clockGlassMat,
+    clockX,
+    clockY,
+    clockZ + 0.029,
+    0.172,
+    0.172,
+    0.004,
+    24,
+    Math.PI * 0.5,
+    0,
+    0,
+  );
   cGlass.castShadow = false;
 
   // Dynamic rotating clock hands (in dyn group!)
@@ -231,26 +257,79 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
 
   const printed = (map: T.Texture) => new T.MeshStandardMaterial({ map, roughness: 0.78 });
   for (const [i, x] of [-1.25, 1.25].entries()) {
-    addBox(g, printed(tex.plaques[i]), x, 2.71, frontZ+0.031, 1.77, 0.441, 0.022);
+    addBox(g, printed(tex.plaques[i]), x, 2.71, frontZ + 0.031, 1.77, 0.441, 0.022);
   }
   // Looking east at the rear board, +X reads left. The clock separates the two clauses.
   tex.plaques.slice(2).forEach((map, i) => {
-    const x = i < 7 ? 0.445 + (6-i)*0.392 : -0.445 - (i-7)*0.392;
-    addBox(g,printed(map), x,clockY,halfL-0.018,0.357,0.357,0.024);
+    const x = i < 7 ? 0.445 + (6 - i) * 0.392 : -0.445 - (i - 7) * 0.392;
+    addBox(g, printed(map), x, clockY, halfL - 0.018, 0.357, 0.357, 0.024);
   });
 
   const notices = tex.notices.map(printed);
   for (const side of [-1, 1]) {
-    for (let i=0; i<4; i++) {
-      const x = side*(2.45+0.55*(i%2));
-      const y = 1.47+0.57*Math.floor(i/2);
-      addBox(g, notices[(i+(side<0?1:0))%3], x, y, frontZ+0.027, 0.46, 0.54, 0.008, 0,0,(rng()-0.5)*0.04);
+    for (let i = 0; i < 4; i++) {
+      const x = side * (2.373 + 0.519 * (i % 2));
+      const y = 1.503 + 0.625 * Math.floor(i / 2);
+      const warm = side < 0 ? i !== 2 : i === 3;
+      const poster = notices[warm ? 1 : i % 2 ? 2 : 0];
+      const off = (rng() - 0.5) * 0.074;
+      const width = warm ? 0.481 : 0.398,
+        h = warm ? 0.619 : 0.54;
+      addBox(g, poster, x + off, y + side * off, frontZ + 0.027, width, h, 0.006, 0, 0, off * 0.91);
+      for (const k of [-1, 1]) {
+        addBox(
+          g,
+          makePaint(0xcfb785, 0.78),
+          x + off + k * width * 0.39,
+          y + side * off + h * 0.49,
+          frontZ + 0.033,
+          0.064,
+          0.026,
+          0.002,
+          0,
+          0,
+          k * 0.36,
+        );
+      }
     }
-    addBox(g, alumTrimMat, side*1.85, 3.02, frontZ+0.028, 3.32, 0.021, 0.026);
+    addBox(g, alumTrimMat, side * 1.85, 3.02, frontZ + 0.028, 3.32, 0.021, 0.026);
   }
-  addBox(g, makePaint(0xd6d3bc), 0, 2.95, frontZ+0.1, 0.26,0.32,0.17);
-  addBox(g, alumTrimMat, 0, 2.93, frontZ+0.19, 0.21,0.25,0.015);
+  addBox(g, makePaint(0xd6d3bc), 0, 2.95, frontZ + 0.1, 0.26, 0.32, 0.17);
+  addBox(g, alumTrimMat, 0, 2.93, frontZ + 0.19, 0.21, 0.25, 0.015);
 
+  // Cable chase, offset clips and hanging leads along the sliding board.
+  const cable = makePaint(0x393733, 0.78, 0.13);
+  for (const side of [-1, 1]) {
+    let prev = [2.158 * side, 1.011, frontZ + 0.08];
+    for (let i = 1; i <= 16; i++) {
+      const t = i / 16;
+      const next = [
+        side * (2.158 + 0.645 * t),
+        1.011 - 0.187 * t - 0.146 * Math.sin(Math.PI * t),
+        frontZ + 0.08 - 0.036 * t,
+      ];
+      addRod(g, cable, prev[0], prev[1], prev[2], next[0], next[1], next[2], 0.006, 6);
+      prev = next;
+    }
+    addBox(g, makePaint(0xe2dfd4), side * 2.804, 0.821, frontZ + 0.036, 0.159, 0.091, 0.063);
+    addBox(g, cable, side * 2.785, 0.818, frontZ + 0.08, 0.045, 0.056, 0.045);
+  }
+  const plant = seededRandom(816);
+  const potZ = frontZ + 0.186;
+  addBox(g, alumTrimMat, -3.239, 1.827, potZ, 0.513, 0.03, 0.305);
+  addCylinder(g, makePaint(0x805340), -3.219, 1.934, potZ, 0.132, 0.091, 0.189, 16);
+  addCylinder(g, makePaint(0x4e3828), -3.219, 2.033, potZ, 0.133, 0.133, 0.028, 16);
+  for (let i = 0; i < 27; i++) {
+    const a = i * 2.39996,
+      h = plant() * 0.35;
+    const x = -3.22 + Math.sin(a) * (0.28 - h * 0.46);
+    const z = potZ + Math.cos(a) * 0.12;
+    const y = 1.917 + h;
+    const green = makePaint([0x264526, 0x4b7435, 0x5a7532, 0x315431][i % 4], 0.77, 0);
+    addRod(g, green, -3.217, 2.039, potZ, x, y, z, 0.0034, 5);
+    const leaf = addBall(g, green, x, y, z, 0.043, 0.092, 0.013);
+    leaf.rotation.set(a * 0.41, a, Math.sin(a) * 1.22);
+  }
   // Wall-mounted campus broadcast speaker (front-right corner)
   addBox(g, makePaint(0xd8d5cc, 0.52, 0.08), halfW - 0.42, 2.84, frontZ + 0.12, 0.26, 0.34, 0.16, 0.14, -0.25, 0);
   addBox(g, makePaint(0x3a3d40, 0.85, 0.1), halfW - 0.42, 2.84, frontZ + 0.205, 0.21, 0.27, 0.012, 0.14, -0.25, 0);
@@ -268,7 +347,17 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   addCylinder(g, makePaint(0x4674a6, 0.48, 0.05), cleanX, 0.15, cleanZ, 0.14, 0.11, 0.3, 16);
   addCylinder(g, makePaint(0x8e959c, 0.45, 0.55), cleanX + 0.38, 0.18, cleanZ + 0.05, 0.14, 0.11, 0.36, 14);
   // Leaning broom handle + brush head
-  addRod(g, makePaint(0xb68d5c, 0.65, 0.02), cleanX - 0.16, 0.12, cleanZ + 0.16, cleanX - 0.24, 1.38, backZ - 0.06, 0.012);
+  addRod(
+    g,
+    makePaint(0xb68d5c, 0.65, 0.02),
+    cleanX - 0.16,
+    0.12,
+    cleanZ + 0.16,
+    cleanX - 0.24,
+    1.38,
+    backZ - 0.06,
+    0.012,
+  );
   addBox(g, makePaint(0x5b4a36, 0.88, 0.0), cleanX - 0.16, 0.07, cleanZ + 0.18, 0.24, 0.14, 0.045, 0, 0.2, 0);
   // Leaning mop
   addRod(g, alumTrimMat, cleanX + 0.14, 0.14, cleanZ + 0.15, cleanX + 0.18, 1.34, backZ - 0.05, 0.012);
@@ -322,8 +411,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     // Beveled blue desktop (y = deskH = 0.75)
     addSlab(unit, deskTopMat, 0, deskH - 0.016, 0, deskW, 0.032, deskD, 0.015);
 
-    addSlab(unit, edge, 0, deskH-.031, 0, deskW-.009,.01,deskD-.009,.004);
-    addSlab(unit, edge, 0, deskH-.0005, -.19, .29,.003,.017,.001);
+    addSlab(unit, edge, 0, deskH - 0.031, 0, deskW - 0.009, 0.01, deskD - 0.009, 0.004);
+    addSlab(unit, edge, 0, deskH - 0.0005, -0.19, 0.29, 0.003, 0.017, 0.001);
     // Under-desk metal book drawer box (open toward student +Z)
     const boxY = deskH - 0.095;
     const boxW = deskW - 0.07;
@@ -335,20 +424,33 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     addBox(unit, deskDrawerMat, boxW * 0.5, boxY, 0, 0.012, boxH, boxD); // right wall
 
     // Textbooks tucked inside under-desk book drawer
-    const shuffle=seededRandom(84192+row*273+col*61);
-    const tucked=1+Math.floor(shuffle()*4);
-    for(let i=0;i<tucked;i++){
-      const yaw=(shuffle()-.5)*.28, x=-.074+(shuffle()-.5)*.071;
-      const y=boxY-boxH*.5+.016+i*.022;
-      const z=.035+shuffle()*.027;
-      addBox(unit,pageBlockMat,x,y,z,.221,.018,.276,0,yaw);
-      addBox(unit,bookCoverMats[Math.floor(shuffle()*bookCoverMats.length)],x,y+.01,z,.227,.002,.277,0,yaw);
+    const shuffle = seededRandom(84192 + row * 273 + col * 61);
+    const tucked = 1 + Math.floor(shuffle() * 4);
+    for (let i = 0; i < tucked; i++) {
+      const yaw = (shuffle() - 0.5) * 0.28,
+        x = -0.074 + (shuffle() - 0.5) * 0.071;
+      const y = boxY - boxH * 0.5 + 0.016 + i * 0.022;
+      const z = 0.035 + shuffle() * 0.027;
+      addBox(unit, pageBlockMat, x, y, z, 0.221, 0.018, 0.276, 0, yaw);
+      addBox(
+        unit,
+        bookCoverMats[Math.floor(shuffle() * bookCoverMats.length)],
+        x,
+        y + 0.01,
+        z,
+        0.227,
+        0.002,
+        0.277,
+        0,
+        yaw,
+      );
     }
-    addBox(unit, deskFrameMat,0,boxY-.058,boxD*.5,boxW,.018,.012);
-    addBox(unit, makePaint(0x57534f,.92),0,boxY,-boxD*.5+.011,boxW,.121,.006);
-    for(const s of [-1,1]){
-      addBox(unit,deskFrameMat,s*(boxW*.5-.004),boxY,.172,.019,boxH,.017);
-      for(const y of [.625,.686])addCylinder(unit,screw,s*(boxW*.5+.007),y,.113,.006,.006,.004,6,0,0,Math.PI/2);
+    addBox(unit, deskFrameMat, 0, boxY - 0.058, boxD * 0.5, boxW, 0.018, 0.012);
+    addBox(unit, makePaint(0x57534f, 0.92), 0, boxY, -boxD * 0.5 + 0.011, boxW, 0.121, 0.006);
+    for (const s of [-1, 1]) {
+      addBox(unit, deskFrameMat, s * (boxW * 0.5 - 0.004), boxY, 0.172, 0.019, boxH, 0.017);
+      for (const y of [0.625, 0.686])
+        addCylinder(unit, screw, s * (boxW * 0.5 + 0.007), y, 0.113, 0.006, 0.006, 0.004, 6, 0, 0, Math.PI / 2);
     }
 
     // Tubular steel frame legs (left & right inverted-T legs grounded on rubber glides)
@@ -358,8 +460,21 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       const lxPos = sx * legX;
       // Vertical post
       addBox(unit, deskFrameMat, lxPos, (deskH - 0.02) * 0.5, -0.02, 0.04, deskH - 0.03, 0.063);
-      for (let hole=0;hole<6;hole++) {
-        addCylinder(unit,rubberFootMat,lxPos+sx*.021,.25+hole*.037,-.02,.004,.004,.002,6,0,0,Math.PI/2);
+      for (let hole = 0; hole < 6; hole++) {
+        addCylinder(
+          unit,
+          rubberFootMat,
+          lxPos + sx * 0.021,
+          0.25 + hole * 0.037,
+          -0.02,
+          0.004,
+          0.004,
+          0.002,
+          6,
+          0,
+          0,
+          Math.PI / 2,
+        );
       }
       // Horizontal floor runner bar
       addBox(unit, deskFrameMat, lxPos, 0.024, 0, 0.028, 0.024, footD);
@@ -374,7 +489,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     const chair = new T.Group();
     const chairOffsetZ = isHero ? 0.44 : 0.405 + (rng() - 0.5) * 0.07;
     const chairOffsetX = isHero ? 0.02 : (rng() - 0.5) * 0.05;
-    const chairRot = isHero ? -0.14 : (rng() - 0.5) * 0.18;
+    const chairRot = isHero ? -0.14 : (rng() - 0.5) * 0.243;
     chair.position.set(chairOffsetX, 0, chairOffsetZ);
     chair.rotation.y = chairRot;
 
@@ -382,20 +497,22 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     const seatW = 0.38;
     const seatD = 0.36;
     const seatMesh = addSlab(chair, chairMat, 0, seatH, 0, seatW, 0.018, seatD, 0.005);
-    const backMesh=new T.Mesh(shell,chairMat);
-    backMesh.position.set(0,.708,.169);
-    backMesh.castShadow=backMesh.receiveShadow=true;
+    const backMesh = new T.Mesh(shell, chairMat);
+    backMesh.position.set(0, 0.708, 0.169);
+    backMesh.castShadow = backMesh.receiveShadow = true;
     chair.add(backMesh);
-    const inset=makePaint(0x1c3563,.73);
-    for(let r=0;r<3;r++){
-      for(let c=-4;c<=4;c++){
-        const x=c*.031,y=.661+r*.027+.023*(x/.15)**2;
-        addCylinder(chair,inset,x,y,.191-.63*x*x+.12*(y-.708),.005,.005,.004,6,Math.PI/2);
+    const inset = makePaint(0x1c3563, 0.73);
+    for (let r = 0; r < 3; r++) {
+      for (let c = -4; c <= 4; c++) {
+        const x = c * 0.031,
+          y = 0.661 + r * 0.027 + 0.023 * (x / 0.15) ** 2;
+        addCylinder(chair, inset, x, y, 0.191 - 0.63 * x * x + 0.12 * (y - 0.708), 0.005, 0.005, 0.004, 6, Math.PI / 2);
       }
     }
-    for(const side of [-1,1]){
-      addBox(chair,deskFrameMat,side*.168,.62,.165,.024,.243,.026,.096);
-      for(const y of [.655,.719])addCylinder(chair,screw,side*.168,y,.185,.0058,.0058,.008,8,Math.PI/2);
+    for (const side of [-1, 1]) {
+      addBox(chair, deskFrameMat, side * 0.168, 0.62, 0.165, 0.024, 0.243, 0.026, 0.096);
+      for (const y of [0.655, 0.719])
+        addCylinder(chair, screw, side * 0.168, y, 0.185, 0.0058, 0.0058, 0.008, 8, Math.PI / 2);
     }
     // Four tubular legs + backrest uprights
     const clx = seatW * 0.5 - 0.024;
@@ -408,10 +525,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       addBox(chair, rubberFootMat, sx * clx, 0.008, clz, 0.024, 0.016, 0.024);
     }
     addRod(chair, deskFrameMat, -clx, 0.16, 0, clx, 0.16, 0, 0.008);
-    for(const side of [-1,1]) {
-      addBox(chair,deskFrameMat,side*clx,.025,0,.038,.03,.39);
-      addBox(chair,deskFrameMat,side*clx,.24,0,.022,.35,.078);
-      addBox(chair,chairMat,side*clx,.021,.192,.04,.041,.032);
+    for (const side of [-1, 1]) {
+      addBox(chair, deskFrameMat, side * clx, 0.025, 0, 0.038, 0.03, 0.39);
+      addBox(chair, deskFrameMat, side * clx, 0.24, 0, 0.022, 0.35, 0.078);
+      addBox(chair, chairMat, side * clx, 0.021, 0.192, 0.04, 0.041, 0.032);
     }
 
     if (isHero) {
@@ -444,7 +561,19 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
         const by = deskH + bh * 0.5 + b * bh;
         const brot = (b - 1) * 0.06;
         addBox(unit, pageBlockMat, stackX, by, stackZ, 0.185, bh - 0.004, 0.255, 0, brot, 0);
-        addBox(unit, bookCoverMats[b % bookCoverMats.length], stackX, by + bh * 0.5 - 0.001, stackZ, 0.19, 0.003, 0.26, 0, brot, 0);
+        addBox(
+          unit,
+          bookCoverMats[b % bookCoverMats.length],
+          stackX,
+          by + bh * 0.5 - 0.001,
+          stackZ,
+          0.19,
+          0.003,
+          0.26,
+          0,
+          brot,
+          0,
+        );
       }
 
       // Blue gel pen resting beside the exam paper
@@ -484,34 +613,55 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       }
       if (rng() < 0.95) {
         // Open exercise sheet / notebook
-        const skew=(rng()-.5)*.47;
-        for(let i=0;i<3;i++){
-          addBox(unit,i===2?sheetMat:paperWhiteMat,-bookSide*.05+(shuffle()-.5)*.027,deskH+.001+i*.0016,.065,.273,.0012,.226,0,skew+(shuffle()-.5)*.18);
+        const skew = (rng() - 0.5) * 0.47;
+        for (let i = 0; i < 3; i++) {
+          addBox(
+            unit,
+            i === 2 ? sheetMat : paperWhiteMat,
+            -bookSide * 0.05 + (shuffle() - 0.5) * 0.027,
+            deskH + 0.001 + i * 0.0016,
+            0.065,
+            0.273,
+            0.0012,
+            0.226,
+            0,
+            skew + (shuffle() - 0.5) * 0.18,
+          );
         }
-        if(shuffle()<.7){
-          const penX=-bookSide*.158;
-          addRod(unit,penBlueMat,penX,deskH+.009,.11,penX+.046,deskH+.009,-.019,.004,7);
-          addRod(unit,screw,penX,deskH+.009,.11,penX+.006,deskH+.009,.092,.0045,7);
+        if (shuffle() < 0.7) {
+          const penX = -bookSide * 0.158;
+          addRod(unit, penBlueMat, penX, deskH + 0.009, 0.11, penX + 0.046, deskH + 0.009, -0.019, 0.004, 7);
+          addRod(unit, screw, penX, deskH + 0.009, 0.11, penX + 0.006, deskH + 0.009, 0.092, 0.0045, 7);
         }
       }
       if (bookSide && rng() < 0.32) {
         // Pencil pouch
         const pouchColor = [0x3d5575, 0x7b4c4c, 0x456b5a, 0x5c536e][Math.floor(rng() * 4)];
-        const pouch=new T.Group();
-        pouch.position.set(-bookSide*.117,deskH+.024,-.129);
-        pouch.rotation.y=(rng()-.5)*.43;
-        addSlab(pouch,makePaint(pouchColor,.86,.01),0,0,0,.17,.046,.065,.018);
-        addRod(pouch,rubberFootMat,-.072,.023,0,.072,.023,0,.0025,6);
-        addBox(pouch,screw,.063,.026,.004,.019,.002,.007,0,-.36);
+        const pouch = new T.Group();
+        pouch.position.set(-bookSide * 0.117, deskH + 0.024, -0.129);
+        pouch.rotation.y = (rng() - 0.5) * 0.43;
+        addSlab(pouch, makePaint(pouchColor, 0.86, 0.01), 0, 0, 0, 0.17, 0.046, 0.065, 0.018);
+        addRod(pouch, rubberFootMat, -0.072, 0.023, 0, 0.072, 0.023, 0, 0.0025, 6);
+        addBox(pouch, screw, 0.063, 0.026, 0.004, 0.019, 0.002, 0.007, 0, -0.36);
         unit.add(pouch);
       }
       if (rng() < 0.26) {
         // Thermos / water tumbler placed on the opposite side of the book stack (never clipping books!)
         const cupSide = bookSide !== 0 ? -bookSide : rng() < 0.5 ? 1 : -1;
         const cupColor = [0xd4dce2, 0x3a647a, 0xa86458, 0x59735c][Math.floor(rng() * 4)];
-        addCylinder(unit, makePaint(cupColor, 0.32, 0.45), cupSide * 0.238, deskH + 0.095, -0.145, 0.029, 0.029, 0.19, 12);
-        addCylinder(unit, screw,cupSide*.238,deskH+.181,-.145,.03,.03,.011,12);
-        addCylinder(unit, screw,cupSide*.238,deskH+.007,-.145,.03,.03,.012,12);
+        addCylinder(
+          unit,
+          makePaint(cupColor, 0.32, 0.45),
+          cupSide * 0.238,
+          deskH + 0.095,
+          -0.145,
+          0.029,
+          0.029,
+          0.19,
+          12,
+        );
+        addCylinder(unit, screw, cupSide * 0.238, deskH + 0.181, -0.145, 0.03, 0.03, 0.011, 12);
+        addCylinder(unit, screw, cupSide * 0.238, deskH + 0.007, -0.145, 0.03, 0.03, 0.012, 12);
         addCylinder(unit, rubberFootMat, cupSide * 0.238, deskH + 0.2, -0.145, 0.031, 0.031, 0.02, 12);
       }
     }
@@ -527,9 +677,9 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
         const isHero = pIdx === playerPairIdx && rIdx === playerRowIdx && side === playerSideInPair;
         const dx = px + (side === 0 ? -1 : 1) * (deskW + pairGap) * 0.5;
         const jx = isHero ? 0 : (rng() - 0.5) * 0.014;
-        const jz = isHero ? 0 : (rng() - 0.5) * 0.018;
-        const jrot = isHero ? 0 : (rng() - 0.5) * 0.03;
-        buildDeskAndChair(dx, rz, jx, jz, jrot, isHero, rIdx, pIdx*2+side);
+        const jz = isHero ? 0 : (rng() - 0.5) * 0.039;
+        const jrot = isHero ? 0 : (rng() - 0.5) * 0.061;
+        buildDeskAndChair(dx, rz, jx, jz, jrot, isHero, rIdx, pIdx * 2 + side);
       }
       // Single clean merged AABB obstacle per desk+chair pair (prevents snagging between adjacent legs)
       // For the player's desk row, leave a bit more aisle clearance on the inner side so standing up is effortless.

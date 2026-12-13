@@ -208,7 +208,10 @@ function portrait(skin: Cloth, hair: Cloth, style: number, glasses: boolean, ran
     addBall(head, skin, s * 0.076, 0.043, -0.001, 0.012, 0.026, 0.015);
     addBall(head, lip, s * 0.085, 0.046, -0.001, 0.003, 0.016, 0.008);
     addBall(head, skin, s * 0.087, 0.04, -0.005, 0.003, 0.008, 0.006);
-    const eye = addBall(head, ink, s * 0.032, 0.054, -0.087, 0.012, 0.0025, 0.002);
+    const sclera = addBall(head, makePaint(0xc6a997, 0.36, 0), s * 0.032, 0.054, -0.087, 0.012, 0.0032, 0.003);
+    sclera.rotation.y = -s * 0.46;
+    const eye = addBall(head, ink, s * 0.032, 0.054, -0.09, 0.0038, 0.0032, 0.002);
+    addRod(head, lip, s * 0.019, 0.057, -0.095, s * 0.044, 0.057, -0.081, 0.0011, 4);
     eye.rotation.y = -s * 0.46;
     addRod(head, ink, s * 0.017, 0.069, -0.102, s * 0.04, 0.073, -0.091, 0.0028, 5);
     addRod(head, ink, s * 0.04, 0.073, -0.091, s * 0.055, 0.068, -0.076, 0.0019, 5);
@@ -243,15 +246,24 @@ export function seatClassmate(chair: T.Group, dynamic: T.Group, motions: Motion[
   const hair = makePaint(pick([0x292225, 0x201d23, 0x352a28, 0x201c20]), 0.76, 0.01);
   const pants = makePaint(pick(trousers), 0.94, 0);
   const jacket = row === 6 ? col === 5 : rand() < 0.09;
-  const backRow = [0xf5f2ea, 0xedebe6, 0x51765b, 0x24232a, 0x383749, 0x1e1d24, 0x28282b, 0xe1dfda];
-  const color = row === 6 ? backRow[col] : row < 4 && rand() < 0.78 ? tops[col % 4] : pick(tops);
-  const shirt = makePaint(jacket ? 0x23242b : color, 0.91, 0);
+  const backRow = [0xf5f2ea, 0xedebe6, 0x51765b, 0x24232a, 0x588d8b, 0x1e1d24, 0x28282b, 0xe1dfda];
+  const color =
+    row === 6
+      ? backRow[col]
+      : row === 5 && col === 4
+        ? 0x68a9a1
+        : row === 5 && col === 3
+          ? 0xe9d8b8
+          : row < 4 && rand() < 0.8
+            ? tops[col % 4]
+            : pick(tops);
+  const shirt = makePaint(jacket ? 0x35353e : color, 0.91, 0);
   const trim = makePaint(jacket ? 0xeae6de : pick([0x375181, 0x314267, 0xc9ceda]), 0.85, 0);
-  const style = row === 6 ? [4, 2, 1, 2, 3, 0, 1, 5][col] : Math.floor(rand() * 6);
+  const style = row === 6 ? [4, 2, 1, 2, 1, 0, 1, 5][col] : Math.floor(rand() * 6);
   const bent = (row === 6 && (col === 5 || col === 6)) || (row < 6 && rand() < 0.16);
   const tilt = rand() * 0.126 - 0.063;
   const lean = bent ? 0.255 + rand() * 0.062 : 0.072 + rand() * 0.091;
-  const shoulder = 0.976 + rand() * 0.09 - (bent ? 0.085 : 0);
+  const shoulder = 0.981 + rand() * 0.109 - (bent ? 0.081 : 0);
   const w = 0.94 + rand() * 0.22;
   const torso = new T.Group();
   chair.add(torso);
@@ -359,7 +371,7 @@ export function seatClassmate(chair: T.Group, dynamic: T.Group, motions: Motion[
     0.001,
     24,
   );
-  const neck: Point = [tilt, shoulder + (bent ? 0.062 : 0.084), shoulderZ - 0.052];
+  const neck: Point = [tilt, shoulder + (bent ? 0.056 : 0.078), shoulderZ - 0.052];
   loft(torso, skin, [
     [shoulder - 0.018, 0.069, 0.063, shoulderZ - 0.027, tilt],
     [shoulder + 0.04, 0.061, 0.054, shoulderZ - 0.032, tilt],
@@ -463,7 +475,7 @@ export function seatClassmate(chair: T.Group, dynamic: T.Group, motions: Motion[
   pivot.name = 'classmate-head';
   pivot.add(head);
   dynamic.add(pivot);
-  const look = rand() * 0.42 - 0.21;
+  const look = (col - 3.5) * 0.038 + rand() * 0.58 - 0.29;
   const pitch = bent ? -0.52 - rand() * 0.21 : 0.093 - rand() * 0.26;
   const phase = rand() * 17;
   const speed = 0.36 + rand() * 0.65;

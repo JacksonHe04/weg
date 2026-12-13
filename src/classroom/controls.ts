@@ -573,7 +573,7 @@ export function createClassroomControls(
         const prevStepIdx = Math.floor(walkCycle / Math.PI);
         walkCycle += (moved * Math.PI) / stride;
         if (Math.floor(walkCycle / Math.PI) !== prevStepIdx && speed > 0.25) {
-          audio.playStep(speed, pos.x > ROOM.halfW + 0.15);
+          audio.playStep(speed, outdoors || pos.x > ROOM.halfW + 0.15);
         }
 
         walkWeight = damp(walkWeight, clamp(speed / 1.72, 0, 1.3), 11, dt);
