@@ -1,13 +1,19 @@
 import css from './style.css?inline'
+import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
 import { find, first, inWorld, isLocal, liked, publish, toggle } from '../moments'
 import { navigation, type Move } from './input'
-import type { Moment, Stage, World } from './world'
+import type { HostHud, Moment, Stage, World } from './world'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const root = el('#stage')
 const dialog = el<HTMLDialogElement>('dialog')
 const heart = el('#heart')
+const minimapMount = el('#hud-minimap')
+const modalMount = el('#hud-modal')
+const worldClock = el<HTMLButtonElement>('#world-clock')
+const clockDigits = worldClock.querySelector<HTMLElement>('.weg-clock-digits')!
+const clockPhase = worldClock.querySelector<HTMLElement>('.weg-clock-phase')!
 const loading = el('#loading')
 const loadingLabel = el('#loading-label')
 const loadingMoment = el('#loading-moment')
@@ -28,6 +34,33 @@ let fade: Animation | undefined
 let deadline = 0
 let timer = 0
 let pendingAudio: AudioContext | undefined
+let mapModalOpen = false
+let clockCycle: (() => void) | undefined
+
+worldClock.onclick = () => clockCycle?.()
+
+const hud: HostHud = {
+  minimapMount,
+  modalMount,
+  setClock(formatted, phase, onCycle) {
+    worldClock.hidden = false
+    if (clockDigits.textContent !== formatted) clockDigits.textContent = formatted
+    if (clockPhase.textContent !== phase) clockPhase.textContent = phase
+    if (worldClock.dataset.phase !== phase) worldClock.dataset.phase = phase
+    if (onCycle) clockCycle = onCycle
+  },
+  clearClock() {
+    worldClock.hidden = true
+    clockCycle = undefined
+  },
+  setHasMinimap(active) {
+    minimapMount.hidden = !active
+    document.body.classList.toggle('has-minimap', active)
+  },
+  setMapModalOpen(open) {
+    mapModalOpen = open
+  },
+}
 
 function releaseLoadingAudio() {
   void pendingAudio?.close().catch(() => {})
@@ -50,7 +83,7 @@ loadingAudio.onclick = () => {
 }
 
 const style = document.createElement('style')
-style.textContent = css
+style.textContent = css + '\n' + mapCss
 document.head.append(style)
 
 function notice(message: string) {
@@ -74,7 +107,7 @@ const move: Move = (axis, step) => {
   if (item) show(item)
   else notice('已是' + (step < 0 ? '第一个' : '最后一个') + (axis === 'world' ? '世界' : '此刻'))
 }
-const bind = navigation(move, el('nav'), () => dialog.open, () => !loading.hidden)
+const bind = navigation(move, el('nav'), () => dialog.open || mapModalOpen, () => !loading.hidden)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset
@@ -91,6 +124,11 @@ function leave(preservePreload = false) {
   releaseLoadingAudio()
   stage?.dispose()
   stage = undefined
+  hud.clearClock()
+  hud.setHasMinimap(false)
+  hud.setMapModalOpen(false)
+  minimapMount.replaceChildren()
+  modalMount.replaceChildren()
   if (!preservePreload) root.replaceChildren()
 }
 async function start() {
@@ -121,7 +159,7 @@ async function start() {
     const adapter = await target.load()
     if (signal.aborted) return
     stage = adapter.mount({
-      root, signal, notice, opening, fail,
+      root, signal, notice, opening, fail, hud,
       takeOpeningAudio() {
         const context = pendingAudio
         pendingAudio = undefined

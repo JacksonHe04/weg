@@ -17,10 +17,20 @@ export interface LoadProgress {
   picture: 'waiting' | 'drawing' | 'done'
 }
 
+export interface HostHud {
+  minimapMount: HTMLElement
+  modalMount: HTMLElement
+  setClock(formatted: string, phase: string, onCycle?: () => void): void
+  clearClock(): void
+  setHasMinimap(active: boolean): void
+  setMapModalOpen(open: boolean): void
+}
+
 export interface Host {
   root: HTMLElement
   signal: AbortSignal
   opening: boolean
+  hud: HostHud
   takeOpeningAudio(): AudioContext | undefined
   progress(progress: LoadProgress): void
   bindInput(target: Window): void

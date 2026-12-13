@@ -1,10 +1,11 @@
 import * as T from 'three'
 import type { Host, Moment, Stage } from '../platform/world'
+import { initialMinutesForMoment, nextPresetMinutes, WorldClock } from '../classroom/worldTime'
 
 interface Visit { x: number, z: number, yaw: number, pitch: number, lit: boolean }
 const memory = new Map<string, Visit>()
 
-export function mount({ root, signal, ready, fail }: Host): Stage {
+export function mount({ root, signal, ready, fail, hud }: Host): Stage {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const canvas = renderer.domElement
   canvas.addEventListener('webglcontextlost', () => fail('场景画面中断，请重试'), { signal })
@@ -93,6 +94,8 @@ export function mount({ root, signal, ready, fail }: Host): Stage {
 
   let item: Moment, nordic: boolean, built = false
   let state: Visit
+  const clock = new WorldClock(18 * 60 + 10)
+  const cycleClock = () => clock.setMinutes(nextPresetMinutes(clock.minutes))
   function save() {
     if (!item) return
     memory.set(item.id, { ...state })
@@ -154,6 +157,9 @@ export function mount({ root, signal, ready, fail }: Host): Stage {
   renderer.setAnimationLoop(time => {
     const dt = Math.min(.06, (time - previous) / 1000)
     previous = time
+    clock.advance(dt)
+    const snap = clock.snapshot()
+    hud.setClock(snap.formatted, snap.phase, cycleClock)
     if (document.querySelector('dialog[open]')) keys.clear()
     change.set(key('D') - key('A'), key('S') - key('W')).add(joy)
       .clampLength(0, 1).rotateAround(origin, -state.yaw).multiplyScalar(dt * 3)
@@ -202,6 +208,9 @@ export function mount({ root, signal, ready, fail }: Host): Stage {
         yaw: 0, pitch: -.12, lit: true,
       }
       const night = item.behavior === 'night'
+      clock.setMinutes(initialMinutesForMoment(item.id, item.behavior))
+      const snap = clock.snapshot()
+      hud.setClock(snap.formatted, snap.phase, cycleClock)
       flakes.visible = item.behavior === 'snow'
       sun.intensity = night ? .15 : flakes.visible ? .7 : 2.4
       sky.intensity = night ? .4 : 1.6

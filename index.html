@@ -65,10 +65,16 @@
 <body>
   <main id="stage" inert></main>
   <div class="shade"></div>
+  <div id="hud-minimap" hidden></div>
   <header>
     <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M17 2a14 14 0 0 0 0 28A12 15 0 0 1 17 2Z" fill="currentColor"/></svg>
     无限月读 <i></i> <span id="world"></span>
   </header>
+  <button id="world-clock" class="weg-clock" type="button" hidden title="当前时间（60× 流速）· 点击或按 T 切换时段" aria-label="校园 24 小时时间">
+    <span class="weg-clock-dot" aria-hidden="true"></span>
+    <span class="weg-clock-digits">--:--</span>
+    <span class="weg-clock-phase"></span>
+  </button>
   <button id="menu" aria-label="更多" title="更多">•••</button>
   <section id="caption">
     <small id="meta"></small>
@@ -139,6 +145,7 @@
     }
   </script>
   <output aria-live="polite"></output>
+  <div id="hud-modal"></div>
   <dialog>
     <button id="close" aria-label="关闭">×</button>
     <div id="library">

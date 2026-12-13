@@ -24,7 +24,9 @@ button:active { transform: scale(.94) }
 button:focus-visible, a:focus-visible { outline: 2px solid #ffe3a9 }
 svg { display: block; width: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 header, #caption { position: fixed; left: var(--gap); text-shadow: 0 1px 8px #0d141dcc; pointer-events: none }
-header { display: flex; align-items: center; gap: 12px; top: var(--top); height: 42px; letter-spacing: .18em }
+header { display: flex; align-items: center; gap: 12px; top: var(--top); height: 42px; letter-spacing: .18em; transition: left .2s, top .2s }
+body.has-minimap header { left: calc(max(var(--gap), env(safe-area-inset-left)) + 144px) }
+body:has(#loading:not([hidden])) :is(#hud-minimap, #world-clock) { visibility: hidden; pointer-events: none }
 header svg { width: 26px; stroke-width: 1.2 }
 header i { width: 1px; height: 13px; background: #ffffff78 }
 header span { letter-spacing: .08em; font-weight: 400 }
@@ -69,6 +71,10 @@ nav [data-axis]:hover svg { background: #11192299 }
   width: 50px; height: 50px;
 }
 #heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }
+@media (max-width: 760px) {
+  body.has-minimap header { left: max(var(--gap), env(safe-area-inset-left)); top: calc(var(--top) + 94px); height: auto }
+  #menu { width: 36px; height: 36px }
+}
 @media (max-width: 680px) {
   header { display: grid; grid-template-columns: auto 1fr; row-gap: 0 !important }
   header i { display: none }
