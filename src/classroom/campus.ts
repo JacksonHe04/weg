@@ -20,6 +20,7 @@ import {
 import { plan } from './plan';
 import { facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
+import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
 
 const bronze = makePaint(0x525453, 0.49, 0.42);
 const coping = makePaint(0xd0cec5, 0.63, 0.08);
@@ -109,7 +110,7 @@ export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun
   return lake;
 }
 
-function architecture(g: T.Group, tex: ClassroomTextures) {
+function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Material) {
   const wall = facadeMaterial(tex);
   const stone = new T.MeshStandardMaterial({ map: tex.worn.map, roughness: 0.71 });
   function volume(paths: Outline, height: number, round: boolean, art = false) {
@@ -132,7 +133,8 @@ function architecture(g: T.Group, tex: ClassroomTextures) {
         for (let j = 0; j < slices; j++) {
           const start = at((j + 0.075) / slices),
             end = at((j + 0.925) / slices);
-          strip(g, glass, start, end, 0.423, y + 1.81, 1.912);
+          const litMat = nightWindow && (i + f + j) % 3 === 0 ? nightWindow : glass;
+          strip(g, litMat, start, end, 0.423, y + 1.81, 1.912);
           strip(g, pale, start, end, 0.534, y + 0.806, 0.132, 0.14);
           strip(g, bronze, start, end, 0.452, y + 2.188, 0.052);
           strip(g, bronze, at((j + 0.49) / slices), at((j + 0.51) / slices), 0.465, y + 1.81, 1.913);
@@ -172,7 +174,7 @@ function architecture(g: T.Group, tex: ClassroomTextures) {
   g.add(portal);
 }
 
-export function campus(tex: ClassroomTextures) {
+export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: CampusNightLights } {
   const g = new T.Group();
   const lawn = new T.MeshStandardMaterial({ map: tex.lawnTex, roughness: 0.9 });
   const paving = new T.MeshStandardMaterial({
@@ -195,10 +197,10 @@ export function campus(tex: ClassroomTextures) {
     g,
     lawn,
     [
-      [-240, -240],
-      [240, -240],
-      [240, 340],
-      [-240, 340],
+      [-480, -360],
+      [240, -360],
+      [240, 260],
+      [-480, 260],
     ],
     grade - 0.036,
     6,
@@ -404,6 +406,16 @@ export function campus(tex: ClassroomTextures) {
     addBox(screen, slate, 0, 3.598, s * 10.283, 1.443, 0.22, 0.82);
   }
   g.add(screen);
+  const nightLights = buildFullCampusLandmarks(g, tex, {
+    asphalt,
+    paving,
+    rock,
+    coping,
+    slate,
+    bronze,
+    pale,
+    glass,
+  });
   const rand = seededRandom(4437);
   for (const e of [188.6, 202.74])
     for (let s = 353; s < 435; s += 16) {
@@ -411,7 +423,7 @@ export function campus(tex: ClassroomTextures) {
       addCylinder(g, bronze, x, grade + 2.8, z, 0.054, 0.097, 5.6, 9);
       addCylinder(g, slate, x, grade + 0.296, z, 0.135, 0.153, 0.603, 9);
       addRod(g, bronze, x, grade + 5.26, z, x, grade + 5.68, z + (e < 190 ? 1 : -1) * 1.17, 0.048, 7);
-      addBox(g, pale, x, grade + 5.678, z + (e < 190 ? 1 : -1) * 1.28, 0.32, 0.13, 0.75);
+      addBox(g, nightLights.lamps, x, grade + 5.678, z + (e < 190 ? 1 : -1) * 1.28, 0.32, 0.13, 0.75);
       addObstacle(x, z, 0.27, 0.27, 'lamp');
     }
   // The first wooded foothills run out into the plain. Further ridges climb
@@ -420,9 +432,9 @@ export function campus(tex: ClassroomTextures) {
   const v: number[] = [],
     idx: number[] = [];
   for (const [radius, height, depth] of [
-    [195, 9, 20],
-    [229, 18, 36],
-    [269, 32, 50],
+    [335, 14, 26],
+    [385, 25, 42],
+    [440, 40, 56],
   ]) {
     const sections = 7;
     const stride = sections + 1;
@@ -442,7 +454,7 @@ export function campus(tex: ClassroomTextures) {
           0.025 * Math.cos(t * 118);
         const y = -1.77 + s * (height * contour + rand() * 1.13) + 0.76 * Math.sin(j + 20 * t);
         const k = v.length / 3;
-        v.push(-32 + Math.cos(angle) * r, y, -33 + Math.sin(angle) * r);
+        v.push(-145 + Math.cos(angle) * r, y, -75 + Math.sin(angle) * r);
         if (i && j) idx.push(k - stride - 1, k - 1, k, k - stride - 1, k, k - stride);
       }
     }
@@ -452,6 +464,6 @@ export function campus(tex: ClassroomTextures) {
   terrain.setIndex(idx);
   terrain.computeVertexNormals();
   g.add(new T.Mesh(terrain, ridge));
-  architecture(g, tex);
-  return g;
+  architecture(g, tex, nightLights.windows);
+  return { group: g, nightLights };
 }
