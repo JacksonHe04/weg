@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>无限月读 · 白天的教室（青阳中学 602）</title>
+    <link rel="stylesheet" href="/src/classroom/styles.css" />
+  </head>
+  <body>
+    <canvas id="scene" tabindex="0" aria-label="白天的教室 3D 场景"></canvas>
+
+    <div id="curtain" class="curtain" aria-hidden="true">
+      <div class="curtain-inner">
+        <div class="curtain-title">青阳中学 · 602 班</div>
+        <div class="curtain-bar"><div id="curtain-fill" class="curtain-fill"></div></div>
+      </div>
+    </div>
+
+    <div id="reticle" class="reticle" aria-hidden="true"></div>
+
+    <div id="place-tag" class="place-tag" aria-hidden="true">
+      <span class="place-dot"></span>
+      <span>高三（2）班 · 午后</span>
+    </div>
+
+    <button id="action-prompt" class="action-prompt" type="button" hidden>
+      <span class="action-key" id="action-key">E</span>
+      <span id="action-label">开门</span>
+    </button>
+
+    <div id="hints" class="hints" aria-hidden="true">
+      <span>拖动或移动视角</span>
+      <span>WASD 起身走动</span>
+      <span>E / 点击开关门</span>
+      <span>F 坐下</span>
+    </div>
+
+    <div class="controls-corner">
+      <button id="btn-posture" class="corner-btn" type="button" title="起身 / 坐回座位 (F)">起身</button>
+      <button id="btn-mute" class="corner-btn" type="button" title="声音开关 (M)" aria-pressed="false">
+        声音
+      </button>
+    </div>
+
+    <div id="touch-pad" class="touch-pad" aria-hidden="true">
+      <div id="touch-knob" class="touch-knob"></div>
+    </div>
+
+    <script type="module" src="/src/classroom/main.ts"></script>
+  </body>
+</html>
