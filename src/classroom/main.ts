@@ -11,6 +11,16 @@ import { createOpticsPipeline, createSunlitDust } from './optics';
 import { batchStaticGroup, resetObstacles } from './parts';
 import { injectClassroomRadiance, loadOfflineProbes } from './radiance';
 import { loadClassroomTextures } from './textures';
+import { createCampusMapUI } from './campusMap';
+import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeading } from './landmarks';
+import { grade } from './site';
+import {
+  createWorldLightingState,
+  evaluateWorldLighting,
+  nextPresetMinutes,
+  WorldClock,
+  type WorldTimeSnapshot,
+} from './worldTime';
 
 declare global {
   interface Window {
@@ -18,6 +28,9 @@ declare global {
       ready: boolean;
       loadMs: number;
       setTime: (time: 'daytime' | 'dusk') => Promise<void>;
+      getWorldTime: () => WorldTimeSnapshot;
+      setWorldTime: (minutes: number) => void;
+      teleportTo: (landmarkId: string) => boolean;
       setView: (view: 'desk' | 'rear') => void;
       getStats: () => {
         time: 'daytime' | 'dusk';
@@ -71,7 +84,7 @@ async function boot(): Promise<void> {
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(DAYTIME_PRESET.fogColor, DAYTIME_PRESET.fogDensity);
 
-  const camera = new T.PerspectiveCamera(PLAYER_SEAT.fov, window.innerWidth / window.innerHeight, 0.08, 380);
+  const camera = new T.PerspectiveCamera(PLAYER_SEAT.fov, window.innerWidth / window.innerHeight, 0.08, 760);
   camera.position.set(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeY, PLAYER_SEAT.seatEyeZ);
   camera.rotation.set(PLAYER_SEAT.initialPitch, PLAYER_SEAT.initialYaw, 0, 'YXZ');
 
@@ -141,7 +154,11 @@ async function boot(): Promise<void> {
   windowLight.position.set(-5, 3.6, -1.5);
   scene.add(windowLight);
   const ambient = new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.28);
-  scene.add(ambient);
+  const streetLights = [
+    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+  ];
+  scene.add(ambient, ...streetLights);
 
   // 5. Capture real interior PMREM environment reflection probe via CubeCamera
   //    Gives glazed white tiles, lacquered desks, window glass & blackboard screen authentic reflections!
@@ -200,8 +217,84 @@ async function boot(): Promise<void> {
   });
 
   const timeButton = document.querySelector<HTMLButtonElement>('#btn-time')!;
+  const clockBtn = document.querySelector<HTMLButtonElement>('#world-clock');
+  const clockDigits = clockBtn?.querySelector<HTMLElement>('.weg-clock-digits');
+  const clockPhase = clockBtn?.querySelector<HTMLElement>('.weg-clock-phase');
+  const initialIsDusk = new URLSearchParams(location.search).get('time') === 'dusk';
+  const worldClock = new WorldClock(initialIsDusk ? 17 * 60 + 45 : 14 * 60);
+  const lightState = createWorldLightingState();
+  const fog = scene.fog as T.FogExp2;
+
   let duskField: T.Data3DTexture | undefined;
   let lightChange = 0;
+
+  const updateStreetLights = (px: number, pz: number, strength: number) => {
+    if (strength <= 0.02) {
+      streetLights[0].intensity = 0;
+      streetLights[1].intensity = 0;
+      return;
+    }
+    const pts = ext.nightLights.lampPositions;
+    let i0 = -1, i1 = -1, d0 = Infinity, d1 = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const [lx, lz] = pts[i];
+      const d = (lx - px) * (lx - px) + (lz - pz) * (lz - pz);
+      if (d < d0) { d1 = d0; i1 = i0; d0 = d; i0 = i; }
+      else if (d < d1) { d1 = d; i1 = i; }
+    }
+    for (const [k, idx] of [[0, i0], [1, i1]] as const) {
+      if (idx < 0) { streetLights[k].intensity = 0; continue; }
+      streetLights[k].position.set(pts[idx][0], grade + 5.2, pts[idx][1]);
+      streetLights[k].intensity = strength * 16.5;
+    }
+  };
+
+  const applyContinuousTime = (forceShadow = false) => {
+    evaluateWorldLighting(worldClock.minutes, lightState);
+    const sky = ext.skyMesh.material.uniforms;
+    const useDusk = lightState.duskWeight > 0.42;
+    sky.panorama.value = textures.sky[Number(useDusk)];
+    sky.dusk.value = lightState.duskWeight;
+    sky.uNight.value = lightState.nightWeight;
+    sky.uSunVisible.value = lightState.sunVisible;
+    sky.uStarPhase.value = elapsed;
+    sky.uSunDir.value.copy(lightState.sunDir);
+    sky.uSkyTop.value.copy(lightState.skyTop);
+    sky.uSkyHorizon.value.copy(lightState.skyHorizon);
+    radianceUniforms.uSky.value = sky.panorama.value;
+    radianceUniforms.uDusk.value = lightState.duskWeight;
+    radianceUniforms.uNight.value = lightState.nightWeight;
+    radianceUniforms.uIndoorLight.value = lightState.nightWeight > 0.35 ? 0.55 : 1.0;
+    radianceUniforms.uProbeField.value = lightState.probeChoice === 'dusk' && duskField ? duskField : probeField;
+    fog.color.copy(lightState.fogColor);
+    fog.density = lightState.fogDensity;
+    sun.color.copy(lightState.sunColor);
+    sun.intensity = lightState.sunIntensity;
+    sun.position
+      .copy(lightState.sunDir)
+      .multiplyScalar(outdoor ? 88 : 28)
+      .add(sun.target.position);
+    ambient.color.copy(lightState.fillColor);
+    ambient.groundColor.copy(lightState.fillGround);
+    ambient.intensity = lightState.fillIntensity;
+    windowLight.intensity = 0.19 * (1 - 0.85 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
+    ext.nightLights.setNightWeight(lightState.campusLights);
+    updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
+    optics.light({
+      sunDir: lightState.sunDir,
+      exposure: lightState.exposure,
+      shaftStrength: lightState.shaftStrength,
+      duskWeight: lightState.duskWeight,
+      nightWeight: lightState.nightWeight,
+    });
+    const snap = worldClock.snapshot();
+    if (clockDigits && clockDigits.textContent !== snap.formatted) clockDigits.textContent = snap.formatted;
+    if (clockPhase && clockPhase.textContent !== snap.phase) clockPhase.textContent = snap.phase;
+    if (clockBtn && clockBtn.dataset.phase !== snap.phase) clockBtn.dataset.phase = snap.phase;
+    mapUI?.updateClockText(snap.formatted, snap.phase);
+    if (forceShadow) renderer.shadowMap.needsUpdate = true;
+  };
+
   const setTime = async (dusk: boolean) => {
     const ticket = ++lightChange;
     if (dusk && !duskField) {
@@ -214,21 +307,8 @@ async function boot(): Promise<void> {
     }
     if (ticket !== lightChange) return;
     moment = dusk ? DUSK_PRESET : DAYTIME_PRESET;
-    const sky = ext.skyMesh.material.uniforms;
-    sky.panorama.value = textures.sky[Number(dusk)];
-    sky.dusk.value = Number(dusk);
-    radianceUniforms.uSky.value = sky.panorama.value;
-    sky.uSunDir.value.copy(moment.sunDir);
-    sky.uSkyTop.value.copy(moment.skyTop);
-    sky.uSkyHorizon.value.copy(moment.skyHorizon);
-    scene.fog = new T.FogExp2(moment.fogColor, moment.fogDensity);
-    radianceUniforms.uProbeField.value = dusk ? duskField! : probeField;
-    radianceUniforms.uDusk.value = Number(dusk);
-    sun.color.copy(moment.sunColor);
-    sun.intensity = moment.sunIntensity;
-    ambient.intensity = dusk ? 0.12 : 0.28;
-    windowLight.intensity = dusk ? 0.06 : 0.19;
-    optics.light(moment);
+    worldClock.setMinutes(dusk ? 17 * 60 + 45 : 14 * 60);
+    applyContinuousTime(true);
     if (!environments.has(moment.id)) {
       const old = outdoor;
       const visible = [lake, batchedWorld, furn.dynamicGroup, doorsBuild.group].map((o) => o.visible);
@@ -255,13 +335,37 @@ async function boot(): Promise<void> {
     timeButton.setAttribute('aria-pressed', String(dusk));
     document.querySelector('#place-tag span:last-child')!.textContent = '青阳中学 602 · ' + (dusk ? '傍晚' : '白天');
   };
-  timeButton.onclick = () => {
-    setTime(moment.id !== 'dusk').catch((error) => {
-      console.error('[classroom] Could not change lighting', error);
-      timeButton.textContent = '重试傍晚';
-    });
+  let elapsed = 0;
+  const minimapMount = document.getElementById('hud-minimap');
+  const modalMount = document.getElementById('hud-modal');
+  const teleportTo = (landmarkId: string) => {
+    const lm = LANDMARK_BY_ID.get(landmarkId);
+    if (!lm) return false;
+    const spawn = resolveLandmarkSpawn(lm);
+    controls.setPose(spawn.x, spawn.z, spawn.yaw, spawn.pitch, spawn.seated);
+    const p = controls.getPosition();
+    outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
+    frameShadow(p.x, p.z);
+    applyContinuousTime(true);
+    return true;
   };
-  await setTime(new URLSearchParams(location.search).get('time') === 'dusk');
+  const mapUI =
+    minimapMount && modalMount
+      ? createCampusMapUI({
+          minimapMount,
+          modalMount,
+          onTeleport: (lm) => teleportTo(lm.id),
+          onToggleModal: (open) => controls.setPaused(open),
+        })
+      : undefined;
+  const cycleClock = () => {
+    worldClock.setMinutes(nextPresetMinutes(worldClock.minutes));
+    applyContinuousTime(true);
+  };
+  if (clockBtn) clockBtn.onclick = cycleClock;
+  timeButton.onclick = cycleClock;
+  await setTime(initialIsDusk);
+  void loadOfflineProbes('dusk').then((f) => { duskField = f; }).catch(() => {});
 
   const view = document.getElementById('btn-view')!;
   const rear = () => {
@@ -302,10 +406,6 @@ async function boot(): Promise<void> {
   let shadowAge = 0;
   let lastFrameHadShadow = false;
   let lastFrameTime: number | null = null;
-  let elapsed = 0;
-
-  // Initialize wall clock to a warm golden afternoon ~15:42:18 + real-time ticking
-  const clockBaseSeconds = 15 * 3600 + 42 * 60 + 18;
 
   const animate = (now: number) => {
     requestAnimationFrame(animate);
@@ -324,6 +424,8 @@ async function boot(): Promise<void> {
       frameWindow = 0;
     }
     elapsed += dt;
+    worldClock.advance(dt);
+    applyContinuousTime(false);
 
     // Spin the 4 vintage ceiling fans smoothly & sync ceiling bounce modulation!
     for (let i = 0; i < furn.fans.length; i++) {
@@ -340,8 +442,8 @@ async function boot(): Promise<void> {
 
     for (const move of furn.motions) move(elapsed);
 
-    // Live wall clock hands
-    const simSec = clockBaseSeconds + elapsed + (moment.id === 'dusk' ? 9000 : 0);
+    // Live wall clock hands synced with 60x world time
+    const simSec = worldClock.minutes * 60;
     const sec = simSec % 60;
     const min = (simSec / 60) % 60;
     const hr = (simSec / 3600) % 12;
@@ -380,8 +482,10 @@ async function boot(): Promise<void> {
     }
     const roomVisible = Math.abs(p.x) < 20 && Math.abs(p.z) < 15;
     batchedWorld.visible = furn.dynamicGroup.visible = roomVisible;
-    lake.visible = p.z < -20 || p.x < -9;
-    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen);
+    lake.visible = Math.hypot(p.x + 34, p.z + 100) < 185 && (p.z < -20 || p.x < -9);
+    const [pe, pv] = worldToPlan(p.x, p.z);
+    mapUI?.updatePlayer(pe, pv, worldYawToPlanHeading(controls.getAngles().yaw));
+    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight);
     updateDust(elapsed);
 
     // Render full HDR + Shadow + Shafts + Contact AO + Bloom + Filmic pass
@@ -396,6 +500,12 @@ async function boot(): Promise<void> {
     loadMs,
     setView,
     setTime: (t) => setTime(t === 'dusk'),
+    getWorldTime: () => worldClock.snapshot(),
+    setWorldTime: (minutes) => {
+      worldClock.setMinutes(minutes);
+      applyContinuousTime(true);
+    },
+    teleportTo,
     getStats() {
       const p = controls.getPosition();
       const info = optics.getSceneRenderInfo();

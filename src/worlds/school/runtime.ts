@@ -9,8 +9,17 @@ import { createClassroomControls } from '../../classroom/controls'
 import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
 import { createOpticsPipeline, createSunlitDust } from '../../classroom/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
+import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeading } from '../../classroom/landmarks'
+import { grade } from '../../classroom/site'
+import {
+  createWorldLightingState,
+  evaluateWorldLighting,
+  initialMinutesForMoment,
+  nextPresetMinutes,
+  WorldClock,
+} from '../../classroom/worldTime'
 import { injectClassroomRadiance, loadClassroomTextures, probes } from './assets'
-import { blackout, daylight, textures } from './keys'
+import { blackout, daylight, dusk as duskKey, textures } from './keys'
 import type { School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
@@ -50,6 +59,11 @@ async function create(): Promise<School> {
     probes(daylight, false, signal).then(field => { assetReady(); return field }),
     probes(undefined, true),
   ])
+  let duskField: T.Data3DTexture | undefined
+  void probes(duskKey, false, signal).then(field => {
+    if (!signal.aborted) duskField = field
+  }).catch(() => {})
+
   reportProgress(1, 'drawing')
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   signal.throwIfAborted()
@@ -63,8 +77,8 @@ async function create(): Promise<School> {
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(seat.fov, 1, .08, 380)
-  const torch = new T.SpotLight(0xffdead, 0, 11, .51, .72)
+  const camera = new T.PerspectiveCamera(seat.fov, 1, .08, 760)
+  const torch = new T.SpotLight(0xffdead, 0, 14, .54, .72)
   torch.target.position.z = -1
   camera.add(torch, torch.target)
   const sun = new T.DirectionalLight(day.sunColor, day.sunIntensity)
@@ -76,7 +90,14 @@ async function create(): Promise<School> {
   sun.shadow.normalBias = .008
   sun.shadow.bias = -.000065
   const fill = new T.HemisphereLight(0xfffbf3, 0xb3b6c2, .45)
-  scene.add(camera, sun, sun.target, fill)
+  // Two dynamic warm streetlamp pools track the nearest lampposts at dusk & night (stay lit during indoor outage).
+  const streetLights = [
+    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+  ]
+  const roomNightFill = new T.PointLight(0xfff1d6, 0, 12, 1.6)
+  roomNightFill.position.set(0, 3.15, 0)
+  scene.add(camera, sun, sun.target, fill, roomNightFill, ...streetLights)
 
   resetObstacles()
   const room = buildArchitecture(materials, 0, true)
@@ -114,12 +135,13 @@ async function create(): Promise<School> {
   const question = new T.CanvasTexture(lesson)
   question.colorSpace = T.SRGBColorSpace
   const displays: T.MeshStandardMaterial[] = []
-  const emissive = new Map<T.MeshStandardMaterial, number>()
+  const indoorEmissive = new Map<T.MeshStandardMaterial, number>()
   scene.traverse(object => {
     if (!(object instanceof T.Mesh)) return
     for (const mat of [object.material].flat()) {
       if (mat instanceof T.MeshStandardMaterial && mat.emissiveIntensity && mat.emissive.getHex()) {
-        emissive.set(mat, mat.emissiveIntensity)
+        if (mat === campus.nightLights.windows || mat === campus.nightLights.lamps) continue
+        indoorEmissive.set(mat, mat.emissiveIntensity)
         if (mat.map === materials.broadcast) displays.push(mat)
       }
     }
@@ -146,9 +168,15 @@ async function create(): Promise<School> {
   const placeAtDoor = () => controls.setPose(2.45, 3.45, -Math.PI / 2, -.22)
   const seatPlayer = () => controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, openingSeatPitch, true)
   document.getElementById('door')!.onclick = () => { hideHint(); placeAtDoor() }
+
+  const worldClock = new WorldClock(initialMinutesForMoment(first.id, first.behavior))
+  const lightState = createWorldLightingState()
+  const fog = new T.FogExp2(day.fogColor, day.fogDensity)
+  scene.fog = fog
+
   let current = first
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
-  let waking = false, cut = false, savedLamp = false
+  let waking = false, cut = false, savedLamp = false, outdoor = false
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
   let opening: { time: number, playing: boolean } | undefined
@@ -157,6 +185,113 @@ async function create(): Promise<School> {
   let hasDrawn = false
   let started = false
   let firstFrame: WebGLSync | null = null
+
+  function frameShadow(x: number, z: number) {
+    const range = outdoor ? 42 : 10
+    Object.assign(sun.shadow.camera, {
+      left: -range, right: range, top: range, bottom: -range,
+      near: 1, far: outdoor ? 195 : 60,
+    })
+    sun.shadow.camera.updateProjectionMatrix()
+    sun.shadow.normalBias = outdoor ? .042 : .008
+    sun.shadow.bias = outdoor ? -.00024 : -.000065
+    sun.target.position.set(outdoor ? x : 0, 1, outdoor ? z : 0)
+    sun.position.copy(lightState.sunDir).multiplyScalar(outdoor ? 92 : 29).add(sun.target.position)
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  function updateStreetLightPools(px: number, pz: number, strength: number) {
+    if (strength <= 0.02) {
+      streetLights[0].intensity = 0
+      streetLights[1].intensity = 0
+      return
+    }
+    const positions = campus.nightLights.lampPositions
+    let idx0 = -1, idx1 = -1
+    let d0 = Infinity, d1 = Infinity
+    for (let i = 0; i < positions.length; i++) {
+      const [lx, lz] = positions[i]
+      const d = (lx - px) * (lx - px) + (lz - pz) * (lz - pz)
+      if (d < d0) {
+        d1 = d0; idx1 = idx0
+        d0 = d; idx0 = i
+      } else if (d < d1) {
+        d1 = d; idx1 = i
+      }
+    }
+    const targets = [idx0, idx1]
+    for (let k = 0; k < 2; k++) {
+      const idx = targets[k]
+      if (idx < 0) { streetLights[k].intensity = 0; continue }
+      const [lx, lz] = positions[idx]
+      streetLights[k].position.set(lx, grade + 5.2, lz)
+      streetLights[k].intensity = strength * 16.5
+    }
+  }
+
+  function applyWorldLighting(forceShadow = false) {
+    evaluateWorldLighting(worldClock.minutes, lightState)
+    const sky = campus.skyMesh.material.uniforms
+    sky.uSunDir.value.copy(lightState.sunDir)
+    sky.uSkyTop.value.copy(lightState.skyTop)
+    sky.uSkyHorizon.value.copy(lightState.skyHorizon)
+    sky.dusk.value = lightState.duskWeight
+    sky.uNight.value = lightState.nightWeight
+    sky.uSunVisible.value = lightState.sunVisible
+    sky.uStarPhase.value = elapsed
+    const useDuskSky = lightState.duskWeight > 0.42
+    sky.panorama.value = materials.sky[useDuskSky ? 1 : 0]
+    lighting.uSky.value = sky.panorama.value
+
+    fog.color.copy(lightState.fogColor)
+    fog.density = cut ? Math.max(lightState.fogDensity, 0.0085) : lightState.fogDensity
+
+    sun.color.copy(lightState.sunColor)
+    sun.intensity = lightState.sunIntensity
+    sun.position.copy(lightState.sunDir).multiplyScalar(outdoor ? 92 : 29).add(sun.target.position)
+
+    fill.color.copy(lightState.fillColor)
+    fill.groundColor.copy(lightState.fillGround)
+    fill.intensity = cut ? Math.min(lightState.fillIntensity, 0.14) : lightState.fillIntensity
+
+    // Indoor classroom lights: dim/off during outage; gentle warm glow on non-outage dusk/night
+    const indoorLit = cut ? 0 : lightState.nightWeight > 0.35 ? 0.52 : 1.0
+    lighting.uDusk.value = lightState.duskWeight
+    lighting.uNight.value = lightState.nightWeight
+    lighting.uIndoorLight.value = indoorLit
+    // Damp ground reflection hook for rainy night outage
+    lighting.uWetness.value = cut ? 0.58 : lightState.nightWeight > 0.7 ? 0.22 : 0
+
+    for (const [material, base] of indoorEmissive) {
+      const scale = cut ? 0 : lightState.nightWeight > 0.5 ? 0.55 : 1
+      material.emissiveIntensity = base * scale
+    }
+    roomNightFill.intensity = !cut && lightState.nightWeight > 0.3 ? lightState.nightWeight * 2.8 : 0
+
+    if (lightState.probeChoice === 'night' || cut) {
+      lighting.uProbeField.value = special ?? moonField
+    } else if (lightState.probeChoice === 'dusk' && duskField) {
+      lighting.uProbeField.value = duskField
+    } else {
+      lighting.uProbeField.value = sunField
+    }
+
+    // Independent campus streetlight circuit stays warmly lit at dusk & night even during classroom power outage!
+    const nightOut = Math.max(lightState.campusLights, cut ? 1 : 0)
+    campus.nightLights.setNightWeight(nightOut)
+    updateStreetLightPools(camera.position.x, camera.position.z, nightOut)
+
+    const exposure = cut ? Math.min(lightState.exposure, 0.72) : lightState.exposure
+    optics.light({
+      sunDir: lightState.sunDir,
+      exposure,
+      shaftStrength: cut ? 0 : lightState.shaftStrength,
+      duskWeight: lightState.duskWeight,
+      nightWeight: Math.max(lightState.nightWeight, cut ? 0.95 : 0),
+    })
+
+    if (forceShadow) renderer.shadowMap.needsUpdate = true
+  }
 
   function stopOpening() {
     if (!opening) return
@@ -195,38 +330,33 @@ async function create(): Promise<School> {
 
   function light(on: boolean) {
     savedLamp = on
-    torch.intensity = cut && on ? 6 : 0
+    torch.intensity = cut && on ? 6.5 : 0
     lamp.textContent = torch.intensity ? '关手电' : '开手电'
   }
   lamp.onclick = () => light(!savedLamp)
   function interrupt() { waking = false }
   for (const event of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(event, interrupt, { signal })
   window.addEventListener('keydown', event => {
-    if (!event.repeat && event.code === 'KeyL' && cut) lamp.click()
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.code === 'KeyL' && cut) lamp.click()
+    if (event.code === 'KeyT' && document.body.classList.contains('ready')) {
+      worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
+      applyWorldLighting(true)
+    }
   }, { signal })
 
-  function power(night: boolean, off: boolean) {
+  function power(off: boolean) {
     cut = off
-    campus.skyMesh.visible = !night
-    scene.background = night ? new T.Color(0x142542) : null
-    scene.fog = new T.FogExp2(night ? 0x132341 : day.fogColor, night ? .037 : day.fogDensity)
-    sun.intensity = night ? .08 : day.sunIntensity
-    sun.color.copy(night ? new T.Color(0x88bfff) : day.sunColor)
-    fill.intensity = off ? .06 : night ? 1.3 : .45
-    fill.color.setHex(off ? 0x688ecb : 0xfffbf3)
-    for (const [material, intensity] of emissive) material.emissiveIntensity = off ? 0 : intensity
     for (const screen of displays) {
       screen.color.setHex(off ? 0 : 0xffffff)
       screen.map = screen.emissiveMap = current.behavior === 'wake' ? question : materials.broadcast
     }
-    lighting.uProbeField.value = night ? (special ?? moonField) : sunField
-    optics.light(night ? { ...day, shaftStrength: 0, exposure: off ? .46 : .92 } : day)
     audio.power = !off
     if (off) audio.pause()
     else if (document.hasFocus()) audio.resume()
     lamp.hidden = !off
     light(savedLamp)
-    renderer.shadowMap.needsUpdate = true
+    applyWorldLighting(true)
   }
 
   function animate(now: number) {
@@ -242,12 +372,14 @@ async function create(): Promise<School> {
       return
     }
     const step = (now - (previous || now)) / 1000
-    const dt = Math.min(.06, step)
+    const dt = Math.min(.06, Math.max(0, step))
     previous = now
     age += dt
     elapsed += dt
+    worldClock.advance(dt)
+
     const wake = current.behavior === 'wake'
-    if (current.behavior === 'outage' && !cut && age > 1.4) power(true, true)
+    if (current.behavior === 'outage' && !cut && age > 1.4) power(true)
     if (waking && age < 2.3) {
       const { x, z } = controls.getPosition()
       const pitch = T.MathUtils.lerp(-1.15, -.08, T.MathUtils.smootherstep(age, .28, 2.3))
@@ -266,7 +398,8 @@ async function create(): Promise<School> {
       fan.rotor.rotation.y = fan.angle
       lighting.uFanAngles.value.setComponent(i, fan.angle)
     })
-    const seconds = elapsed + (current.behavior === 'outage' ? 74100 : wake ? 36900 : 56520)
+    // Sync physical 602 classroom wall clock directly with the 60x 24h world clock!
+    const seconds = worldClock.minutes * 60
     const { hour, minute, second } = desks.clockHands
     for (const [hand, period] of [[hour, 43200], [minute, 3600], [second, 60]] as const) {
       hand.rotation.z = -2 * Math.PI * seconds / period
@@ -286,14 +419,22 @@ async function create(): Promise<School> {
     }
     if (opening) frameOpening(camera, opening.time)
     else controls.update(dt, elapsed)
+
     const { x, z } = camera.position
+    const outside = Math.abs(x) > 8.5 || Math.abs(z) > 9.5
+    if (outdoor !== outside || (outside && Math.hypot(x - sun.target.position.x, z - sun.target.position.z) > 10)) {
+      outdoor = outside
+      frameShadow(x, z)
+    }
+    applyWorldLighting(false)
+
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
-    lake.visible = z < -20 || x < -9 || !!opening && x > 14
-    if (elapsed - lastShadow > .22) {
+    lake.visible = Math.hypot(x + 34, z + 100) < 185 && (z < -20 || x < -9 || (!!opening && x > 14))
+    if (elapsed - lastShadow > (outdoor ? .36 : .22)) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
     }
-    audio.updateSpatial(x, z, desks.fans[0].angle, open)
+    audio.updateSpatial(x, z, desks.fans[0].angle, open, lightState.nightWeight)
     dust(elapsed)
     optics.render(elapsed)
     if (!hasDrawn) {
@@ -325,6 +466,7 @@ async function create(): Promise<School> {
       line.textContent = ''
       savedLamp = false
       waking = item.behavior === 'wake' && item.entry === 'desk'
+      worldClock.setMinutes(initialMinutesForMoment(item.id, item.behavior))
       if (options?.opening) {
         seatPlayer()
         if (!motion.matches) {
@@ -335,7 +477,9 @@ async function create(): Promise<School> {
       else if (item.entry === 'door') placeAtDoor()
       else controls.setPose(rear.x, rear.z, rear.yaw, rear.pitch)
       document.body.classList.toggle('ready', !opening)
-      power(item.behavior === 'outage', false)
+      outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5
+      frameShadow(camera.position.x, camera.position.z)
+      power(false)
       if (!started) {
         started = true
         resize()
@@ -348,7 +492,8 @@ async function create(): Promise<School> {
         const request = pending = new AbortController()
         void probes(blackout, true, request.signal).then(texture => {
           if (request.signal.aborted) return texture.dispose()
-          lighting.uProbeField.value = special = texture
+          special = texture
+          applyWorldLighting(false)
         })
       }
     },
@@ -365,7 +510,12 @@ async function create(): Promise<School> {
       const { x, z } = controls.getPosition()
       const { yaw, pitch } = controls.getAngles()
       const open = doors.filter(door => door.isOpen)
-      return { pose: [x, z, yaw, pitch, controls.isSeated()], doors: open.map(door => door.id), lamp: savedLamp }
+      return {
+        pose: [x, z, yaw, pitch, controls.isSeated()],
+        doors: open.map(door => door.id),
+        lamp: savedLamp,
+        time: worldClock.minutes,
+      }
     },
     restore(state) {
       waking = false
@@ -373,9 +523,58 @@ async function create(): Promise<School> {
         door.isOpen = state.doors.includes(door.id)
         door.update(3)
       }
+      if (typeof state.time === 'number' && Number.isFinite(state.time)) {
+        worldClock.setMinutes(state.time)
+      }
       controls.setPose(...state.pose)
-      if (current.behavior === 'outage') power(true, true)
+      outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5
+      frameShadow(camera.position.x, camera.position.z)
+      if (current.behavior === 'outage') power(true)
+      else applyWorldLighting(true)
       light(state.lamp)
+    },
+    getWorldTime() {
+      return worldClock.snapshot()
+    },
+    setWorldTime(minutes: number) {
+      worldClock.setMinutes(minutes)
+      applyWorldLighting(true)
+    },
+    cycleWorldTime() {
+      worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
+      applyWorldLighting(true)
+      return worldClock.snapshot()
+    },
+    teleportTo(landmarkId: string) {
+      const lm = LANDMARK_BY_ID.get(landmarkId)
+      if (!lm) return false
+      if (opening) {
+        stopOpening()
+        document.body.classList.add('ready')
+      }
+      hideHint()
+      waking = false
+      const target = resolveLandmarkSpawn(lm)
+      controls.setPose(target.x, target.z, target.yaw, target.pitch, target.seated)
+      const p = controls.getPosition()
+      outdoor = Math.abs(p.x) > 8.5 || Math.abs(p.z) > 9.5
+      frameShadow(p.x, p.z)
+      applyWorldLighting(true)
+      return true
+    },
+    getPlayerMapPose() {
+      const p = opening ? camera.position : controls.getPosition()
+      const [e, v] = worldToPlan(p.x, p.z)
+      const yaw = opening ? camera.rotation.y : controls.getAngles().yaw
+      return {
+        e,
+        v,
+        heading: worldYawToPlanHeading(yaw),
+        ready: document.body.classList.contains('ready'),
+      }
+    },
+    setPaused(paused: boolean) {
+      controls.setPaused(paused)
     },
     dispose() {
       if (!window.school) return

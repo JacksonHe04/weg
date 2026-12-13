@@ -8,8 +8,9 @@
     />
     <title>无限月读 · 白天的教室（青阳中学 602）</title>
     <link rel="stylesheet" href="/src/classroom/styles.css" />
+    <link rel="stylesheet" href="/src/classroom/campusMap.css" />
   </head>
-  <body>
+  <body class="standalone-classroom">
     <canvas id="scene" tabindex="0" aria-label="白天的教室 3D 场景"></canvas>
 
     <div id="curtain" class="curtain" aria-hidden="true">
@@ -21,10 +22,17 @@
 
     <div id="reticle" class="reticle" aria-hidden="true"></div>
 
+    <div id="hud-minimap"></div>
     <div id="place-tag" class="place-tag" aria-hidden="true">
       <span class="place-dot"></span>
       <span>青阳中学 602 · 白天</span>
     </div>
+
+    <button id="world-clock" class="weg-clock" type="button" title="当前校园时间（60× 流速）· 点击或按 T 切换时段" aria-label="校园 24 小时时间">
+      <span class="weg-clock-dot" aria-hidden="true"></span>
+      <span class="weg-clock-digits">14:00</span>
+      <span class="weg-clock-phase">午后</span>
+    </button>
 
     <button id="action-prompt" class="action-prompt" type="button" hidden>
       <span class="action-key" id="action-key">E</span>
@@ -51,6 +59,7 @@
       <div id="touch-knob" class="touch-knob"></div>
     </div>
 
+    <div id="hud-modal"></div>
     <script type="module" src="/src/classroom/main.ts"></script>
   </body>
 </html>
