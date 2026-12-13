@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { DAYTIME_PRESET } from './constants';
 import { grade, locate } from './site';
-import { teachingBlock, skywalk } from './teaching';
+import { buildTeachingBuildings } from './teachingBuildings';
 import { campus } from './campus';
 import type { CampusNightLights } from './campusLandmarks3d';
 import { CAMPUS_PLAN_TREES } from './campusPlan';
@@ -123,8 +123,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   const rng = seededRandom(201508);
 
   const { group: site, nightLights } = campus(tex);
-  g.add(teachingBlock(tex));
-  skywalk(site, tex);
+  g.add(buildTeachingBuildings(tex));
   const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0x72685c, roughness: 0.91 });
 
   // Leaf cluster material with gentle wind sway (amplified during storm!) & alpha cutout

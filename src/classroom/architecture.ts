@@ -108,8 +108,8 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
   const floorMesh = addBox(g, floorMat, 0, -0.06, 0, ROOM.width + wallThick * 2, 0.12, ROOM.length + wallThick * 2);
   floorMesh.castShadow = false;
 
-  // Ceiling slab sits at y = 3.60 (with upper floor slab thickness so no sky leaks)
-  addBox(g, ceilingMat, 0, height + 0.12, 0, ROOM.width + wallThick * 2, 0.24, ROOM.length + wallThick * 2);
+  // Ceiling slab sits at y = 3.60..3.72, flush beneath T1 2F terrazzo floor (y = 3.72..3.78)
+  addBox(g, ceilingMat, 0, height + 0.06, 0, ROOM.width + wallThick * 2, 0.12, ROOM.length + wallThick * 2);
 
   // Structural concrete beams across X (classroom + corridor continuity)
   const beamH = height - beamBottom;

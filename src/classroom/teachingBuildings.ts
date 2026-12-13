@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { CORRIDOR_WINDOW, DESK_LAYOUT, DOOR_SPECS, NORTH_WINDOWS, ROOM } from './constants';
-import { jambBlue } from './doors';
+import { blueEnamel, jambBlue } from './doors';
+import { addBox, addRod, makePaint } from './parts';
 import {
+  approach,
   bay,
   centre,
   entranceLevel,
@@ -19,6 +21,7 @@ import {
   tread,
   wall,
 } from './site';
+import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
 
 export const BUILDING_STOREY_H = 3.78;
@@ -637,7 +640,7 @@ interface CanonicalClassroomGeos {
   openDoorCasings: T.BufferGeometry;
 }
 
-export function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
+function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   const { halfW, halfL, height, wallThick, wainscotH, beamBottom } = ROOM;
 
   // 1. Floor slab (top cleanly at y=0, bottom at -0.06, flush above lower floor's ceiling slab [-0.18..-0.06])
@@ -904,7 +907,7 @@ export function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
  * Single CanvasTexture atlas + single merged quad mesh for ALL 120 non-T1-1F classroom pure-number plaques!
  * Matches the exact royal-blue white-framed pure-digit look of 602/601.
  */
-export function buildRoomPlaqueAtlasMesh(
+function buildRoomPlaqueAtlasMesh(
   placements: readonly { x: number; y: number; z: number; label: string }[],
 ): T.Mesh {
   const cols = 16;
@@ -1014,7 +1017,7 @@ export function buildRoomPlaqueAtlasMesh(
   return mesh;
 }
 
-export function makeBuildingSignTex(name: string): T.CanvasTexture {
+function makeBuildingSignTex(name: string): T.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 192;
@@ -1040,10 +1043,661 @@ export function makeBuildingSignTex(name: string): T.CanvasTexture {
 }
 
 // ============================================================================
+// Reusable Structural Builders (Stairwells, Corridor Envelope, Skywalks)
+// ============================================================================
 
-export function buildTeachingBuildings(_tex: ClassroomTextures): T.Group {
-  return new T.Group();
+interface SharedMats {
+  facade: T.MeshStandardMaterial;
+  dampBase: T.MeshStandardMaterial;
+  corridorFloor: T.MeshStandardMaterial;
+  skywalkFloor: T.MeshStandardMaterial;
+  cement: T.MeshStandardMaterial;
+  cementEdge: T.MeshStandardMaterial;
+  stone: T.MeshStandardMaterial;
+  trim: T.MeshStandardMaterial;
+  mullion: T.MeshStandardMaterial;
+  roof: T.MeshStandardMaterial;
+  darkGlass: T.MeshStandardMaterial;
+  whiteTile: T.MeshStandardMaterial;
+  officeFloor: T.MeshStandardMaterial;
+  officeDeskWood: T.MeshStandardMaterial;
+  frameBlue: T.MeshStandardMaterial;
+  enamelBlue: T.MeshPhysicalMaterial;
+  lampGlow: T.MeshStandardMaterial;
+  officeSign: T.MeshStandardMaterial;
+  wcSign: T.MeshStandardMaterial;
 }
 
+function addDeck(g: T.Group, mat: T.Material, x: number, z: number, w: number, d: number, y = galleryY): void {
+  addBox(g, mat, x, (grade + y) * 0.5 - 0.05, z, w, y - grade + 0.1, d);
+}
+
+function addFacadePane(g: T.Group, mats: SharedMats, x: number, y: number, z: number, width: number, side: number, detail = true): void {
+  addBox(g, mats.darkGlass, x + side * 0.03, y, z, 0.062, 1.77, width);
+  addBox(g, mats.trim, x + side * 0.09, y - 0.921, z, 0.21, 0.09, width + 0.15);
+  if (!detail) return;
+  for (const k of [-2, -1, 0, 1, 2]) {
+    addBox(g, mats.trim, x + side * 0.083, y, z + width * k * 0.25, 0.063, 1.78, 0.049);
+  }
+  for (const h of [0.37, 0.88]) {
+    addBox(g, mats.mullion, x + side * 0.08, y + h, z, 0.066, 0.053, width);
+  }
+}
+
+function addRail(
+  g: T.Group,
+  mats: SharedMats,
+  wallMat: T.Material,
+  x: number,
+  y: number,
+  z: number,
+  len: number,
+  axis: 'x' | 'z',
+  detail = true,
+): void {
+  if (len <= 0.15) return;
+  const alongX = axis === 'x';
+  const span = (m: T.Material, h: number, w: number, t: number) =>
+    addBox(g, m, x, y + h, z, alongX ? len : w, t, alongX ? w : len);
+  span(wallMat, 0.43, 0.195, 0.86);
+  span(mats.stone, 0.878, 0.235, 0.046);
+  span(mats.mullion, ROOM.corridorRailingH - 0.02, 0.062, 0.046);
+  if (detail) {
+    const count = Math.max(1, Math.ceil(len / 1.43));
+    for (let j = 0; j < count; j++) {
+      const d = len * ((j + 0.5) / count - 0.5);
+      addBox(g, mats.mullion, x + (alongX ? d : 0), y + 0.998, z + (alongX ? 0 : d), 0.037, 0.217, 0.037);
+    }
+  }
+}
+
+function buildStairwell(
+  g: T.Group,
+  bx: number,
+  sc: number,
+  mats: SharedMats,
+  isEast: boolean,
+  signTex: T.Texture | null,
+): void {
+  const half = STAIR_HALF;
+  const front = bx + stairFront;
+  const start = bx + landingX;
+  const bend = bx + STAIR_BEND;
+  const wallX = bx + wall;
+  const landingCenterX = (wallX + start) * 0.5;
+  const entranceZ = sc - half * 0.5;
+  const climbZ = sc + half * 0.5;
+
+  // 1F approach landing + 2-step north entrance (entranceZ half) + ground apron
+  addDeck(g, mats.corridorFloor, landingCenterX, sc, approach, stairWidth);
+  addDeck(g, mats.corridorFloor, start - tread * 0.5, entranceZ, tread, half, entranceLevel(landingX - tread * 0.5));
+  addDeck(g, mats.corridorFloor, (front + start - tread) * 0.5, entranceZ, landingX - tread - stairFront, half, grade);
+  for (const x of [start, start - tread]) {
+    const lvl = entranceLevel(x - bx + 0.02);
+    addBox(g, mats.stone, x + 0.029, lvl + 0.001, entranceZ, 0.058, 0.007, half - 0.08);
+    addBox(g, mats.cementEdge, x - 0.006, lvl - 0.108, entranceZ, 0.013, 0.209, half - 0.02);
+  }
+  addDeck(g, mats.corridorFloor, (front + start) * 0.5, climbZ, start - front, half, grade);
+
+  // Under-stair neat recessed screen wall on north face of climb half (1F ground level only)
+  addBox(g, mats.facade, front + 0.096, (grade + STAIR_MID_H) * 0.5, climbZ, 0.19, STAIR_MID_H - grade, half);
+
+  // Outer stairwell flank wall (East stairwell has exterior east flank wall with stairwell windows)
+  if (isEast) {
+    const flankZ = sc - half + 0.094;
+    addBox(g, mats.facade, (front + wallX) * 0.5, (BUILDING_HEIGHT + grade) * 0.5, flankZ, wallX - front, BUILDING_HEIGHT - grade, 0.188);
+    addBox(g, mats.dampBase, (front + wallX) * 0.5, grade + 0.52, flankZ, wallX - front + 0.02, 1.04, 0.22);
+    // Continue adjacent classroom plinth down to grade
+    addBox(g, mats.stone, bx, grade * 0.5, sc + half - 0.018, wall * 2, -grade, 0.036);
+  }
+
+  // All 5 floors + 4 continuous double-flight dogleg runs (1F->2F->3F->4F->5F)
+  for (let i = 0; i < BUILDING_FLOORS; i++) {
+    const level = i * STOREY;
+    const landingY = level + STAIR_MID_H;
+
+    if (i < BUILDING_FLOORS - 1) {
+      // Upper corridor-side floor landing & mid-floor turn landing
+      addBox(g, mats.corridorFloor, landingCenterX, level + STOREY - 0.096, sc, approach, 0.192, stairWidth);
+      addBox(g, mats.corridorFloor, (front + bend) * 0.5, landingY - 0.103, sc, bend - front, 0.206, stairWidth);
+
+      for (const returning of [false, true]) {
+        const steps = returning ? STAIR_TOTAL_STEPS - STAIR_FIRST_STEPS : STAIR_FIRST_STEPS;
+        const dir = returning ? 1 : -1;
+        const ox = returning ? bend : start;
+        const oy = returning ? landingY : level;
+        const z = returning ? entranceZ : climbZ;
+        const edgeZ = sc + (returning ? -0.052 : 0.052);
+        const dy = STAIR_PITCH * steps;
+        const span = flightRun / steps;
+
+        // Continuous concrete soffit under sawtooth treads
+        addBox(
+          g,
+          mats.cement,
+          (start + bend) * 0.5,
+          oy + dy * 0.5 - 0.13,
+          z,
+          Math.hypot(flightRun, dy),
+          0.194,
+          half - 0.032,
+          0,
+          0,
+          Math.atan2(dir * dy, flightRun),
+        );
+
+        // Treads + anti-slip nosing + balusters
+        for (let j = 0; j < steps; j++) {
+          const x = ox + dir * (j + 0.5) * span;
+          const h = oy + (j + 1) * STAIR_PITCH;
+          addBox(g, mats.cementEdge, x, h - 0.108, z, span, 0.216, half - 0.04);
+          addBox(g, mats.stone, x - dir * (span * 0.5 - 0.031), h + 0.002, z, 0.036, 0.008, half - 0.072);
+          if (j % 3 === 0) {
+            addBox(g, mats.mullion, x, h + 0.412, edgeZ, 0.037, 0.844, 0.037);
+          }
+        }
+        // Sloping steel handrail
+        addRod(g, mats.mullion, ox, oy + 0.91, edgeZ, ox + dir * flightRun, oy + dy + 0.91, edgeZ, 0.035, 6);
+      }
+    }
+
+    // North stairwell wall + glazing on 2F–5F
+    if (i > 0) {
+      addBox(g, mats.facade, front + 0.096, level + 1.88, sc, 0.192, STOREY, stairWidth);
+      addFacadePane(g, mats, front, level + 1.64, sc, 3.78, -1, isEast && bx === 0);
+    }
+
+    // East stairwell exterior flank glazing
+    if (isEast) {
+      const zFace = sc - half;
+      for (const wx of [front + 1.62, wallX - 1.62]) {
+        addBox(g, mats.darkGlass, wx, level + 1.83, zFace - 0.018, 2.67, 2.06, 0.058);
+        if (bx === 0) {
+          for (const f of [-1, 0, 1]) addBox(g, mats.trim, wx + 1.32 * f, level + 1.83, zFace - 0.067, 0.046, 2.092, 0.064);
+          addBox(g, mats.trim, wx, level + 2.24, zFace - 0.067, 2.71, 0.053, 0.051);
+        }
+      }
+    }
+  }
+
+  // 5F top safety handrail across the unused climb half (+Z)
+  const topY = (BUILDING_FLOORS - 1) * STOREY;
+  addBox(g, mats.mullion, start, topY + 0.96, climbZ, 0.05, 0.05, half - 0.08);
+  addBox(g, mats.mullion, start, topY + 0.52, climbZ, 0.038, 0.038, half - 0.08);
+  for (const offset of [-0.95, 0, 0.95]) {
+    addBox(g, mats.mullion, start, topY + 0.48, climbZ + offset, 0.038, 0.96, 0.038);
+  }
+
+  // Stairwell ceiling slab over 5F
+  addBox(g, mats.cement, (wallX + front) * 0.5, BUILDING_HEIGHT - 0.094, sc, wallX - front, 0.19, stairWidth);
+
+  // 1F north entrance lintel, drip canopy & building name plaque (on East stairwell)
+  addBox(g, mats.facade, front + 0.094, (STOREY + STAIR_MID_H) * 0.5, sc, 0.188, STOREY - STAIR_MID_H, stairWidth);
+  addBox(g, mats.stone, front - 0.196, STAIR_MID_H + 0.112, sc, 0.733, 0.166, stairWidth + 0.21);
+  if (signTex) {
+    const signMat = new T.MeshStandardMaterial({ map: signTex, metalness: 0.15, roughness: 0.46 });
+    const signMesh = addBox(g, signMat, front - 0.045, STAIR_MID_H + 0.947, sc, 0.096, 0.741, 2.293);
+    signMesh.userData.noBatch = true;
+  }
+}
+
+function buildBuildingEnvelope(
+  g: T.Group,
+  b: TeachingBuildingSpec,
+  mats: SharedMats,
+  tex: ClassroomTextures,
+): void {
+  const bx = b.x;
+  const galleryX = bx + (wall + parapet) * 0.5;
+  const corrW = parapet - wall;
+  const endOfEastStair = b.zEast + stairWidth;
+  const southLink = b.southLinkIdx !== null ? SKYWALK_SPECS[b.southLinkIdx] : null;
+  const isHero = b.index === 0;
+
+  // 1F Ground Decks & Damp Concrete Base Skirt (split cleanly around breezeway, west stairwell & south skywalk!)
+  addDeck(g, mats.corridorFloor, galleryX, b.zCenter, corrW, BUILDING_LENGTH);
+  const northSolidSpans: readonly [number, number][] = [
+    [endOfEastStair, b.breezeway[0]],
+    [b.breezeway[1], b.westStairZ - STAIR_HALF],
+    [b.westStairZ + STAIR_HALF, b.zWest],
+  ];
+  for (const [z0, z1] of northSolidSpans) {
+    if (z1 - z0 <= 0.1) continue;
+    const zm = (z0 + z1) * 0.5;
+    addDeck(g, mats.dampBase, bx, zm, wall * 2, z1 - z0, -0.06);
+    addBox(g, mats.dampBase, bx - wall - 0.04, grade + 0.52, zm, 0.09, 1.04, z1 - z0);
+  }
+  // Damp concrete outer apron on south corridor edge (split open at incoming south skywalk on T2–T5!)
+  if (southLink) {
+    const eastLen = southLink.z0 - b.zEast;
+    if (eastLen > 0.1) {
+      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (b.zEast + southLink.z0) * 0.5, 0.08, 0.92, eastLen);
+    }
+    const westLen = b.zWest - southLink.z1;
+    if (westLen > 0.1) {
+      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (southLink.z1 + b.zWest) * 0.5, 0.08, 0.92, westLen);
+    }
+  } else {
+    addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, b.zCenter, 0.08, 0.92, BUILDING_LENGTH);
+  }
+  // Breezeway 1F floor deck
+  const bwLen = b.breezeway[1] - b.breezeway[0];
+  const bwMid = (b.breezeway[0] + b.breezeway[1]) * 0.5;
+  addDeck(g, mats.skywalkFloor, bx, bwMid, wall * 2, bwLen, galleryY);
+  // Breezeway curb & rail on 1F (T1 iconic steel trim)
+  for (const side of [-1, 1]) {
+    addBox(g, mats.stone, bx, 0.084, bwMid + side * (bwLen * 0.5 - 0.03), wall * 2, 0.169, 0.064);
+    addBox(g, mats.trim, bx, 1.221, bwMid + side * (bwLen * 0.5 - 0.03), wall * 2, 0.046, 0.069);
+  }
+
+  // East & West 1F–5F Dogleg Staircases
+  const eastSign = b.index === 0 ? tex.campusSigns[0] : makeBuildingSignTex(b.name);
+  buildStairwell(g, bx, b.eastStairZ, mats, true, eastSign);
+  buildStairwell(g, bx, b.westStairZ, mats, false, null);
+
+  // Structural Arcade Columns along South Parapet (full 5-story height)
+  const postZs = getArcadePostZs(b);
+  for (const pz of postZs) {
+    if (southLink && pz > southLink.z0 + 0.2 && pz < southLink.z1 - 0.2) continue;
+    addBox(g, mats.facade, bx + parapet - 0.235, BUILDING_HEIGHT * 0.5, pz, 0.461, BUILDING_HEIGHT, 0.448);
+    addBox(g, mats.dampBase, bx + parapet - 0.235, 0.42, pz, 0.485, 0.86, 0.472);
+  }
+
+  const placeOfficeDoor = (y: number, z: number, side: number, signMat: T.Material) => {
+    const wx = bx + wall;
+    addBox(g, mats.frameBlue, wx + 0.024, y + 1.114, z, 0.064, 2.228, 1.147);
+    addBox(g, mats.enamelBlue, wx + 0.071, y + 1.088, z, 0.042, 2.147, 1.01);
+    addBox(g, mats.darkGlass, wx + 0.076, y + 2.481, z, 0.039, 0.423, 1.01);
+    addBox(g, mats.trim, wx + 0.119, y + 0.969, z + side * 0.341, 0.091, 0.036, 0.19);
+    addBox(g, signMat, wx + 0.112, y + 1.546, z, 0.022, 0.178, 0.456);
+  };
+
+  // All 5 Floors: Corridor Slabs, Parapets, Offices, WCs, Spandrel Bands, Corridor Lights
+  for (let f = 0; f < BUILDING_FLOORS; f++) {
+    const y = f * STOREY;
+
+    // Upper floor walkable corridor slab (2F–5F) & roof slab over 5F
+    if (f > 0) {
+      addBox(g, mats.corridorFloor, galleryX, y - 0.094, b.zCenter, corrW + 0.16, 0.188, BUILDING_LENGTH + 0.12);
+      // Breezeway floor slab on 2F–5F
+      addBox(g, mats.skywalkFloor, bx, y - 0.094, bwMid, wall * 2 + 0.1, 0.188, bwLen);
+    }
+    if (f === BUILDING_FLOORS - 1) {
+      // 5F corridor & breezeway ceiling slab
+      addBox(g, mats.cement, galleryX, y + STOREY - 0.094, b.zCenter, corrW + 0.18, 0.19, BUILDING_LENGTH + 0.14);
+      addBox(g, mats.cement, bx, y + STOREY - 0.094, bwMid, wall * 2 + 0.1, 0.19, bwLen);
+    }
+
+    // South corridor spandrel beam + north & classroom-wall horizontal slab bands (zero inter-floor cracks!)
+    addBox(g, mats.facade, bx + parapet - 0.17, y + STOREY - 0.274, b.zCenter, 0.412, 0.554, BUILDING_LENGTH);
+    addBox(g, mats.facade, bx - wall, y + STOREY - 0.159, (b.zWest + endOfEastStair) * 0.5, 0.244, 0.318, b.zWest - endOfEastStair);
+    addBox(g, mats.facade, bx + wall, y + STOREY - 0.266, b.zCenter, 0.213, 0.531, BUILDING_LENGTH);
+    for (const endZ of [b.zEast + 0.13, b.zWest - 0.13]) {
+      addBox(g, mats.facade, galleryX, y + STOREY - 0.26, endZ, corrW, 0.52, 0.28);
+    }
+
+    // South corridor chest-high parapet railing (split cleanly at incoming skywalk on T2–T5!)
+    const railX = bx + parapet - 0.12;
+    const railDetail = isHero || f === 0;
+    if (southLink) {
+      const eastLen = southLink.z0 - b.zEast;
+      if (eastLen > 0.2) addRail(g, mats, mats.facade, railX, y, (b.zEast + southLink.z0) * 0.5, eastLen, 'z', railDetail);
+      const westLen = b.zWest - southLink.z1;
+      if (westLen > 0.2) addRail(g, mats, mats.facade, railX, y, (southLink.z1 + b.zWest) * 0.5, westLen, 'z', railDetail);
+    } else {
+      addRail(g, mats, mats.facade, railX, y, b.zCenter, BUILDING_LENGTH, 'z', railDetail);
+    }
+    // Corridor east end railing (all floors) & west end railing (2F–5F)
+    addRail(g, mats, mats.facade, galleryX, y, b.zEast + 0.109, corrW, 'x', railDetail);
+    if (f > 0) addRail(g, mats, mats.facade, galleryX, y, b.zWest - 0.104, corrW, 'x', false);
+
+    // T5 north breezeway edge railing on all 5 floors
+    if (b.northLinkIdx === null) {
+      addRail(g, mats, mats.facade, bx - wall, y, bwMid, bwLen, 'z', true);
+    }
+
+    // East & West Teacher Offices (all 5 floors)
+    const buildOffice = (z0: number, z1: number, side: number) => {
+      const w = z1 - z0;
+      if (w <= 0.3) return;
+      const zm = (z0 + z1) * 0.5;
+      addBox(g, mats.facade, bx, y + STOREY * 0.5, zm, wall * 2, STOREY, w);
+      addBox(g, mats.whiteTile, bx + wall + 0.014, y + 0.585, zm, 0.025, 1.17, w);
+      if (f === 0) {
+        addBox(g, mats.dampBase, bx + wall + 0.03, 0.14, zm, 0.038, 0.28, w);
+        // Visible tiled office floor strip & worn wooden desk inside 1F window bay
+        addBox(g, mats.officeFloor, bx + wall - 0.65, 0.03, zm + side * 0.65, 1.2, 0.04, w * 0.45);
+        addBox(g, mats.officeDeskWood, bx + wall - 0.58, 0.76, zm + side * 0.65, 0.72, 0.042, Math.min(1.42, w * 0.36));
+      }
+      addFacadePane(g, mats, bx + wall, y + 1.962, zm + side * Math.min(0.72, w * 0.14), w * 0.48, 1, isHero && f === 0);
+      for (const s of [-1, 1]) {
+        addFacadePane(g, mats, bx - wall, y + 1.96, zm + s * w * 0.234, w * 0.35, -1, isHero && f === 0);
+      }
+      const doorZ = zm - side * Math.max(0.8, w * 0.5 - 1.28);
+      placeOfficeDoor(y, doorZ, side, mats.officeSign);
+    };
+    buildOffice(b.eastOffice[0], b.eastOffice[1], 1);
+    buildOffice(b.westOffice[0], b.westOffice[1], -1);
+
+    // WC Bay (all 5 floors)
+    const wcW = b.wc[1] - b.wc[0];
+    if (wcW > 0.5) {
+      const wcMid = (b.wc[0] + b.wc[1]) * 0.5;
+      addBox(g, mats.facade, bx, y + STOREY * 0.5, wcMid, wall * 2, STOREY, wcW);
+      addBox(g, mats.whiteTile, bx + wall + 0.014, y + 0.585, wcMid, 0.025, 1.17, wcW);
+      const doorOff = Math.min(2.1, wcW * 0.3);
+      placeOfficeDoor(y, wcMid - doorOff, 1, mats.wcSign);
+      placeOfficeDoor(y, wcMid + doorOff, -1, mats.wcSign);
+      for (let k = 0; k < 5; k++) {
+        addBox(g, mats.darkGlass, bx + wall + 0.066, y + 2.671, wcMid + (k - 2) * 0.51, 0.076, 0.55, 0.395);
+      }
+      for (const s of [-1, 1]) {
+        addBox(g, mats.darkGlass, bx - wall - 0.04, y + 2.52, wcMid + s * wcW * 0.24, 0.07, 0.72, wcW * 0.28);
+      }
+    }
+
+    // Corridor fluorescent ceiling lamps (1F–5F)
+    for (let pi = 0; pi < postZs.length - 1; pi += f === 0 && isHero ? 1 : 2) {
+      const lz = postZs[pi];
+      addBox(g, mats.trim, galleryX, y + 3.514, lz, 0.092, 0.092, 1.145);
+      addBox(g, mats.lampGlow, galleryX, y + 3.458, lz, 0.068, 0.027, 1.087);
+    }
+  }
+
+  // Exterior north-wall rain drainpipes
+  for (const room of b.rooms) {
+    addRod(g, mats.mullion, bx - wall - 0.157, grade, room.z + 4.48, bx - wall - 0.157, BUILDING_HEIGHT, room.z + 4.48, 0.063, 7);
+  }
+
+  // West-end 3-step entrance stairs (1F corridor down to campus grade)
+  for (let i = 0; i < 3; i++) {
+    const d = tread * (i + 0.5);
+    addDeck(g, mats.cement, galleryX, b.zWest + d, corrW, tread, stepLevel(d));
+  }
+
+  // Pitched blue-grey steel roof (east 75m) + flat parapet roof (far-west 15m)
+  for (const dir of [-1, 1]) {
+    addBox(g, mats.roof, bx + dir * 3.72, BUILDING_HEIGHT + 0.782, b.zCenter - 7.5, 7.76, 0.16, 75.23, 0, 0, -dir * 0.193);
+    addBox(g, mats.trim, bx + dir * 7.54, BUILDING_HEIGHT + 0.082, b.zCenter - 7.5, 0.123, 0.22, 75.26);
+  }
+  addBox(g, mats.roof, bx, BUILDING_HEIGHT + 1.54, b.zCenter - 7.5, 0.223, 0.166, 75.31);
+  addBox(g, mats.cement, bx, BUILDING_HEIGHT + 0.304, b.zWest - 7.5, 14.8, 0.612, 15.02);
+}
+
+function buildSkywalks(g: T.Group, mats: SharedMats): void {
+  for (const sw of SKYWALK_SPECS) {
+    const d = sw.xb - sw.xa;
+    const xMid = (sw.xa + sw.xb) * 0.5;
+    const wZ = sw.z1 - sw.z0;
+
+    // 1F foundation deck
+    addDeck(g, mats.skywalkFloor, xMid, sw.zMid, d, wZ, galleryY);
+
+    // Expansion joints & ceiling lamps on all 5 floors
+    for (let floor = 0; floor < BUILDING_FLOORS; floor++) {
+      const y = floor * STOREY;
+
+      // Upper floor walkable deck (2F–5F) & 5F roof slab
+      if (floor > 0) {
+        addBox(g, mats.skywalkFloor, xMid, y - 0.1, sw.zMid, d, 0.2, wZ);
+      }
+      if (floor === BUILDING_FLOORS - 1) {
+        addBox(g, mats.cement, xMid, y + STOREY - 0.12, sw.zMid, d, 0.25, wZ);
+      }
+
+      // Ceiling fluorescent fixtures along skywalk
+      const lampCount = floor === 0 ? 6 : 3;
+      for (let k = 0; k < lampCount; k++) {
+        const dx = sw.xa + (d * (k + 0.5)) / lampCount;
+        addBox(g, mats.trim, dx, y + 3.49, sw.zMid, 0.112, 0.107, 1.413);
+        addBox(g, mats.lampGlow, dx, y + 3.422, sw.zMid, 0.087, 0.031, 1.374);
+        if (floor === 0) {
+          addBox(g, mats.stone, dx, 0.001, sw.zMid, 0.039, 0.033, wZ);
+        }
+      }
+
+      // East & West chest-high parapet walls + structural columns
+      for (const side of [-1, 1]) {
+        const edgeZ = sw.zMid + side * (wZ * 0.5 - 0.177);
+        addRail(g, mats, mats.cement, xMid, y, edgeZ, d, 'x', sw.index === 0 || floor === 0);
+        for (let j = 1; j < 6; j++) {
+          const px = sw.xa + (j * d) / 6;
+          addBox(g, mats.facade, px, y + STOREY * 0.5, edgeZ, 0.48, STOREY, 0.439);
+        }
+      }
+    }
+  }
+}
+
+// ============================================================================
+// Main Entry Point: Build All T1–T5 Teaching Buildings + 1F–5F Skywalks
+// ============================================================================
+
+export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
+  const root = new T.Group();
+  root.name = 'teaching-buildings-t1-t5';
+
+  // --- Shared Poly Haven CC0 PBR Materials (consistent with 602!) ---
+  const floorMat = new T.MeshStandardMaterial({
+    color: 0xe6e1d5,
+    map: tex.terrazzo.map,
+    normalMap: tex.terrazzo.normalMap,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughnessMap: tex.terrazzo.roughnessMap,
+    roughness: 0.62,
+    metalness: 0.04,
+  });
+  floorMat.userData.finish = 'floor';
+
+  const plasterMat = new T.MeshStandardMaterial({
+    color: 0xf6f4ee,
+    map: tex.plaster.map,
+    normalMap: tex.plaster.normalMap,
+    normalScale: new T.Vector2(0.28, 0.28),
+    roughnessMap: tex.plaster.roughnessMap,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  plasterMat.userData.finish = 'plaster';
+
+  const tileMat = new T.MeshStandardMaterial({
+    color: 0xf7f5ef,
+    map: tex.whiteTile.map,
+    normalMap: tex.whiteTile.normalMap,
+    normalScale: new T.Vector2(0.6, 0.6),
+    roughnessMap: tex.whiteTile.roughnessMap,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+  tileMat.userData.finish = 'tile';
+
+  const paintVertexMat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.65,
+    metalness: 0.1,
+  });
+  paintVertexMat.userData.finish = 'paint';
+
+  const glassMat = new T.MeshPhysicalMaterial({
+    color: 0xdff0fa,
+    roughness: 0.06,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.12,
+    reflectivity: 0.9,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+
+  const tubeMat = makePaint(0xfffdfa, 0.28, 0, { emissiveIntensity: 5.2 });
+
+  const lecternMat = new T.MeshStandardMaterial({
+    color: 0xe2e6ea,
+    map: tex.lecternMetal.map,
+    normalMap: tex.lecternMetal.normalMap,
+    normalScale: new T.Vector2(0.36, 0.36),
+    roughnessMap: tex.lecternMetal.roughnessMap,
+    roughness: 0.62,
+    metalness: 0.4,
+  });
+  lecternMat.userData.finish = 'metal';
+
+  const blueDeskMat = makePaint(0x4669ac, 0.47, 0.06, { finish: 'polymer' });
+  const enamelBlue = blueEnamel(tex);
+
+  const corridorFloor = new T.MeshStandardMaterial({
+    color: 0xe2ddd2,
+    map: tex.terrazzo.map,
+    normalMap: tex.terrazzo.normalMap,
+    normalScale: new T.Vector2(0.26, 0.26),
+    roughnessMap: tex.terrazzo.roughnessMap,
+    roughness: 0.68,
+    metalness: 0.02,
+  });
+  corridorFloor.userData.finish = 'floor';
+
+  const skywalkFloor = new T.MeshStandardMaterial({
+    color: 0xdcd9d2,
+    map: tex.worn.map,
+    normalMap: tex.worn.normalMap,
+    normalScale: new T.Vector2(0.46, 0.46),
+    roughnessMap: tex.worn.roughnessMap,
+    roughness: 0.84,
+    metalness: 0.02,
+  });
+  skywalkFloor.userData.finish = 'ground';
+
+  const officeFloor = new T.MeshStandardMaterial({
+    color: 0xe8e3d9,
+    map: tex.officeTile.map,
+    normalMap: tex.officeTile.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.officeTile.roughnessMap,
+    roughness: 0.58,
+    metalness: 0.03,
+  });
+
+  const officeDeskWood = new T.MeshStandardMaterial({
+    color: 0xc8b298,
+    map: tex.doorWood.map,
+    normalMap: tex.doorWood.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.doorWood.roughnessMap,
+    roughness: 0.66,
+    metalness: 0.02,
+  });
+  officeDeskWood.userData.finish = 'wood';
+
+  const sharedMats: SharedMats = {
+    facade: facadeMaterial(tex),
+    dampBase: baseConcreteMaterial(tex),
+    corridorFloor,
+    skywalkFloor,
+    cement: makePaint(0xd1cec4, 0.87, 0.01),
+    cementEdge: makePaint(0xaba89e, 0.78, 0.02),
+    stone: makePaint(0x615e59, 0.73, 0.1),
+    trim: makePaint(0xdadbd6, 0.37, 0.38),
+    mullion: makePaint(0x737879, 0.28, 0.46),
+    roof: makePaint(0x52687e, 0.51, 0.28),
+    darkGlass: makePaint(0x203341, 0.25, 0.32, { finish: 'pane' }),
+    whiteTile: new T.MeshStandardMaterial({ map: tex.whiteTile.map, roughness: 0.49 }),
+    officeFloor,
+    officeDeskWood,
+    frameBlue: makePaint(jambBlue, 0.54, 0.04),
+    enamelBlue,
+    lampGlow: makePaint(0xfff6df, 0.4, 0, { emissiveIntensity: 1.87 }),
+    officeSign: new T.MeshStandardMaterial({ map: tex.wingSigns[0], metalness: 0.15, roughness: 0.46 }),
+    wcSign: new T.MeshStandardMaterial({ map: tex.wingSigns[1], metalness: 0.15, roughness: 0.46 }),
+  };
+
+  // --- Tier 1: GPU-Instanced Real Classrooms (124 rooms = T1 1F×4 + T1 2F–5F×20 + T2–T5×100; 602 stays untouched!) ---
+  const canonical = createCanonicalClassroomGeos();
+  const allClassroomMats: T.Matrix4[] = [];
+  const openDoorRoomMats: T.Matrix4[] = [];
+  const perBuildingRoomMats: T.Matrix4[][] = BUILDING_SPECS.map(() => []);
+  const plaquePlacements: { x: number; y: number; z: number; label: string }[] = [];
+
+  for (const b of BUILDING_SPECS) {
+    for (let f = 0; f < BUILDING_FLOORS; f++) {
+      const fy = f * STOREY;
+      for (const room of b.rooms) {
+        // Protect 602 (T1 1F room 0) completely!
+        if (b.index === 0 && f === 0 && room.roomIdx === 0) continue;
+
+        const m = new T.Matrix4().makeTranslation(b.x, fy, room.z);
+        allClassroomMats.push(m);
+        perBuildingRoomMats[b.index].push(m);
+
+        // T1 1F rooms 1..4 already have interactive hinged doors + plaques from doors.ts
+        if (!(b.index === 0 && f === 0)) {
+          openDoorRoomMats.push(m);
+          plaquePlacements.push({
+            x: b.x + wall + 0.024,
+            y: fy + 1.66,
+            z: room.z - 2.68,
+            label: room.labelForFloor(f),
+          });
+        }
+      }
+    }
+  }
+
+  const addInstanced = (
+    geo: T.BufferGeometry,
+    mat: T.Material,
+    matrices: readonly T.Matrix4[],
+    castShadow: boolean,
+    receiveShadow: boolean,
+  ) => {
+    if (matrices.length === 0) return;
+    const im = new T.InstancedMesh(geo, mat, matrices.length);
+    for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i]);
+    im.instanceMatrix.needsUpdate = true;
+    im.castShadow = castShadow;
+    im.receiveShadow = receiveShadow;
+    im.computeBoundingSphere();
+    root.add(im);
+  };
+
+  // 8 draw calls for ALL 124 real classroom shells + fixtures + blackboards + lecterns + open blue doors!
+  addInstanced(canonical.floor, floorMat, allClassroomMats, false, true);
+  addInstanced(canonical.plaster, plasterMat, allClassroomMats, true, true);
+  addInstanced(canonical.tile, tileMat, allClassroomMats, false, true);
+  addInstanced(canonical.trim, paintVertexMat, allClassroomMats, true, true);
+  addInstanced(canonical.glass, glassMat, allClassroomMats, false, false);
+  addInstanced(canonical.tubes, tubeMat, allClassroomMats, false, false);
+  addInstanced(canonical.lectern, lecternMat, allClassroomMats, true, true);
+  addInstanced(canonical.openDoorLeaves, enamelBlue, openDoorRoomMats, true, true);
+  addInstanced(canonical.openDoorCasings, paintVertexMat, openDoorRoomMats, true, true);
+
+  // 1 draw call for all 120 pure-number room plaques!
+  if (plaquePlacements.length > 0) {
+    root.add(buildRoomPlaqueAtlasMesh(plaquePlacements));
+  }
+
+  // Per-building instanced classroom desks & chairs (5 × 2 = 10 draw calls, frustum-culled per building!)
+  for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
+    const matsList = perBuildingRoomMats[bi];
+    addInstanced(canonical.desksBlue, blueDeskMat, matsList, true, true);
+    addInstanced(canonical.desksFrame, paintVertexMat, matsList, false, true);
+  }
+
+  // --- Tier 2 & 3: All 5 Teaching Building Envelopes, Corridors, Offices, WCs & 10 Stairwells ---
+  const envelopes = new T.Group();
+  envelopes.name = 'teaching-envelopes';
+  for (const b of BUILDING_SPECS) {
+    buildBuildingEnvelope(envelopes, b, sharedMats, tex);
+  }
+
+  // --- Tier 4: All 4 Five-Story Skywalks (T1↔T2↔T3↔T4↔T5) ---
+  buildSkywalks(envelopes, sharedMats);
+
+  root.add(envelopes);
+  return root;
+}
+
+// Re-export exact building specs for debugging / QA verification
 export const TEACHING_BUILDING_LAYOUT = BUILDING_SPECS;
 export const SKYWALK_LAYOUT = SKYWALK_SPECS;
