@@ -366,8 +366,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_boy_crew_dark.glb",
     "objectPath": "worlds/school/characters/student_boy_crew_dark.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 237216,
-    "sha256": "cd6588d9e9ec6f911dedf87658a7f484482064b6e50fa24b97db96b2f6842c5b",
+    "bytes": 228808,
+    "sha256": "516f1d609fea4a370f8151e68c5a931df86f93623edadca5e657b7380a4f0fe0",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
@@ -375,8 +375,26 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_boy_medium_sage.glb",
     "objectPath": "worlds/school/characters/student_boy_medium_sage.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 327296,
-    "sha256": "99ed1aada5977edb6ec304f50f4a854eece8b4e1a3583f072bc90d617be58d69",
+    "bytes": 335412,
+    "sha256": "ed9c3809d78ff43cdf688584495f4b25f3735ad4423cd663c437a208a2779f9a",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_boy_parted_glasses_lean.glb",
+    "objectPath": "worlds/school/characters/student_boy_parted_glasses_lean.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 225792,
+    "sha256": "5949fc70fe815303c108c0a9e0419ac6fddf11b50b3da9390fa22ad7743c0a41",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_boy_polo_glancing.glb",
+    "objectPath": "worlds/school/characters/student_boy_polo_glancing.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 305396,
+    "sha256": "4095477a84fe15545d55ea5c57666919a1bb649817022c09d6da765fe577c0e7",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
@@ -384,8 +402,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_boy_short_polo.glb",
     "objectPath": "worlds/school/characters/student_boy_short_polo.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 242240,
-    "sha256": "045f4af491ff2792574739b1a941df4d0932c7d6eaf87417eee4601e4e6d0806",
+    "bytes": 230160,
+    "sha256": "e0227d02d02a04a64d48f0a8b63b0c22a11053f48893d45ef48568c7393baf32",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
@@ -393,8 +411,17 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_girl_bob_glasses.glb",
     "objectPath": "worlds/school/characters/student_girl_bob_glasses.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 270556,
-    "sha256": "a481316c4f87f03e4ab9a811982a52f00bce01e2f318201e2a3ed70e880e39e4",
+    "bytes": 267772,
+    "sha256": "01fdf85f92db16b58c90e7ad3a281a45e713a480549c02ffc7f7e5f4e93b407d",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_girl_braid_chinrest.glb",
+    "objectPath": "worlds/school/characters/student_girl_braid_chinrest.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 223704,
+    "sha256": "53b20b621da0e8ab8c0eb63abacac82dd7904a09c7daf63990ed2192892bfed1",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
@@ -402,8 +429,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_girl_long_dark.glb",
     "objectPath": "worlds/school/characters/student_girl_long_dark.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 231396,
-    "sha256": "227274f74655a1d9acba9f8a58c9cdac5040446a9ef374d2e7e3e5f519744bef",
+    "bytes": 205100,
+    "sha256": "0711f2b7d0b9d774d7b8fa158df37bf095cf0e4d56fc521628c20f1e7e53d293",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
@@ -411,8 +438,89 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/characters/student_girl_ponytail_uniform.glb",
     "objectPath": "worlds/school/characters/student_girl_ponytail_uniform.glb",
     "contentType": "model/gltf-binary",
-    "bytes": 290048,
-    "sha256": "d451ac2c5993749724e50ea449c74380b3523b8381d0c0ce86b0d06477bc89ac",
+    "bytes": 258408,
+    "sha256": "3a3755534a825d63a97c1a876ee6180366419738fd72da8417b55430cc369614",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_girl_shoulder_bob_read.glb",
+    "objectPath": "worlds/school/characters/student_girl_shoulder_bob_read.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 258608,
+    "sha256": "75d1ef0b8eb84af622c13906b600215aac6880203a2947834a4ee63107ff30bb",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/teacher_female_mid.glb",
+    "objectPath": "worlds/school/characters/teacher_female_mid.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 264492,
+    "sha256": "893388b5b49dcf5f270226e65f85863e190b961f9ad53afecf6cfccf1dc0a8e1",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/teacher_male_senior.glb",
+    "objectPath": "worlds/school/characters/teacher_male_senior.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 256888,
+    "sha256": "17aff88b64dcc0ce6780d7219573df7294a6b0425b6d613a9d752bf0077a8478",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/teacher_male_young.glb",
+    "objectPath": "worlds/school/characters/teacher_male_young.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 330236,
+    "sha256": "a15fba0572a12dab361e1bfed4e4c6ab67f3171ffd0b09069efb044252375aa4",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/walk_student_boy_crew_tee.glb",
+    "objectPath": "worlds/school/characters/walk_student_boy_crew_tee.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 242252,
+    "sha256": "0dd3ee470662d90b71c2a6b51f9d770d00155cfe3d5d7d60b492748c2f843a9a",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/walk_student_boy_polo_glasses.glb",
+    "objectPath": "worlds/school/characters/walk_student_boy_polo_glasses.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 230288,
+    "sha256": "baa8c961a8364c462d7c7617ce828a17bbb80f8f34866380b5dc7724580b8ad6",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/walk_student_girl_bob_glasses.glb",
+    "objectPath": "worlds/school/characters/walk_student_girl_bob_glasses.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 246280,
+    "sha256": "27a21fbb23ff1119c6e48641c20ce5a5a9c9a9488ea013f0be81b3265e4456e4",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/walk_student_girl_long.glb",
+    "objectPath": "worlds/school/characters/walk_student_girl_long.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 220056,
+    "sha256": "8561364c803f82cb823821699a05fc56c1010893b34089c402e0e616e8b88862",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/walk_student_girl_ponytail.glb",
+    "objectPath": "worlds/school/characters/walk_student_girl_ponytail.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 259504,
+    "sha256": "2b0ecdaa6a97d35c434fb4f050abbef310485877676e3489934e8236dc398f70",
     "scope": "world:school",
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
