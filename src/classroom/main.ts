@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { buildArchitecture } from './architecture';
 import { ClassroomAudio } from './audio';
-import { DAYTIME_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
+import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls } from './controls';
 import { buildDoors } from './doors';
+import { lakeSurface } from './campus';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
 import { createOpticsPipeline, createSunlitDust } from './optics';
@@ -29,7 +30,12 @@ declare global {
       toggleDoor: (id: string) => string;
       standUp: () => void;
       sitDown: () => void;
-      testWalkCollision: (fromX: number, fromZ: number, toX: number, toZ: number) => {
+      testWalkCollision: (
+        fromX: number,
+        fromZ: number,
+        toX: number,
+        toZ: number,
+      ) => {
         finalX: number;
         finalZ: number;
         blocked: boolean;
@@ -68,7 +74,10 @@ async function boot(): Promise<void> {
 
   // 1. Load real Poly Haven CC0 PBR textures & offline 3-bounce path-traced irradiance probes in parallel
   setProgress(28);
-  const [textures, probeField] = await Promise.all([loadClassroomTextures(), loadOfflineProbes()]);
+  const [textures, probeField] = await Promise.all([
+    loadClassroomTextures(),
+    loadOfflineProbes(),
+  ]);
   setProgress(54);
 
   // 2. Build classroom architecture, furniture, doors & Qingyang campus exterior
@@ -80,20 +89,26 @@ async function boot(): Promise<void> {
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
   const staticWorld = new T.Group();
-  staticWorld.add(arch.staticGroup, furn.staticGroup, ext.staticGroup);
+  staticWorld.add(furn.staticGroup);
+  const shell=batchStaticGroup(arch.staticGroup);
+  const teaching = batchStaticGroup(ext.staticGroup);
+  const grounds = batchStaticGroup(ext.site);
+  const lake = lakeSurface(textures, ext.foliageUniforms.time, ext.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 });
+  lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
-  scene.add(batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh);
+  scene.add(shell,batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
   setProgress(70);
 
   // 3. Inject offline 3-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
-  const radianceUniforms = injectClassroomRadiance(scene, probeField, textures.patinaNoise);
+  const radianceUniforms = injectClassroomRadiance(scene, probeField, textures.patinaNoise, textures.weathering);
 
   // 4. Primary afternoon directional sun light with live high-resolution PCF shadow map
   //    A shared fixed light-space frustum lets us reuse the map across camera poses.
   const sun = new T.DirectionalLight(DAYTIME_PRESET.sunColor, DAYTIME_PRESET.sunIntensity);
   sun.position.copy(DAYTIME_PRESET.sunDir).multiplyScalar(28);
-  sun.target.position.set(0.5, 1.0, 0.0);
+  sun.target.position.set(0.0, 1.0, 0.0);
+  sun.position.add(sun.target.position);
   sun.castShadow = true;
   const maxTex = renderer.capabilities.maxTextureSize;
   const shadowSize = Math.min(2048, maxTex);
@@ -107,15 +122,16 @@ async function boot(): Promise<void> {
     far: 52,
   });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = 0.018;
-  sun.shadow.bias = -0.00018;
+  sun.shadow.normalBias = 0.008;
+  sun.shadow.bias = -0.000065;
   sun.shadow.radius = 2.25;
   scene.add(sun, sun.target);
   // Diffuse skylight and fill from the banks of fluorescent tubes.
-  const windowLight = new T.DirectionalLight(0xfff6ec, 0.64);
+  const windowLight = new T.DirectionalLight(0xfff6ec, 0.19);
   windowLight.position.set(-5, 3.6, -1.5);
   scene.add(windowLight);
-  scene.add(new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.49));
+  const ambient = new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.28);
+  scene.add(ambient);
 
   // 5. Capture real interior PMREM environment reflection probe via CubeCamera
   //    Gives glazed white tiles, lacquered desks, window glass & blackboard screen authentic reflections!
@@ -134,12 +150,29 @@ async function boot(): Promise<void> {
   scene.environmentIntensity = 0;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  cubeCam.update(renderer, scene);
-  const envRT = pmrem.fromCubemap(cubeRT.texture);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.85;
-  cubeRT.dispose();
-  pmrem.dispose();
+  const environments = new Map<string, T.Texture>();
+  let moment = DAYTIME_PRESET;
+  let outdoor = false;
+  function frameShadow(x: number, z: number) {
+    const range = outdoor ? 37 : 9.1;
+    Object.assign(sun.shadow.camera, {
+      left: -range,
+      right: range,
+      top: range,
+      bottom: -range,
+      near: 1,
+      far: outdoor ? 182 : 59,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = outdoor ? 0.042 : 0.008;
+    sun.shadow.bias = outdoor ? -0.00024 : -0.000065;
+    sun.target.position.set(outdoor ? x : 0, 1, outdoor ? z : 0);
+    sun.position
+      .copy(moment.sunDir)
+      .multiplyScalar(outdoor ? 88 : 28)
+      .add(sun.target.position);
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   // 6. Sunlit floating dust motes & Koenji-grade HDR optical post-processing pipeline
   const updateDust = createSunlitDust(scene, sun);
@@ -156,18 +189,69 @@ async function boot(): Promise<void> {
     optics.resize(window.innerWidth, window.innerHeight);
   });
 
+  const timeButton = document.querySelector<HTMLButtonElement>('#btn-time')!;
+  let duskField:T.Data3DTexture|undefined;
+  const setTime = async(dusk: boolean) => {
+    if(dusk&&!duskField){
+      timeButton.disabled=true;
+      try{duskField=await loadOfflineProbes('dusk');}
+      finally{timeButton.disabled=false;}
+    }
+    moment = dusk ? DUSK_PRESET : DAYTIME_PRESET;
+    const sky = ext.skyMesh.material.uniforms;
+    sky.panorama.value = textures.sky[Number(dusk)];
+    sky.dusk.value = Number(dusk);
+    sky.uSunDir.value.copy(moment.sunDir);
+    sky.uSkyTop.value.copy(moment.skyTop);
+    sky.uSkyHorizon.value.copy(moment.skyHorizon);
+    scene.fog = new T.FogExp2(moment.fogColor, moment.fogDensity);
+    radianceUniforms.uProbeField.value = dusk ? duskField! : probeField;
+    radianceUniforms.uDusk.value = Number(dusk);
+    sun.color.copy(moment.sunColor);
+    sun.intensity = moment.sunIntensity;
+    ambient.intensity = dusk ? 0.12 : 0.28;
+    windowLight.intensity = dusk ? 0.06 : 0.19;
+    optics.light(moment);
+    if (!environments.has(moment.id)) {
+      const old = outdoor;
+      const visible = [lake, batchedWorld, furn.dynamicGroup, doorsBuild.group].map((o) => o.visible);
+      outdoor = false;
+      frameShadow(0, 0);
+      lake.visible = false;
+      batchedWorld.visible = furn.dynamicGroup.visible = doorsBuild.group.visible = true;
+      scene.environment = null;
+      cubeCam.update(renderer, scene);
+      environments.set(moment.id, pmrem.fromCubemap(cubeRT.texture).texture);
+      [lake, batchedWorld, furn.dynamicGroup, doorsBuild.group].forEach((o, i) => (o.visible = visible[i]));
+      outdoor = old;
+      if (environments.size === 2) {
+        cubeRT.dispose();
+        pmrem.dispose();
+      }
+    }
+    scene.environment = environments.get(moment.id)!;
+    scene.environmentIntensity = dusk ? 1.09 : 0.72;
+    frameShadow(camera.position.x, camera.position.z);
+    timeButton.textContent = dusk ? '白天' : '傍晚';
+    timeButton.setAttribute('aria-pressed', String(dusk));
+    document.querySelector('#place-tag span:last-child')!.textContent = '青阳中学 602 · ' + (dusk ? '傍晚' : '白天');
+  };
+  timeButton.onclick = () => setTime(moment.id !== 'dusk');
+  await setTime(new URLSearchParams(location.search).get('time') === 'dusk');
+
   const view = document.getElementById('btn-view')!;
   const rear = () => {
     controls.setPose(REAR_VIEW.x, REAR_VIEW.z, REAR_VIEW.yaw, REAR_VIEW.pitch);
   };
   const switchView = () => {
     if (controls.isSeated()) rear();
-    else controls.setPose(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ,
-      PLAYER_SEAT.initialYaw, PLAYER_SEAT.initialPitch, true);
+    else controls.setPose(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ, PLAYER_SEAT.initialYaw, PLAYER_SEAT.initialPitch, true);
   };
   view.onclick = rear;
-  window.addEventListener('keydown', e => {
-    if (!e.repeat && !e.metaKey && !e.ctrlKey && e.code === 'KeyV') switchView();
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey) return;
+    if (e.code === 'KeyV') switchView();
+    if (e.code === 'KeyT') timeButton.click();
   });
   if (new URLSearchParams(location.search).get('view') !== 'desk') rear();
 
@@ -216,17 +300,12 @@ async function boot(): Promise<void> {
       f.angle = (f.angle + f.speed * dt) % (Math.PI * 2);
       f.rotor.rotation.y = f.angle;
     }
-    radianceUniforms.uFanAngles.value.set(
-      furn.fans[0].angle,
-      furn.fans[1].angle,
-      furn.fans[2].angle,
-      furn.fans[3].angle,
-    );
+    radianceUniforms.uFanAngles.value.set(furn.fans[0].angle, furn.fans[1].angle, furn.fans[2].angle, furn.fans[3].angle);
 
     for (const move of furn.motions) move(elapsed);
 
     // Live wall clock hands
-    const simSec = clockBaseSeconds + elapsed;
+    const simSec = clockBaseSeconds + elapsed + (moment.id === 'dusk' ? 9000 : 0);
     const sec = simSec % 60;
     const min = (simSec / 60) % 60;
     const hr = (simSec / 3600) % 12;
@@ -248,7 +327,7 @@ async function boot(): Promise<void> {
     }
 
     // Update on every door movement, and sample fan/head shadows at up to 12 Hz.
-    lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= 1 / 12);
+    lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= (outdoor ? 0.55 : 0.17));
     if (lastFrameHadShadow) {
       renderer.shadowMap.needsUpdate = true;
       shadowAge = 0;
@@ -257,6 +336,14 @@ async function boot(): Promise<void> {
     // Update first-person controls, spatial audio & dust motes
     controls.update(dt, elapsed);
     const p = controls.getPosition();
+    const outside = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
+    if (outdoor !== outside || (outside && Math.hypot(p.x - sun.target.position.x, p.z - sun.target.position.z) > 9)) {
+      outdoor = outside;
+      frameShadow(p.x, p.z);
+    }
+    const roomVisible = Math.abs(p.x) < 20 && Math.abs(p.z) < 15;
+    batchedWorld.visible = furn.dynamicGroup.visible = doorsBuild.group.visible = roomVisible;
+    lake.visible = p.z > 18;
     audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen);
     updateDust(elapsed);
 
@@ -299,7 +386,7 @@ async function boot(): Promise<void> {
     sitDown: () => controls.sitDown(),
     testWalkCollision(fromX, fromZ, toX, toZ) {
       controls.setPose(fromX, fromZ, 0, 0, false);
-      const steps = 40;
+      const steps = Math.max(40, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.12));
       const dx = (toX - fromX) / steps;
       const dz = (toZ - fromZ) / steps;
       let cx = fromX;

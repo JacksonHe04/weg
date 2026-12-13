@@ -142,10 +142,10 @@ export class ClassroomAudio {
       const d2 = (playerX - f.x) ** 2 + (playerZ - f.z) ** 2;
       if (d2 < minFanDist2) minFanDist2 = d2;
     }
-    const inCorridor = playerX > ROOM.halfW + 0.1;
+    const outside = Math.abs(playerX) > ROOM.halfW + 0.1 || Math.abs(playerZ)>ROOM.halfL;
 
     // Fan audible in room, softly attenuated outside in corridor (louder if door is open!)
-    const roomGain = inCorridor ? 0.16 + 0.22 * doorOpenAmount : 0.82 / (1 + minFanDist2 * 0.06);
+    const roomGain = (outside ? .19+.39*doorOpenAmount : .82)/(1+minFanDist2*.06);
     this.fanBus?.gain.setTargetAtTime(roomGain, now, 0.08);
 
     // Phase-locked rhythmic blade whoosh (3 blades per revolution)
@@ -154,13 +154,13 @@ export class ClassroomAudio {
     this.fanFilter?.frequency.setTargetAtTime(165 + 48 * bladePulse, now, 0.03);
 
     // Breeze gets brighter near south windows or out on the open corridor
-    const nearSouthWin = Math.max(0, 1 - (playerX + ROOM.halfW) / 4.0);
-    const breezeVol = inCorridor ? 0.92 : 0.34 + 0.36 * nearSouthWin + 0.18 * doorOpenAmount;
+    const nearSouthWin = Math.max(0, 1 - Math.abs(playerX + ROOM.halfW) / 4.0);
+    const breezeVol = outside ? 0.92 : 0.34 + 0.36 * nearSouthWin + 0.18 * doorOpenAmount;
     this.breezeBus?.gain.setTargetAtTime(breezeVol, now, 0.12);
 
     // Occasional gentle campus birdsong outside
     if (now >= this.nextBirdAt) {
-      this.playBirdChirp(inCorridor ? 0.022 : 0.011 + 0.007 * nearSouthWin);
+      this.playBirdChirp(outside ? 0.022 : 0.011 + 0.007 * nearSouthWin);
       this.nextBirdAt = now + 4.8 + Math.random() * 8.5;
     }
   }
@@ -213,7 +213,7 @@ export class ClassroomAudio {
     const v = Math.min(speed / 1.8, 1.35);
     // Heel thud + terrazzo sole tap (slightly crispier in open corridor)
     this.burst(190, 0, 0.28 * v, 0.11, 2.2);
-    this.burst(inCorridor ? 2400 : 1550, 0.012, (inCorridor ? 0.13 : 0.095) * v, 0.075, 1.1);
+    this.burst(outside ? 2400 : 1550, 0.012, (outside ? 0.13 : 0.095) * v, 0.075, 1.1);
   }
 
   playChairScrape(): void {

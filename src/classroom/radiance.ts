@@ -8,12 +8,14 @@ export interface RadianceUniforms {
   uGridSpacing: { value: T.Vector3 };
   uPatina: { value: T.Texture };
   uFanAngles: { value: T.Vector4 };
+  uDusk:{value:number};
+  uWear:{value:T.Texture};
 }
 
-export async function loadOfflineProbes(): Promise<T.Data3DTexture> {
+export async function loadOfflineProbes(moment="daylight"): Promise<T.Data3DTexture> {
   const { cells } = PROBE_GRID;
   const expected = cells.x * cells.y * cells.z * 24;
-  const url = `${import.meta.env.BASE_URL}classroom/daylight-probes.bin`;
+  const url = `${import.meta.env.BASE_URL}classroom/${moment}-probes.bin`;
   const resp = await fetch(url);
   if (!resp.ok) {
     throw new Error(`Failed to load offline irradiance probes (${resp.status}): ${url}`);
@@ -38,6 +40,8 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform vec3 uGridSize;
   uniform vec3 uGridSpacing;
   uniform sampler2D uPatina;
+  uniform sampler2D uWear;
+  uniform float uDusk;
   uniform vec4 uFanAngles;
 
   vec3 sampleProbeLobe(vec3 uv, float face) {
@@ -71,7 +75,7 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float outZ = max(smoothstep(0.0, 0.85, uGridMin.z - p.z), smoothstep(0.0, 0.85, p.z - gridMax.z));
     float outdoors = clamp(outX + outY + outZ, 0.0, 1.0);
 
-    vec3 indoor = sampleIrradiance(p, n);
+    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.84,.87,.90),vec3(.67,.55,.49),uDusk);
     // Nearest fluorescent bank lights the upper plaster and the desks below.
     vec2 d = p.xz - clamp(round((p.xz-vec2(0.0,.1))/vec2(2.46,2.95)), -1.0,1.0)
       * vec2(2.46,2.95) - vec2(0.0,.1);
@@ -92,6 +96,12 @@ const PROBE_FIELD_GLSL = /* glsl */ `
 
     // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
     vec3 exterior = mix(vec3(0.42, 0.44, 0.38), vec3(0.78, 0.94, 1.18), n.y * 0.5 + 0.5);
+    float arcade=step(3.79,p.x)*step(p.x,10.82)*step(abs(p.z+32.),45.)*step(p.y,18.9);
+    exterior*=mix(vec3(.65,.68,.71),vec3(.41,.39,.42),uDusk)*(1.-.62*arcade);
+    float nearWindow=1.-smoothstep(-3.55,1.33,p.x);
+    indoor+=vec3(.081,.086,.089)*nearWindow*(.66-.34*n.x);
+    indoor*=1.-.21*uDusk;
+    indoor+=uDusk*vec3(.055,.027,.009)*(.75-.25*n.x);
     return 3.14159265 * mix(indoor, exterior, outdoors);
   }
 `;
@@ -146,8 +156,16 @@ const PLASTER_PATINA_GLSL = /* glsl */ `
   vec2 pst = absNW.y > 0.65 ? vWorldPos.xz : vec2(absNW.x > 0.65 ? vWorldPos.z : vWorldPos.x, vWorldPos.y);
   float pMacro = texture2D(uPatina, pst * 0.22).r;
   float pMicro = texture2D(uPatina, pst * 1.35).g;
-  float cornerShadow = smoothstep(3.15, 3.6, vWorldPos.y) * 0.06;
-  diffuseColor.rgb = min(vec3(0.95), mix(diffuseColor.rgb,vec3(.69),.62) * 1.06 * (0.94 + 0.11 * pMacro + 0.03 * (pMicro - 0.5)) * (1.0 - cornerShadow));
+  vec3 wear=texture2D(uWear,pst*.245+vec2(.32,.16)).rgb;
+  float chips=texture2D(uWear,pst*vec2(.81,.38)).r;
+  float edge=max(smoothstep(3.20,3.62,abs(vWorldPos.x)),smoothstep(4.21,4.62,abs(vWorldPos.z)));
+  float top=smoothstep(2.96,3.59,vWorldPos.y);
+  float drains=texture2D(uPatina,pst*vec2(1.22,.087)).r;
+  float dirt=.37*edge*top+.28*(1.-smoothstep(1.22,1.68,vWorldPos.y))+.31*max(0.,drains-.49);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.608,.547),.33);
+  diffuseColor.rgb*=.75+.36*pMacro+.11*(pMicro-.5)+.18*chips;
+  diffuseColor.rgb=mix(diffuseColor.rgb,wear*vec3(1.24,1.11,1.01),.07+dirt*.47);
+  diffuseColor.rgb*=1.-.46*dirt;
   roughnessFactor = clamp(roughnessFactor + 0.05 * (0.5 - pMacro), 0.74, 0.98);
 `;
 
@@ -157,7 +175,9 @@ const TILE_PATINA_GLSL = /* glsl */ `
   float tWear = texture2D(uPatina, tst * 0.65).r;
   // Subtle lower baseboard scuffing near floor
   float kickScuff = 1.0 - smoothstep(0.08, 0.36, vWorldPos.y);
-  diffuseColor.rgb *= (0.97 + 0.05 * tWear) * (1.0 - kickScuff * 0.08);
+  float grime = texture2D(uWear,tst*.711).r;
+  diffuseColor.rgb *= (.88+.12*tWear+grime*.23)*(1.-kickScuff*.37);
+  diffuseColor.rgb*=mix(vec3(.94,.839,.715),vec3(1.),smoothstep(.05,.35+kickScuff*.23,grime));
   roughnessFactor = clamp(roughnessFactor + kickScuff * 0.12, 0.12, 0.94);
 `;
 
@@ -165,6 +185,7 @@ export function injectClassroomRadiance(
   root: T.Object3D,
   probeField: T.Data3DTexture,
   patinaNoise: T.Texture,
+  wear:T.Texture,
 ): RadianceUniforms {
   const uniforms: RadianceUniforms = {
     uProbeField: { value: probeField },
@@ -172,6 +193,7 @@ export function injectClassroomRadiance(
     uGridSize: { value: PROBE_GRID.cells.clone() },
     uGridSpacing: { value: PROBE_GRID.spacing.clone() },
     uPatina: { value: patinaNoise },
+    uWear:{value:wear},uDusk:{value:0},
     uFanAngles: { value: new T.Vector4(0, 0, 0, 0) },
   };
 
@@ -229,20 +251,40 @@ export function injectClassroomRadiance(
         else if (finish === 'tile') patinaCode = TILE_PATINA_GLSL;
 
         if (finish === 'facade') patinaCode = `
-          float y = mod(vWorldPos.y+.78,3.85);
-          float recess = smoothstep(19.48,20.84,vWorldPos.x);
-          float shade = smoothstep(.22,3.78,y);
-          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.74),.56)
-            * (1.0-recess*(.51+shade*.35)) * (.91+.1*texture2D(uPatina,vWorldPos.zy*.4).r);`;
+          vec3 wn=abs(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
+          vec2 uvWall=vec2(wn.x>.6?vWorldPos.z:vWorldPos.x,vWorldPos.y);
+          float y=mod(vWorldPos.y+.02,3.78);
+          float streak=texture2D(uPatina,uvWall*vec2(.39,.041)).r;
+          float stain=texture2D(uWear,uvWall*.19).r;
+          float nearSlab=smoothstep(2.61,3.79,y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.675,.665,.61),.33);
+          diffuseColor.rgb*=.75+.23*streak+.34*stain;
+          diffuseColor.rgb*=1.-nearSlab*.28-.19*(1.-smoothstep(.0,.77,vWorldPos.y));`;
+        if(finish==='wood')patinaCode=`
+          diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(.001)),vec3(.69)) * vec3(1.23,1.07,.95);
+          roughnessFactor=clamp(roughnessFactor+.16,.27,.77);`;
+        if(finish==='paint') patinaCode=`
+          if(vPaintBRDF.x>.785&&vPaintBRDF.y<.02){
+            vec2 weaveUV=vec2(vWorldPos.x+vWorldPos.z*.65,vWorldPos.y);
+            vec2 fibre=texture2D(uPatina,weaveUV*5.).rg;
+            diffuseColor.rgb*=.833+.29*fibre.x+.082*fibre.y;
+            roughnessFactor=clamp(roughnessFactor+fibre.g*.082,.53,.97);
+          }`;
+        if(finish==='meadow')patinaCode=`
+          vec3 earth=texture2D(uWear,vWorldPos.xz*.123).rgb;
+          vec2 patchiness=texture2D(uPatina,vWorldPos.xz*.037).rg;
+          diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.68,.61,.46),earth*vec3(.617,.664,.35),.21+.5*patchiness.x);
+          diffuseColor.rgb*=.36+.93*patchiness.y;`;
         if (finish === 'canopy') patinaCode = `
           float crown = smoothstep(.36,4.1,vWorldPos.y);
           diffuseColor.rgb *= mix(vec3(.43,.48,.51),vec3(1.04,1.04,.85),crown);
           roughnessFactor = .92;`;
         if (finish === 'ground') patinaCode = `
-          float shade = smoothstep(4.2,10.6,vWorldPos.x)*(1.-smoothstep(15.,20.,vWorldPos.x));
-          float mottling = texture2D(uPatina,vWorldPos.xz*.18).r;
-          diffuseColor.rgb *= mix(.51, .64+.53*mottling,shade);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb,vec3(.29,.61,.1))),.33);`;
+          float grain=texture2D(uPatina,vWorldPos.xz*.11).r;
+          vec3 stain=texture2D(uWear,vWorldPos.xz*.133).rgb;
+          diffuseColor.rgb*=.68+.46*grain+.44*stain;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),.225);
+          roughnessFactor=mix(roughnessFactor,.28,smoothstep(.55,.89,grain));`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +

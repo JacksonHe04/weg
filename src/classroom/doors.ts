@@ -34,8 +34,8 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
 
   const frameMat = makePaint(0xaa825b, 0.52, 0.04);
   const doorWoodMat = new T.MeshPhysicalMaterial({
-    color: 0xf4d7b9,
-    map: tex.doorWood.map,
+    color: 0xc69d72,
+    map: tex.deskWood.map,
     normalMap: tex.doorWood.normalMap,
     normalScale: new T.Vector2(0.38, 0.38),
     roughnessMap: tex.doorWood.roughnessMap,

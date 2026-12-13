@@ -78,12 +78,12 @@ const SHAFTS_FRAG = /* glsl */ `
     vec3 dirW = normalize(rayW);
     vec3 camPos = uCamWorld[3].xyz;
 
-    vec3 stepW = dirW * (maxDist / 16.0);
-    float jitter = hash12(gl_FragCoord.xy);
+    vec3 stepW = dirW * (maxDist / 26.0);
+    float jitter = fract(hash12(gl_FragCoord.xy)*5.237);
     vec3 sampleW = camPos + stepW * jitter;
 
     float lit = 0.0;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 26; i++) {
       // Confine dust-shaft scattering predominantly to the classroom interior volume
       float inRoom =
         step(${(-ROOM.halfW - 0.1).toFixed(2)}, sampleW.x) *
@@ -104,7 +104,7 @@ const SHAFTS_FRAG = /* glsl */ `
 
     float mu = max(0.0, dot(dirW, uSunDir));
     float mie = 0.45 + 1.25 / (0.13 + (1.0 - mu) * (1.0 - mu) * 4.5);
-    float density = (lit / 16.0) * maxDist * 0.0115 * mie * uShaftStrength;
+    float density = (lit / 26.0) * maxDist * 0.0115 * mie * uShaftStrength;
     vec3 beamCol = vec3(1.0, 0.89, 0.68) * min(density, 0.48);
     gl_FragColor = vec4(beamCol, 1.0);
   }
@@ -147,6 +147,26 @@ const FILM_FRAG = /* glsl */ `
   uniform sampler2D uBlur4;
   uniform float uTime;
   uniform float uExposure;
+  uniform vec3 uSunScreen;
+  uniform float uDusk;
+  // Estimate visible area of the sun through muntins, moving blades and leaves.
+  vec3 veilingGlare(){
+    vec2 centre=uSunScreen.xy;
+    if(uSunScreen.z<.1||max(abs(centre.x-.5),abs(centre.y-.5))>.501)return vec3(0.);
+    vec2 delta=(vUv-centre)*vec2(uPx.y/uPx.x,1.);
+    float d2=dot(delta,delta);
+    float open=0.;
+    for(int i=0;i<7;i++){
+      float a=2.39996*float(i);
+      vec2 tap=centre+vec2(cos(a),sin(a))*.004*sqrt(float(i));
+      open+=step(.999992,textureLod(uDepthTex,tap,0.).r);
+    }
+    vec2 ghost=(vUv-.5)+.515*(centre-.5);
+    float halo=.011/(.004+d2)+.17*exp(-1.52*d2);
+    float flare=.17*exp(-220.*dot(ghost,ghost));
+    float streak=exp(-abs(delta.y)*215.-abs(delta.x)*7.);
+    return open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
+  }
 
   vec3 filmicShoulder(vec3 x) {
     x = max(x - vec3(0.003), vec3(0.0));
@@ -181,18 +201,22 @@ const FILM_FRAG = /* glsl */ `
       0.20 * texture2D(uBlur2, vUv).rgb +
       0.24 * texture2D(uBlur3, vUv).rgb +
       0.26 * texture2D(uBlur4, vUv).rgb;
-    vec3 beams = texture2D(uBeams, vUv).rgb;
+    // Average jitter in the low-resolution volume before composing the shafts.
+    vec2 span=3.23*uPx;
+    vec3 beams=texture2D(uBeams,vUv).rgb*.24;
+    beams+=.19*(texture2D(uBeams,vUv+span).rgb+texture2D(uBeams,vUv-span).rgb+
+      texture2D(uBeams,vUv+vec2(span.x,-span.y)).rgb+texture2D(uBeams,vUv+vec2(-span.x,span.y)).rgb);
 
-    col += bloom * 0.095 + beams;
+    col += bloom * mix(.139,.242,uDusk) + beams * mix(vec3(.92,.91,.9),vec3(1.,.557,.24),uDusk)+veilingGlare();
     // Gentle optical vignette
     col *= 1.0 - 0.08 * r2 - 0.085*r2*r2;
 
     vec3 film = filmicShoulder(col * uExposure);
     float luma = dot(film, vec3(0.23, 0.69, 0.08));
     // Subtle nostalgic Chinese youth-film split tone: cool-teal shadow air, warm golden afternoon mid/highs
-    film = mix(vec3(luma), film, 0.96);
+    film = mix(vec3(luma), film, mix(.925,.877,uDusk));
     film += vec3(0.001, 0.004, 0.007) * (1.0 - smoothstep(0.0, 0.3, luma));
-    film *= mix(vec3(0.985, 0.995, 1.015), vec3(1.018, 1.004, 0.982), smoothstep(0.18, 0.78, luma));
+    film *= mix(vec3(0.948, 1.012, 1.061), vec3(1.035, 1.009, 0.945), smoothstep(0.18, 0.78, luma));
 
     gl_FragColor = vec4(max(film, vec3(0.0)), 1.0);
     #include <colorspace_fragment>
@@ -204,6 +228,7 @@ const FILM_FRAG = /* glsl */ `
 `;
 
 export interface OpticsPipeline {
+  light:(moment: typeof DAYTIME_PRESET)=>void;
   resize: (cssW: number, cssH: number) => void;
   render: (time: number) => void;
   getSceneRenderInfo: () => { calls: number; triangles: number };
@@ -258,11 +283,12 @@ export function createOpticsPipeline(
   const shadowTexUniform = { value: sun.shadow.map ? sun.shadow.map.depthTexture : null };
   const worldToSunUniform = { value: sun.shadow.matrix };
 
+  const strength={value:DAYTIME_PRESET.shaftStrength};
   const shaftsQuad = makeQuad(SHAFTS_FRAG, {
     ...commonUniforms,
     uShadowTex: shadowTexUniform,
     uWorldToSun: worldToSunUniform,
-    uShaftStrength: { value: DAYTIME_PRESET.shaftStrength },
+    uShaftStrength: strength,
   });
 
   const downUniforms = {
@@ -272,7 +298,10 @@ export function createOpticsPipeline(
   };
   const downQuad = makeQuad(DOWNSAMPLE_FRAG, downUniforms);
 
+  const sunScreen=new T.Vector3();
   const filmUniforms = {
+    uSunScreen:{value:sunScreen},
+    uDusk:{value:0},
     ...commonUniforms,
     uPx: { value: px },
     uSceneHDR: { value: hdrTarget.texture },
@@ -291,6 +320,12 @@ export function createOpticsPipeline(
   let lastSceneTriangles = 0;
 
   return {
+    light(moment:typeof DAYTIME_PRESET){
+      filmUniforms.uDusk.value=moment.id==='dusk'?1:0;
+      filmUniforms.uExposure.value=moment.exposure;
+      commonUniforms.uSunDir.value.copy(moment.sunDir);
+      strength.value=moment.shaftStrength;
+    },
     resize(cssW: number, cssH: number) {
       const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1382400 / Math.max(1, cssW * cssH)));
       const w = Math.max(2, Math.ceil(cssW * dpr));
@@ -309,6 +344,10 @@ export function createOpticsPipeline(
       // 1. Main HDR scene pass (updates dynamic shadow map for ceiling fans & doors)
       renderer.setRenderTarget(hdrTarget);
       renderer.render(scene, camera);
+      sunScreen.copy(commonUniforms.uSunDir.value).transformDirection(camera.matrixWorldInverse);
+      const facing=-sunScreen.z;
+      sunScreen.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5);
+      sunScreen.z=facing;
       lastSceneCalls = renderer.info.render.calls;
       lastSceneTriangles = renderer.info.render.triangles;
 
@@ -422,11 +461,12 @@ export function createSunlitDust(scene: T.Scene, sun: T.DirectionalLight): (t: n
   });
 
   const points = new T.Points(geo, mat);
-  points.frustumCulled = false;
+  points.frustumCulled = true;
   scene.add(points);
 
   return (t: number) => {
     timeUniform.value = t;
+    mat.uniforms.uSunDir.value.subVectors(sun.position,sun.target.position).normalize();
     if (sun.shadow.map?.depthTexture && sunDepthUniform.value !== sun.shadow.map.depthTexture) {
       sunDepthUniform.value = sun.shadow.map.depthTexture;
     }
