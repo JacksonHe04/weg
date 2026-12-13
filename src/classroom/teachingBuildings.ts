@@ -1,4 +1,13 @@
 import * as T from 'three';
+import {
+  clearBuildingInteractionRegistry,
+  isCurtainOpen,
+  isFloor5Unlocked,
+  registerCurtain,
+  registerFloor5Lock,
+  registerTerraceWindow,
+  registerTroughWater,
+} from './buildingInteractions';
 import { CORRIDOR_WINDOW, DESK_LAYOUT, DOOR_SPECS, NORTH_WINDOWS, ROOM } from './constants';
 import { blueEnamel, jambBlue } from './doors';
 import { addBox, addRod, makePaint } from './parts';
@@ -13,7 +22,6 @@ import {
   landingX,
   links,
   northern,
-  office as t1OfficeWidth,
   parapet,
   stairFront,
   stairWidth,
@@ -37,6 +45,10 @@ const STAIR_MID_H = STAIR_PITCH * STAIR_FIRST_STEPS;
 const STAIR_HALF = stairWidth * 0.5;
 const STAIR_BEND = landingX - flightRun;
 
+const RESTROOM_W = 3.7;
+const RESTROOM_DOOR_W = 2.05;
+const RESTROOM_DOOR_H = 2.15;
+
 export interface BuildingObstacle {
   x: number;
   z: number;
@@ -48,30 +60,47 @@ export interface BuildingObstacle {
 interface LayeredObstacle extends BuildingObstacle {
   minY: number;
   maxY: number;
+  /** Optional dynamic gate/curtain guard; obstacle is skipped once open/unlocked */
+  curtainId?: string;
+  floor5LockBuilding?: number;
 }
 
-interface RoomSlot {
-  /** 0 = 2nd from east (602 on T1), 1 = eastmost (601 on T1), 2..4 = west rooms */
-  roomIdx: number;
+export interface FloorRoomSpec {
+  /** Logical slot index on this floor: 0=E2(602), 1=E1(601), 2=W1, 3=W2, 4=W3, 5=W4(1F only) */
+  slotIdx: number;
   z: number;
-  labelForFloor: (floor: number) => string;
+  /** Pure numeric class label (e.g. "601", "507", "415") or null for unnumbered empty classrooms */
+  label: string | null;
+  /** True for unnumbered empty classrooms (3F west x2, 4F west x1, all 5F rooms, and T4/T5 spare rooms) */
+  empty: boolean;
 }
 
 interface TeachingBuildingSpec {
   index: number;
   code: string;
   name: string;
+  /** Grade prefix for T1=6 (高三), T2=5 (高二), T3=4 (高一); null for T4/T5 */
+  gradePrefix: number | null;
   x: number;
   zCenter: number;
   zEast: number;
-  zWest: number;
+  /** 1F west end (full 90m, includes 6th classroom X06) */
+  zWest1F: number;
+  /** 2F–5F stepped-back west end (1 classroom bay narrower; roof of X06 becomes 2F outdoor terrace!) */
+  zWestUpper: number;
   eastStairZ: number;
-  westStairZ: number;
   breezeway: readonly [number, number];
   eastOffice: readonly [number, number];
   westOffice: readonly [number, number];
-  wc: readonly [number, number];
-  rooms: readonly RoomSlot[];
+  /** East -> West: Men's Restroom first, then Women's Restroom */
+  mensRestroom: readonly [number, number];
+  womensRestroom: readonly [number, number];
+  /** Two 1x standard teacher offices on 2F directly west of Women's Restroom */
+  westOffices2F: readonly [readonly [number, number], readonly [number, number]];
+  /** 2F outdoor concrete terrace directly atop 1F's 6th classroom X06 */
+  terrace2F: readonly [number, number];
+  /** Per-floor classroom layouts (index 0..4 for 1F..5F) */
+  roomsByFloor: readonly (readonly FloorRoomSpec[])[];
   southLinkIdx: number | null;
   northLinkIdx: number | null;
 }
@@ -86,15 +115,11 @@ interface SkywalkSpec {
 }
 
 const BUILDING_NAMES = ['格物楼', '致知楼', '诚意楼', '正心楼', '修身楼'] as const;
+const GRADE_PREFIXES: readonly (number | null)[] = [6, 5, 4, null, null];
 
-function makeRoomLabel(buildingIndex: number, floor: number, roomOrder: number): string {
-  // T1 (格物楼) keeps iconic 601..605 on 1F, and 611..615 / 621..625 / 631..635 / 641..645 on 2F–5F.
-  // T2–T5 use clean 3-digit pure numbers: T2 = 201..245, T3 = 301..345, T4 = 401..445, T5 = 501..545.
-  if (buildingIndex === 0) {
-    return String(600 + floor * 10 + roomOrder);
-  }
-  const prefix = buildingIndex + 1;
-  return String(prefix * 100 + floor * 10 + roomOrder);
+function fmtClass(prefix: number | null, classNum: number | null): string | null {
+  if (prefix === null || classNum === null) return null;
+  return `${prefix}${String(classNum).padStart(2, '0')}`;
 }
 
 function buildSpecs(): { buildings: TeachingBuildingSpec[]; skywalks: SkywalkSpec[] } {
@@ -104,57 +129,110 @@ function buildSpecs(): { buildings: TeachingBuildingSpec[]; skywalks: SkywalkSpe
   ];
 
   const buildings: TeachingBuildingSpec[] = rawCenters.map(({ x, zCenter }, index) => {
+    const gradePrefix = GRADE_PREFIXES[index] ?? null;
     const zEast = zCenter - BUILDING_LENGTH * 0.5;
-    const zWest = zCenter + BUILDING_LENGTH * 0.5;
+    const zWest1F = zCenter + BUILDING_LENGTH * 0.5;
+    const zWestUpper = zWest1F - bay;
     const eastStairZ = zEast + STAIR_HALF;
     const endOfEastStair = zEast + stairWidth;
 
-    // Align breezeway with the outgoing north skywalk (or incoming link on T5)
     const northLinkIdx = index < links.length ? index : null;
     const southLinkIdx = index > 0 ? index - 1 : null;
     const alignLink = links[northLinkIdx ?? southLinkIdx!];
     const breezeway: readonly [number, number] = [alignLink.z0, alignLink.z1];
 
-    // Two standard classrooms east of the breezeway (on T1: roomOrder 1 = 601 at -9.68, roomOrder 2 = 602 at 0)
-    const eastRoom1Z = endOfEastStair + bay * 0.5;
-    const eastRoom0Z = endOfEastStair + bay * 1.5;
-    const eastOfficeStart = endOfEastStair + bay * 2;
-    const eastOffice: readonly [number, number] = [eastOfficeStart, breezeway[0]];
+    // East wing: 2 classroom bays immediately west of East Stairwell (T1: E1 = -9.68 [601], E2 = 0 [602])
+    const slotE1Z = endOfEastStair + bay * 0.5;
+    const slotE2Z = endOfEastStair + bay * 1.5;
+    const eastOffice: readonly [number, number] = [endOfEastStair + bay * 2, breezeway[0]];
 
-    const westOffice: readonly [number, number] = [breezeway[1], breezeway[1] + t1OfficeWidth];
-    const westClassesStart = westOffice[1];
-    const westRoom2Z = westClassesStart + bay * 0.5;
-    const westRoom3Z = westClassesStart + bay * 1.5;
+    // West wing packed cleanly to zWestUpper so 1F extends 1 extra bay to zWest1F (exact 90m stepped terrace!)
+    const w3Start = zWestUpper - bay;
+    const slotW3Z = w3Start + bay * 0.5;
+    const slotW4Z = zWestUpper + bay * 0.5; // 1F 6th classroom (X06) / 2F terrace roof!
 
-    const farWestRoomStart = zWest - bay;
-    const westRoom4Z = zWest - bay * 0.5;
-    const westStairStart = farWestRoomStart - stairWidth;
-    const westStairZ = westStairStart + STAIR_HALF;
-    const wc: readonly [number, number] = [westClassesStart + bay * 2, westStairStart];
+    const womensRestroom: readonly [number, number] = [w3Start - RESTROOM_W, w3Start];
+    const mensRestroom: readonly [number, number] = [womensRestroom[0] - RESTROOM_W, womensRestroom[0]];
 
-    const rooms: RoomSlot[] = [
-      { roomIdx: 0, z: eastRoom0Z, labelForFloor: (f) => makeRoomLabel(index, f, 2) },
-      { roomIdx: 1, z: eastRoom1Z, labelForFloor: (f) => makeRoomLabel(index, f, 1) },
-      { roomIdx: 2, z: westRoom2Z, labelForFloor: (f) => makeRoomLabel(index, f, 3) },
-      { roomIdx: 3, z: westRoom3Z, labelForFloor: (f) => makeRoomLabel(index, f, 4) },
-      { roomIdx: 4, z: westRoom4Z, labelForFloor: (f) => makeRoomLabel(index, f, 5) },
+    const slotW2End = mensRestroom[0];
+    const slotW2Z = slotW2End - bay * 0.5;
+    const slotW1Z = slotW2End - bay * 1.5;
+    const westOffice: readonly [number, number] = [breezeway[1], slotW2End - bay * 2];
+
+    const westOffices2F: readonly [readonly [number, number], readonly [number, number]] = [
+      [w3Start, w3Start + bay * 0.5],
+      [w3Start + bay * 0.5, zWestUpper],
+    ];
+    const terrace2F: readonly [number, number] = [zWestUpper, zWest1F];
+
+    // Exact floor-by-floor class numbering & empty classroom layout:
+    // 1F: 6 classrooms E->W (X01, X02, X03, X04, X05, X06)
+    // 2F: 4 classrooms E->W (X07, X08, X09, X10) + Men/Women Restrooms + 2x West Teacher Offices + Outdoor Terrace
+    // 3F: 3 numbered classrooms (X11, X12, X13) + 2 Empty Classrooms (W2 & W3)
+    // 4F: 4 numbered classrooms (X15, X16, X17, X18) + 1 Empty Classroom (W3)
+    // 5F: ALL 5 Empty Classrooms (locked behind 4F->5F stairwell iron gate!)
+    const roomsByFloor: FloorRoomSpec[][] = [
+      // 1F (6 rooms)
+      [
+        { slotIdx: 0, z: slotE2Z, label: fmtClass(gradePrefix, 2), empty: false },
+        { slotIdx: 1, z: slotE1Z, label: fmtClass(gradePrefix, 1), empty: false },
+        { slotIdx: 2, z: slotW1Z, label: fmtClass(gradePrefix, 3), empty: false },
+        { slotIdx: 3, z: slotW2Z, label: fmtClass(gradePrefix, 4), empty: false },
+        { slotIdx: 4, z: slotW3Z, label: fmtClass(gradePrefix, 5), empty: false },
+        { slotIdx: 5, z: slotW4Z, label: fmtClass(gradePrefix, 6), empty: false },
+      ],
+      // 2F (4 rooms; W3 is two 1x teacher offices, W4 is outdoor terrace)
+      [
+        { slotIdx: 0, z: slotE2Z, label: fmtClass(gradePrefix, 8), empty: false },
+        { slotIdx: 1, z: slotE1Z, label: fmtClass(gradePrefix, 7), empty: false },
+        { slotIdx: 2, z: slotW1Z, label: fmtClass(gradePrefix, 9), empty: false },
+        { slotIdx: 3, z: slotW2Z, label: fmtClass(gradePrefix, 10), empty: false },
+      ],
+      // 3F (X11, X12, X13 + 2 empty classrooms)
+      [
+        { slotIdx: 0, z: slotE2Z, label: fmtClass(gradePrefix, 12), empty: false },
+        { slotIdx: 1, z: slotE1Z, label: fmtClass(gradePrefix, 11), empty: false },
+        { slotIdx: 2, z: slotW1Z, label: fmtClass(gradePrefix, 13), empty: false },
+        { slotIdx: 3, z: slotW2Z, label: null, empty: true },
+        { slotIdx: 4, z: slotW3Z, label: null, empty: true },
+      ],
+      // 4F (X15, X16, X17, X18 + 1 empty classroom)
+      [
+        { slotIdx: 0, z: slotE2Z, label: fmtClass(gradePrefix, 16), empty: false },
+        { slotIdx: 1, z: slotE1Z, label: fmtClass(gradePrefix, 15), empty: false },
+        { slotIdx: 2, z: slotW1Z, label: fmtClass(gradePrefix, 17), empty: false },
+        { slotIdx: 3, z: slotW2Z, label: fmtClass(gradePrefix, 18), empty: false },
+        { slotIdx: 4, z: slotW3Z, label: null, empty: true },
+      ],
+      // 5F (ALL empty classrooms!)
+      [
+        { slotIdx: 0, z: slotE2Z, label: null, empty: true },
+        { slotIdx: 1, z: slotE1Z, label: null, empty: true },
+        { slotIdx: 2, z: slotW1Z, label: null, empty: true },
+        { slotIdx: 3, z: slotW2Z, label: null, empty: true },
+        { slotIdx: 4, z: slotW3Z, label: null, empty: true },
+      ],
     ];
 
     return {
       index,
       code: `T${index + 1}`,
       name: BUILDING_NAMES[index],
+      gradePrefix,
       x,
       zCenter,
       zEast,
-      zWest,
+      zWest1F,
+      zWestUpper,
       eastStairZ,
-      westStairZ,
       breezeway,
       eastOffice,
       westOffice,
-      wc,
-      rooms,
+      mensRestroom,
+      womensRestroom,
+      westOffices2F,
+      terrace2F,
+      roomsByFloor,
       southLinkIdx,
       northLinkIdx,
     };
@@ -177,6 +255,13 @@ function buildSpecs(): { buildings: TeachingBuildingSpec[]; skywalks: SkywalkSpe
 }
 
 const { buildings: BUILDING_SPECS, skywalks: SKYWALK_SPECS } = buildSpecs();
+
+/** Exported T1 1F classroom slots (602, 601, 603, 604, 605, 606) for interactive doors in doors.ts */
+export const T1_FIRST_FLOOR_ROOMS = BUILDING_SPECS[0].roomsByFloor[0].map((r) => ({
+  slotIdx: r.slotIdx,
+  z: r.z,
+  plate: r.label ?? '606',
+}));
 
 // ============================================================================
 // Floor-Aware Collision Registry & Elevation Sampling (used by controls.ts)
@@ -207,7 +292,7 @@ function pushLayered(
   list.push({ x, z, hw: w * 0.5, hd: d * 0.5, minY, maxY, tag });
 }
 
-function addClassroomObstacles(list: LayeredObstacle[], bx: number, roomZ: number, floorY: number): void {
+function addClassroomObstacles(list: LayeredObstacle[], bx: number, roomZ: number, floorY: number, empty: boolean): void {
   const { halfW, halfL, wallThick } = ROOM;
   const minY = floorY - 0.55;
   const maxY = floorY + 3.15;
@@ -239,6 +324,8 @@ function addClassroomObstacles(list: LayeredObstacle[], bx: number, roomZ: numbe
   // Front teacher lectern
   pushLayered(list, bx - 0.22, roomZ - 3.77, 2.16, 0.64, minY, maxY, 'tb-lectern');
 
+  if (empty) return;
+
   // 7 rows × 4 desk-chair pairs (aisles completely walkable!)
   const { rowCentersZ, pairCentersX, deskW, pairGap } = DESK_LAYOUT;
   const pairW = deskW * 2 + pairGap;
@@ -249,17 +336,63 @@ function addClassroomObstacles(list: LayeredObstacle[], bx: number, roomZ: numbe
   }
 }
 
-function addStairwellObstacles(list: LayeredObstacle[], bx: number, sc: number, isEast: boolean): void {
+function addRestroomObstacles(
+  list: LayeredObstacle[],
+  bx: number,
+  z0: number,
+  z1: number,
+  floorY: number,
+  gender: 'men' | 'women',
+  curtainId: string,
+): void {
+  const zm = (z0 + z1) * 0.5;
+  const wZ = z1 - z0;
+  const halfZ = wZ * 0.5;
+  const halfDoor = RESTROOM_DOOR_W * 0.5;
+  const minY = floorY - 0.55;
+  const maxY = floorY + 3.15;
+
+  // East, West & North perimeter walls
+  pushLayered(list, bx, z0 + 0.08, wall * 2, 0.16, minY, maxY, 'tb-restroom-wall');
+  pushLayered(list, bx, z1 - 0.08, wall * 2, 0.16, minY, maxY, 'tb-restroom-wall');
+  pushLayered(list, bx - wall + 0.12, zm, 0.24, wZ, minY, maxY, 'tb-restroom-wall');
+
+  // South corridor wall piers leaving the exact 2.05m square curtained doorway open
+  const pierLen = Math.max(0.1, halfZ - halfDoor);
+  const xCorr = bx + wall - 0.12;
+  pushLayered(list, xCorr, z0 + pierLen * 0.5, 0.24, pierLen, minY, maxY, 'tb-restroom-pier');
+  pushLayered(list, xCorr, z1 - pierLen * 0.5, 0.24, pierLen, minY, maxY, 'tb-restroom-pier');
+
+  // Dynamic curtain barrier (disabled immediately when player presses E to lift the curtain!)
+  list.push({
+    x: bx + wall + 0.02,
+    z: zm,
+    hw: 0.09,
+    hd: halfDoor,
+    minY,
+    maxY,
+    tag: 'tb-restroom-curtain',
+    curtainId,
+  });
+
+  // Interior fixture colliders (center aisle remains cleanly walkable!)
+  // Left side (+Z when entering North): 5-stall doorless N-S flushing trough squat bank
+  pushLayered(list, bx - 0.6, zm + 1.18, 5.5, 1.05, minY, maxY, 'tb-restroom-squat');
+  if (gender === 'men') {
+    // Right side (-Z when entering North): continuous tiled urinal trough
+    pushLayered(list, bx - 0.38, zm - 1.38, 4.65, 0.62, minY, maxY, 'tb-restroom-urinal');
+  } else {
+    // Women's right side (-Z): second 5-stall doorless N-S flushing trough squat bank
+    pushLayered(list, bx - 0.6, zm - 1.18, 5.5, 1.05, minY, maxY, 'tb-restroom-squat');
+  }
+}
+
+function addStairwellObstacles(list: LayeredObstacle[], bx: number, sc: number, buildingIndex: number): void {
   const fullMinY = -1.2;
   const fullMaxY = BUILDING_HEIGHT + 1.5;
 
-  // Outer stairwell flank walls
-  if (isEast) {
-    pushLayered(list, bx + (stairFront + wall) * 0.5, sc - STAIR_HALF + 0.094, wall - stairFront, 0.19, fullMinY, fullMaxY, 'tb-stair-flank');
-  } else {
-    pushLayered(list, bx + (stairFront + wall) * 0.5, sc - STAIR_HALF - 0.06, wall - stairFront, 0.18, fullMinY, fullMaxY, 'tb-stair-flank');
-  }
-  // West flank of stairwell (shared with adjacent room's front wall, extend through full height so stairways are always enclosed)
+  // East exterior stairwell flank wall & west shared flank wall
+  pushLayered(list, bx + (stairFront + wall) * 0.5, sc - STAIR_HALF + 0.094, wall - stairFront, 0.19, fullMinY, fullMaxY, 'tb-stair-flank');
   pushLayered(list, bx + (stairFront + wall) * 0.5, sc + STAIR_HALF + 0.08, wall - stairFront, 0.18, fullMinY, fullMaxY, 'tb-stair-flank');
 
   // Center steel handrail / balustrade dividing climb flight (+Z half) and return/entrance flight (-Z half)
@@ -269,17 +402,29 @@ function addStairwellObstacles(list: LayeredObstacle[], bx: number, sc: number, 
   pushLayered(list, bx + stairFront + 0.096, sc, 0.2, stairWidth, 1.15, fullMaxY, 'tb-stair-north-upper');
 
   // 1F ground-level low-headroom under-stair screen on the climb (+Z) half only
-  // (Prevents walking from north courtyard into the low triangle under flight 1, while climbing from 1F corridor arrives at y=2.06m > 1.15m!)
   pushLayered(list, bx + stairFront + 0.096, sc + STAIR_HALF * 0.5, 0.2, STAIR_HALF, -1.2, 1.15, 'tb-stair-under-screen');
 
   // 5F top safety balustrade across the unused climb (+Z) half so players cannot step off 5F landing into the 4F shaft
   const topY = (BUILDING_FLOORS - 1) * STOREY;
   pushLayered(list, bx + landingX, sc + STAIR_HALF * 0.5, 0.16, STAIR_HALF, topY - 0.7, topY + 2.4, 'tb-stair-top-rail');
+
+  // Dynamic 4F->5F locked iron security gate at top of returning flight (-Z half)
+  list.push({
+    x: bx + landingX + 0.08,
+    z: sc - STAIR_HALF * 0.5,
+    hw: 0.14,
+    hd: STAIR_HALF * 0.5,
+    minY: topY - 1.35,
+    maxY: topY + 3.4,
+    tag: 'tb-floor5-lock',
+    floor5LockBuilding: buildingIndex,
+  });
 }
 
 function populateObstacles(): void {
   buildingBuckets.length = 0;
   skywalkObstacles.length = 0;
+  clearBuildingInteractionRegistry();
 
   for (const b of BUILDING_SPECS) {
     const list: LayeredObstacle[] = [];
@@ -287,23 +432,42 @@ function populateObstacles(): void {
     const galleryX = bx + (wall + parapet) * 0.5;
     const southLink = b.southLinkIdx !== null ? SKYWALK_SPECS[b.southLinkIdx] : null;
 
-    // Stairwells (both East & West, full 1F–5F)
-    addStairwellObstacles(list, bx, b.eastStairZ, true);
-    addStairwellObstacles(list, bx, b.westStairZ, false);
+    // East 1F–5F Dogleg Stairwell + 4F->5F locked iron gate registration
+    addStairwellObstacles(list, bx, b.eastStairZ, b.index);
+    const topY = (BUILDING_FLOORS - 1) * STOREY;
+    registerFloor5Lock({
+      id: `${b.code}-5F-lock`,
+      buildingIndex: b.index,
+      x: bx + landingX + 0.08,
+      floorY: topY,
+      z: b.eastStairZ - STAIR_HALF * 0.5,
+      width: STAIR_HALF,
+      hingeZ: b.eastStairZ - STAIR_HALF,
+    });
+
+    // 2F west-end outdoor terrace climbable window registration
+    registerTerraceWindow({
+      id: `${b.code}-2F-terrace-window`,
+      buildingIndex: b.index,
+      x: galleryX,
+      floorY: STOREY,
+      z: b.zWestUpper,
+    });
 
     // Per-floor spaces
     for (let f = 0; f < BUILDING_FLOORS; f++) {
       const floorY = f * STOREY;
       const minY = floorY - 0.55;
       const maxY = floorY + 3.15;
+      const floorZWest = f === 0 ? b.zWest1F : b.zWestUpper;
 
-      // 5 real classrooms per floor (skip T1 1F Room 0 = 602 because architecture.ts + furniture.ts own 602's obstacles!)
-      for (const room of b.rooms) {
-        if (b.index === 0 && f === 0 && room.roomIdx === 0) continue;
-        addClassroomObstacles(list, bx, room.z, floorY);
+      // Classrooms on this floor (skip T1 1F Slot 0 = 602 because architecture.ts + furniture.ts own 602!)
+      for (const room of b.roomsByFloor[f]) {
+        if (b.index === 0 && f === 0 && room.slotIdx === 0) continue;
+        addClassroomObstacles(list, bx, room.z, floorY, room.empty);
       }
 
-      // East & West teacher offices
+      // Central East & West teacher offices (flanking skywalk breezeway)
       const eoW = b.eastOffice[1] - b.eastOffice[0];
       if (eoW > 0.2) {
         pushLayered(list, bx, (b.eastOffice[0] + b.eastOffice[1]) * 0.5, wall * 2, eoW, minY, maxY, 'tb-office');
@@ -313,11 +477,49 @@ function populateObstacles(): void {
         pushLayered(list, bx, (b.westOffice[0] + b.westOffice[1]) * 0.5, wall * 2, woW, minY, maxY, 'tb-office');
       }
 
-      // WC bay
-      const wcW = b.wc[1] - b.wc[0];
-      if (wcW > 0.2) {
-        pushLayered(list, bx, (b.wc[0] + b.wc[1]) * 0.5, wall * 2, wcW, minY, maxY, 'tb-wc');
+      // 2F far-west pair of 1x standard teacher offices (directly west of Women's Restroom)
+      if (f === 1) {
+        for (const [oz0, oz1] of b.westOffices2F) {
+          pushLayered(list, bx, (oz0 + oz1) * 0.5, wall * 2, oz1 - oz0, minY, maxY, 'tb-office-2f');
+        }
       }
+
+      // Real walk-in Men's (East) & Women's (West) Restrooms with curtained 2-door-wide square openings
+      const menCurtainId = `${b.code}-${f + 1}F-men-curtain`;
+      const womenCurtainId = `${b.code}-${f + 1}F-women-curtain`;
+      const menMidZ = (b.mensRestroom[0] + b.mensRestroom[1]) * 0.5;
+      const womenMidZ = (b.womensRestroom[0] + b.womensRestroom[1]) * 0.5;
+
+      registerCurtain({
+        id: menCurtainId,
+        buildingIndex: b.index,
+        floor: f,
+        gender: 'men',
+        x: bx + wall + 0.04,
+        floorY,
+        z: menMidZ,
+        width: RESTROOM_DOOR_W,
+        height: RESTROOM_DOOR_H,
+      });
+      registerCurtain({
+        id: womenCurtainId,
+        buildingIndex: b.index,
+        floor: f,
+        gender: 'women',
+        x: bx + wall + 0.04,
+        floorY,
+        z: womenMidZ,
+        width: RESTROOM_DOOR_W,
+        height: RESTROOM_DOOR_H,
+      });
+
+      // Register South->North animated flush water channels (1 in Men's left + 2 in Women's left & right)
+      registerTroughWater({ x: bx - 0.6, y: floorY + 0.095, z: menMidZ + 1.16, lengthX: 5.36, widthZ: 0.22 });
+      registerTroughWater({ x: bx - 0.6, y: floorY + 0.095, z: womenMidZ + 1.16, lengthX: 5.36, widthZ: 0.22 });
+      registerTroughWater({ x: bx - 0.6, y: floorY + 0.095, z: womenMidZ - 1.16, lengthX: 5.36, widthZ: 0.22 });
+
+      addRestroomObstacles(list, bx, b.mensRestroom[0], b.mensRestroom[1], floorY, 'men', menCurtainId);
+      addRestroomObstacles(list, bx, b.womensRestroom[0], b.womensRestroom[1], floorY, 'women', womenCurtainId);
 
       // South corridor chest-high parapet wall (split open at incoming south skywalk on T2–T5!)
       const railX = bx + parapet - 0.12;
@@ -326,19 +528,30 @@ function populateObstacles(): void {
         if (eastSegLen > 0.1) {
           pushLayered(list, railX, (b.zEast + southLink.z0) * 0.5, 0.24, eastSegLen, minY, maxY, 'tb-parapet');
         }
-        const westSegLen = b.zWest - southLink.z1;
+        const westSegLen = floorZWest - southLink.z1;
         if (westSegLen > 0.1) {
-          pushLayered(list, railX, (southLink.z1 + b.zWest) * 0.5, 0.24, westSegLen, minY, maxY, 'tb-parapet');
+          pushLayered(list, railX, (southLink.z1 + floorZWest) * 0.5, 0.24, westSegLen, minY, maxY, 'tb-parapet');
         }
       } else {
-        pushLayered(list, railX, b.zCenter, 0.24, BUILDING_LENGTH, minY, maxY, 'tb-parapet');
+        const spanLen = floorZWest - b.zEast;
+        pushLayered(list, railX, (b.zEast + floorZWest) * 0.5, 0.24, spanLen, minY, maxY, 'tb-parapet');
       }
 
       // East corridor end parapet on all floors
       pushLayered(list, galleryX, b.zEast + 0.11, parapet - wall, 0.24, minY, maxY, 'tb-end-rail');
-      // West corridor end parapet on 2F–5F only (1F has exterior campus steps!)
+
+      // West corridor end barrier on 2F–5F (at zWestUpper: 2F has climbable window to terrace; 3F–5F is solid end rail)
       if (f > 0) {
-        pushLayered(list, galleryX, b.zWest - 0.11, parapet - wall, 0.24, minY, maxY, 'tb-end-rail');
+        pushLayered(list, galleryX, b.zWestUpper - 0.11, parapet - wall, 0.26, minY, maxY, f === 1 ? 'tb-terrace-window-wall' : 'tb-end-rail');
+      }
+
+      // 2F Outdoor Terrace perimeter safety parapets (North, West, South edges around [zWestUpper, zWest1F])
+      if (f === 1) {
+        const tLen = b.terrace2F[1] - b.terrace2F[0];
+        const tMid = (b.terrace2F[0] + b.terrace2F[1]) * 0.5;
+        pushLayered(list, bx - wall + 0.12, tMid, 0.24, tLen, minY, maxY, 'tb-terrace-parapet');
+        pushLayered(list, bx + parapet - 0.12, tMid, 0.24, tLen, minY, maxY, 'tb-terrace-parapet');
+        pushLayered(list, bx + (parapet - wall) * 0.5, b.terrace2F[1] - 0.12, wall + parapet, 0.24, minY, maxY, 'tb-terrace-parapet');
       }
 
       // T5 north breezeway edge railing on all floors (no north skywalk beyond T5)
@@ -356,18 +569,21 @@ function populateObstacles(): void {
       }
     }
 
-    // Structural arcade columns along south parapet (all 5 floors)
+    // Structural arcade columns along south parapet (up to zWestUpper for 5 floors; westmost 1F posts only on 1F)
     const postX = bx + parapet - 0.235;
-    for (const pz of getArcadePostZs(b)) {
+    for (const pz of getArcadePostZs(b, false)) {
       if (southLink && pz > southLink.z0 + 0.2 && pz < southLink.z1 - 0.2) continue;
       pushLayered(list, postX, pz, 0.46, 0.45, -1.0, BUILDING_HEIGHT + 0.5, 'tb-arcade-post');
+    }
+    for (const pz of getArcadePostZs(b, true)) {
+      pushLayered(list, postX, pz, 0.46, 0.45, -1.0, STOREY - 0.1, 'tb-arcade-post-1f');
     }
 
     buildingBuckets.push({
       minX: bx - wall - 3.5,
       maxX: bx + parapet + 3.5,
       minZ: b.zEast - 3.5,
-      maxZ: b.zWest + 3.5,
+      maxZ: b.zWest1F + 3.5,
       obstacles: list,
     });
   }
@@ -384,7 +600,10 @@ function populateObstacles(): void {
   }
 }
 
-function getArcadePostZs(b: TeachingBuildingSpec): number[] {
+function getArcadePostZs(b: TeachingBuildingSpec, floor1ExtensionOnly: boolean): number[] {
+  if (floor1ExtensionOnly) {
+    return [b.zWestUpper + bay * 0.5, b.zWest1F - 0.22];
+  }
   const endOfEastStair = b.zEast + stairWidth;
   const posts: number[] = [
     b.zEast + 0.22,
@@ -396,11 +615,15 @@ function getArcadePostZs(b: TeachingBuildingSpec): number[] {
     (b.eastOffice[0] + b.eastOffice[1]) * 0.5,
     b.breezeway[0],
     b.breezeway[1],
-    (b.westOffice[0] + b.westOffice[1]) * 0.5,
     b.westOffice[1],
   ];
   for (let j = 1; j <= 4; j++) posts.push(b.westOffice[1] + bay * 0.5 * j);
-  posts.push((b.wc[0] + b.wc[1]) * 0.5, b.westStairZ - STAIR_HALF, b.westStairZ + STAIR_HALF, b.zWest - bay * 0.5, b.zWest - 0.22);
+  posts.push(
+    b.mensRestroom[1],
+    b.womensRestroom[1],
+    b.womensRestroom[1] + bay * 0.5,
+    b.zWestUpper - 0.22,
+  );
   return posts;
 }
 
@@ -450,7 +673,7 @@ function sampleStairwellY(lx: number, lz: number, currentFootY: number): number 
 
 /**
  * Samples walkable floor elevation y inside any of T1–T5 teaching buildings,
- * their east/west 1F–5F dogleg staircases, west end steps, or the 4 five-story skywalks.
+ * their 1F–5F dogleg staircases, 2F west-end outdoor terraces, west end steps, or 4 five-story skywalks.
  * Returns null outside teaching buildings & skywalks so callers fall back to siteLevel(x, z).
  */
 export function sampleBuildingFloorY(x: number, z: number, currentFootY: number): number | null {
@@ -460,26 +683,27 @@ export function sampleBuildingFloorY(x: number, z: number, currentFootY: number)
     if (lx < -wall - 0.05 || lx > parapet + 0.05) continue;
 
     // West-end 3-step exterior stair (1F corridor down to grade)
-    if (z > b.zWest && z <= b.zWest + tread * 3 + 0.15 && lx >= wall - 0.05 && currentFootY < 1.2) {
-      return stepLevel(z - b.zWest);
+    if (z > b.zWest1F && z <= b.zWest1F + tread * 3 + 0.15 && lx >= wall - 0.05 && currentFootY < 1.2) {
+      return stepLevel(z - b.zWest1F);
     }
 
-    if (z < b.zEast - 0.05 || z > b.zWest + 0.05) continue;
+    if (z < b.zEast - 0.05 || z > b.zWest1F + 0.05) continue;
 
-    // Inside East or West Stairwell
-    if (lx <= wall + 0.04 && lx >= stairFront - 0.18) {
-      for (const sc of [b.eastStairZ, b.westStairZ]) {
-        if (Math.abs(z - sc) <= STAIR_HALF + 0.02) {
-          return sampleStairwellY(lx, z - sc, currentFootY);
-        }
-      }
+    // West stepped-back terrace zone (z ∈ [zWestUpper, zWest1F]):
+    // 1F = classroom X06 + corridor; 2F = walkable open-air concrete terrace; 3F+ = open sky!
+    if (z > b.zWestUpper + 0.04) {
+      if (currentFootY > 1.8) return STOREY;
+      return lx >= wall ? galleryY : 0;
     }
 
-    // Outside stairwell north recess on 1F (x < stairFront in stairwell z-span is outdoor courtyard)
-    if (lx < stairFront - 0.18) {
-      if (Math.abs(z - b.eastStairZ) <= STAIR_HALF || Math.abs(z - b.westStairZ) <= STAIR_HALF) {
-        return null;
-      }
+    // Inside East Stairwell
+    if (lx <= wall + 0.04 && lx >= stairFront - 0.18 && Math.abs(z - b.eastStairZ) <= STAIR_HALF + 0.02) {
+      return sampleStairwellY(lx, z - b.eastStairZ, currentFootY);
+    }
+
+    // Outside stairwell north recess on 1F
+    if (lx < stairFront - 0.18 && Math.abs(z - b.eastStairZ) <= STAIR_HALF) {
+      return null;
     }
 
     // Standard teaching floor (1F–5F)
@@ -505,7 +729,8 @@ export function sampleBuildingFloorY(x: number, z: number, currentFootY: number)
 const queryResultBuf: BuildingObstacle[] = [];
 
 /**
- * Returns floor-filtered teaching building / staircase / skywalk AABB obstacles near (x, z, currentFootY).
+ * Returns floor-filtered teaching building / staircase / restroom / terrace / skywalk AABB obstacles
+ * near (x, z, currentFootY). Dynamically skips lifted restroom curtains and unlocked 4F->5F gates.
  */
 export function getBuildingObstacles(x: number, z: number, currentFootY: number): readonly BuildingObstacle[] {
   queryResultBuf.length = 0;
@@ -515,6 +740,8 @@ export function getBuildingObstacles(x: number, z: number, currentFootY: number)
     if (x < bucket.minX || x > bucket.maxX || z < bucket.minZ || z > bucket.maxZ) continue;
     for (const obs of bucket.obstacles) {
       if (currentFootY < obs.minY || currentFootY > obs.maxY) continue;
+      if (obs.curtainId && isCurtainOpen(obs.curtainId)) continue;
+      if (obs.floor5LockBuilding !== undefined && isFloor5Unlocked(obs.floor5LockBuilding)) continue;
       if (Math.abs(x - obs.x) > obs.hw + reach || Math.abs(z - obs.z) > obs.hd + reach) continue;
       queryResultBuf.push(obs);
     }
@@ -636,6 +863,8 @@ interface CanonicalClassroomGeos {
   lectern: T.BufferGeometry;
   desksBlue: T.BufferGeometry;
   desksFrame: T.BufferGeometry;
+  sparseDesksBlue: T.BufferGeometry;
+  sparseDesksFrame: T.BufferGeometry;
   openDoorLeaves: T.BufferGeometry;
   openDoorCasings: T.BufferGeometry;
 }
@@ -849,7 +1078,23 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
   }
 
-  // 5. Swung-Open Blue Solid Enamel Doors + Blue Jamb Casings (for the 120 non-T1-1F classrooms so every room is freely walk-in!)
+  // 4b. Sparse Desks for Empty Classrooms (3 spare desks pushed against the back wall so empty rooms feel unmistakably stark & spacious!)
+  const sparseBlueBoxes: BoxSpec[] = [];
+  const sparseFrameBoxes: BoxSpec[] = [];
+  for (const [sx, sz, sry] of [
+    [-2.55, 3.85, 0.06],
+    [-1.92, 3.88, -0.04],
+    [1.85, 3.9, 0.14],
+  ] as const) {
+    sparseBlueBoxes.push({ x: sx, y: deskH - 0.02, z: sz, w: deskW, h: 0.043, d: deskD, ry: sry });
+    sparseFrameBoxes.push({ x: sx, y: deskH - 0.108, z: sz, w: deskW - 0.043, h: 0.146, d: deskD - 0.053, ry: sry, color: 0xd6d6cf, roughness: 0.66, metalness: 0.08 });
+    for (const k of [-1, 1]) {
+      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.301, z: sz, w: 0.033, h: 0.603, d: 0.142, ry: sry, color: 0x737879, roughness: 0.32, metalness: 0.46 });
+      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.027, z: sz, w: 0.044, h: 0.05, d: 0.41, ry: sry, color: 0x615e59, roughness: 0.73, metalness: 0.1 });
+    }
+  }
+
+  // 5. Swung-Open Blue Solid Enamel Doors + Blue Jamb Casings
   const doorLeafBoxes: BoxSpec[] = [];
   const doorCasingBoxes: BoxSpec[] = [];
   const dh = ROOM.doorHeight;
@@ -898,9 +1143,192 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     lectern,
     desksBlue: mergeBoxes(blueDeskBoxes),
     desksFrame: mergeBoxes(frameDeskBoxes, true),
+    sparseDesksBlue: mergeBoxes(sparseBlueBoxes),
+    sparseDesksFrame: mergeBoxes(sparseFrameBoxes, true),
     openDoorLeaves: mergeBoxes(doorLeafBoxes),
     openDoorCasings: mergeBoxes(doorCasingBoxes, true),
   };
+}
+
+interface CanonicalRestroomGeos {
+  floor: T.BufferGeometry;
+  plaster: T.BufferGeometry;
+  tile: T.BufferGeometry;
+  trim: T.BufferGeometry;
+  tubes: T.BufferGeometry;
+}
+
+/**
+ * Canonical Walk-In Chinese High School Restroom Geometry (instanced 25x for Men's & 25x for Women's).
+ * Local space: x ∈ [-wall, +wall] (-X = North vent wall, +X = South 2-door-wide square curtained entrance),
+ * z ∈ [-RESTROOM_W/2, +RESTROOM_W/2] (-Z = East / player's RIGHT when entering, +Z = West / player's LEFT).
+ * - Men's: LEFT (+Z) = 5-stall doorless N-S tiled flushing trough squat bank; RIGHT (-Z) = ceramic urinal trough.
+ * - Women's: BOTH LEFT (+Z) & RIGHT (-Z) = 5-stall doorless N-S tiled flushing trough squat banks.
+ */
+function createCanonicalRestroomGeos(gender: 'men' | 'women'): CanonicalRestroomGeos {
+  const { halfW, height, wallThick } = ROOM;
+  const halfZ = RESTROOM_W * 0.5;
+  const innerZ = halfZ - 0.14;
+  const halfDoor = RESTROOM_DOOR_W * 0.5;
+
+  const floor = mergeBoxes([{ x: 0, y: -0.03, z: 0, w: wall * 2, h: 0.06, d: RESTROOM_W }]);
+  const plasterBoxes: BoxSpec[] = [];
+  const tileBoxes: BoxSpec[] = [];
+  const trimBoxes: BoxSpec[] = [];
+  const tubeBoxes: BoxSpec[] = [];
+
+  // Ceiling slab flush beneath upper floor
+  plasterBoxes.push({ x: 0, y: height + 0.06, z: 0, w: wall * 2, h: 0.12, d: RESTROOM_W });
+
+  // East & West side walls + ceramic tile wainscot (1.65m tall in wet restrooms!)
+  const wetTileH = 1.65;
+  for (const s of [-1, 1] as const) {
+    plasterBoxes.push({ x: 0, y: height * 0.5, z: s * (halfZ - 0.07), w: wall * 2, h: height, d: 0.14 });
+    tileBoxes.push({ x: 0, y: wetTileH * 0.5, z: s * (innerZ - 0.008), w: ROOM.width, h: wetTileH, d: 0.016 });
+    trimBoxes.push({ x: 0, y: wetTileH + 0.016, z: s * (innerZ - 0.012), w: ROOM.width, h: 0.032, d: 0.024, color: 0xe4e0d5, roughness: 0.35, metalness: 0.04 });
+  }
+
+  // North exterior wall (x = -wall) with 2 high frosted vent windows
+  const xNorth = -halfW - wallThick * 0.5;
+  plasterBoxes.push({ x: xNorth, y: 1.1, z: 0, w: wallThick, h: 2.2, d: RESTROOM_W });
+  plasterBoxes.push({ x: xNorth, y: 3.3, z: 0, w: wallThick, h: 0.6, d: RESTROOM_W });
+  plasterBoxes.push({ x: xNorth, y: 2.6, z: 0, w: wallThick, h: 0.8, d: 0.42 });
+  plasterBoxes.push({ x: xNorth, y: 2.6, z: -halfZ + 0.25, w: wallThick, h: 0.8, d: 0.5 });
+  plasterBoxes.push({ x: xNorth, y: 2.6, z: halfZ - 0.25, w: wallThick, h: 0.8, d: 0.5 });
+  tileBoxes.push({ x: -halfW + 0.01, y: wetTileH * 0.5, z: 0, w: 0.018, h: wetTileH, d: innerZ * 2 });
+  for (const wz of [-0.82, 0.82]) {
+    trimBoxes.push({ x: xNorth, y: 2.6, z: wz, w: 0.06, h: 0.78, d: 1.12, color: 0xc8d4db, roughness: 0.42, metalness: 0.16 });
+    trimBoxes.push({ x: xNorth, y: 2.21, z: wz, w: 0.26, h: 0.04, d: 1.18, color: 0xd8d3c8, roughness: 0.55, metalness: 0.04 });
+  }
+
+  // South corridor wall (x = +halfW) with a TWO-DOOR-WIDE SQUARE OPENING (2.05m x 2.15m, NO door!)
+  const xCorr = halfW + wallThick * 0.5;
+  const pierW = halfZ - halfDoor;
+  for (const s of [-1, 1] as const) {
+    const pz = s * (halfDoor + pierW * 0.5);
+    plasterBoxes.push({ x: xCorr, y: height * 0.5, z: pz, w: wallThick, h: height, d: pierW });
+    tileBoxes.push({ x: halfW - 0.01, y: wetTileH * 0.5, z: pz, w: 0.018, h: wetTileH, d: pierW });
+    tileBoxes.push({ x: halfW + wallThick + 0.01, y: ROOM.wainscotH * 0.5, z: pz, w: 0.016, h: ROOM.wainscotH, d: pierW });
+  }
+  const lintelH = height - RESTROOM_DOOR_H;
+  plasterBoxes.push({ x: xCorr, y: RESTROOM_DOOR_H + lintelH * 0.5, z: 0, w: wallThick, h: lintelH, d: RESTROOM_DOOR_W });
+  // Clean square opening stone/cement jamb reveal
+  trimBoxes.push({ x: xCorr, y: RESTROOM_DOOR_H + 0.018, z: 0, w: wallThick + 0.03, h: 0.036, d: RESTROOM_DOOR_W + 0.04, color: 0xd4d1c8, roughness: 0.62, metalness: 0.04 });
+  for (const s of [-1, 1] as const) {
+    trimBoxes.push({ x: xCorr, y: RESTROOM_DOOR_H * 0.5, z: s * (halfDoor - 0.018), w: wallThick + 0.03, h: RESTROOM_DOOR_H, d: 0.036, color: 0xd4d1c8, roughness: 0.62, metalness: 0.04 });
+  }
+
+  // Ceiling fluorescent light bank
+  trimBoxes.push({ x: 0, y: 3.46, z: 0, w: 1.24, h: 0.045, d: 0.16, color: 0xe8e7e2, roughness: 0.42, metalness: 0.18 });
+  tubeBoxes.push({ x: 0, y: 3.42, z: -0.04, w: 1.18, h: 0.035, d: 0.04 });
+  tubeBoxes.push({ x: 0, y: 3.42, z: 0.04, w: 1.18, h: 0.035, d: 0.04 });
+
+  // Helper: 5-Stall Doorless North-South Flushing Trough Squat Bank (South -> North flush channel!)
+  const addSquatBank = (sideSign: -1 | 1) => {
+    const bankX0 = -3.35; // North drain end
+    const bankX1 = 2.15;  // South cistern inlet end
+    const bankLen = bankX1 - bankX0; // 5.50m => 5 stalls × 1.10m each!
+    const bankMidX = (bankX0 + bankX1) * 0.5;
+    const troughZ = sideSign * 1.16;
+    const troughHalfW = 0.14;
+    const innerEdgeZ = sideSign * 0.58;
+    const outerWallZ = sideSign * innerZ;
+
+    // Raised concrete/ceramic tiled squat platform flanking the continuous N-S recessed flushing trough
+    const innerDeckW = Math.abs(troughZ - sideSign * troughHalfW - innerEdgeZ);
+    const innerDeckZ = (innerEdgeZ + (troughZ - sideSign * troughHalfW)) * 0.5;
+    const outerDeckW = Math.abs(outerWallZ - (troughZ + sideSign * troughHalfW));
+    const outerDeckZ = (outerWallZ + (troughZ + sideSign * troughHalfW)) * 0.5;
+    tileBoxes.push({ x: bankMidX, y: 0.11, z: innerDeckZ, w: bankLen, h: 0.22, d: innerDeckW });
+    tileBoxes.push({ x: bankMidX, y: 0.11, z: outerDeckZ, w: bankLen, h: 0.22, d: outerDeckW });
+    // Continuous glazed ceramic flushing channel floor & glossy inner cheeks (sloped South->North)
+    trimBoxes.push({ x: bankMidX, y: 0.045, z: troughZ, w: bankLen, h: 0.05, d: troughHalfW * 2 + 0.04, color: 0xe6ecee, roughness: 0.24, metalness: 0.06 });
+    trimBoxes.push({ x: bankMidX, y: 0.225, z: innerEdgeZ, w: bankLen, h: 0.025, d: 0.05, color: 0xbcb8ae, roughness: 0.55, metalness: 0.05 });
+
+    // 5 squat positions (each straddling the N-S flushing trough facing North/South!) + 4 low doorless tiled dwarf dividers
+    for (let i = 0; i < 5; i++) {
+      const stallX = bankX0 + (i + 0.5) * 1.1;
+      // Ceramic foot pads on East & West sides of the N-S flushing trough
+      trimBoxes.push({ x: stallX, y: 0.228, z: troughZ - 0.21, w: 0.34, h: 0.018, d: 0.15, color: 0xf4f4f0, roughness: 0.36, metalness: 0.04 });
+      trimBoxes.push({ x: stallX, y: 0.228, z: troughZ + 0.21, w: 0.34, h: 0.018, d: 0.15, color: 0xf4f4f0, roughness: 0.36, metalness: 0.04 });
+      // Low tiled cement partition dwarf wall between stalls (NO doors!)
+      if (i < 4) {
+        const divX = bankX0 + (i + 1) * 1.1;
+        const divW = Math.abs(outerWallZ - innerEdgeZ);
+        const divZ = (outerWallZ + innerEdgeZ) * 0.5;
+        tileBoxes.push({ x: divX, y: 0.22 + 0.54, z: divZ, w: 0.095, h: 1.08, d: divW });
+        trimBoxes.push({ x: divX, y: 0.22 + 1.095, z: divZ, w: 0.115, h: 0.032, d: divW + 0.02, color: 0xdedad0, roughness: 0.45, metalness: 0.04 });
+      }
+    }
+    // End cheek dwarf walls at North & South ends of the 5-stall bank
+    const divW = Math.abs(outerWallZ - innerEdgeZ);
+    const divZ = (outerWallZ + innerEdgeZ) * 0.5;
+    tileBoxes.push({ x: bankX1 + 0.05, y: 0.72, z: divZ, w: 0.1, h: 1.44, d: divW });
+
+    // South-end overhead automatic flush cistern tank + vertical downpipe flushing South (+X) -> North (-X)!
+    trimBoxes.push({ x: bankX1 + 0.16, y: 2.28, z: troughZ, w: 0.34, h: 0.46, d: 0.46, color: 0xe4e8ec, roughness: 0.32, metalness: 0.12 });
+    trimBoxes.push({ x: bankX1 + 0.06, y: 1.18, z: troughZ, w: 0.055, h: 2.02, d: 0.055, color: 0x9aa2a8, roughness: 0.34, metalness: 0.72 });
+    // North-end cast-iron floor drain grate at bottom of channel
+    trimBoxes.push({ x: bankX0 + 0.08, y: 0.075, z: troughZ, w: 0.18, h: 0.02, d: 0.24, color: 0x454a4d, roughness: 0.62, metalness: 0.55 });
+  };
+
+  // Left side (+Z when walking in North): ALWAYS 5-stall doorless N-S squat bank
+  addSquatBank(1);
+
+  if (gender === 'men') {
+    // Right side (-Z when walking in North): Continuous white ceramic urinal trough (小便槽)
+    const uX0 = -2.7;
+    const uX1 = 1.95;
+    const uLen = uX1 - uX0;
+    const uMidX = (uX0 + uX1) * 0.5;
+    // Glazed white ceramic splash wall + sloped urinal trough gutter + stepped toe curb
+    tileBoxes.push({ x: uMidX, y: 0.88, z: -innerZ + 0.11, w: uLen, h: 1.38, d: 0.2 });
+    trimBoxes.push({ x: uMidX, y: 0.08, z: -innerZ + 0.34, w: uLen, h: 0.16, d: 0.34, color: 0xeef1f2, roughness: 0.22, metalness: 0.08 });
+    trimBoxes.push({ x: uMidX, y: 0.07, z: -innerZ + 0.58, w: uLen, h: 0.14, d: 0.16, color: 0xc8c5bc, roughness: 0.58, metalness: 0.05 });
+    // Low urinal side wing walls + overhead horizontal stainless perforated flush pipe + valve
+    tileBoxes.push({ x: uX1 + 0.05, y: 0.78, z: -innerZ + 0.34, w: 0.1, h: 1.56, d: 0.68 });
+    trimBoxes.push({ x: uMidX, y: 1.48, z: -innerZ + 0.23, w: uLen - 0.16, h: 0.032, d: 0.032, color: 0xc2c8cc, roughness: 0.28, metalness: 0.82 });
+    trimBoxes.push({ x: uX1 - 0.04, y: 1.18, z: -innerZ + 0.23, w: 0.032, h: 0.64, d: 0.032, color: 0xc2c8cc, roughness: 0.28, metalness: 0.82 });
+  } else {
+    // Women's Right side (-Z): second 5-stall doorless N-S squat bank!
+    addSquatBank(-1);
+  }
+
+  // North-wall tiled hand-wash sink with chrome faucet
+  const sinkZ = gender === 'men' ? -0.18 : 0;
+  tileBoxes.push({ x: -halfW + 0.28, y: 0.78, z: sinkZ, w: 0.48, h: 0.18, d: 0.96 });
+  trimBoxes.push({ x: -halfW + 0.28, y: 0.88, z: sinkZ, w: 0.42, h: 0.03, d: 0.88, color: 0xdfe4e8, roughness: 0.26, metalness: 0.08 });
+  trimBoxes.push({ x: -halfW + 0.12, y: 1.02, z: sinkZ, w: 0.14, h: 0.03, d: 0.03, color: 0xc6ccd0, roughness: 0.25, metalness: 0.88 });
+
+  return {
+    floor,
+    plaster: mergeBoxes(plasterBoxes),
+    tile: mergeBoxes(tileBoxes),
+    trim: mergeBoxes(trimBoxes, true),
+    tubes: mergeBoxes(tubeBoxes),
+  };
+}
+
+function makeRestroomGenderSignTex(label: '男' | '女'): T.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = label === '男' ? '#15529e' : '#9c3658';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#eef3fa';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, 240, 112);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 66px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label === '男' ? '男 厕' : '女 厕', 128, 66);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /**
@@ -1065,7 +1493,8 @@ interface SharedMats {
   enamelBlue: T.MeshPhysicalMaterial;
   lampGlow: T.MeshStandardMaterial;
   officeSign: T.MeshStandardMaterial;
-  wcSign: T.MeshStandardMaterial;
+  menSign: T.MeshStandardMaterial;
+  womenSign: T.MeshStandardMaterial;
 }
 
 function addDeck(g: T.Group, mat: T.Material, x: number, z: number, w: number, d: number, y = galleryY): void {
@@ -1253,13 +1682,14 @@ function buildBuildingEnvelope(
   const endOfEastStair = b.zEast + stairWidth;
   const southLink = b.southLinkIdx !== null ? SKYWALK_SPECS[b.southLinkIdx] : null;
   const isHero = b.index === 0;
+  const upperLen = b.zWestUpper - b.zEast;
+  const upperCenterZ = (b.zEast + b.zWestUpper) * 0.5;
 
-  // 1F Ground Decks & Damp Concrete Base Skirt (split cleanly around breezeway, west stairwell & south skywalk!)
+  // 1F Ground Decks & Damp Concrete Base Skirt (full 90m to zWest1F; split cleanly around breezeway & south skywalk!)
   addDeck(g, mats.corridorFloor, galleryX, b.zCenter, corrW, BUILDING_LENGTH);
   const northSolidSpans: readonly [number, number][] = [
     [endOfEastStair, b.breezeway[0]],
-    [b.breezeway[1], b.westStairZ - STAIR_HALF],
-    [b.westStairZ + STAIR_HALF, b.zWest],
+    [b.breezeway[1], b.zWest1F],
   ];
   for (const [z0, z1] of northSolidSpans) {
     if (z1 - z0 <= 0.1) continue;
@@ -1273,9 +1703,9 @@ function buildBuildingEnvelope(
     if (eastLen > 0.1) {
       addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (b.zEast + southLink.z0) * 0.5, 0.08, 0.92, eastLen);
     }
-    const westLen = b.zWest - southLink.z1;
+    const westLen = b.zWest1F - southLink.z1;
     if (westLen > 0.1) {
-      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (southLink.z1 + b.zWest) * 0.5, 0.08, 0.92, westLen);
+      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (southLink.z1 + b.zWest1F) * 0.5, 0.08, 0.92, westLen);
     }
   } else {
     addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, b.zCenter, 0.08, 0.92, BUILDING_LENGTH);
@@ -1284,22 +1714,24 @@ function buildBuildingEnvelope(
   const bwLen = b.breezeway[1] - b.breezeway[0];
   const bwMid = (b.breezeway[0] + b.breezeway[1]) * 0.5;
   addDeck(g, mats.skywalkFloor, bx, bwMid, wall * 2, bwLen, galleryY);
-  // Breezeway curb & rail on 1F (T1 iconic steel trim)
   for (const side of [-1, 1]) {
     addBox(g, mats.stone, bx, 0.084, bwMid + side * (bwLen * 0.5 - 0.03), wall * 2, 0.169, 0.064);
     addBox(g, mats.trim, bx, 1.221, bwMid + side * (bwLen * 0.5 - 0.03), wall * 2, 0.046, 0.069);
   }
 
-  // East & West 1F–5F Dogleg Staircases
+  // East 1F–5F Dogleg Staircase
   const eastSign = b.index === 0 ? tex.campusSigns[0] : makeBuildingSignTex(b.name);
   buildStairwell(g, bx, b.eastStairZ, mats, true, eastSign);
-  buildStairwell(g, bx, b.westStairZ, mats, false, null);
 
-  // Structural Arcade Columns along South Parapet (full 5-story height)
-  const postZs = getArcadePostZs(b);
+  // Structural Arcade Columns along South Parapet (5 floors up to zWestUpper; 1F-only columns supporting 2F terrace!)
+  const postZs = getArcadePostZs(b, false);
   for (const pz of postZs) {
     if (southLink && pz > southLink.z0 + 0.2 && pz < southLink.z1 - 0.2) continue;
     addBox(g, mats.facade, bx + parapet - 0.235, BUILDING_HEIGHT * 0.5, pz, 0.461, BUILDING_HEIGHT, 0.448);
+    addBox(g, mats.dampBase, bx + parapet - 0.235, 0.42, pz, 0.485, 0.86, 0.472);
+  }
+  for (const pz of getArcadePostZs(b, true)) {
+    addBox(g, mats.facade, bx + parapet - 0.235, STOREY * 0.5, pz, 0.461, STOREY, 0.448);
     addBox(g, mats.dampBase, bx + parapet - 0.235, 0.42, pz, 0.485, 0.86, 0.472);
   }
 
@@ -1312,27 +1744,28 @@ function buildBuildingEnvelope(
     addBox(g, signMat, wx + 0.112, y + 1.546, z, 0.022, 0.178, 0.456);
   };
 
-  // All 5 Floors: Corridor Slabs, Parapets, Offices, WCs, Spandrel Bands, Corridor Lights
+  // All 5 Floors: Stepped-Terrace Slabs (1F full 90m; 2F–5F stepped back to zWestUpper!), Parapets, Offices, Terrace & Signs
   for (let f = 0; f < BUILDING_FLOORS; f++) {
     const y = f * STOREY;
+    const floorZWest = f === 0 ? b.zWest1F : b.zWestUpper;
+    const floorLen = floorZWest - b.zEast;
+    const floorCenterZ = (b.zEast + floorZWest) * 0.5;
 
-    // Upper floor walkable corridor slab (2F–5F) & roof slab over 5F
+    // Upper floor walkable corridor slab (2F–5F up to zWestUpper) & roof slab over 5F
     if (f > 0) {
-      addBox(g, mats.corridorFloor, galleryX, y - 0.094, b.zCenter, corrW + 0.16, 0.188, BUILDING_LENGTH + 0.12);
-      // Breezeway floor slab on 2F–5F
+      addBox(g, mats.corridorFloor, galleryX, y - 0.094, upperCenterZ, corrW + 0.16, 0.188, upperLen + 0.12);
       addBox(g, mats.skywalkFloor, bx, y - 0.094, bwMid, wall * 2 + 0.1, 0.188, bwLen);
     }
     if (f === BUILDING_FLOORS - 1) {
-      // 5F corridor & breezeway ceiling slab
-      addBox(g, mats.cement, galleryX, y + STOREY - 0.094, b.zCenter, corrW + 0.18, 0.19, BUILDING_LENGTH + 0.14);
+      addBox(g, mats.cement, galleryX, y + STOREY - 0.094, upperCenterZ, corrW + 0.18, 0.19, upperLen + 0.14);
       addBox(g, mats.cement, bx, y + STOREY - 0.094, bwMid, wall * 2 + 0.1, 0.19, bwLen);
     }
 
-    // South corridor spandrel beam + north & classroom-wall horizontal slab bands (zero inter-floor cracks!)
-    addBox(g, mats.facade, bx + parapet - 0.17, y + STOREY - 0.274, b.zCenter, 0.412, 0.554, BUILDING_LENGTH);
-    addBox(g, mats.facade, bx - wall, y + STOREY - 0.159, (b.zWest + endOfEastStair) * 0.5, 0.244, 0.318, b.zWest - endOfEastStair);
-    addBox(g, mats.facade, bx + wall, y + STOREY - 0.266, b.zCenter, 0.213, 0.531, BUILDING_LENGTH);
-    for (const endZ of [b.zEast + 0.13, b.zWest - 0.13]) {
+    // Horizontal spandrel & slab edge bands (1F runs full 90m supporting 2F terrace; 2F–5F run to zWestUpper!)
+    addBox(g, mats.facade, bx + parapet - 0.17, y + STOREY - 0.274, floorCenterZ, 0.412, 0.554, floorLen);
+    addBox(g, mats.facade, bx - wall, y + STOREY - 0.159, (floorZWest + endOfEastStair) * 0.5, 0.244, 0.318, floorZWest - endOfEastStair);
+    addBox(g, mats.facade, bx + wall, y + STOREY - 0.266, floorCenterZ, 0.213, 0.531, floorLen);
+    for (const endZ of [b.zEast + 0.13, floorZWest - 0.13]) {
       addBox(g, mats.facade, galleryX, y + STOREY - 0.26, endZ, corrW, 0.52, 0.28);
     }
 
@@ -1342,59 +1775,92 @@ function buildBuildingEnvelope(
     if (southLink) {
       const eastLen = southLink.z0 - b.zEast;
       if (eastLen > 0.2) addRail(g, mats, mats.facade, railX, y, (b.zEast + southLink.z0) * 0.5, eastLen, 'z', railDetail);
-      const westLen = b.zWest - southLink.z1;
-      if (westLen > 0.2) addRail(g, mats, mats.facade, railX, y, (southLink.z1 + b.zWest) * 0.5, westLen, 'z', railDetail);
+      const westLen = floorZWest - southLink.z1;
+      if (westLen > 0.2) addRail(g, mats, mats.facade, railX, y, (southLink.z1 + floorZWest) * 0.5, westLen, 'z', railDetail);
     } else {
-      addRail(g, mats, mats.facade, railX, y, b.zCenter, BUILDING_LENGTH, 'z', railDetail);
+      addRail(g, mats, mats.facade, railX, y, floorCenterZ, floorLen, 'z', railDetail);
     }
-    // Corridor east end railing (all floors) & west end railing (2F–5F)
+    // Corridor east end railing (all floors)
     addRail(g, mats, mats.facade, galleryX, y, b.zEast + 0.109, corrW, 'x', railDetail);
-    if (f > 0) addRail(g, mats, mats.facade, galleryX, y, b.zWest - 0.104, corrW, 'x', false);
+
+    // West end closure on 2F–5F:
+    // - 2F: Solid west corridor wall containing the CLIMBABLE WINDOW onto the outdoor concrete terrace (台子)!
+    // - 3F–5F: Stepped-back end railing & solid west facade wall closing off 3F–5F above the 2F terrace!
+    if (f === 1) {
+      const wz = b.zWestUpper - 0.1;
+      const winBot = y + 0.9;
+      const winTop = y + 2.48;
+      const winHalfW = 1.15;
+      // Lower masonry wall under window sill + upper lintel + left/right wall piers
+      addBox(g, mats.facade, galleryX, y + 0.45, wz, corrW, 0.9, 0.22);
+      addBox(g, mats.facade, galleryX, (winTop + y + STOREY) * 0.5, wz, corrW, y + STOREY - winTop, 0.22);
+      const sidePierW = (corrW - winHalfW * 2) * 0.5;
+      addBox(g, mats.facade, bx + wall + sidePierW * 0.5, (winBot + winTop) * 0.5, wz, sidePierW, winTop - winBot, 0.22);
+      addBox(g, mats.facade, bx + parapet - sidePierW * 0.5, (winBot + winTop) * 0.5, wz, sidePierW, winTop - winBot, 0.22);
+      // Stone window sill + aluminum outer frame + one glazed sliding sash slid half-open inviting climb-through!
+      addBox(g, mats.stone, galleryX, winBot - 0.02, wz, winHalfW * 2 + 0.16, 0.05, 0.3);
+      addBox(g, mats.trim, galleryX, winTop - 0.025, wz, winHalfW * 2, 0.05, 0.08);
+      addBox(g, mats.trim, galleryX - winHalfW + 0.025, (winBot + winTop) * 0.5, wz, 0.05, winTop - winBot, 0.08);
+      addBox(g, mats.trim, galleryX + winHalfW - 0.025, (winBot + winTop) * 0.5, wz, 0.05, winTop - winBot, 0.08);
+      // Slid-open left sash (leaving right half visually wide open to climb out onto the terrace!)
+      const sashW = winHalfW * 0.95;
+      const sashX = galleryX - winHalfW * 0.5;
+      addBox(g, mats.mullion, sashX, (winBot + winTop) * 0.5, wz, sashW, 0.04, 0.05);
+      addBox(g, mats.trim, sashX + sashW * 0.5, (winBot + winTop) * 0.5, wz, 0.04, winTop - winBot - 0.08, 0.05);
+      addBox(g, mats.darkGlass, sashX, (winBot + winTop) * 0.5, wz, sashW - 0.06, winTop - winBot - 0.12, 0.014);
+
+      // 2F Outdoor Concrete Terrace Deck (台子) directly atop 1F's extra 6th classroom X06 + 1F corridor!
+      const tLen = b.terrace2F[1] - b.terrace2F[0];
+      const tMid = (b.terrace2F[0] + b.terrace2F[1]) * 0.5;
+      const tWidthX = wall + parapet;
+      const tCenterX = bx + (parapet - wall) * 0.5;
+      addBox(g, mats.skywalkFloor, tCenterX, y - 0.09, tMid, tWidthX + 0.12, 0.18, tLen + 0.08);
+      // Waist-high weathered concrete parapet walls around North, West, and South edges of the 2F terrace
+      addRail(g, mats, mats.facade, bx - wall + 0.12, y, tMid, tLen, 'z', true);
+      addRail(g, mats, mats.facade, bx + parapet - 0.12, y, tMid, tLen, 'z', true);
+      addRail(g, mats, mats.facade, tCenterX, y, b.terrace2F[1] - 0.12, tWidthX, 'x', true);
+    } else if (f > 1) {
+      addRail(g, mats, mats.facade, galleryX, y, b.zWestUpper - 0.104, corrW, 'x', false);
+      // Solid exterior west gable wall closing off 3F–5F above the 2F terrace
+      addBox(g, mats.facade, bx, y + STOREY * 0.5, b.zWestUpper - 0.09, wall * 2, STOREY, 0.22);
+    }
 
     // T5 north breezeway edge railing on all 5 floors
     if (b.northLinkIdx === null) {
       addRail(g, mats, mats.facade, bx - wall, y, bwMid, bwLen, 'z', true);
     }
 
-    // East & West Teacher Offices (all 5 floors)
+    // Teacher Office Builder (central East/West offices on all 5 floors + 2F far-west twin 1x teacher offices!)
     const buildOffice = (z0: number, z1: number, side: number) => {
       const w = z1 - z0;
       if (w <= 0.3) return;
       const zm = (z0 + z1) * 0.5;
       addBox(g, mats.facade, bx, y + STOREY * 0.5, zm, wall * 2, STOREY, w);
       addBox(g, mats.whiteTile, bx + wall + 0.014, y + 0.585, zm, 0.025, 1.17, w);
-      if (f === 0) {
-        addBox(g, mats.dampBase, bx + wall + 0.03, 0.14, zm, 0.038, 0.28, w);
-        // Visible tiled office floor strip & worn wooden desk inside 1F window bay
-        addBox(g, mats.officeFloor, bx + wall - 0.65, 0.03, zm + side * 0.65, 1.2, 0.04, w * 0.45);
-        addBox(g, mats.officeDeskWood, bx + wall - 0.58, 0.76, zm + side * 0.65, 0.72, 0.042, Math.min(1.42, w * 0.36));
+      if (f === 0 || f === 1) {
+        addBox(g, mats.dampBase, bx + wall + 0.03, y + 0.14, zm, 0.038, 0.28, w);
+        addBox(g, mats.officeFloor, bx + wall - 0.65, y + 0.03, zm + side * 0.42, 1.2, 0.04, w * 0.42);
+        addBox(g, mats.officeDeskWood, bx + wall - 0.58, y + 0.76, zm + side * 0.42, 0.72, 0.042, Math.min(1.42, w * 0.34));
       }
-      addFacadePane(g, mats, bx + wall, y + 1.962, zm + side * Math.min(0.72, w * 0.14), w * 0.48, 1, isHero && f === 0);
+      addFacadePane(g, mats, bx + wall, y + 1.962, zm + side * Math.min(0.62, w * 0.14), w * 0.42, 1, isHero && f <= 1);
       for (const s of [-1, 1]) {
-        addFacadePane(g, mats, bx - wall, y + 1.96, zm + s * w * 0.234, w * 0.35, -1, isHero && f === 0);
+        addFacadePane(g, mats, bx - wall, y + 1.96, zm + s * w * 0.234, w * 0.33, -1, isHero && f <= 1);
       }
-      const doorZ = zm - side * Math.max(0.8, w * 0.5 - 1.28);
+      const doorZ = zm - side * Math.max(0.65, w * 0.5 - 1.15);
       placeOfficeDoor(y, doorZ, side, mats.officeSign);
     };
     buildOffice(b.eastOffice[0], b.eastOffice[1], 1);
     buildOffice(b.westOffice[0], b.westOffice[1], -1);
-
-    // WC Bay (all 5 floors)
-    const wcW = b.wc[1] - b.wc[0];
-    if (wcW > 0.5) {
-      const wcMid = (b.wc[0] + b.wc[1]) * 0.5;
-      addBox(g, mats.facade, bx, y + STOREY * 0.5, wcMid, wall * 2, STOREY, wcW);
-      addBox(g, mats.whiteTile, bx + wall + 0.014, y + 0.585, wcMid, 0.025, 1.17, wcW);
-      const doorOff = Math.min(2.1, wcW * 0.3);
-      placeOfficeDoor(y, wcMid - doorOff, 1, mats.wcSign);
-      placeOfficeDoor(y, wcMid + doorOff, -1, mats.wcSign);
-      for (let k = 0; k < 5; k++) {
-        addBox(g, mats.darkGlass, bx + wall + 0.066, y + 2.671, wcMid + (k - 2) * 0.51, 0.076, 0.55, 0.395);
-      }
-      for (const s of [-1, 1]) {
-        addBox(g, mats.darkGlass, bx - wall - 0.04, y + 2.52, wcMid + s * wcW * 0.24, 0.07, 0.72, wcW * 0.28);
-      }
+    if (f === 1) {
+      buildOffice(b.westOffices2F[0][0], b.westOffices2F[0][1], 1);
+      buildOffice(b.westOffices2F[1][0], b.westOffices2F[1][1], -1);
     }
+
+    // Men's (East) & Women's (West) Restroom Gender Plaques mounted cleanly above each 2-door-wide square doorway!
+    const menMidZ = (b.mensRestroom[0] + b.mensRestroom[1]) * 0.5;
+    const womenMidZ = (b.womensRestroom[0] + b.womensRestroom[1]) * 0.5;
+    addBox(g, mats.menSign, bx + wall + 0.04, y + RESTROOM_DOOR_H + 0.26, menMidZ, 0.024, 0.24, 0.52);
+    addBox(g, mats.womenSign, bx + wall + 0.04, y + RESTROOM_DOOR_H + 0.26, womenMidZ, 0.024, 0.24, 0.52);
 
     // Corridor fluorescent ceiling lamps (1F–5F)
     for (let pi = 0; pi < postZs.length - 1; pi += f === 0 && isHero ? 1 : 2) {
@@ -1404,24 +1870,25 @@ function buildBuildingEnvelope(
     }
   }
 
-  // Exterior north-wall rain drainpipes
-  for (const room of b.rooms) {
-    addRod(g, mats.mullion, bx - wall - 0.157, grade, room.z + 4.48, bx - wall - 0.157, BUILDING_HEIGHT, room.z + 4.48, 0.063, 7);
+  // Exterior north-wall rain drainpipes (on main 5-story span)
+  for (const room of b.roomsByFloor[0]) {
+    const pipeTop = room.slotIdx === 5 ? STOREY : BUILDING_HEIGHT;
+    addRod(g, mats.mullion, bx - wall - 0.157, grade, room.z + 4.48, bx - wall - 0.157, pipeTop, room.z + 4.48, 0.063, 7);
   }
 
   // West-end 3-step entrance stairs (1F corridor down to campus grade)
   for (let i = 0; i < 3; i++) {
     const d = tread * (i + 0.5);
-    addDeck(g, mats.cement, galleryX, b.zWest + d, corrW, tread, stepLevel(d));
+    addDeck(g, mats.cement, galleryX, b.zWest1F + d, corrW, tread, stepLevel(d));
   }
 
-  // Pitched blue-grey steel roof (east 75m) + flat parapet roof (far-west 15m)
+  // Pitched blue-grey steel roof covering 5F stepped-back footprint [zEast, zWestUpper] (leaves 2F terrace open-air!)
+  const roofLen = upperLen + 0.3;
   for (const dir of [-1, 1]) {
-    addBox(g, mats.roof, bx + dir * 3.72, BUILDING_HEIGHT + 0.782, b.zCenter - 7.5, 7.76, 0.16, 75.23, 0, 0, -dir * 0.193);
-    addBox(g, mats.trim, bx + dir * 7.54, BUILDING_HEIGHT + 0.082, b.zCenter - 7.5, 0.123, 0.22, 75.26);
+    addBox(g, mats.roof, bx + dir * 3.72, BUILDING_HEIGHT + 0.782, upperCenterZ, 7.76, 0.16, roofLen, 0, 0, -dir * 0.193);
+    addBox(g, mats.trim, bx + dir * 7.54, BUILDING_HEIGHT + 0.082, upperCenterZ, 0.123, 0.22, roofLen + 0.04);
   }
-  addBox(g, mats.roof, bx, BUILDING_HEIGHT + 1.54, b.zCenter - 7.5, 0.223, 0.166, 75.31);
-  addBox(g, mats.cement, bx, BUILDING_HEIGHT + 0.304, b.zWest - 7.5, 14.8, 0.612, 15.02);
+  addBox(g, mats.roof, bx, BUILDING_HEIGHT + 1.54, upperCenterZ, 0.223, 0.166, roofLen + 0.08);
 }
 
 function buildSkywalks(g: T.Group, mats: SharedMats): void {
@@ -1599,36 +2066,52 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     enamelBlue,
     lampGlow: makePaint(0xfff6df, 0.4, 0, { emissiveIntensity: 1.87 }),
     officeSign: new T.MeshStandardMaterial({ map: tex.wingSigns[0], metalness: 0.1, roughness: 0.62 }),
-    wcSign: new T.MeshStandardMaterial({ map: tex.wingSigns[1], metalness: 0.1, roughness: 0.62 }),
+    menSign: new T.MeshStandardMaterial({ map: makeRestroomGenderSignTex('男'), metalness: 0.1, roughness: 0.56 }),
+    womenSign: new T.MeshStandardMaterial({ map: makeRestroomGenderSignTex('女'), metalness: 0.1, roughness: 0.56 }),
   };
 
-  // --- Tier 1: GPU-Instanced Real Classrooms (124 rooms = T1 1F×4 + T1 2F–5F×20 + T2–T5×100; 602 stays untouched!) ---
+  // --- Tier 1: GPU-Instanced Real Classrooms (active 6xx/5xx/4xx rooms + empty 3F/4F/5F rooms; 602 stays untouched!) ---
   const canonical = createCanonicalClassroomGeos();
   const allClassroomMats: T.Matrix4[] = [];
   const openDoorRoomMats: T.Matrix4[] = [];
-  const perBuildingRoomMats: T.Matrix4[][] = BUILDING_SPECS.map(() => []);
+  const perBuildingFullDeskMats: T.Matrix4[][] = BUILDING_SPECS.map(() => []);
+  const sparseDeskMats: T.Matrix4[] = [];
   const plaquePlacements: { x: number; y: number; z: number; label: string }[] = [];
+  const menRestroomMats: T.Matrix4[] = [];
+  const womenRestroomMats: T.Matrix4[] = [];
 
   for (const b of BUILDING_SPECS) {
+    const menMidZ = (b.mensRestroom[0] + b.mensRestroom[1]) * 0.5;
+    const womenMidZ = (b.womensRestroom[0] + b.womensRestroom[1]) * 0.5;
+
     for (let f = 0; f < BUILDING_FLOORS; f++) {
       const fy = f * STOREY;
-      for (const room of b.rooms) {
-        // Protect 602 (T1 1F room 0) completely!
-        if (b.index === 0 && f === 0 && room.roomIdx === 0) continue;
+      menRestroomMats.push(new T.Matrix4().makeTranslation(b.x, fy, menMidZ));
+      womenRestroomMats.push(new T.Matrix4().makeTranslation(b.x, fy, womenMidZ));
+
+      for (const room of b.roomsByFloor[f]) {
+        // Protect 602 (T1 1F slot 0) completely!
+        if (b.index === 0 && f === 0 && room.slotIdx === 0) continue;
 
         const m = new T.Matrix4().makeTranslation(b.x, fy, room.z);
         allClassroomMats.push(m);
-        perBuildingRoomMats[b.index].push(m);
+        if (room.empty) {
+          sparseDeskMats.push(m);
+        } else {
+          perBuildingFullDeskMats[b.index].push(m);
+        }
 
-        // T1 1F rooms 1..4 already have interactive hinged doors + plaques from doors.ts
+        // T1 1F rooms already have interactive hinged doors + plaques from doors.ts
         if (!(b.index === 0 && f === 0)) {
           openDoorRoomMats.push(m);
-          plaquePlacements.push({
-            x: b.x + wall + 0.024,
-            y: fy + 1.66,
-            z: room.z - 2.68,
-            label: room.labelForFloor(f),
-          });
+          if (room.label) {
+            plaquePlacements.push({
+              x: b.x + wall + 0.024,
+              y: fy + 1.66,
+              z: room.z - 2.68,
+              label: room.label,
+            });
+          }
         }
       }
     }
@@ -1651,7 +2134,7 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     root.add(im);
   };
 
-  // 8 draw calls for ALL 124 real classroom shells + fixtures + blackboards + lecterns + open blue doors!
+  // Classroom shells, fixtures, blackboards, lecterns & open blue doors
   addInstanced(canonical.floor, floorMat, allClassroomMats, false, true);
   addInstanced(canonical.plaster, plasterMat, allClassroomMats, true, true);
   addInstanced(canonical.tile, tileMat, allClassroomMats, false, true);
@@ -1662,16 +2145,32 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   addInstanced(canonical.openDoorLeaves, enamelBlue, openDoorRoomMats, true, true);
   addInstanced(canonical.openDoorCasings, paintVertexMat, openDoorRoomMats, true, true);
 
-  // 1 draw call for all 120 pure-number room plaques!
+  // 1 draw call for ALL pure-number grade plaques (607-618, 501-518, 401-418)!
   if (plaquePlacements.length > 0) {
     root.add(buildRoomPlaqueAtlasMesh(plaquePlacements));
   }
 
-  // Per-building instanced classroom desks & chairs (5 × 2 = 10 draw calls, frustum-culled per building!)
+  // Per-building instanced full 56-seat desks for active classrooms + 2 draw calls for sparse empty classrooms!
   for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
-    const matsList = perBuildingRoomMats[bi];
+    const matsList = perBuildingFullDeskMats[bi];
     addInstanced(canonical.desksBlue, blueDeskMat, matsList, true, true);
     addInstanced(canonical.desksFrame, paintVertexMat, matsList, false, true);
+  }
+  addInstanced(canonical.sparseDesksBlue, blueDeskMat, sparseDeskMats, true, true);
+  addInstanced(canonical.sparseDesksFrame, paintVertexMat, sparseDeskMats, false, true);
+
+  // --- Tier 1b: GPU-Instanced Men's (25x) & Women's (25x) Real Walk-In Restrooms ---
+  const mensGeo = createCanonicalRestroomGeos('men');
+  const womensGeo = createCanonicalRestroomGeos('women');
+  for (const [rGeo, rMats] of [
+    [mensGeo, menRestroomMats],
+    [womensGeo, womenRestroomMats],
+  ] as const) {
+    addInstanced(rGeo.floor, floorMat, rMats, false, true);
+    addInstanced(rGeo.plaster, plasterMat, rMats, true, true);
+    addInstanced(rGeo.tile, tileMat, rMats, false, true);
+    addInstanced(rGeo.trim, paintVertexMat, rMats, true, true);
+    addInstanced(rGeo.tubes, tubeMat, rMats, false, false);
   }
 
   // --- Tier 2 & 3: All 5 Teaching Building Envelopes, Corridors, Offices, WCs & 10 Stairwells ---

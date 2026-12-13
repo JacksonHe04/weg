@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { roomOffsets } from './site';
+import { buildBuildingInteractionsGroup } from './buildingInteractions';
 import { DOOR_SPECS, ROOM } from './constants';
 import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
+import { T1_FIRST_FLOOR_ROOMS } from './teachingBuildings';
 import type { ClassroomTextures } from './textures';
 
 export interface DoorController {
@@ -54,20 +55,50 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
   const kickPlateMat = makePaint(0xa9b0b6, 0.3, 0.85);
   const handleSteelMat = makePaint(0xd0d6dc, 0.2, 0.9);
   const thresholdMat = makePaint(0x969ca2, 0.38, 0.72);
-  const numbers = tex.roomPlates.map((map) => new T.MeshStandardMaterial({ map, roughness: 0.39, metalness: 0.08 }));
+  const makeExtraPlateMat = (label: string) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 192;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#104699';
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.strokeStyle = '#e6edf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(9, 9, 494, 174);
+    ctx.fillStyle = '#fafbfa';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 136px Arial,sans-serif';
+    ctx.fillText(label, 256, 102, 440);
+    for (const x of [25, 487]) {
+      ctx.fillStyle = '#c9d0d9';
+      ctx.beginPath();
+      ctx.arc(x, 96, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.anisotropy = 8;
+    map.needsUpdate = true;
+    return new T.MeshStandardMaterial({ map, roughness: 0.39, metalness: 0.08 });
+  };
+  const numbers = [
+    ...tex.roomPlates.map((map) => new T.MeshStandardMaterial({ map, roughness: 0.39, metalness: 0.08 })),
+    makeExtraPlateMat('606'),
+  ];
   const corrInnerX = ROOM.halfW + ROOM.wallThick;
   const doors: DoorController[] = [];
   const casings = new T.Group();
 
-  const specs = roomOffsets.flatMap((offset, i) =>
+  const specs = T1_FIRST_FLOOR_ROOMS.flatMap((slot, i) =>
     DOOR_SPECS.map((d) => ({
       ...d,
       room: i,
-      z0: d.z0 + offset,
-      z1: d.z1 + offset,
-      hingeZ: d.hingeZ + offset,
-      id: i === 0 ? d.id : (i === 1 ? '601' : 'west-' + (i - 1)) + '-' + d.id,
-      label: (i === 0 ? '' : i === 1 ? '601 ' : '教室') + d.label,
+      z0: d.z0 + slot.z,
+      z1: d.z1 + slot.z,
+      hingeZ: d.hingeZ + slot.z,
+      id: i === 0 ? d.id : (i === 1 ? '601' : slot.plate) + '-' + d.id,
+      label: (i === 0 ? '' : `${slot.plate} `) + d.label,
     })),
   );
   for (const spec of specs) {
@@ -282,5 +313,7 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
   }
 
   root.add(batchStaticGroup(casings));
+  // Mount unbatched animated restroom curtains, 4F->5F iron stairwell gates/padlocks & flush trough water
+  root.add(buildBuildingInteractionsGroup(tex));
   return { group: root, doors };
 }
