@@ -72,14 +72,14 @@ export const CORRIDOR_WINDOW = {
 
 /**
  * 2x2 grid of vintage Chinese 3-blade ceiling fans.
- * Window-side pair (x = -1.62) sits right inside the afternoon sunbeams so
+ * Window-side pair sits right inside the afternoon sunbeams so
  * their spinning blades cast real moving shadows across desks and walls.
  */
 export const CEILING_FANS = [
-  { id: 'fan-fl', x: -1.18, y: 2.66, z: -1.85, speed: 3.9, phase: 0.35 },
-  { id: 'fan-fr', x: 1.38, y: 2.66, z: -1.85, speed: 3.65, phase: 1.55 },
-  { id: 'fan-bl', x: -1.18, y: 2.66, z: 1.75, speed: 3.8, phase: 2.7 },
-  { id: 'fan-br', x: 1.38, y: 2.66, z: 1.75, speed: 3.55, phase: 0.9 },
+  { id: 'fan-fl', x: -1.88, y: 2.91, z: -1.85, speed: 3.9, phase: 0.35 },
+  { id: 'fan-fr', x: 1.48, y: 2.91, z: -1.85, speed: 3.65, phase: 1.55 },
+  { id: 'fan-bl', x: -1.88, y: 2.91, z: 1.75, speed: 3.8, phase: 2.7 },
+  { id: 'fan-br', x: 1.48, y: 2.91, z: 1.75, speed: 3.55, phase: 0.9 },
 ] as const;
 
 // Seven close rows of pairs. The player sits on the inner edge of the window pair.
@@ -95,20 +95,21 @@ export const DESK_LAYOUT = {
   playerRowIdx: 3,
 } as const;
 
-export const REAR_VIEW = { x: 2.12, z: 4.12, yaw: 0.71, pitch: 0.015, fov: 85 };
+export const REAR_VIEW = { x: 1.57, z: 4.025, yaw: 0.555, pitch: 0.009, fov: 85 };
 
 const deskX = DESK_LAYOUT.pairCentersX[0] + (DESK_LAYOUT.deskW + DESK_LAYOUT.pairGap) / 2;
 const deskZ = DESK_LAYOUT.rowCentersZ[DESK_LAYOUT.playerRowIdx];
 export const PLAYER_SEAT = {
   deskX, deskZ,
+  fov: 64,
   seatEyeX: deskX,
   seatEyeY: 1.205,
   seatEyeZ: deskZ + 0.51,
   initialYaw: -0.20,
-  initialPitch: -0.24,
+  initialPitch: -0.195,
   standX: -1.66,
   standZ: deskZ + 0.44,
-  standEyeY: 1.62,
+  standEyeY: 1.54,
   radius: 0.196,
 } as const;
 

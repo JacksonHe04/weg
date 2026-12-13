@@ -301,6 +301,10 @@ body.ready .controls-corner {
   }
 }
 
+@media (max-width: 540px) {
+  .place-tag { top: 60px; }
+}
+
 @media (max-width: 680px) {
   .hints {
     gap: 10px;

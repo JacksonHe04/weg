@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { seatClassmate } from './classmates';
 import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
 import { addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
 import type { ClassroomTextures } from './textures';
@@ -23,6 +24,7 @@ export interface FurnitureBuild {
   staticGroup: T.Group;
   dynamicGroup: T.Group;
   fans: FanInstance[];
+  motions: Array<(t: number) => void>;
   clockHands: ClockHands;
   paperUniforms: { time: { value: number } };
   seatInteractMeshes: T.Object3D[];
@@ -247,6 +249,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   const { pairCentersX, rowCentersZ, deskW, deskD, deskH, pairGap, playerPairIdx, playerSideInPair, playerRowIdx } =
     DESK_LAYOUT;
 
+  const motions: FurnitureBuild['motions'] = [];
   const seatInteractMeshes: T.Object3D[] = [];
 
   // Paper corner flutter shader for hero desk exam paper!
@@ -280,6 +283,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     jitterZ: number,
     jitterRot: number,
     isHero: boolean,
+    row: number,
+    col: number,
   ) => {
     const unit = new T.Group();
     unit.position.set(dx + jitterX, 0, dz + jitterZ);
@@ -308,7 +313,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     for (const sx of [-1, 1]) {
       const lxPos = sx * legX;
       // Vertical post
-      addBox(unit, deskFrameMat, lxPos, (deskH - 0.02) * 0.5, -0.02, 0.026, deskH - 0.03, 0.038);
+      addBox(unit, deskFrameMat, lxPos, (deskH - 0.02) * 0.5, -0.02, 0.04, deskH - 0.03, 0.063);
+      for (let hole=0;hole<6;hole++) {
+        addCylinder(unit,rubberFootMat,lxPos+sx*.021,.25+hole*.037,-.02,.004,.004,.002,6,0,0,Math.PI/2);
+      }
       // Horizontal floor runner bar
       addBox(unit, deskFrameMat, lxPos, 0.024, 0, 0.028, 0.024, footD);
       // Front & rear rubber floor glides
@@ -350,6 +358,11 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       addBox(chair, rubberFootMat, sx * clx, 0.008, clz, 0.024, 0.016, 0.024);
     }
     addRod(chair, deskFrameMat, -clx, 0.16, 0, clx, 0.16, 0, 0.008);
+    for(const side of [-1,1]) {
+      addBox(chair,deskFrameMat,side*clx,.025,0,.038,.03,.39);
+      addBox(chair,deskFrameMat,side*clx,.24,0,.022,.35,.078);
+      addBox(chair,chairMat,side*clx,.021,.192,.04,.041,.032);
+    }
 
     if (isHero) {
       seatMesh.userData.noBatch = true;
@@ -396,23 +409,23 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       const propRoll = rng();
       let bookSide = 0;
       if (propRoll < 0.85) {
-        const count = 1 + Math.floor(rng() * 5); // authentic GaoSan book stacks!
+        const count = 1 + Math.floor(rng() * 4); // authentic GaoSan book stacks!
         bookSide = rng() < 0.5 ? -1 : 1;
-        const side = bookSide * 0.175;
+        const side = bookSide * 0.179;
         for (let b = 0; b < count; b++) {
           const bh = 0.021;
           const by = deskH + bh * 0.5 + b * bh;
           const rot = (rng() - 0.5) * 0.16;
-          addBox(unit, pageBlockMat, side, by, -0.07, 0.18, bh - 0.003, 0.25, 0, rot, 0);
+          addBox(unit, pageBlockMat, side, by, -0.094, 0.17, bh - 0.003, 0.205, 0, rot, 0);
           addBox(
             unit,
             bookCoverMats[Math.floor(rng() * bookCoverMats.length)],
             side,
             by + bh * 0.5 - 0.001,
-            -0.07,
-            0.185,
+            -0.094,
+            0.174,
             0.003,
-            0.255,
+            0.21,
             0,
             rot,
             0,
@@ -421,9 +434,9 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       }
       if (rng() < 0.9) {
         // Open exercise sheet / notebook
-        addBox(unit, sheetMat, -bookSide * 0.05, deskH + 0.003, 0.04, 0.29, 0.004, 0.21, 0, (rng() - 0.5) * 0.24, 0);
+        addBox(unit, sheetMat, -bookSide * 0.05, deskH + 0.003, 0.069, 0.259, 0.004, 0.21, 0, (rng() - 0.5) * 0.24, 0);
       }
-      if (rng() < 0.32) {
+      if (bookSide && rng() < 0.32) {
         // Pencil pouch
         const pouchColor = [0x3d5575, 0x7b4c4c, 0x456b5a, 0x5c536e][Math.floor(rng() * 4)];
         addSlab(unit, makePaint(pouchColor, 0.82, 0.02), -bookSide * 0.12, deskH + 0.022, -0.14, 0.17, 0.044, 0.06, 0.012, 0, (rng() - 0.5) * 0.3, 0);
@@ -432,11 +445,13 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
         // Thermos / water tumbler placed on the opposite side of the book stack (never clipping books!)
         const cupSide = bookSide !== 0 ? -bookSide : rng() < 0.5 ? 1 : -1;
         const cupColor = [0xd4dce2, 0x3a647a, 0xa86458, 0x59735c][Math.floor(rng() * 4)];
-        addCylinder(unit, makePaint(cupColor, 0.32, 0.45), cupSide * 0.22, deskH + 0.095, -0.12, 0.029, 0.029, 0.19, 12);
+        addCylinder(unit, makePaint(cupColor, 0.32, 0.45), cupSide * 0.238, deskH + 0.095, -0.145, 0.029, 0.029, 0.19, 12);
+        addCylinder(unit, rubberFootMat, cupSide * 0.238, deskH + 0.2, -0.145, 0.031, 0.031, 0.02, 12);
       }
     }
 
     g.add(unit);
+    if (!isHero && !(row === 5 && col === 5)) seatClassmate(chair, dyn, motions, row, col);
   };
 
   // Place pairs + clean pair-level colliders so walking aisles stay silky smooth!
@@ -448,7 +463,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
         const jx = isHero ? 0 : (rng() - 0.5) * 0.014;
         const jz = isHero ? 0 : (rng() - 0.5) * 0.018;
         const jrot = isHero ? 0 : (rng() - 0.5) * 0.03;
-        buildDeskAndChair(dx, rz, jx, jz, jrot, isHero);
+        buildDeskAndChair(dx, rz, jx, jz, jrot, isHero, rIdx, pIdx*2+side);
       }
       // Single clean merged AABB obstacle per desk+chair pair (prevents snagging between adjacent legs)
       // For the player's desk row, leave a bit more aisle clearance on the inner side so standing up is effortless.
@@ -509,6 +524,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     staticGroup: g,
     dynamicGroup: dyn,
     fans,
+    motions,
     clockHands: { hour: hourPivot, minute: minutePivot, second: secondPivot },
     paperUniforms,
     seatInteractMeshes,

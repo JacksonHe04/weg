@@ -136,6 +136,7 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   for (const bz of beamZs) {
     addBox(g, ceilingMat, 0, beamYs, bz, ROOM.width, beamH, 0.28);
   }
+  addBox(g,ceilingMat,-.38,beamYs,0,.255,beamH,ROOM.length);
   // Longitudinal perimeter beams along south & corridor walls
   addBox(g, ceilingMat, -halfW + 0.14, beamYs, 0, 0.28, beamH, ROOM.length);
   addBox(g, ceilingMat, halfW - 0.14, beamYs, 0, 0.28, beamH, ROOM.length);

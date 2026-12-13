@@ -51,7 +51,7 @@ async function boot(): Promise<void> {
   setProgress(14);
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: false, // MSAA 4x runs on the HDR target in optics.ts
+    antialias: false,
     powerPreference: 'high-performance',
   });
   renderer.outputColorSpace = T.SRGBColorSpace;
@@ -62,7 +62,7 @@ async function boot(): Promise<void> {
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(DAYTIME_PRESET.fogColor, DAYTIME_PRESET.fogDensity);
 
-  const camera = new T.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.08, 220);
+  const camera = new T.PerspectiveCamera(PLAYER_SEAT.fov, window.innerWidth / window.innerHeight, 0.08, 220);
   camera.position.set(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeY, PLAYER_SEAT.seatEyeZ);
   camera.rotation.set(PLAYER_SEAT.initialPitch, PLAYER_SEAT.initialYaw, 0, 'YXZ');
 
@@ -90,29 +90,32 @@ async function boot(): Promise<void> {
   const radianceUniforms = injectClassroomRadiance(scene, probeField, textures.patinaNoise);
 
   // 4. Primary afternoon directional sun light with live high-resolution PCF shadow map
-  //    Dynamic updates every frame so spinning ceiling fans & opening doors cast true moving shadows!
+  //    A shared fixed light-space frustum lets us reuse the map across camera poses.
   const sun = new T.DirectionalLight(DAYTIME_PRESET.sunColor, DAYTIME_PRESET.sunIntensity);
   sun.position.copy(DAYTIME_PRESET.sunDir).multiplyScalar(28);
   sun.target.position.set(0.5, 1.0, 0.0);
   sun.castShadow = true;
   const maxTex = renderer.capabilities.maxTextureSize;
-  const shadowSize = Math.min(4096, maxTex);
+  const shadowSize = Math.min(2048, maxTex);
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(sun.shadow.camera, {
-    left: -13.5,
-    right: 13.5,
-    top: 11.5,
-    bottom: -11.5,
+    left: -8.8,
+    right: 8.8,
+    top: 7.8,
+    bottom: -7.8,
     near: 4,
     far: 52,
   });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.018;
   sun.shadow.bias = -0.00018;
-  sun.shadow.radius = 2.0;
+  sun.shadow.radius = 2.25;
   scene.add(sun, sun.target);
   // Diffuse skylight and fill from the banks of fluorescent tubes.
-  scene.add(new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.92));
+  const windowLight = new T.DirectionalLight(0xfff6ec, 0.64);
+  windowLight.position.set(-5, 3.6, -1.5);
+  scene.add(windowLight);
+  scene.add(new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.49));
 
   // 5. Capture real interior PMREM environment reflection probe via CubeCamera
   //    Gives glazed white tiles, lacquered desks, window glass & blackboard screen authentic reflections!
@@ -129,6 +132,8 @@ async function boot(): Promise<void> {
 
   // Render shadow map once before capturing reflections so bounce & sunlit patches appear in reflections
   scene.environmentIntensity = 0;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   cubeCam.update(renderer, scene);
   const envRT = pmrem.fromCubemap(cubeRT.texture);
   scene.environment = envRT.texture;
@@ -160,7 +165,7 @@ async function boot(): Promise<void> {
     else controls.setPose(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ,
       PLAYER_SEAT.initialYaw, PLAYER_SEAT.initialPitch, true);
   };
-  view.onclick = switchView;
+  view.onclick = rear;
   window.addEventListener('keydown', e => {
     if (!e.repeat && !e.metaKey && !e.ctrlKey && e.code === 'KeyV') switchView();
   });
@@ -176,7 +181,11 @@ async function boot(): Promise<void> {
   window.setTimeout(() => document.body.classList.remove('show-hints'), 9000);
 
   // FPS tracking
-  let fpsAvg = 60;
+  let fpsAvg = 0;
+  let frameCount = 0;
+  let frameWindow = 0;
+  let shadowAge = 0;
+  let lastFrameHadShadow = false;
   let lastFrameTime: number | null = null;
   let elapsed = 0;
 
@@ -191,8 +200,13 @@ async function boot(): Promise<void> {
     const rawDt = Math.max(0, (now - lastFrameTime) * 0.001);
     lastFrameTime = now;
     const dt = Math.max(0.0001, Math.min(rawDt, 0.05));
-    if (rawDt > 0.001 && rawDt < 0.25) {
-      fpsAvg = fpsAvg * 0.92 + (1 / rawDt) * 0.08;
+    // Count delivered frames per wall-clock second, including long GPU stalls.
+    frameWindow += rawDt;
+    frameCount++;
+    if (frameWindow >= 1) {
+      fpsAvg = frameCount / frameWindow;
+      frameCount = 0;
+      frameWindow = 0;
     }
     elapsed += dt;
 
@@ -209,6 +223,8 @@ async function boot(): Promise<void> {
       furn.fans[3].angle,
     );
 
+    for (const move of furn.motions) move(elapsed);
+
     // Live wall clock hands
     const simSec = clockBaseSeconds + elapsed;
     const sec = simSec % 60;
@@ -224,9 +240,18 @@ async function boot(): Promise<void> {
 
     // Smoothly advance front & back doors
     let maxDoorOpen = 0;
+    shadowAge += rawDt;
+    let swinging = false;
     for (const door of doorsBuild.doors) {
-      door.update(dt);
+      if (door.update(dt) > 0.001) swinging = true;
       maxDoorOpen = Math.max(maxDoorOpen, door.angle / door.maxAngle);
+    }
+
+    // Update on every door movement, and sample fan/head shadows at up to 12 Hz.
+    lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= 1 / 12);
+    if (lastFrameHadShadow) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowAge = 0;
     }
 
     // Update first-person controls, spatial audio & dust motes

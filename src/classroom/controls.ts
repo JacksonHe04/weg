@@ -158,8 +158,6 @@ export function createClassroomControls(
   };
 
   const syncPostureButton = () => {
-    const view = document.getElementById('btn-view');
-    if (view) view.textContent = seated ? '后排' : '课桌';
     if (postureBtn) {
       postureBtn.textContent = seated ? '起身' : '回座';
     }
@@ -597,7 +595,7 @@ export function createClassroomControls(
         );
       }
 
-      const fov = damp(camera.fov, seated ? 58 : REAR_VIEW.fov, 9, dt);
+      const fov = damp(camera.fov, seated ? PLAYER_SEAT.fov : REAR_VIEW.fov, 9, dt);
       if (Math.abs(camera.fov - fov) > 0.001) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
@@ -611,7 +609,7 @@ export function createClassroomControls(
     getAngles: () => ({ yaw, pitch }),
     setPose(x: number, z: number, newYaw: number, newPitch: number, isSeat = false) {
       seated = isSeat;
-      camera.fov = seated ? 58 : REAR_VIEW.fov;
+      camera.fov = seated ? PLAYER_SEAT.fov : REAR_VIEW.fov;
       camera.updateProjectionMatrix();
       seatTransition = isSeat ? 0 : 1;
       pos.set(x, z);
