@@ -111,7 +111,7 @@
   <div id="loading" data-state="boot" data-picture="waiting">
     <div class="loading-window" aria-hidden="true"></div>
     <div class="loading-copy">
-      <p id="loading-moment">青阳中学 · 现实世界</p>
+      <p id="loading-moment">2022.06.04 · 傍晚醒来 · 602 教室</p>
       <p id="loading-label" role="status">正在进入青阳中学</p>
       <div class="loading-progress">
         <label>场景素材 <progress id="loading-scene" max="1" aria-label="场景素材"></progress></label>
@@ -135,12 +135,19 @@
       frame.src = '/school/';
       frame.setAttribute('data-preload', '');
       document.getElementById('stage').append(frame);
-      if (moment === 'after-pe') {
-        document.getElementById('loading-moment').textContent = '2022.06.05 · 体育课结束';
-      } else if (moment === 'next-question') {
-        document.getElementById('loading-moment').textContent = '2022.06.04 · 课堂上';
+      let hasPresent = false;
+      try { hasPresent = Boolean(localStorage.getItem('weg.school.present.v1')); } catch {}
+      const momentEl = document.getElementById('loading-moment');
+      if (moment === 'evening-wake') {
+        momentEl.textContent = '2022.06.04 · 傍晚醒来 · 602 教室';
+      } else if (moment === 'noon-field') {
+        momentEl.textContent = '2022.06.05 · 午后操场';
       } else if (moment === 'lights-out') {
-        document.getElementById('loading-moment').textContent = '2022.05.28 · 晚自习停电';
+        momentEl.textContent = '2022.05.28 · 晚自习停电';
+      } else if (!moment && hasPresent) {
+        momentEl.textContent = '青阳中学 · 现实世界';
+      } else if (!moment) {
+        momentEl.textContent = '2022.06.04 · 傍晚醒来 · 602 教室';
       }
       const fail = () => {
         if (loading.dataset.state !== 'boot') return;

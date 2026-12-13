@@ -1,19 +1,76 @@
 import { worlds } from '../worlds'
-import type { Moment } from '../platform/world'
+import type { Moment, MomentSpaceBounds } from '../platform/world'
+
+const ROOM_602_BOUNDS: MomentSpaceBounds = {
+  min: [-3.95, -0.35, -4.95],
+  max: [3.95, 3.65, 4.95],
+  label: '602 教室',
+}
+
+const ATHLETICS_FIELD_BOUNDS: MomentSpaceBounds = {
+  min: [-355, -2, -44],
+  max: [-156, 22, 95],
+  label: '田径场',
+}
 
 const originals: Moment[] = [
-  { id: 'after-pe', world: 'school', title: '体育课结束', creator: 'WEG', entry: 'rear', behavior: 'breeze', date: '2022.06.05' },
-  { id: 'next-question', world: 'school', title: '趴桌醒来，老师已讲下一题', creator: 'WEG', entry: 'desk', behavior: 'wake', date: '2022.06.04' },
-  { id: 'lights-out', world: 'school', title: '晚自习停电', creator: 'WEG', entry: 'desk', behavior: 'outage', date: '2022.05.28' },
+  {
+    id: 'evening-wake',
+    world: 'school',
+    title: '傍晚醒来 · 602 教室',
+    creator: 'WEG',
+    entry: 'desk',
+    behavior: 'wake',
+    date: '2022.06.04',
+    spaceBounds: ROOM_602_BOUNDS,
+    timeWindowMinutes: 45,
+  },
+  {
+    id: 'noon-field',
+    world: 'school',
+    title: '午后操场',
+    creator: 'WEG',
+    entry: 'field',
+    behavior: 'breeze',
+    date: '2022.06.05',
+    spawnLandmarkId: 'athletics-field',
+    spaceBounds: ATHLETICS_FIELD_BOUNDS,
+    timeWindowMinutes: 45,
+  },
+  {
+    id: 'lights-out',
+    world: 'school',
+    title: '晚自习停电',
+    creator: 'WEG',
+    entry: 'desk',
+    behavior: 'outage',
+    date: '2022.05.28',
+    spaceBounds: ROOM_602_BOUNDS,
+    timeWindowMinutes: 45,
+  },
 ]
 
 const localKey = 'weg.moments.1'
 const catalog = new Map<string, Moment>()
 const local: Moment[] = []
 
+function parseBounds(value: unknown): MomentSpaceBounds | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const raw = value as MomentSpaceBounds
+  if (!Array.isArray(raw.min) || raw.min.length !== 3 || !raw.min.every(Number.isFinite)) return undefined
+  if (!Array.isArray(raw.max) || raw.max.length !== 3 || !raw.max.every(Number.isFinite)) return undefined
+  const label = typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : undefined
+  return {
+    min: [raw.min[0], raw.min[1], raw.min[2]],
+    max: [raw.max[0], raw.max[1], raw.max[2]],
+    ...(label ? { label } : {}),
+  }
+}
+
 function parse(value: unknown): Moment | undefined {
   if (!value || typeof value !== 'object') return
-  const { id, world, title, creator, entry, behavior, date } = value as Moment
+  const { id, world, title, creator, entry, behavior, date, spaceBounds, timeWindowMinutes, spawnLandmarkId } =
+    value as Moment
   const spec = worlds.find(w => w.id === world)
   if (!spec || typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id) || catalog.has(id)) return
   if (typeof title !== 'string' || !title.trim() || title.length > 36 ||
@@ -21,7 +78,25 @@ function parse(value: unknown): Moment | undefined {
       typeof entry !== 'string' || !Object.hasOwn(spec.entries, entry) ||
       typeof behavior !== 'string' || !Object.hasOwn(spec.behaviors, behavior)) return
   const validDate = typeof date === 'string' && /^\d{4}\.\d{2}\.\d{2}$/.test(date) ? date : undefined
-  return { id, world, title: title.trim(), creator: creator.trim(), entry, behavior, ...(validDate ? { date: validDate } : {}) }
+  const validBounds = parseBounds(spaceBounds) ?? (entry === 'field' ? ATHLETICS_FIELD_BOUNDS : ROOM_602_BOUNDS)
+  const validWindow = typeof timeWindowMinutes === 'number' && Number.isFinite(timeWindowMinutes) && timeWindowMinutes > 0
+    ? timeWindowMinutes
+    : 45
+  const validLandmark = typeof spawnLandmarkId === 'string' && spawnLandmarkId.trim()
+    ? spawnLandmarkId.trim()
+    : entry === 'field' ? 'athletics-field' : undefined
+  return {
+    id,
+    world,
+    title: title.trim(),
+    creator: creator.trim(),
+    entry,
+    behavior,
+    ...(validDate ? { date: validDate } : {}),
+    spaceBounds: validBounds,
+    timeWindowMinutes: validWindow,
+    ...(validLandmark ? { spawnLandmarkId: validLandmark } : {}),
+  }
 }
 
 for (const item of originals) {

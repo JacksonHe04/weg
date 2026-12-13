@@ -102,6 +102,31 @@ header span { letter-spacing: .08em; font-weight: 400 }
   color: rgba(252, 226, 180, 0.72);
 }
 
+/* Fast-forwarding back to the living present: luminous rolling clock pulse */
+.weg-clock[data-timeline="returning"],
+.weg-clock[data-fast-forward="true"] {
+  background: rgba(24, 34, 46, 0.78);
+  border-color: rgba(255, 224, 154, 0.78);
+  color: #fffaf0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.34), 0 0 20px rgba(255, 220, 146, 0.28);
+  animation: clock-fast-forward 0.9s ease-in-out infinite alternate;
+}
+.weg-clock[data-timeline="returning"] .weg-clock-dot,
+.weg-clock[data-fast-forward="true"] .weg-clock-dot {
+  background: #ffe09a;
+  box-shadow: 0 0 12px rgba(255, 224, 154, 0.92);
+  animation: live-pulse 0.48s ease-in-out infinite;
+}
+.weg-clock[data-timeline="returning"] .weg-clock-date,
+.weg-clock[data-fast-forward="true"] .weg-clock-date {
+  color: #ffe8b3;
+  font-weight: 600;
+}
+@keyframes clock-fast-forward {
+  from { border-color: rgba(255, 214, 134, 0.54); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.3), 0 0 12px rgba(255, 214, 134, 0.2) }
+  to { border-color: rgba(168, 222, 255, 0.86); box-shadow: 0 6px 26px rgba(0, 0, 0, 0.36), 0 0 22px rgba(168, 222, 255, 0.34) }
+}
+
 .hud-pill,
 .hud-icon-btn,
 #menu {
@@ -184,7 +209,21 @@ header span { letter-spacing: .08em; font-weight: 400 }
   border: 1px solid #ffffff35; border-radius: 30px;
 }
 #heart[hidden] { display: none !important }
-#caption { bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom)); max-width: min(74vw, 720px) }
+#caption {
+  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  max-width: min(74vw, 720px);
+  transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1), transform 0.95s cubic-bezier(0.22, 1, 0.36, 1), filter 0.95s ease;
+}
+body[data-timeline="returning"] #caption {
+  opacity: 0;
+  transform: translateY(10px);
+  filter: blur(2px);
+}
+body[data-timeline="returning"] #heart {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
 #meta { letter-spacing: .12em; font-weight: 500; opacity: .9 }
 body[data-timeline="moment"] #meta { color: #f8deab }
 h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-spacing: .08em; margin: 9px 0 18px; overflow-wrap: anywhere }
@@ -343,6 +382,10 @@ dialog a { font-size: 13px; text-decoration: none }
   .interact { bottom: 22% }
 }
 @media (prefers-reduced-motion: reduce) {
-  output { transition: none }
-  .weg-clock[data-timeline="present"] .weg-clock-dot { animation: none }
+  output, #caption { transition: none }
+  .weg-clock[data-timeline="present"] .weg-clock-dot,
+  .weg-clock[data-timeline="returning"],
+  .weg-clock[data-fast-forward="true"],
+  .weg-clock[data-timeline="returning"] .weg-clock-dot,
+  .weg-clock[data-fast-forward="true"] .weg-clock-dot { animation: none }
 }

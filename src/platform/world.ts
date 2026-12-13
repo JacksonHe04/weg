@@ -1,4 +1,11 @@
-export type TimelineMode = 'present' | 'moment'
+export type TimelineMode = 'present' | 'moment' | 'returning'
+export type TimelineExitReason = 'space' | 'time' | 'manual'
+
+export interface MomentSpaceBounds {
+  min: [number, number, number]
+  max: [number, number, number]
+  label?: string
+}
 
 export interface Moment {
   id: string
@@ -8,6 +15,9 @@ export interface Moment {
   entry: string
   behavior: string
   date?: string
+  spaceBounds?: MomentSpaceBounds
+  timeWindowMinutes?: number
+  spawnLandmarkId?: string
 }
 
 export interface MovementModes {
@@ -21,11 +31,14 @@ export interface ClockMeta {
   date?: string
   shortDate?: string
   timeline?: TimelineMode
+  fastForwarding?: boolean
 }
 
 export interface Stage {
   enter(moment: Moment, options?: { timeline?: TimelineMode }): void
   dispose(): void
+  returnToPresent?(): void
+  onTimelineChange?(cb: (timeline: TimelineMode, reason?: TimelineExitReason) => void): () => void
   setFlyMode?(on: boolean): void
   getFlyMode?(): boolean
   setBoostMode?(on: boolean): void
