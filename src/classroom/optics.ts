@@ -48,8 +48,8 @@ const CONTACT_AO_GLSL = /* glsl */ `
     float r = min(84.0, 0.34 / (distZ * uPx.y));
     mat2 turn = mat2(-0.73737, 0.67549, -0.67549, -0.73737);
 
-    for (int j = 0; j < 14; j++) {
-      float t = (float(j) + 0.5) / 14.0;
+    for (int j = 0; j < 10; j++) {
+      float t = (float(j) + 0.5) / 10.0;
       vec2 tap = uv + round(dir * (1.4 + r * t * t)) * uPx;
       if (tap.x <= 0.001 || tap.x >= 0.999 || tap.y <= 0.001 || tap.y >= 0.999) {
         dir = turn * dir;
@@ -61,7 +61,7 @@ const CONTACT_AO_GLSL = /* glsl */ `
       occ += h * max(0.0, 1.0 - len * len * 3.8);
       dir = turn * dir;
     }
-    return clamp(1.0 - occ * 0.145, 0.36, 1.0);
+    return clamp(1.0 - occ * 0.203, 0.36, 1.0);
   }
 `;
 
@@ -78,12 +78,12 @@ const SHAFTS_FRAG = /* glsl */ `
     vec3 dirW = normalize(rayW);
     vec3 camPos = uCamWorld[3].xyz;
 
-    vec3 stepW = dirW * (maxDist / 28.0);
+    vec3 stepW = dirW * (maxDist / 16.0);
     float jitter = hash12(gl_FragCoord.xy);
     vec3 sampleW = camPos + stepW * jitter;
 
     float lit = 0.0;
-    for (int i = 0; i < 28; i++) {
+    for (int i = 0; i < 16; i++) {
       // Confine dust-shaft scattering predominantly to the classroom interior volume
       float inRoom =
         step(${(-ROOM.halfW - 0.1).toFixed(2)}, sampleW.x) *
@@ -104,7 +104,7 @@ const SHAFTS_FRAG = /* glsl */ `
 
     float mu = max(0.0, dot(dirW, uSunDir));
     float mie = 0.45 + 1.25 / (0.13 + (1.0 - mu) * (1.0 - mu) * 4.5);
-    float density = (lit / 28.0) * maxDist * 0.0115 * mie * uShaftStrength;
+    float density = (lit / 16.0) * maxDist * 0.0115 * mie * uShaftStrength;
     vec3 beamCol = vec3(1.0, 0.89, 0.68) * min(density, 0.48);
     gl_FragColor = vec4(beamCol, 1.0);
   }
@@ -185,7 +185,7 @@ const FILM_FRAG = /* glsl */ `
 
     col += bloom * 0.095 + beams;
     // Gentle optical vignette
-    col *= 1.0 - 0.11 * r2;
+    col *= 1.0 - 0.08 * r2 - 0.085*r2*r2;
 
     vec3 film = filmicShoulder(col * uExposure);
     float luma = dot(film, vec3(0.23, 0.69, 0.08));
@@ -218,7 +218,7 @@ export function createOpticsPipeline(
 ): OpticsPipeline {
   const hdrTarget = new T.WebGLRenderTarget(1, 1, {
     depthBuffer: true,
-    samples: 4,
+    samples: 2,
     format: T.RGBAFormat,
     type: T.HalfFloatType,
   });
@@ -292,13 +292,13 @@ export function createOpticsPipeline(
 
   return {
     resize(cssW: number, cssH: number) {
-      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1520000 / Math.max(1, cssW * cssH)));
+      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1382400 / Math.max(1, cssW * cssH)));
       const w = Math.max(2, Math.ceil(cssW * dpr));
       const h = Math.max(2, Math.ceil(cssH * dpr));
       renderer.setSize(w, h, false);
       px.set(1 / w, 1 / h);
       hdrTarget.setSize(w, h);
-      beamsTarget.setSize(Math.max(2, Math.ceil(w * 0.5)), Math.max(2, Math.ceil(h * 0.5)));
+      beamsTarget.setSize(Math.max(2, Math.ceil(w / 3)), Math.max(2, Math.ceil(h / 3)));
       blurTargets.forEach((rt, idx) => {
         rt.setSize(Math.max(1, w >> (idx + 1)), Math.max(1, h >> (idx + 1)));
       });

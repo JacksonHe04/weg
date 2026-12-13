@@ -555,19 +555,23 @@ function createLeafClusterTex(): T.CanvasTexture {
     ctx.stroke();
 
     // Lush camphor/osmanthus leaf cluster
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; i < 820; i++) {
       const angle = rng() * Math.PI * 2;
-      const dist = Math.pow(rng(), 0.65) * w * 0.41;
+      const dist = Math.pow(rng(), 0.58) * w * 0.47;
       const lx = w * 0.5 + Math.cos(angle) * dist;
       const ly = h * 0.5 + Math.sin(angle) * dist;
-      const rot = angle + (rng() - 0.5) * 1.1;
-      const len = 26 + rng() * 34;
+      const rot = angle*.32 + (rng() - 0.5) * 2.8;
+      const len = 10 + rng() * 23;
       const wid = len * (0.34 + rng() * 0.16);
-      const bright = 0.6 + rng() * 0.45;
-      const r = Math.round(52 * bright + rng() * 24);
-      const g = Math.round(98 * bright + rng() * 36);
+      const bright = 0.5 + rng() * 0.66 + .25 * (1-ly/h);
+      const r = Math.round(73 * bright + rng() * 24);
+      const g = Math.round(91 * bright + rng() * 36);
       const b = Math.round(36 * bright + rng() * 14);
 
+      if(i%14===0) {
+        ctx.strokeStyle='#615138'; ctx.lineWidth=1.7;
+        ctx.beginPath(); ctx.moveTo(w*.5,h*.55); ctx.lineTo(lx,ly); ctx.stroke();
+      }
       ctx.save();
       ctx.translate(lx, ly);
       ctx.rotate(rot);

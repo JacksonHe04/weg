@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { DAYTIME_PRESET, ROOM } from './constants';
-import { addBox, addCylinder, makePaint, seededRandom } from './parts';
+import { addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
 import type { ClassroomTextures } from './textures';
 
 export interface ExteriorBuild {
@@ -113,9 +113,10 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     roughness: 0.85,
     metalness: 0.0,
   });
+  facadeMat.userData.finish = 'facade';
   const plinthMat = makePaint(0x4f555d, 0.86, 0.04);
   const roofMat = makePaint(0x465260, 0.72, 0.12);
-  const winRecessMat = makePaint(0x3a4a57, 0.14, 0.36);
+  const winRecessMat = makePaint(0x293440, 0.44, 0.12);
   const winLitCurtainMat = makePaint(0xb6c2c7, 0.72, 0.04);
   const mullionMat = makePaint(0xc4cbd2, 0.32, 0.68);
   const lawnMat = new T.MeshStandardMaterial({
@@ -131,19 +132,22 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     metalness: 0.02,
   });
   const curbMat = makePaint(0xaea99d, 0.82, 0.02);
-  const hedgeMat = makePaint(0x456b38, 0.92, 0.0);
+  const hedgeMat = makePaint(0x304321, 0.92, 0.0);
   const trunkMat = makePaint(0x5a4a3a, 0.92, 0.0);
 
   // Leaf cluster material with gentle wind sway & alpha cutout (instanced across all trees = 1 draw call!)
   const foliageUniforms = { time: { value: 0 } };
+  tex.leafCluster.anisotropy = 1;
   const leafMat = new T.MeshStandardMaterial({
     map: tex.leafCluster,
-    alphaTest: 0.42,
+    alphaTest: 0.46,
     roughness: 0.74,
     metalness: 0.0,
     side: T.DoubleSide,
   });
   leafMat.userData.organic = true;
+  leafMat.userData.finish = 'canopy';
+  lawnMat.userData.finish = walkwayMat.userData.finish = 'ground';
   leafMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = foliageUniforms.time;
     shader.vertexShader =
@@ -185,7 +189,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   addBox(g, hedgeMat, 15.8, groundY + 0.36, 4.2, 0.7, 0.72, 11.5);
 
   // --- 2. Helper: Lush Multi-Layered Sunlit Courtyard Trees (Instanced Foliage = 2 draw calls!) ---
-  const cardGeo = new T.PlaneGeometry(1.85, 1.85);
+  const cardGeo = new T.PlaneGeometry(1.54, 1.42);
   const shadowMatrices: T.Matrix4[] = [];
   const fillMatrices: T.Matrix4[] = [];
   const dummyObj = new T.Object3D();
@@ -198,35 +202,30 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     const trunk = addCylinder(tGroup, trunkMat, 0, trunkH * 0.5, 0, 0.08 * heightScale, 0.17 * heightScale, trunkH, 9);
     trunk.castShadow = castShadow;
 
-    for (let b = 0; b < 3; b++) {
-      const ba = (b * Math.PI * 2) / 3 + rng() * 0.6;
-      const br = addCylinder(
-        tGroup,
-        trunkMat,
-        Math.cos(ba) * 0.28 * heightScale,
-        trunkH + 0.28 * heightScale,
-        Math.sin(ba) * 0.28 * heightScale,
-        0.032 * heightScale,
-        0.062 * heightScale,
-        0.95 * heightScale,
-        6,
-        Math.sin(ba) * 0.36,
-        0,
-        -Math.cos(ba) * 0.36,
-      );
-      br.castShadow = castShadow;
+    for (let b=0; b<7; b++) {
+      const a = b*2.4 + rng()*.4;
+      const y = trunkH*(.65+.34*rng());
+      const x = Math.cos(a)*heightScale*.61;
+      const z = Math.sin(a)*heightScale*.61;
+      const top = y + (.43+rng()*.81)*heightScale;
+      addRod(tGroup,trunkMat,0,y,0,x,top,z,.046*heightScale,7).castShadow = castShadow;
+      for(const side of [-1,1]) {
+        addRod(tGroup,trunkMat,x,top,z,x*1.64+side*z*.53,top+.36+rng()*.53,
+          z*1.64-side*x*.53,.019,6).castShadow = castShadow;
+      }
     }
-
-    const crownBaseY = groundY + trunkH + 1.05 * heightScale;
+    const crownBaseY = groundY + trunkH + .87 * heightScale;
+    // Break up each silhouette by varying the centre of the leaf sprays.
+    const lobe = tz*2.2;
     const bucket = castShadow ? shadowMatrices : fillMatrices;
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 48; i++) {
       const golden = i * 2.39996323;
-      const u = (i + 0.5) / 26;
+      const u = (i + 0.5) / 48;
       const elev = (u - 0.45) * 1.9;
-      const rad = (0.28 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.5)) * (0.85 + rng() * 0.52)) * heightScale;
-      const s = (0.68 + rng() * 0.55) * heightScale;
-      dummyObj.position.set(tx + Math.cos(golden) * rad, crownBaseY + elev * 1.25 * heightScale, tz + Math.sin(golden) * rad);
-      dummyObj.rotation.set((rng() - 0.5) * 1.05, rng() * Math.PI, (rng() - 0.5) * 0.85);
+      const rad = (.15 + .32*Math.sin(golden*3.+lobe) + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.5)) * (0.85 + rng() * 0.52)) * heightScale;
+      const s = (0.57 + rng() * 0.56) * heightScale;
+      dummyObj.position.set(tx + Math.cos(golden) * rad, crownBaseY + elev * 1.48 * heightScale, tz + Math.sin(golden) * rad);
+      dummyObj.rotation.set((rng() - 0.5) * 1.48, rng() * Math.PI, rng() * Math.PI*2);
       dummyObj.scale.set(s, s, s);
       dummyObj.updateMatrix();
       bucket.push(dummyObj.matrix.clone());
@@ -236,10 +235,14 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   };
 
   // South courtyard trees directly framing all 3 classroom windows (casting organic dappled shadows & filling the window view!)
+  addTree(-7.4, -10.4, 1.2, false);
+  addTree(-6.6, -7.5, .94, true);
   addTree(-6.2, -4.6, 1.08, true);
   addTree(-6.6, -1.5, 1.12, true);
   addTree(-6.9, 1.8, 1.08, true);
   addTree(-6.4, 5.1, 1.05, true);
+  addTree(-8.4, 8.7, 1.24, false);
+  addTree(-11.7, -8.3, 1.06, false);
   addTree(-11.2, -3.2, 1.25, false);
   addTree(-11.6, 0.4, 1.28, false);
   addTree(-11.4, 4.2, 1.2, false);
@@ -251,14 +254,19 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   addTree(10.5, 8.6, 1.1, false);
   addTree(14.6, -6.8, 1.12, false);
 
-  // Build 2 instanced meshes for all 312 leaf cards (shadow-casting south trees + non-shadow courtyard trees)
+  // Build 2 instanced meshes for all leaf sprays (shadow-casting south trees + non-shadow courtyard trees)
   const buildFoliageInstanced = (mats: T.Matrix4[], castShadow: boolean) => {
     const inst = new T.InstancedMesh(cardGeo, leafMat, mats.length);
     mats.forEach((m, idx) => inst.setMatrixAt(idx, m));
+    mats.forEach((m,idx) => {
+      const light = T.MathUtils.clamp(.48 + (m.elements[13]-1.9)*.21 + rng()*.46,.26,1.39);
+      inst.setColorAt(idx,new T.Color(light,light,.88*light));
+    });
     inst.instanceMatrix.needsUpdate = true;
     inst.castShadow = castShadow;
+    inst.renderOrder = 2;
     inst.receiveShadow = true;
-    inst.frustumCulled = false;
+    inst.computeBoundingSphere();
     g.add(inst);
   };
   buildFoliageInstanced(shadowMatrices, true);
@@ -289,12 +297,21 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     addBox(g, mullionMat, oppX - 1.48, fy + 1.1, 0, 0.05, 0.05, oppL);
     addBox(g, mullionMat, oppX - 1.48, fy + 0.88, 0, 0.03, 0.03, oppL);
 
+    for(let k=-16;k<=16;k+=2) {
+      addBox(g,mullionMat,oppX-1.48,fy+.935,k,.048,.39,.048);
+    }
+    addBox(g,plinthMat,oppX-1.54,fy+.125,0,.055,.075,oppL);
+    for(let k=-14;k<=14;k+=4) {
+      addBox(g,winRecessMat,oppX-.035,fy+1.19,k,.08,2.18,.82);
+      addBox(g,roofMat,oppX-.094,fy+1.02,k,.053,1.93,.77);
+      addBox(g,winLitCurtainMat,oppX-.127,fy+1.66,k,.014,.45,.54);
+    }
     // Recessed classroom windows with multi-pane aluminum grid & subtle curtain accents
     for (let wz = -12; wz <= 12; wz += 4) {
       addBox(g, winRecessMat, oppX - 0.02, fy + 2.05, wz, 0.08, 1.85, 3.1);
       // Subtle pulled-back pale curtain strip inside opposite classroom window
       if ((f + Math.abs(wz)) % 3 !== 0) {
-        addBox(g, winLitCurtainMat, oppX - 0.035, fy + 2.0, wz - 1.28, 0.04, 1.72, 0.38);
+        addBox(g, winLitCurtainMat, oppX - 0.068, fy + 2.0, wz - 1.28, 0.04, 1.72, 0.38);
       }
       addBox(g, mullionMat, oppX - 0.06, fy + 2.05, wz - 0.75, 0.04, 1.85, 0.045);
       addBox(g, mullionMat, oppX - 0.06, fy + 2.05, wz + 0.75, 0.04, 1.85, 0.045);
@@ -306,6 +323,17 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   for (let cz = -16; cz <= 16; cz += 4) {
     addBox(g, facadeMat, oppX - 1.44, groundY + oppH * 0.5, cz, 0.34, oppH, 0.34);
   }
+  // Soffit shadow lines, downpipes and downstand beams between bays.
+  for(let z=-14; z<=14; z+=8) {
+    addRod(g,mullionMat,oppX-.24,groundY,z+.62,oppX-.24,groundY+oppH,z+.62,.062);
+    for(let i=1; i<=oppFloors; i++) {
+      const y = groundY+i*floorH;
+      addBox(g,facadeMat,oppX-.77,y-.12,z,1.6,.32,.22);
+      addBox(g,plinthMat,oppX-.23,y-.29,z+.62,.16,.055,.16);
+    }
+  }
+  addBox(g,facadeMat,oppX-.83,groundY+oppH,0,1.91,.32,oppL+.42);
+  addBox(g,roofMat,oppX-1.81,groundY+oppH+.17,0,.12,.12,oppL+.5);
   // End stairwell tower accent (classic Qingyang architectural silhouette from 03 & 05!)
   addBox(g, facadeMat, oppX - 0.6, groundY + (oppH + 1.8) * 0.5, -16.8, 3.6, oppH + 1.8, 4.2);
   addBox(g, plinthMat, oppX - 0.6, groundY + 0.68, -16.8, 3.7, 1.36, 4.3);
@@ -350,9 +378,9 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
 
   // Soft distant hill silhouette (笔架山 direction) far to the south
   const hillMat = makePaint(0x6d8491, 0.98, 0.0);
-  const hill = new T.Mesh(new T.ConeGeometry(42, 16, 7), hillMat);
+  const hill = new T.Mesh(new T.SphereGeometry(1,32,14), hillMat);
   hill.position.set(-68, groundY + 6.5, 16);
-  hill.scale.set(1.0, 1.0, 2.2);
+  hill.scale.set(21, 7.5, 53);
   hill.castShadow = false;
   hill.receiveShadow = false;
   g.add(hill);

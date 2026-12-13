@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CEILING_FANS, PROBE_GRID } from './constants';
+import { CEILING_FANS, DESK_LAYOUT, PROBE_GRID } from './constants';
 
 export interface RadianceUniforms {
   uProbeField: { value: T.Data3DTexture };
@@ -78,7 +78,7 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     d.y = max(0.0, abs(d.y)-0.49);
     float falloff = dot(d,d) + pow(abs(3.41-p.y), 2.0);
     indoor += vec3(.26,.26,.27) * (.52+.48*n.y) / (.52+falloff);
-    indoor += vec3(.16,.15,.14) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
+    indoor += vec3(.115,.11,.105) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
 
     // Subtle upward-bounce shadow modulation on the white ceiling above the 4 spinning fans
     if (n.y < -0.5 && p.y > 3.1 && outdoors < 0.5) {
@@ -98,6 +98,18 @@ const PROBE_FIELD_GLSL = /* glsl */ `
 
 const FLOOR_PATINA_GLSL = /* glsl */ `
   vec2 fst = vWorldPos.xz;
+  // Soft contact from the rows, including chair shadows hidden from screen AO.
+  vec2 pitch = vec2(${DESK_LAYOUT.pairCentersX[1]-DESK_LAYOUT.pairCentersX[0]},
+                    ${DESK_LAYOUT.rowCentersZ[1]-DESK_LAYOUT.rowCentersZ[0]});
+  vec2 offset = fst - vec2(${DESK_LAYOUT.pairCentersX[0]},${DESK_LAYOUT.rowCentersZ[0]}+.18);
+  vec2 row = clamp(round(offset/pitch),vec2(0.),vec2(3.,6.));
+  vec2 delta = abs(offset-row*pitch);
+  vec2 under = max(delta-vec2(.24,.17),vec2(0.));
+  float seatAO = exp(-dot(under,under)*8.);
+  diffuseColor.rgb *= 1.0-.66*seatAO;
+  vec2 foot = vec2(abs(abs(delta.x-.29)-.17),abs(delta.y-.21));
+  diffuseColor.rgb *= 1.0-.53*exp(-dot(foot,foot)*104.);
+  diffuseColor.rgb *= .93;
   // Classic Chinese terrazzo brass divider grid (1.20m squares)
   vec2 grid = fst / 1.20;
   vec2 gdist = 0.5 - abs(fract(grid) - 0.5);
@@ -123,6 +135,9 @@ const POLYMER_PATINA_GLSL = /* glsl */ `
   // Slight edge darkening & glossy elbow-rubbed sheen variation along desktops
   float edgeWear = smoothstep(0.68, 0.76, vWorldPos.y);
   diffuseColor.rgb *= (0.92 + 0.13 * wPatina + 0.04 * (wFine - 0.5));
+  float scuff = smoothstep(.56,.88,wFine);
+  diffuseColor.rgb += scuff * .029;
+  if (vWorldPos.y < .56) diffuseColor.rgb *= .63;
   roughnessFactor = clamp(roughnessFactor - 0.11 * wPatina * edgeWear + 0.08 * (1.0 - wPatina), 0.22, 0.82);
 `;
 
@@ -213,6 +228,21 @@ export function injectClassroomRadiance(
         else if (finish === 'plaster' || finish === 'ceiling') patinaCode = PLASTER_PATINA_GLSL;
         else if (finish === 'tile') patinaCode = TILE_PATINA_GLSL;
 
+        if (finish === 'facade') patinaCode = `
+          float y = mod(vWorldPos.y+.78,3.85);
+          float recess = smoothstep(19.48,20.84,vWorldPos.x);
+          float shade = smoothstep(.22,3.78,y);
+          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.74),.56)
+            * (1.0-recess*(.51+shade*.35)) * (.91+.1*texture2D(uPatina,vWorldPos.zy*.4).r);`;
+        if (finish === 'canopy') patinaCode = `
+          float crown = smoothstep(.36,4.1,vWorldPos.y);
+          diffuseColor.rgb *= mix(vec3(.43,.48,.51),vec3(1.04,1.04,.85),crown);
+          roughnessFactor = .92;`;
+        if (finish === 'ground') patinaCode = `
+          float shade = smoothstep(4.2,10.6,vWorldPos.x)*(1.-smoothstep(15.,20.,vWorldPos.x));
+          float mottling = texture2D(uPatina,vWorldPos.xz*.18).r;
+          diffuseColor.rgb *= mix(.51, .64+.53*mottling,shade);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb,vec3(.29,.61,.1))),.33);`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +
