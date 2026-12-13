@@ -110,7 +110,7 @@ function applyTimelineUI(nextTimeline: TimelineMode, fastForwarding = nextTimeli
     ? '时光流逝，正在回到现实世界'
     : nextTimeline === 'moment'
       ? '过去此刻的日期与时间（60× 流速）· 点击或按 T 切换时段'
-      : '现实世界的日期与时间（60× 流速）· 点击或按 T 切换时段'
+      : '现实世界的实时日期与时间 · 点击或按 T 切换时段'
 }
 
 function applyMovementModes(next: MovementModes) {

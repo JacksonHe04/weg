@@ -59,15 +59,23 @@ header span { letter-spacing: .08em; font-weight: 400 }
   height: 40px;
   gap: 7px;
   padding: 0 13px;
+  white-space: nowrap;
 }
-.weg-clock-date {
+#hud-topbar .weg-clock-date,
+#hud-topbar .weg-clock-digits {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: rgba(255, 251, 242, 0.84);
-  letter-spacing: 0.02em;
+  font-size: 13.5px;
   line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+#hud-topbar .weg-clock-date {
+  font-weight: 500;
+  color: rgba(255, 251, 242, 0.86);
+}
+#hud-topbar .weg-clock-digits {
+  font-weight: 600;
 }
 .weg-clock-date-short { display: none }
 
@@ -287,7 +295,7 @@ nav [data-axis=world][aria-disabled=true]:active { transform: none }
 }
 #heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }
 
-@media (max-width: 1420px) {
+@media (max-width: 1480px) {
   #hud-topbar {
     flex-direction: column-reverse;
     align-items: flex-end;
@@ -303,8 +311,8 @@ nav [data-axis=world][aria-disabled=true]:active { transform: none }
   #hud-topbar .weg-clock { height: 36px; padding: 0 9px; gap: 5px }
   .weg-clock-date-full { display: none }
   .weg-clock-date-short { display: inline }
-  .weg-clock-date { font-size: 11.5px }
-  .weg-clock-digits { font-size: 12.5px }
+  #hud-topbar .weg-clock-date,
+  #hud-topbar .weg-clock-digits { font-size: 12px }
   .hud-pill,
   .hud-icon-btn,
   #menu { height: 36px }
@@ -316,25 +324,27 @@ nav [data-axis=world][aria-disabled=true]:active { transform: none }
   #menu svg { width: 16px; height: 16px }
 }
 @media (max-width: 680px) {
-  :root { --gap: 14px }
+  :root { --gap: 10px }
   header { display: grid; grid-template-columns: auto 1fr; row-gap: 0 !important }
   header i { display: none }
   header svg { grid-row: span 2 }
   header span { grid-column: 2 }
   #caption h1 { text-wrap: balance; font-size: clamp(20px, 5.7vw, 26px) }
-  nav [data-axis=world] { width: 52px; height: 36px }
+  nav [data-axis=world] { width: 40px; height: 32px }
   nav [data-axis=world][data-step="-1"] { top: calc(18px + env(safe-area-inset-top)) }
-  nav [data-axis=world] svg { width: 42px; height: 28px; padding: 3px }
-  #hud-topbar .weg-clock { height: 34px; padding: 0 8px; gap: 4px }
-  .weg-clock-date { font-size: 11px }
-  .weg-clock-digits { font-size: 12px }
+  nav [data-axis=world] svg { width: 34px; height: 24px; padding: 2px }
+  .hud-topbar-primary { gap: 4px }
+  #hud-topbar .weg-clock { height: 32px; padding: 0 7px; gap: 4px }
+  #hud-topbar .weg-clock-dot { width: 5px; height: 5px }
+  #hud-topbar .weg-clock-date,
+  #hud-topbar .weg-clock-digits { font-size: 10.5px; letter-spacing: 0.01em }
   .hud-pill,
   .hud-icon-btn,
-  #menu { height: 34px }
+  #menu { height: 32px }
   .hud-pill { padding: 0 9px; font-size: 11.5px }
   .hud-return-btn { padding: 0 8px 0 7px; gap: 4px }
   .hud-icon-btn,
-  #menu { width: 34px }
+  #menu { width: 32px }
 }
 output {
   top: 15%;
