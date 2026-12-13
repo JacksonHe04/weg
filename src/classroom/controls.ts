@@ -14,8 +14,9 @@ export interface ControlsAPI {
   isSeated: () => boolean;
   getPosition: () => T.Vector3;
   getAngles: () => { yaw: number; pitch: number };
-  /** Place the shared camera for view changes and QA */
+  /** Place the shared camera for view changes, landmark teleport and QA */
   setPose: (x: number, z: number, yaw: number, pitch: number, seated?: boolean) => void;
+  setPaused: (paused: boolean) => void;
   triggerLookedTarget: () => string | null;
 }
 
@@ -51,8 +52,8 @@ function pushCircleOutOfSegment(
 
 function constrainPosition(pos: T.Vector2, doors: DoorController[]): void {
   const r = PLAYER_SEAT.radius;
-  pos.x = clamp(pos.x, -158, 68);
-  pos.y = clamp(pos.y, -148, 79);
+  pos.x = clamp(pos.x, -378, 122);
+  pos.y = clamp(pos.y, -288, 118);
   const boundaries = shoreLimit(pos);
 
   // Two solver iterations prevent corner tunneling when sliding along desk + wall simultaneously
@@ -118,6 +119,7 @@ export function createClassroomControls(
   let walkWeight = 0;
 
   let dragging = false;
+  let paused = false;
   let dragDistance = 0;
   let lastPointerX = 0;
   let lastPointerY = 0;
@@ -227,7 +229,7 @@ export function createClassroomControls(
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') return;
-    if (e.button !== 0 || !document.body.classList.contains('ready')) return;
+    if (paused || e.button !== 0 || !document.body.classList.contains('ready')) return;
     markInteracted();
     dragging = true;
     dragDistance = 0;
@@ -237,7 +239,7 @@ export function createClassroomControls(
   });
 
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (paused || e.pointerType === 'touch') return;
     if (isLocked()) {
       applyLookDelta(e.movementX, e.movementY);
     } else if (dragging) {
@@ -366,7 +368,7 @@ export function createClassroomControls(
 
   // --- Keyboard & HUD Buttons ---
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || !document.body.classList.contains('ready')) return;
+    if (paused || e.metaKey || e.ctrlKey || e.altKey || !document.body.classList.contains('ready')) return;
     if (e.repeat) return;
 
     if (e.code === 'KeyM') {
@@ -518,6 +520,12 @@ export function createClassroomControls(
 
   return {
     update(dt: number, time: number) {
+      if (paused) {
+        keys.clear();
+        dragging = false;
+        velocity.set(0, 0);
+        return;
+      }
       // Arrow-key look fallback
       const arrowLookX = isDown('ArrowRight') - isDown('ArrowLeft');
       const arrowLookY = isDown('ArrowDown') - isDown('ArrowUp');
@@ -624,7 +632,9 @@ export function createClassroomControls(
     getAngles: () => ({ yaw, pitch }),
     setPose(x: number, z: number, newYaw: number, newPitch: number, isSeat = false) {
       seated = isSeat;
-      camera.fov = seated ? PLAYER_SEAT.fov : REAR_VIEW.fov;
+      keys.clear();
+      dragging = false;
+      camera.fov = seated ? PLAYER_SEAT.fov : siteLevel(x, z) < -0.1 ? 68 : REAR_VIEW.fov;
       camera.updateProjectionMatrix();
       seatTransition = isSeat ? 0 : 1;
       pos.set(x, z);
@@ -634,11 +644,22 @@ export function createClassroomControls(
       pitch = targetPitch = newPitch;
       roll = 0;
       walkWeight = 0;
-      eyeY = isSeat ? PLAYER_SEAT.seatEyeY : PLAYER_SEAT.standEyeY + siteLevel(x, z);
+      eyeY = isSeat ? PLAYER_SEAT.seatEyeY : PLAYER_SEAT.standEyeY + siteLevel(pos.x, pos.y);
       camera.position.set(pos.x, eyeY, pos.y);
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
       syncPostureButton();
       updateInteractionTarget();
+    },
+    setPaused(nextPaused: boolean) {
+      paused = nextPaused;
+      if (paused) {
+        keys.clear();
+        dragging = false;
+        velocity.set(0, 0);
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock?.();
+        }
+      }
     },
     triggerLookedTarget: toggleTarget,
   };
