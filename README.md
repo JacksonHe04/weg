@@ -1,5 +1,18 @@
 # WEG · 世界末日女朋友
 
+**无限月读**是一个可以走进他人作品的互动世界平台。首页直接打开实时场景，拖动画面环顾，用 WASD 或左下角摇杆走动。上下换世界，左右换此刻。手机在爱心周围滑动。点爱心可收藏或取消。右上角的更多菜单提供作品列表、本机发布和 About。
+
+- `/?world=school&moment=after-pe` 进入青阳中学，开门到走廊仍在同一个此刻。
+- `/?world=school&moment=next-question` 和 `/?world=school&moment=lights-out` 共用同一校园。五道口和北欧小镇是轻量原型。
+- `/about/` 包含项目介绍和原世界模型导览。`/classroom/` 保留独立场景入口。
+- 平台与输入在 `src/platform/`。适配器在 `src/worlds/`。作品及发布校验在 `src/moments/`。本机创作只能选已注册的入口和行为，链接仅在保存作品的浏览器与站点可用。
+
+使用 Node 24 和 pnpm 安装依赖。运行 `pnpm dev`，或运行 `pnpm build` 后执行 `pnpm preview`。默认构建使用 `vite.config.js`，输出至 `dist-platform/`，可在没有外部素材时运行。运行 `pnpm audit:source` 检查已跟踪文件，`pnpm audit:build` 检查普通产物。[本机静态演示与资源说明](storage/README.md)涵盖可选的成品打包流程。
+
+## 原世界模型导览的项目记录
+
+以下保留早期定位和技术记录。当前入口与构建命令见上方。
+
 > 面向中文读者的**世界模型社区与数据库**。
 
 把世界模型的格局、路线、公司（大厂 / 初创 / 海外 / 学术）、模型、产品、论文、研究者整理清楚，让感兴趣的人一次看懂。
