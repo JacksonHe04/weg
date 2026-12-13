@@ -62,6 +62,8 @@ declare global {
       getFlyMode: () => boolean;
       setBoostMode: (on: boolean) => void;
       getBoostMode: () => boolean;
+      landToGround: () => void;
+      enterOverview: () => void;
       getMovementModes: () => MovementModes;
       onMovementModeChange: (cb: (state: MovementModes) => void) => () => void;
       getCameraState: () => CameraStateSnapshot;
@@ -479,7 +481,6 @@ async function boot(): Promise<void> {
   view.onclick = rear;
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey) return;
-    if (e.code === 'KeyV') setView(controls.isSeated() ? 'rear' : 'desk');
     if (e.code === 'KeyT') timeButton.click();
   });
   if (new URLSearchParams(location.search).get('view') !== 'desk') rear();
@@ -640,6 +641,8 @@ async function boot(): Promise<void> {
     getFlyMode: () => controls.getFlyMode(),
     setBoostMode: (on) => controls.setBoostMode(on),
     getBoostMode: () => controls.getBoostMode(),
+    landToGround: () => controls.landToGround(),
+    enterOverview: () => controls.enterOverview(),
     getMovementModes: () => controls.getMovementModes(),
     onMovementModeChange: (cb) => controls.onMovementModeChange(cb),
     getCameraState: () => controls.getCameraState(),

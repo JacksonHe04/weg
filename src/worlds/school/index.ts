@@ -48,6 +48,8 @@ export interface School extends Stage {
   getFlyMode(): boolean
   setBoostMode(on: boolean): void
   getBoostMode(): boolean
+  landToGround(): void
+  enterOverview(): void
   getMovementModes(): MovementModes
   onMovementModeChange(cb: (state: MovementModes) => void): () => void
   sitDown(): void
@@ -67,6 +69,8 @@ export interface SchoolHostHandle {
   getFlyMode(): boolean
   setBoostMode(on: boolean): void
   getBoostMode(): boolean
+  landToGround(): void
+  enterOverview(): void
   getMovementModes(): MovementModes | undefined
   sitDown(): void
   standUp(): void
@@ -201,8 +205,16 @@ export function mount(host: Host): Stage {
     refocus()
   }
   const getBoostMode = () => school?.getBoostMode() ?? false
+  const landToGround = () => {
+    school?.landToGround()
+    refocus()
+  }
+  const enterOverview = () => {
+    school?.enterOverview()
+    refocus()
+  }
   const getMovementModes = (): MovementModes =>
-    school?.getMovementModes() ?? { fly: false, boost: false, seated: true, muted: false }
+    school?.getMovementModes() ?? { fly: false, boost: false, seated: true, muted: false, airborne: false }
   const sitDown = () => {
     school?.sitDown()
     refocus()
@@ -228,6 +240,8 @@ export function mount(host: Host): Stage {
     getFlyMode,
     setBoostMode,
     getBoostMode,
+    landToGround,
+    enterOverview,
     getMovementModes: () => school?.getMovementModes(),
     sitDown,
     standUp,
@@ -325,6 +339,8 @@ export function mount(host: Host): Stage {
     getFlyMode,
     setBoostMode,
     getBoostMode,
+    landToGround,
+    enterOverview,
     getMovementModes,
     onMovementModeChange(cb) {
       modeListeners.add(cb)

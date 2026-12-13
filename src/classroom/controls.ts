@@ -4,15 +4,27 @@ import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
 import { clampToOuterRoadBoundary, grade, shoreLimit, siteLevel, unlocate } from './site';
-import { getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
+import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
+import { computeOverviewPose, type OverviewPose } from '../worlds/school/opening';
 
 const { clamp, damp } = T.MathUtils;
+
+const GRAVITY = 13.8; // m/s^2 natural gravity for jump & V-toggle free-fall
+const JUMP_VELOCITY = 5.45; // m/s -> ~1.07m apex, ~0.79s airtime
+const FLY_VERTICAL_SPEED = 8.5; // m/s steady climb/descent speed
+
+function wrapAngleDelta(delta: number): number {
+  let d = (delta + Math.PI) % (Math.PI * 2);
+  if (d < 0) d += Math.PI * 2;
+  return d - Math.PI;
+}
 
 export interface MovementModes {
   fly: boolean;
   boost: boolean;
   seated: boolean;
   muted: boolean;
+  airborne: boolean;
 }
 
 export interface CameraStateSnapshot {
@@ -24,6 +36,9 @@ export interface CameraStateSnapshot {
   fly: boolean;
   boost: boolean;
   seated: boolean;
+  airborne: boolean;
+  grounded: boolean;
+  verticalVel: number;
 }
 
 export interface FloorNavProvider {
@@ -40,6 +55,8 @@ export interface ControlsAPI {
   getFlyMode: () => boolean;
   setBoostMode: (on: boolean) => void;
   getBoostMode: () => boolean;
+  landToGround: () => void;
+  enterOverview: () => void;
   toggleMute: () => boolean;
   getMovementModes: () => MovementModes;
   onMovementModeChange: (cb: (state: MovementModes) => void) => () => void;
@@ -180,6 +197,21 @@ export function createClassroomControls(
   let seated = true;
   let flyMode = false;
   let boostMode = false;
+  let grounded = true;
+  let verticalVel = 0;
+  let lastAirborne = false;
+  let overviewGlide:
+    | {
+        fromX: number;
+        fromY: number;
+        fromZ: number;
+        fromYaw: number;
+        fromPitch: number;
+        to: OverviewPose;
+        elapsed: number;
+        duration: number;
+      }
+    | null = null;
   let seatTransition = 0; // 0 = seated, 1 = standing
   let yaw: number = PLAYER_SEAT.initialYaw;
   let pitch: number = PLAYER_SEAT.initialPitch;
@@ -192,10 +224,27 @@ export function createClassroomControls(
   let walkWeight = 0;
   const modeListeners = new Set<(state: MovementModes) => void>();
 
-  const resolveFloorY = (x: number, z: number, refFootY: number): number => {
+  const resolveGroundBelow = (x: number, z: number, refFootY: number, isGrounded: boolean): number => {
     const bldgY = floorNav?.sampleFloorY(x, z, refFootY);
-    if (typeof bldgY === 'number' && Number.isFinite(bldgY)) return bldgY;
+    if (typeof bldgY === 'number' && Number.isFinite(bldgY)) {
+      if (!isGrounded && bldgY > refFootY + 0.45) {
+        // Avoid snapping upward to the ceiling storey while airborne; find the floor strictly below feet.
+        const lowerY = floorNav?.sampleFloorY(x, z, refFootY - 1.95);
+        if (typeof lowerY === 'number' && Number.isFinite(lowerY) && lowerY <= refFootY + 0.45) {
+          return lowerY;
+        }
+        return siteLevel(x, z);
+      }
+      return bldgY;
+    }
     return siteLevel(x, z);
+  };
+
+  const computeAirborne = (): boolean => {
+    if (flyMode) return true;
+    if (seated || grounded) return false;
+    const groundY = resolveGroundBelow(pos.x, pos.y, footY, false);
+    return footY - groundY > 0.18;
   };
 
   const getMovementModes = (): MovementModes => ({
@@ -203,10 +252,12 @@ export function createClassroomControls(
     boost: boostMode,
     seated,
     muted: audio.isMuted,
+    airborne: computeAirborne(),
   });
 
   const emitModeChange = () => {
     const snap = getMovementModes();
+    lastAirborne = snap.airborne;
     for (const cb of modeListeners) {
       try {
         cb(snap);
@@ -284,6 +335,7 @@ export function createClassroomControls(
     const next = Boolean(on);
     if (flyMode === next) return;
     markInteracted();
+    overviewGlide = null;
     flyMode = next;
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
@@ -294,15 +346,68 @@ export function createClassroomControls(
         onStand?.();
         syncPostureButton();
       }
+      grounded = false;
+      verticalVel = 0;
       document.body.classList.add('fly-mode');
     } else {
+      // Disable hover & immediately enter real gravitational free-fall from current altitude!
       document.body.classList.remove('fly-mode');
-      const approxFootY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
-      footY = resolveFloorY(pos.x, pos.y, approxFootY);
-      constrainPosition(pos, footY, doors, floorNav);
-      footY = resolveFloorY(pos.x, pos.y, footY);
+      footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+      const groundBelow = resolveGroundBelow(pos.x, pos.y, footY, false);
+      if (footY <= groundBelow + 0.05) {
+        footY = groundBelow;
+        grounded = true;
+        verticalVel = 0;
+        constrainPosition(pos, footY, doors, floorNav);
+      } else {
+        grounded = false;
+        verticalVel = 0;
+      }
       targetPitch = clamp(targetPitch, -1.28, 1.25);
     }
+    emitModeChange();
+  };
+
+  const landToGround = () => {
+    overviewGlide = null;
+    if (flyMode) {
+      setFlyMode(false);
+      // Give a crisp initial downward impulse so landing from 44m overview feels swift yet clearly gravitational
+      if (!grounded) {
+        verticalVel = Math.min(verticalVel, -4.5);
+      }
+      return;
+    }
+    if (!grounded && !seated) {
+      verticalVel = Math.min(verticalVel, -4.5);
+    }
+  };
+
+  const enterOverview = () => {
+    markInteracted();
+    const target = computeOverviewPose({ x: pos.x, y: eyeY, z: pos.y });
+    if (seated) {
+      seated = false;
+      seatTransition = 1;
+      onStand?.();
+      syncPostureButton();
+    }
+    flyMode = true;
+    grounded = false;
+    verticalVel = 0;
+    velocity.set(0, 0);
+    flyVelocity.set(0, 0, 0);
+    document.body.classList.add('fly-mode');
+    overviewGlide = {
+      fromX: pos.x,
+      fromY: eyeY,
+      fromZ: pos.y,
+      fromYaw: yaw,
+      fromPitch: pitch,
+      to: target,
+      elapsed: 0,
+      duration: 0.85,
+    };
     emitModeChange();
   };
 
@@ -318,8 +423,11 @@ export function createClassroomControls(
   const standUp = () => {
     if (!seated) return;
     markInteracted();
+    overviewGlide = null;
     seated = false;
     footY = 0;
+    grounded = true;
+    verticalVel = 0;
     onStand?.();
     audio.playChairScrape();
     syncPostureButton();
@@ -329,6 +437,7 @@ export function createClassroomControls(
   const sitDown = () => {
     if (seated && !flyMode) return;
     markInteracted();
+    overviewGlide = null;
     flyMode = false;
     document.body.classList.remove('fly-mode');
     flyVelocity.set(0, 0, 0);
@@ -336,6 +445,8 @@ export function createClassroomControls(
       pos.set(PLAYER_SEAT.standX, PLAYER_SEAT.standZ);
     }
     footY = 0;
+    grounded = true;
+    verticalVel = 0;
     seated = true;
     targetYaw = PLAYER_SEAT.initialYaw;
     targetPitch = PLAYER_SEAT.initialPitch;
@@ -533,10 +644,9 @@ export function createClassroomControls(
       toggleMute();
       return;
     }
-    if (flyMode && /^(Space|KeyE|KeyQ|KeyC)$/.test(e.code)) {
+    if (e.code === 'KeyV') {
       e.preventDefault();
-      markInteracted();
-      keys.add(e.code);
+      setFlyMode(!flyMode);
       return;
     }
     if (e.code === 'KeyE') {
@@ -551,14 +661,29 @@ export function createClassroomControls(
       }
       return;
     }
-    if (e.code === 'Space' && seated) {
+    if (e.code === 'Space') {
       e.preventDefault();
-      standUp();
+      markInteracted();
+      overviewGlide = null;
+      if (flyMode) {
+        keys.add(e.code);
+        return;
+      }
+      if (seated) {
+        standUp();
+        return;
+      }
+      // Single physics jump only when grounded (strictly no mid-air double jump!)
+      if (grounded) {
+        verticalVel = JUMP_VELOCITY;
+        grounded = false;
+      }
       return;
     }
     if (/^(Key[WASD]|ShiftLeft|ShiftRight|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
       e.preventDefault();
       markInteracted();
+      if (/^Key[WASD]$/.test(e.code)) overviewGlide = null;
       keys.add(e.code);
       if (seated && /^Key[WASD]$/.test(e.code)) {
         standUp();
@@ -699,6 +824,9 @@ export function createClassroomControls(
       fly: flyMode,
       boost: boostMode,
       seated,
+      airborne: computeAirborne(),
+      grounded,
+      verticalVel: +verticalVel.toFixed(3),
     };
   };
 
@@ -713,6 +841,34 @@ export function createClassroomControls(
         flyVelocity.set(0, 0, 0);
         return;
       }
+
+      if (overviewGlide) {
+        if (dragging) {
+          overviewGlide = null;
+        } else {
+          overviewGlide.elapsed += dt;
+          const u = clamp(overviewGlide.elapsed / overviewGlide.duration, 0, 1);
+          const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          pos.x = T.MathUtils.lerp(overviewGlide.fromX, overviewGlide.to.x, eased);
+          pos.y = T.MathUtils.lerp(overviewGlide.fromZ, overviewGlide.to.z, eased);
+          eyeY = T.MathUtils.lerp(overviewGlide.fromY, overviewGlide.to.y, eased);
+          footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+          yaw = targetYaw = overviewGlide.fromYaw + wrapAngleDelta(overviewGlide.to.yaw - overviewGlide.fromYaw) * eased;
+          pitch = targetPitch = T.MathUtils.lerp(overviewGlide.fromPitch, overviewGlide.to.pitch, eased);
+          roll = damp(roll, 0, 12, dt);
+          camera.position.set(pos.x, eyeY, pos.y);
+          camera.rotation.set(pitch, yaw, roll, 'YXZ');
+          const glideFov = damp(camera.fov, overviewGlide.to.fov, 8, dt);
+          if (Math.abs(camera.fov - glideFov) > 0.001) {
+            camera.fov = glideFov;
+            camera.updateProjectionMatrix();
+          }
+          if (u >= 1) overviewGlide = null;
+          updateInteractionTarget();
+          return;
+        }
+      }
+
       // Arrow-key look fallback
       const arrowLookX = isDown('ArrowRight') - isDown('ArrowLeft');
       const arrowLookY = isDown('ArrowDown') - isDown('ArrowUp');
@@ -723,40 +879,49 @@ export function createClassroomControls(
       yaw = damp(yaw, targetYaw, 22, dt);
       pitch = damp(pitch, targetPitch, 22, dt);
 
-      const shiftHeld = isDown('ShiftLeft') || isDown('ShiftRight');
+      const shiftHeld = Boolean(isDown('ShiftLeft') || isDown('ShiftRight'));
+      const spaceHeld = Boolean(isDown('Space'));
       const targetStand = seated && !flyMode ? 0 : 1;
       const prevTransition = seatTransition;
       seatTransition = damp(seatTransition, targetStand, 6.8, dt);
 
       if (flyMode) {
+        // Strictly horizontal WASD along camera yaw ONLY (pitch never alters altitude!)
         const forward = isDown('KeyW') - isDown('KeyS') + (joyActive ? joyY : 0);
         const strafe = isDown('KeyD') - isDown('KeyA') + (joyActive ? joyX : 0);
-        const vertical =
-          (isDown('Space') || isDown('KeyE') ? 1 : 0) - (isDown('KeyQ') || isDown('KeyC') ? 1 : 0);
+        // Altitude ONLY controlled by Space (steady up) and Shift+Space (steady down)
+        const vertical = spaceHeld ? (shiftHeld ? -1 : 1) : 0;
 
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
-        const cosP = Math.cos(pitch);
-        const sinP = Math.sin(pitch);
+        const moveX = -sinY * forward + cosY * strafe;
+        const moveZ = -cosY * forward - sinY * strafe;
 
-        // 3D camera forward + horizontal strafe + world vertical up/down
-        const moveX = -sinY * cosP * forward + cosY * strafe;
-        const moveY = sinP * forward;
-        const moveZ = -cosY * cosP * forward - sinY * strafe;
-
+        // Avoid Shift+Space triggering temporary Shift horizontal boost while descending
+        const shiftSprint = shiftHeld && !spaceHeld;
         const baseFlySpeed = 11.5;
         const flySpeed =
-          boostMode && shiftHeld ? baseFlySpeed * 3.8 : boostMode || shiftHeld ? baseFlySpeed * 3.0 : baseFlySpeed;
-        const vertSpeed =
-          boostMode && shiftHeld ? 26.0 : boostMode || shiftHeld ? 22.0 : 8.0;
+          boostMode && shiftSprint
+            ? baseFlySpeed * 3.8
+            : boostMode || shiftSprint
+              ? baseFlySpeed * 3.0
+              : baseFlySpeed;
+        // Shift+Space descends at uniform steady speed; persistent boost speeds up climb cleanly
+        const vertSpeed = vertical < 0 ? FLY_VERTICAL_SPEED : boostMode ? FLY_VERTICAL_SPEED * 2.0 : FLY_VERTICAL_SPEED;
 
-        desiredFlyVel.set(moveX, moveY, moveZ);
-        if (desiredFlyVel.lengthSq() > 1) desiredFlyVel.normalize();
-        desiredFlyVel.multiplyScalar(flySpeed);
-        desiredFlyVel.y += vertical * vertSpeed;
+        const horizLen = Math.hypot(moveX, moveZ);
+        const normX = horizLen > 1 ? moveX / horizLen : moveX;
+        const normZ = horizLen > 1 ? moveZ / horizLen : moveZ;
 
-        const moving = desiredFlyVel.lengthSq() > 0.01;
-        flyVelocity.lerp(desiredFlyVel, 1 - Math.exp(-dt * (moving ? 8.5 : 10.5)));
+        desiredFlyVel.set(normX * flySpeed, vertical * vertSpeed, normZ * flySpeed);
+        const movingHoriz = Math.hypot(desiredFlyVel.x, desiredFlyVel.z) > 0.01;
+        const hAlpha = 1 - Math.exp(-dt * (movingHoriz ? 9.5 : 11.5));
+        flyVelocity.x = T.MathUtils.lerp(flyVelocity.x, desiredFlyVel.x, hAlpha);
+        flyVelocity.z = T.MathUtils.lerp(flyVelocity.z, desiredFlyVel.z, hAlpha);
+        // Crisp uniform vertical velocity (zero unwanted drift after releasing Space)
+        const vAlpha = 1 - Math.exp(-dt * (vertical !== 0 ? 18 : 22));
+        flyVelocity.y = T.MathUtils.lerp(flyVelocity.y, desiredFlyVel.y, vAlpha);
+        if (vertical === 0 && Math.abs(flyVelocity.y) < 0.02) flyVelocity.y = 0;
 
         const horizDist = Math.hypot(flyVelocity.x, flyVelocity.z) * dt;
         const steps = Math.max(1, Math.ceil(horizDist / 0.5));
@@ -767,8 +932,10 @@ export function createClassroomControls(
         }
 
         const minY = Math.max(grade + 0.45, siteLevel(pos.x, pos.y) + 0.35);
-        eyeY = clamp(eyeY + flyVelocity.y * dt, minY, 118);
+        eyeY = clamp(eyeY + flyVelocity.y * dt, minY, 120);
         footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+        grounded = false;
+        verticalVel = 0;
         velocity.set(0, 0);
         walkWeight = damp(walkWeight, 0, 12, dt);
         roll = damp(roll, clamp((yaw - targetYaw) * 0.06, -0.04, 0.04) - 0.014 * strafe, 9, dt);
@@ -780,6 +947,8 @@ export function createClassroomControls(
         pos.x = damp(pos.x, PLAYER_SEAT.seatEyeX, 6.5, dt);
         pos.y = damp(pos.y, PLAYER_SEAT.seatEyeZ, 6.5, dt);
         footY = 0;
+        grounded = true;
+        verticalVel = 0;
         velocity.set(0, 0);
         walkWeight = damp(walkWeight, 0, 12, dt);
         const breath = 0.0032 * Math.sin(time * 1.55);
@@ -821,31 +990,80 @@ export function createClassroomControls(
         for (let i = 0; i < steps; i++) {
           pos.addScaledVector(velocity, dt / steps);
           if (seatTransition > 0.62) constrainPosition(pos, footY, doors, floorNav);
-          footY = resolveFloorY(pos.x, pos.y, footY);
+          if (grounded) {
+            const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
+            if (nextFloor < footY - 0.55) {
+              // Stepped off a ledge/balcony -> enter real gravitational fall
+              grounded = false;
+              verticalVel = 0;
+            } else {
+              footY = nextFloor;
+            }
+          }
+        }
+
+        // Vertical jump & gravitational free-fall integration
+        if (!grounded) {
+          const prevFootY = footY;
+          verticalVel = Math.max(verticalVel - GRAVITY * dt, -40);
+          footY += verticalVel * dt;
+
+          // Prevent head-clipping into indoor ceilings when jumping
+          if (verticalVel > 0) {
+            const bldgProbe = floorNav?.sampleFloorY(pos.x, pos.y, prevFootY);
+            if (typeof bldgProbe === 'number' && Number.isFinite(bldgProbe)) {
+              const floorIdx = Math.max(0, Math.floor((prevFootY + 0.35) / BUILDING_STOREY_H));
+              if (floorIdx < BUILDING_FLOORS) {
+                const maxFootY = floorIdx * BUILDING_STOREY_H + 3.38 - PLAYER_SEAT.standEyeY;
+                if (footY > maxFootY) {
+                  footY = maxFootY;
+                  verticalVel = 0;
+                }
+              }
+            }
+          }
+
+          if (verticalVel <= 0) {
+            const midFootY = (prevFootY + footY) * 0.5;
+            const groundMid = resolveGroundBelow(pos.x, pos.y, midFootY, false);
+            const groundNow = resolveGroundBelow(pos.x, pos.y, footY, false);
+            const catchFloor = groundMid <= prevFootY + 0.3 && groundMid >= footY ? groundMid : groundNow;
+            if (footY <= catchFloor) {
+              const impact = Math.abs(verticalVel);
+              footY = catchFloor;
+              verticalVel = 0;
+              grounded = true;
+              constrainPosition(pos, footY, doors, floorNav);
+              if (impact > 2.2) {
+                audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
+              }
+            }
+          }
         }
 
         const moved = pos.distanceTo(prevPos);
         const speed = moved / Math.max(dt, 0.0001);
         const stride = 0.64 + 0.07 * speed;
         const prevStepIdx = Math.floor(walkCycle / Math.PI);
-        walkCycle += (moved * Math.PI) / stride;
-        if (Math.floor(walkCycle / Math.PI) !== prevStepIdx && speed > 0.25) {
-          audio.playStep(speed, outdoors || pos.x > ROOM.halfW + 0.15);
+        if (grounded) {
+          walkCycle += (moved * Math.PI) / stride;
+          if (Math.floor(walkCycle / Math.PI) !== prevStepIdx && speed > 0.25) {
+            audio.playStep(speed, outdoors || pos.x > ROOM.halfW + 0.15);
+          }
         }
 
-        walkWeight = damp(walkWeight, clamp(speed / 1.72, 0, 1.3), 11, dt);
+        walkWeight = damp(walkWeight, grounded ? clamp(speed / 1.72, 0, 1.3) : 0, 11, dt);
         const shift = Math.sin(walkCycle);
         const bob = -Math.cos(walkCycle * 2);
-        const sway = walkWeight * 0.032 * shift + 0.0018 * Math.sin(time * 1.3);
-        const breath = 0.0036 * Math.sin(time * 1.7);
+        const sway = walkWeight * 0.032 * shift + (grounded ? 0.0018 * Math.sin(time * 1.3) : 0);
+        const breath = grounded ? 0.0036 * Math.sin(time * 1.7) : 0;
         const targetEyeY =
           footY +
           T.MathUtils.lerp(PLAYER_SEAT.seatEyeY, PLAYER_SEAT.standEyeY, seatTransition) +
           walkWeight * (bob * 0.024 + Math.sin(walkCycle * 4) * 0.0035) +
           breath;
-        // Smooth landing descent after disabling fly mode; crisp floor tracking while walking/climbing stairs
-        const eyeDamp = Math.abs(eyeY - targetEyeY) > 1.2 ? 7.5 : 24;
-        eyeY = damp(eyeY, targetEyeY, eyeDamp, dt);
+        // Direct physics eyeY while airborne so jump arc & gravitational free-fall feel razor-sharp
+        eyeY = grounded ? damp(eyeY, targetEyeY, 24, dt) : footY + PLAYER_SEAT.standEyeY;
         roll = damp(
           roll,
           clamp((yaw - targetYaw) * 0.075, -0.042, 0.042) - 0.011 * strafe - 0.012 * walkWeight * shift,
@@ -862,11 +1080,16 @@ export function createClassroomControls(
         );
       }
 
+      const nowAirborne = computeAirborne();
+      if (nowAirborne !== lastAirborne) {
+        emitModeChange();
+      }
+
       const targetFov = flyMode
         ? 68
         : seated
           ? PLAYER_SEAT.fov
-          : footY < -0.1 || footY > 2.2
+          : Math.abs(pos.x) > 7.5 || Math.abs(pos.y) > 8.5 || footY < -0.1 || footY > 2.2
             ? 68
             : REAR_VIEW.fov;
       const fov = damp(camera.fov, targetFov, 9, dt);
@@ -883,6 +1106,8 @@ export function createClassroomControls(
     getFlyMode: () => flyMode,
     setBoostMode,
     getBoostMode: () => boostMode,
+    landToGround,
+    enterOverview,
     toggleMute,
     getMovementModes,
     onMovementModeChange(cb) {
@@ -906,6 +1131,7 @@ export function createClassroomControls(
       explicitEyeY?: number,
       explicitFly?: boolean,
     ) {
+      overviewGlide = null;
       seated = isSeat;
       if (typeof explicitFly === 'boolean') {
         flyMode = isSeat ? false : explicitFly;
@@ -923,11 +1149,13 @@ export function createClassroomControls(
         typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)
           ? Math.max(grade, explicitEyeY - PLAYER_SEAT.standEyeY)
           : 0;
-      footY = isSeat ? 0 : flyMode ? refFoot : resolveFloorY(pos.x, pos.y, refFoot);
+      footY = isSeat ? 0 : flyMode ? refFoot : resolveGroundBelow(pos.x, pos.y, refFoot, true);
       if (!isSeat && !flyMode) {
         constrainPosition(pos, footY, doors, floorNav);
-        footY = resolveFloorY(pos.x, pos.y, footY);
+        footY = resolveGroundBelow(pos.x, pos.y, footY, true);
       }
+      grounded = !flyMode;
+      verticalVel = 0;
       velocity.set(0, 0);
       flyVelocity.set(0, 0, 0);
       yaw = targetYaw = newYaw;
@@ -940,7 +1168,7 @@ export function createClassroomControls(
         eyeY = PLAYER_SEAT.seatEyeY;
       } else if (flyMode && typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)) {
         const minY = Math.max(grade + 0.45, siteLevel(pos.x, pos.y) + 0.35);
-        eyeY = clamp(explicitEyeY, minY, 118);
+        eyeY = clamp(explicitEyeY, minY, 120);
       } else {
         eyeY = PLAYER_SEAT.standEyeY + footY;
       }

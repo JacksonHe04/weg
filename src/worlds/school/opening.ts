@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { PLAYER_SEAT as seat } from '../../classroom/constants'
-import { CAMPUS_CENTER_WORLD, grade, locate } from '../../classroom/site'
+import { CAMPUS_CENTER_WORLD, clampToOuterRoadBoundary, grade, locate } from '../../classroom/site'
 
 export const openingSeatPitch = 0.055
 
@@ -77,6 +77,63 @@ function cubicBezierPoint(
 
 // Fallback outward vector (center -> south-southeast) when user stands right on campus center.
 const defaultRefWorld = locate([258, 435])
+
+export interface OverviewPose {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  fov: number
+}
+
+/**
+ * Computes the automatic high-altitude campus overview camera pose from any player position:
+ * extends along (fromPos - campusCenter), elevates well above the tallest buildings (~44m),
+ * stays inside the outer-road air wall, and aims directly at the geometric campus center.
+ */
+export function computeOverviewPose(fromPos: { x: number; y: number; z: number }): OverviewPose {
+  const campusCenterX = CAMPUS_CENTER_WORLD[0]
+  const campusCenterY = grade + 4.5
+  const campusCenterZ = CAMPUS_CENTER_WORLD[1]
+
+  let vx = fromPos.x - campusCenterX
+  let vz = fromPos.z - campusCenterZ
+  let distToCenter = Math.hypot(vx, vz)
+
+  if (distToCenter < 12) {
+    vx = defaultRefWorld[0] - campusCenterX
+    vz = defaultRefWorld[1] - campusCenterZ
+    distToCenter = Math.hypot(vx, vz) || 1
+  }
+  const dirX = vx / distToCenter
+  const dirZ = vz / distToCenter
+
+  const extraBeyond = T.MathUtils.clamp(56 - distToCenter * 0.1, 30, 56)
+  const startRadius = Math.max(138, distToCenter + extraBeyond)
+  const pos2d = {
+    x: campusCenterX + dirX * startRadius,
+    y: campusCenterZ + dirZ * startRadius,
+  }
+  clampToOuterRoadBoundary(pos2d, 0.5)
+
+  const y = Math.max(44, fromPos.y + 24)
+  const dx = campusCenterX - pos2d.x
+  const dy = campusCenterY - y
+  const dz = campusCenterZ - pos2d.y
+  const horiz = Math.max(0.001, Math.hypot(dx, dz))
+  const yaw = Math.atan2(-dx, -dz)
+  const pitch = T.MathUtils.clamp(Math.atan2(dy, horiz), -1.45, 1.45)
+
+  return {
+    x: pos2d.x,
+    y,
+    z: pos2d.y,
+    yaw,
+    pitch,
+    fov: 58,
+  }
+}
 
 /**
  * Builds a universal high-altitude sweeping arc opening trajectory for ANY target pose on campus:

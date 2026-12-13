@@ -974,6 +974,9 @@ async function create(): Promise<School> {
           fly: modes.fly,
           boost: modes.boost,
           seated: modes.seated,
+          airborne: true,
+          grounded: false,
+          verticalVel: 0,
         }
       }
       return controls.getCameraState()
@@ -992,6 +995,16 @@ async function create(): Promise<School> {
     },
     getBoostMode() {
       return controls.getBoostMode()
+    },
+    landToGround() {
+      if (opening) takeOver(true)
+      controls.landToGround()
+      savePresentState(true)
+    },
+    enterOverview() {
+      if (opening) takeOver(true)
+      controls.enterOverview()
+      savePresentState(true)
     },
     getMovementModes() {
       return controls.getMovementModes()
