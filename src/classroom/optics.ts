@@ -292,7 +292,7 @@ export function createOpticsPipeline(
 
   return {
     resize(cssW: number, cssH: number) {
-      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(3200000 / Math.max(1, cssW * cssH)));
+      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1520000 / Math.max(1, cssW * cssH)));
       const w = Math.max(2, Math.ceil(cssW * dpr));
       const h = Math.max(2, Math.ceil(cssH * dpr));
       renderer.setSize(w, h, false);

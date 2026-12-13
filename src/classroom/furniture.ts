@@ -38,32 +38,15 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   const { halfW, halfL, height } = ROOM;
 
   // --- Shared PBR Materials ---
-  // Student desktop: Poly Haven plywood PBR + clear lacquer highlight (clearcoat for sunlit edge glint!)
+  // Moulded polypropylene, worn matte in the middle, polished on the lip.
   const deskTopMat = new T.MeshPhysicalMaterial({
-    color: 0xe8cfa8,
-    map: tex.deskWood.map,
-    normalMap: tex.deskWood.normalMap,
-    normalScale: new T.Vector2(0.42, 0.42),
-    roughnessMap: tex.deskWood.roughnessMap,
-    roughness: 0.46,
-    metalness: 0.02,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.28,
+    color: 0x527fc5, normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.065, 0.065), roughness: 0.49,
+    clearcoat: 0.29, clearcoatRoughness: 0.28,
   });
-  deskTopMat.userData.finish = 'deskWood';
-
-  // Slightly darker worn beech for chair seats/backs
-  const chairWoodMat = new T.MeshPhysicalMaterial({
-    color: 0xd9ba8e,
-    map: tex.deskWood.map,
-    normalMap: tex.deskWood.normalMap,
-    normalScale: new T.Vector2(0.35, 0.35),
-    roughness: 0.52,
-    metalness: 0.02,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.34,
-  });
-  chairWoodMat.userData.finish = 'deskWood';
+  deskTopMat.userData.finish = 'polymer';
+  const chairMat = deskTopMat.clone();
+  chairMat.color.setHex(0x3259a8);
 
   // Teacher's lectern wood (Poly Haven worn table)
   const lecternMat = new T.MeshPhysicalMaterial({
@@ -79,8 +62,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   });
   lecternMat.userData.finish = 'wood';
 
-  const deskFrameMat = makePaint(0x6d7782, 0.38, 0.76);
-  const deskDrawerMat = makePaint(0x88919a, 0.46, 0.65);
+  const deskFrameMat = makePaint(0xb2afaa, 0.45, 0.4);
+  const deskDrawerMat = makePaint(0xb7b6b6, 0.5, 0.28);
   const rubberFootMat = makePaint(0x282b2e, 0.88, 0.02);
   const podiumTopMat = new T.MeshStandardMaterial({
     color: 0xcab89b,
@@ -91,10 +74,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   const podiumTrimMat = makePaint(0x7c5a3c, 0.52, 0.05);
   const alumTrimMat = makePaint(0xb6bcc2, 0.28, 0.84);
   const screenGlassMat = new T.MeshPhysicalMaterial({
-    color: 0x101418,
+    map: tex.broadcast, emissiveMap: tex.broadcast, emissive: 0xffffff, emissiveIntensity: 0.58,
     roughness: 0.14,
     metalness: 0.1,
-    clearcoat: 0.9,
+    clearcoat: 0.24,
     clearcoatRoughness: 0.1,
   });
   const screenBezelMat = makePaint(0x1f2328, 0.42, 0.4);
@@ -150,7 +133,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   // Main Green Chalkboard (4.24m wide x 1.26m tall, centered at y = 1.66)
   const bbW = 4.24;
   const bbH = 1.26;
-  const bbY = 1.68;
+  const bbY = 1.78;
   const bbZ = frontZ + 0.048;
   const bbMat = new T.MeshStandardMaterial({
     map: tex.blackboard,
@@ -166,11 +149,11 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   addBox(g, alumTrimMat, bbW * 0.5 + fT * 0.5, bbY, bbZ + 0.012, fT, bbH, 0.056);
 
   // Embedded central multimedia display (一体机) recessed cleanly in center of sliding chalkboard
-  addBox(g, screenBezelMat, 0, bbY, bbZ + 0.018, 1.48, 0.92, 0.022);
-  addBox(g, screenGlassMat, 0, bbY, bbZ + 0.031, 1.4, 0.84, 0.008);
+  addBox(g, screenBezelMat, 0, bbY, bbZ + 0.018, 1.96, 1.14, 0.022);
+  addBox(g, screenGlassMat, 0, bbY, bbZ + 0.031, 1.9, 1.075, 0.008);
   // Vertical sliding rail tracks flanking screen
-  addBox(g, alumTrimMat, -0.76, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
-  addBox(g, alumTrimMat, 0.76, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
+  addBox(g, alumTrimMat, -0.99, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
+  addBox(g, alumTrimMat, 0.99, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
 
   // Dusty aluminum chalk tray (粉笔槽) along bottom of blackboard
   const trayY = bbY - bbH * 0.5 - 0.045;
@@ -185,8 +168,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     addCylinder(g, cm, cx, trayY + 0.015, bbZ + 0.058, 0.006, 0.006, 0.065, 8, 0, rng() * 0.4, Math.PI * 0.5);
   }
 
-  // Centered Round Wall Clock above blackboard (y = 2.62, radius 0.175m)
-  const clockY = 2.62;
+  const clockX = 2.89;
+  const clockY = 2.36;
   const clockZ = frontZ + 0.032;
   const clockBezelMat = makePaint(0x3a3e44, 0.34, 0.52);
   const clockFaceMat = new T.MeshStandardMaterial({ map: tex.clockFace, roughness: 0.45, metalness: 0.02 });
@@ -198,14 +181,14 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     clearcoat: 1.0,
     depthWrite: false,
   });
-  addCylinder(g, clockBezelMat, 0, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
-  addCylinder(g, clockFaceMat, 0, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
-  const cGlass = addCylinder(g, clockGlassMat, 0, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
+  addCylinder(g, clockBezelMat, clockX, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
+  addCylinder(g, clockFaceMat, clockX, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
+  const cGlass = addCylinder(g, clockGlassMat, clockX, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
   cGlass.castShadow = false;
 
   // Dynamic rotating clock hands (in dyn group!)
   const clockCenter = new T.Group();
-  clockCenter.position.set(0, clockY, clockZ + 0.027);
+  clockCenter.position.set(clockX, clockY, clockZ + 0.027);
   const handDarkMat = makePaint(0x1b1d20, 0.4, 0.4);
   const handRedMat = makePaint(0xc2332c, 0.4, 0.2);
 
@@ -219,10 +202,23 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   clockCenter.add(hourPivot, minutePivot, secondPivot);
   dyn.add(clockCenter);
 
-  // Qingyang High School Red-Bordered Motto Plaque ("自信 自立 自律 自强") above clock
-  const mottoMat = new T.MeshStandardMaterial({ map: tex.mottoPlaque, roughness: 0.48, metalness: 0.04 });
-  addBox(g, makePaint(0x8e241f, 0.45, 0.1), 0, 3.04, frontZ + 0.025, 2.38, 0.36, 0.026);
-  addBox(g, mottoMat, 0, 3.04, frontZ + 0.039, 2.32, 0.31, 0.008);
+  const printed = (map: T.Texture) => new T.MeshStandardMaterial({ map, roughness: 0.78 });
+  for (const [i, x] of [-1.25, 1.25].entries()) {
+    addBox(g, printed(tex.plaques[i]), x, 2.71, frontZ+0.031, 1.77, 0.441, 0.022);
+  }
+  addBox(g, printed(tex.plaques[2]), -0.15, 2.62, halfL-0.036, 4.28, 0.347, 0.024);
+
+  const notices = tex.notices.map(printed);
+  for (const side of [-1, 1]) {
+    for (let i=0; i<4; i++) {
+      const x = side*(2.45+0.55*(i%2));
+      const y = 1.47+0.57*Math.floor(i/2);
+      addBox(g, notices[(i+(side<0?1:0))%3], x, y, frontZ+0.027, 0.46, 0.54, 0.008, 0,0,(rng()-0.5)*0.04);
+    }
+    addBox(g, alumTrimMat, side*1.85, 3.02, frontZ+0.028, 3.32, 0.021, 0.026);
+  }
+  addBox(g, makePaint(0xd6d3bc), 0, 2.95, frontZ+0.1, 0.26,0.32,0.17);
+  addBox(g, alumTrimMat, 0, 2.93, frontZ+0.19, 0.21,0.25,0.015);
 
   // Wall-mounted campus broadcast speaker (front-right corner)
   addBox(g, makePaint(0xd8d5cc, 0.52, 0.08), halfW - 0.42, 2.84, frontZ + 0.12, 0.26, 0.34, 0.16, 0.14, -0.25, 0);
@@ -247,7 +243,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   addRod(g, alumTrimMat, cleanX + 0.14, 0.14, cleanZ + 0.15, cleanX + 0.18, 1.34, backZ - 0.05, 0.012);
   addBox(g, makePaint(0xd5d2c8, 0.94, 0.0), cleanX + 0.14, 0.08, cleanZ + 0.15, 0.22, 0.16, 0.09);
 
-  // --- 3. 30 Student Desks & Chairs (3 pairs x 5 rows) + Hero Desk Details ---
+  // --- 3. Paired student desks ---
   const { pairCentersX, rowCentersZ, deskW, deskD, deskH, pairGap, playerPairIdx, playerSideInPair, playerRowIdx } =
     DESK_LAYOUT;
 
@@ -275,6 +271,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       );
   };
 
+  const sheetMat = new T.MeshStandardMaterial({ map: tex.examPaper, roughness: 0.77 });
   // Helper: build a single detailed student desk & chair
   const buildDeskAndChair = (
     dx: number,
@@ -288,8 +285,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     unit.position.set(dx + jitterX, 0, dz + jitterZ);
     unit.rotation.y = jitterRot;
 
-    // Beveled wood desktop (y = deskH = 0.75)
-    addSlab(unit, deskTopMat, 0, deskH - 0.011, 0, deskW, 0.022, deskD, 0.005);
+    // Beveled blue desktop (y = deskH = 0.75)
+    addSlab(unit, deskTopMat, 0, deskH - 0.016, 0, deskW, 0.032, deskD, 0.015);
 
     // Under-desk metal book drawer box (open toward student +Z)
     const boxY = deskH - 0.095;
@@ -323,7 +320,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
 
     // --- Matching Student Chair ---
     const chair = new T.Group();
-    const chairOffsetZ = isHero ? 0.47 : 0.36 + (rng() - 0.5) * 0.07;
+    const chairOffsetZ = isHero ? 0.44 : 0.405 + (rng() - 0.5) * 0.07;
     const chairOffsetX = isHero ? 0.02 : (rng() - 0.5) * 0.05;
     const chairRot = isHero ? -0.14 : (rng() - 0.5) * 0.18;
     chair.position.set(chairOffsetX, 0, chairOffsetZ);
@@ -332,9 +329,16 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     const seatH = 0.43;
     const seatW = 0.38;
     const seatD = 0.36;
-    const seatMesh = addSlab(chair, chairWoodMat, 0, seatH, 0, seatW, 0.018, seatD, 0.005);
+    const seatMesh = addSlab(chair, chairMat, 0, seatH, 0, seatW, 0.018, seatD, 0.005);
     // Curved/angled backrest
-    const backMesh = addSlab(chair, chairWoodMat, 0, seatH + 0.28, seatD * 0.5 - 0.015, seatW, 0.17, 0.016, 0.004, -0.1, 0, 0);
+    const backMesh = addSlab(chair, chairMat, 0, seatH + 0.28, seatD * 0.5 - 0.015, seatW, 0.185, 0.036, 0.017, 0.12, 0, 0);
+    const inset = makePaint(0x193563, 0.74);
+    addSlab(chair,inset,0,0.776,0.194,0.107,0.023,0.009,0.004);
+    for (let r=0; r<3; r++) {
+      for (let c=-4; c<=4; c++) {
+        addCylinder(chair,inset,c*0.031,0.663+r*0.026,0.179+r*0.0032,0.005,0.005,0.003,6,Math.PI/2);
+      }
+    }
     // Four tubular legs + backrest uprights
     const clx = seatW * 0.5 - 0.024;
     const clz = seatD * 0.5 - 0.024;
@@ -370,8 +374,8 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       unit.add(paper);
 
       // Stack of 3 Chinese high school textbooks on front-left of hero desk
-      const stackX = -0.2;
-      const stackZ = -0.09;
+      const stackX = -0.18;
+      const stackZ = -0.06;
       for (let b = 0; b < 3; b++) {
         const bh = 0.022;
         const by = deskH + bh * 0.5 + b * bh;
@@ -415,9 +419,9 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
           );
         }
       }
-      if (rng() < 0.45) {
+      if (rng() < 0.9) {
         // Open exercise sheet / notebook
-        addBox(unit, paperWhiteMat, -bookSide * 0.05, deskH + 0.003, 0.04, 0.29, 0.004, 0.21, 0, (rng() - 0.5) * 0.24, 0);
+        addBox(unit, sheetMat, -bookSide * 0.05, deskH + 0.003, 0.04, 0.29, 0.004, 0.21, 0, (rng() - 0.5) * 0.24, 0);
       }
       if (rng() < 0.32) {
         // Pencil pouch
@@ -435,7 +439,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     g.add(unit);
   };
 
-  // Place all 3 pairs x 5 rows + clean pair-level colliders so walking aisles stay silky smooth!
+  // Place pairs + clean pair-level colliders so walking aisles stay silky smooth!
   pairCentersX.forEach((px, pIdx) => {
     rowCentersZ.forEach((rz, rIdx) => {
       for (let side = 0; side < 2; side++) {
@@ -448,9 +452,9 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       }
       // Single clean merged AABB obstacle per desk+chair pair (prevents snagging between adjacent legs)
       // For the player's desk row, leave a bit more aisle clearance on the inner side so standing up is effortless.
-      const pairTotalW = deskW * 2 + pairGap + 0.04;
-      const pairTotalD = deskD + 0.46; // covers desk + chair footprint
-      addObstacle(px, rz + 0.18, pairTotalW, pairTotalD, `desk-pair-${pIdx}-${rIdx}`);
+      const pairTotalW = deskW * 2 + pairGap + 0.026;
+      const pairTotalD = deskD + 0.43; // covers desk + chair footprint
+      addObstacle(px, rz + 0.205, pairTotalW, pairTotalD, `desk-pair-${pIdx}-${rIdx}`);
     });
   });
 

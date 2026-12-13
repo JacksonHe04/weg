@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { ClassroomAudio } from './audio';
-import { PLAYER_SEAT, ROOM } from './constants';
+import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles } from './parts';
 
@@ -13,8 +13,8 @@ export interface ControlsAPI {
   isSeated: () => boolean;
   getPosition: () => T.Vector3;
   getAngles: () => { yaw: number; pitch: number };
-  /** Programmatic camera/position setter used only by automated QA verification */
-  setPoseForQA: (x: number, z: number, yaw: number, pitch: number, seated?: boolean) => void;
+  /** Place the shared camera for view changes and QA */
+  setPose: (x: number, z: number, yaw: number, pitch: number, seated?: boolean) => void;
   triggerLookedTarget: () => string | null;
 }
 
@@ -158,6 +158,8 @@ export function createClassroomControls(
   };
 
   const syncPostureButton = () => {
+    const view = document.getElementById('btn-view');
+    if (view) view.textContent = seated ? '后排' : '课桌';
     if (postureBtn) {
       postureBtn.textContent = seated ? '起身' : '回座';
     }
@@ -174,7 +176,12 @@ export function createClassroomControls(
   const sitDown = () => {
     if (seated) return;
     markInteracted();
+    if (pos.distanceTo(new T.Vector2(PLAYER_SEAT.standX, PLAYER_SEAT.standZ)) > 0.85) {
+      pos.set(PLAYER_SEAT.standX, PLAYER_SEAT.standZ);
+    }
     seated = true;
+    targetYaw = PLAYER_SEAT.initialYaw;
+    targetPitch = PLAYER_SEAT.initialPitch;
     velocity.set(0, 0);
     audio.playChairScrape();
     syncPostureButton();
@@ -590,6 +597,11 @@ export function createClassroomControls(
         );
       }
 
+      const fov = damp(camera.fov, seated ? 58 : REAR_VIEW.fov, 9, dt);
+      if (Math.abs(camera.fov - fov) > 0.001) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
       updateInteractionTarget();
     },
     standUp,
@@ -597,8 +609,10 @@ export function createClassroomControls(
     isSeated: () => seated,
     getPosition: () => new T.Vector3(pos.x, eyeY, pos.y),
     getAngles: () => ({ yaw, pitch }),
-    setPoseForQA(x: number, z: number, newYaw: number, newPitch: number, isSeat = false) {
+    setPose(x: number, z: number, newYaw: number, newPitch: number, isSeat = false) {
       seated = isSeat;
+      camera.fov = seated ? 58 : REAR_VIEW.fov;
+      camera.updateProjectionMatrix();
       seatTransition = isSeat ? 0 : 1;
       pos.set(x, z);
       if (!isSeat) constrainPosition(pos, doors);

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const unitBox = new T.BoxGeometry(1, 1, 1);
-const unitSphere = new T.SphereGeometry(1, 14, 10);
+const unitSphere = new T.SphereGeometry(1, 10, 7);
 const shapeCache = new Map<string, T.BufferGeometry>();
 const paintCache = new Map<string, T.MeshStandardMaterial>();
 const upAxis = new T.Vector3(0, 1, 0);
@@ -66,7 +66,7 @@ export function addSlab(
   const key = `${w.toFixed(4)}/${h.toFixed(4)}/${d.toFixed(4)}/${radius.toFixed(4)}`;
   let geo = shapeCache.get(key);
   if (!geo) {
-    geo = new RoundedBoxGeometry(w, h, d, 2, radius);
+    geo = new RoundedBoxGeometry(w, h, d, 1, radius);
     shapeCache.set(key, geo);
   }
   const m = new T.Mesh(geo, mat);

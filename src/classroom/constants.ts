@@ -30,9 +30,9 @@ export const ROOM = {
  * Three wide south window bays along x = -3.60.
  */
 export const SOUTH_WINDOWS = [
-  { z0: -3.55, z1: -1.35 },
-  { z0: -0.95, z1: 1.25 },
-  { z0: 1.65, z1: 3.85 },
+  { z0: -4.22, z1: -1.60 },
+  { z0: -0.97, z1: 1.5 },
+  { z0: 1.95, z1: 4.25 },
 ] as const;
 
 /**
@@ -82,39 +82,34 @@ export const CEILING_FANS = [
   { id: 'fan-br', x: 1.38, y: 2.66, z: 1.75, speed: 3.55, phase: 0.9 },
 ] as const;
 
-/**
- * Desk grid: 3 paired columns x 5 rows = 30 student desks.
- * Generous aisles (0.72m window, 0.95m mid-left, 0.95m mid-right, 0.92m door)
- * guarantee comfortable walking and zero snagging.
- */
+// Seven close rows of pairs. The player sits on the inner edge of the window pair.
 export const DESK_LAYOUT = {
-  pairCentersX: [-2.12, 0.0, 2.12] as readonly number[],
-  rowCentersZ: [-1.75, -0.55, 0.65, 1.85, 3.05] as readonly number[],
-  deskW: 0.6,
+  pairCentersX: [-2.49, -0.83, 0.83, 2.49] as readonly number[],
+  rowCentersZ: [-2.55, -1.64, -0.73, 0.18, 1.09, 2, 2.91] as readonly number[],
+  deskW: 0.56,
   deskD: 0.42,
   deskH: 0.75,
   pairGap: 0.02,
   playerPairIdx: 0, // window-side pair
-  playerSideInPair: 0, // 0 = left/window seat, 1 = inner seat
-  playerRowIdx: 2, // row 3 (z = 0.65)
+  playerSideInPair: 1, // 0 = left/window seat, 1 = inner seat
+  playerRowIdx: 3,
 } as const;
 
+export const REAR_VIEW = { x: 2.12, z: 4.12, yaw: 0.71, pitch: 0.015, fov: 85 };
+
+const deskX = DESK_LAYOUT.pairCentersX[0] + (DESK_LAYOUT.deskW + DESK_LAYOUT.pairGap) / 2;
+const deskZ = DESK_LAYOUT.rowCentersZ[DESK_LAYOUT.playerRowIdx];
 export const PLAYER_SEAT = {
-  // Exact desk center for player seat: pair 0 (-2.12) - half desk (0.31) = -2.43
-  deskX: DESK_LAYOUT.pairCentersX[0] - (DESK_LAYOUT.deskW + DESK_LAYOUT.pairGap) * 0.5,
-  deskZ: DESK_LAYOUT.rowCentersZ[2],
-  // Seated camera eye position: natural seated framing showing foreground exam paper,
-  // sunlit window + trees on left, spinning ceiling fan above, full blackboard + motto ahead, and front door on right
-  seatEyeX: -2.44,
-  seatEyeY: 1.24,
-  seatEyeZ: 1.28,
-  initialYaw: -0.23,
-  initialPitch: -0.20,
-  // Standing point in the aisle just beside the player's desk (clear of all chairs)
-  standX: -1.06,
-  standZ: 1.08,
+  deskX, deskZ,
+  seatEyeX: deskX,
+  seatEyeY: 1.205,
+  seatEyeZ: deskZ + 0.51,
+  initialYaw: -0.20,
+  initialPitch: -0.24,
+  standX: -1.66,
+  standZ: deskZ + 0.44,
   standEyeY: 1.62,
-  radius: 0.24,
+  radius: 0.196,
 } as const;
 
 /**
@@ -137,17 +132,17 @@ export interface MomentPreset {
 
 export const DAYTIME_PRESET: MomentPreset = {
   id: 'daytime',
-  label: '高三（2）班 · 午后',
+  label: '青阳中学 602 · 六月',
   // Warm ~25 deg late-afternoon sun streaming from South-Southwest (-X, +Y, +Z)
   sunDir: new T.Vector3(-0.82, 0.43, 0.37).normalize(),
   sunColor: new T.Color(1.0, 0.92, 0.78),
-  sunIntensity: 5.1,
+  sunIntensity: 3.35,
   skyTop: new T.Color(0.28, 0.56, 0.92),
   skyHorizon: new T.Color(0.86, 0.93, 0.99),
   fogColor: new T.Color(0.82, 0.89, 0.95),
   fogDensity: 0.0042,
   exposure: 1.22,
-  shaftStrength: 1.35,
+  shaftStrength: 0.77,
 };
 
 /**

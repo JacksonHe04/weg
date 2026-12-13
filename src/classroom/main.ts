@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { buildArchitecture } from './architecture';
 import { ClassroomAudio } from './audio';
-import { DAYTIME_PRESET, PLAYER_SEAT, ROOM } from './constants';
+import { DAYTIME_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls } from './controls';
 import { buildDoors } from './doors';
 import { buildExterior } from './exterior';
@@ -66,7 +66,7 @@ async function boot(): Promise<void> {
   camera.position.set(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeY, PLAYER_SEAT.seatEyeZ);
   camera.rotation.set(PLAYER_SEAT.initialPitch, PLAYER_SEAT.initialYaw, 0, 'YXZ');
 
-  // 1. Load real Poly Haven CC0 PBR textures & offline 2-bounce path-traced irradiance probes in parallel
+  // 1. Load real Poly Haven CC0 PBR textures & offline 3-bounce path-traced irradiance probes in parallel
   setProgress(28);
   const [textures, probeField] = await Promise.all([loadClassroomTextures(), loadOfflineProbes()]);
   setProgress(54);
@@ -86,7 +86,7 @@ async function boot(): Promise<void> {
   scene.add(batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh);
   setProgress(70);
 
-  // 3. Inject offline 2-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
+  // 3. Inject offline 3-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
   const radianceUniforms = injectClassroomRadiance(scene, probeField, textures.patinaNoise);
 
   // 4. Primary afternoon directional sun light with live high-resolution PCF shadow map
@@ -111,6 +111,8 @@ async function boot(): Promise<void> {
   sun.shadow.bias = -0.00018;
   sun.shadow.radius = 2.0;
   scene.add(sun, sun.target);
+  // Diffuse skylight and fill from the banks of fluorescent tubes.
+  scene.add(new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.92));
 
   // 5. Capture real interior PMREM environment reflection probe via CubeCamera
   //    Gives glazed white tiles, lacquered desks, window glass & blackboard screen authentic reflections!
@@ -148,6 +150,21 @@ async function boot(): Promise<void> {
     camera.updateProjectionMatrix();
     optics.resize(window.innerWidth, window.innerHeight);
   });
+
+  const view = document.getElementById('btn-view')!;
+  const rear = () => {
+    controls.setPose(REAR_VIEW.x, REAR_VIEW.z, REAR_VIEW.yaw, REAR_VIEW.pitch);
+  };
+  const switchView = () => {
+    if (controls.isSeated()) rear();
+    else controls.setPose(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ,
+      PLAYER_SEAT.initialYaw, PLAYER_SEAT.initialPitch, true);
+  };
+  view.onclick = switchView;
+  window.addEventListener('keydown', e => {
+    if (!e.repeat && !e.metaKey && !e.ctrlKey && e.code === 'KeyV') switchView();
+  });
+  if (new URLSearchParams(location.search).get('view') !== 'desk') rear();
 
   // Render initial frame before lifting curtain
   setProgress(100);
@@ -201,9 +218,8 @@ async function boot(): Promise<void> {
     furn.clockHands.minute.rotation.z = -(min / 60) * Math.PI * 2;
     furn.clockHands.hour.rotation.z = -(hr / 12) * Math.PI * 2;
 
-    // Subtle breeze flutter on exam paper corner, curtains & exterior leaves
+    // Subtle breeze flutter on exam paper corner & exterior leaves
     furn.paperUniforms.time.value = elapsed;
-    arch.curtainUniforms.time.value = elapsed;
     ext.foliageUniforms.time.value = elapsed;
 
     // Smoothly advance front & back doors
@@ -243,7 +259,7 @@ async function boot(): Promise<void> {
       };
     },
     setPose(x, z, yaw, pitch, seated = false) {
-      controls.setPoseForQA(x, z, yaw, pitch, seated);
+      controls.setPose(x, z, yaw, pitch, seated);
       optics.render(elapsed);
     },
     toggleDoor(id) {
@@ -257,14 +273,14 @@ async function boot(): Promise<void> {
     standUp: () => controls.standUp(),
     sitDown: () => controls.sitDown(),
     testWalkCollision(fromX, fromZ, toX, toZ) {
-      controls.setPoseForQA(fromX, fromZ, 0, 0, false);
+      controls.setPose(fromX, fromZ, 0, 0, false);
       const steps = 40;
       const dx = (toX - fromX) / steps;
       const dz = (toZ - fromZ) / steps;
       let cx = fromX;
       let cz = fromZ;
       for (let i = 0; i < steps; i++) {
-        controls.setPoseForQA(cx + dx, cz + dz, 0, 0, false);
+        controls.setPose(cx + dx, cz + dz, 0, 0, false);
         const cur = controls.getPosition();
         cx = cur.x;
         cz = cur.z;
@@ -277,8 +293,6 @@ async function boot(): Promise<void> {
       };
     },
   };
-
-  void ROOM;
 }
 
 boot().catch((err) => {

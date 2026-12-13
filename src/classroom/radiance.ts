@@ -72,6 +72,13 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float outdoors = clamp(outX + outY + outZ, 0.0, 1.0);
 
     vec3 indoor = sampleIrradiance(p, n);
+    // Nearest fluorescent bank lights the upper plaster and the desks below.
+    vec2 d = p.xz - clamp(round((p.xz-vec2(0.0,.1))/vec2(2.46,2.95)), -1.0,1.0)
+      * vec2(2.46,2.95) - vec2(0.0,.1);
+    d.y = max(0.0, abs(d.y)-0.49);
+    float falloff = dot(d,d) + pow(abs(3.41-p.y), 2.0);
+    indoor += vec3(.26,.26,.27) * (.52+.48*n.y) / (.52+falloff);
+    indoor += vec3(.16,.15,.14) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
 
     // Subtle upward-bounce shadow modulation on the white ceiling above the 4 spinning fans
     if (n.y < -0.5 && p.y > 3.1 && outdoors < 0.5) {
@@ -101,14 +108,15 @@ const FLOOR_PATINA_GLSL = /* glsl */ `
   float fine = texture2D(uPatina, fst * 1.15).g;
   // Subtle wear path down the main aisles & slight dust near room walls
   float edgeDust = smoothstep(2.9, 3.6, abs(fst.x)) + smoothstep(3.9, 4.6, abs(fst.y));
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.30,.57,.13))),diffuseColor.rgb,.17) * 1.85;
   diffuseColor.rgb *= (0.91 + 0.14 * wear + 0.04 * (fine - 0.5));
   diffuseColor.rgb *= 1.0 - clamp(edgeDust, 0.0, 1.0) * 0.12;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.45, 0.26), brass * 0.78);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.45, 0.26), brass * 0.26);
   roughnessFactor = clamp(roughnessFactor + (0.5 - wear) * 0.18 - brass * 0.26, 0.24, 0.92);
   metalnessFactor = mix(metalnessFactor, 0.65, brass);
 `;
 
-const DESK_WOOD_PATINA_GLSL = /* glsl */ `
+const POLYMER_PATINA_GLSL = /* glsl */ `
   vec2 wst = vWorldPos.xz;
   float wPatina = texture2D(uPatina, wst * 1.45).r;
   float wFine = texture2D(uPatina, wst * 4.6).g;
@@ -124,7 +132,7 @@ const PLASTER_PATINA_GLSL = /* glsl */ `
   float pMacro = texture2D(uPatina, pst * 0.22).r;
   float pMicro = texture2D(uPatina, pst * 1.35).g;
   float cornerShadow = smoothstep(3.15, 3.6, vWorldPos.y) * 0.06;
-  diffuseColor.rgb = min(vec3(0.95), diffuseColor.rgb * 1.16 * (0.94 + 0.11 * pMacro + 0.03 * (pMicro - 0.5)) * (1.0 - cornerShadow));
+  diffuseColor.rgb = min(vec3(0.95), mix(diffuseColor.rgb,vec3(.69),.62) * 1.06 * (0.94 + 0.11 * pMacro + 0.03 * (pMicro - 0.5)) * (1.0 - cornerShadow));
   roughnessFactor = clamp(roughnessFactor + 0.05 * (0.5 - pMacro), 0.74, 0.98);
 `;
 
@@ -176,7 +184,11 @@ export function injectClassroomRadiance(
           shader.vertexShader.replace(
             '#include <worldpos_vertex>',
             `#include <worldpos_vertex>
-             vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+             vec4 surface = vec4(transformed, 1.0);
+             #ifdef USE_INSTANCING
+               surface = instanceMatrix * surface;
+             #endif
+             vWorldPos = (modelMatrix * surface).xyz;`,
           );
 
         // Batched untextured paint carries per-vertex roughness/metalness in UV
@@ -197,7 +209,7 @@ export function injectClassroomRadiance(
 
         let patinaCode = '';
         if (finish === 'floor') patinaCode = FLOOR_PATINA_GLSL;
-        else if (finish === 'deskWood') patinaCode = DESK_WOOD_PATINA_GLSL;
+        else if (finish === 'polymer') patinaCode = POLYMER_PATINA_GLSL;
         else if (finish === 'plaster' || finish === 'ceiling') patinaCode = PLASTER_PATINA_GLSL;
         else if (finish === 'tile') patinaCode = TILE_PATINA_GLSL;
 

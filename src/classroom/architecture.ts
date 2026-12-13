@@ -5,7 +5,6 @@ import type { ClassroomTextures } from './textures';
 
 export interface ArchitectureBuild {
   staticGroup: T.Group;
-  curtainUniforms: { time: { value: number } };
   materials: {
     floorMat: T.MeshStandardMaterial;
     plasterMat: T.MeshStandardMaterial;
@@ -93,12 +92,12 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   const baseboardMat = makePaint(0x6d6961, 0.52, 0.06);
   const tileCapMat = makePaint(0xe8e4da, 0.25, 0.06);
   const sillMat = makePaint(0xd8d3c8, 0.36, 0.05);
-  const aluminumMat = makePaint(0xa9afb5, 0.28, 0.82);
-  const darkFrameMat = makePaint(0x585e64, 0.36, 0.72);
+  const aluminumMat = makePaint(0xdadbd7, 0.35, 0.47);
+  const darkFrameMat = makePaint(0xdadede, 0.32, 0.37);
   const railSteelMat = makePaint(0xbcc3ca, 0.22, 0.86);
   const railBarMat = makePaint(0x70777e, 0.42, 0.62);
   const fixtureBodyMat = makePaint(0xe8e7e2, 0.42, 0.18);
-  const tubeOffMat = makePaint(0xeef1f0, 0.25, 0.05);
+  const tubeMat = makePaint(0xfffdfa, 0.28, 0, { emissiveIntensity: 6.4 });
   const closedDoorMat = new T.MeshStandardMaterial({
     color: 0x8e6745,
     map: tex.doorWood.map,
@@ -114,7 +113,7 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     metalness: 0.08,
     transmission: 0.0,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.092,
     reflectivity: 0.9,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
@@ -141,18 +140,18 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   addBox(g, ceilingMat, -halfW + 0.14, beamYs, 0, 0.28, beamH, ROOM.length);
   addBox(g, ceilingMat, halfW - 0.14, beamYs, 0, 0.28, beamH, ROOM.length);
 
-  // Hanging twin-tube fluorescent fixtures (2 columns x 3 rows, off in daytime)
-  for (const fx of [-1.7, 1.7]) {
+  // Hanging twin-tube fluorescent fixtures (3 banks of white fluorescent lights)
+  for (const fx of [-2.46, 0, 2.46]) {
     for (const fz of [-2.85, 0.1, 3.05]) {
-      const fy = 3.08;
+      const fy = 3.41;
       // Two suspension rods
       addBox(g, aluminumMat, fx, (fy + height) * 0.5, fz - 0.42, 0.012, height - fy, 0.012);
       addBox(g, aluminumMat, fx, (fy + height) * 0.5, fz + 0.42, 0.012, height - fy, 0.012);
       // Fixture reflector trough
       addBox(g, fixtureBodyMat, fx, fy + 0.025, fz, 0.16, 0.045, 1.24);
       // Twin tubes
-      addBox(g, tubeOffMat, fx - 0.04, fy - 0.01, fz, 0.024, 0.024, 1.18);
-      addBox(g, tubeOffMat, fx + 0.04, fy - 0.01, fz, 0.024, 0.024, 1.18);
+      addBox(g, tubeMat, fx - 0.04, fy - 0.01, fz, 0.045, 0.037, 1.18);
+      addBox(g, tubeMat, fx + 0.04, fy - 0.01, fz, 0.045, 0.037, 1.18);
     }
   }
 
@@ -227,32 +226,6 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     }
   }
 
-  // Curtain sway shader material (soft backlit translucent cream-blue cotton, zero shadow-acne!)
-  const curtainUniforms = { time: { value: 0 } };
-  const curtainMat = new T.MeshStandardMaterial({
-    color: 0xebe8df,
-    emissive: 0xfff3dc,
-    emissiveIntensity: 0.16,
-    roughness: 0.92,
-    metalness: 0.0,
-    side: T.DoubleSide,
-  });
-  curtainMat.userData.finish = 'fabric';
-  curtainMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = curtainUniforms.time;
-    shader.vertexShader =
-      `uniform float uTime;\n` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         float hang = clamp(1.0 - uv.y, 0.0, 1.0);
-         float fold = sin(uv.x * 16.0) * 0.016;
-         float sway = sin(uTime * 1.35 + position.z * 1.4 + uv.x * 4.0) * 0.032 * hang * hang;
-         transformed.z += fold + sway;`,
-      );
-  };
-
-  // Detailed Aluminum Sliding Windows + Stone Sill + Curtains for each south bay
   SOUTH_WINDOWS.forEach((bay, bayIdx) => {
     const bw = bay.z1 - bay.z0;
     const zMid = (bay.z0 + bay.z1) * 0.5;
@@ -301,7 +274,7 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
       addBox(g, darkFrameMat, sx, lowerMidY, cz - sw * 0.5 + st * 0.5, 0.028, lowerH, st);
       addBox(g, darkFrameMat, sx, lowerMidY, cz + sw * 0.5 - st * 0.5, 0.028, lowerH, st);
       // Center muntin bar for authentic classroom window shadow grid
-      addBox(g, darkFrameMat, sx, lowerMidY + 0.08, cz, 0.022, 0.024, sw - st * 2);
+      addBox(g, darkFrameMat, sx, lowerMidY, cz, 0.024, lowerH, 0.027);
       const pane = addBox(g, glassMat, sx, lowerMidY, cz, 0.006, lowerH - st * 2, sw - st * 2);
       pane.castShadow = false;
       pane.receiveShadow = false;
@@ -309,17 +282,14 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     drawSash(fx + 0.015, leftCenterZ, halfPaneW);
     drawSash(fx - 0.015, bay.z1 - frameT - halfPaneW * 0.5 - sashOpenOffset, halfPaneW);
 
-    // Curtain rod + gathered curtains on left & right sides of bay
-    addBox(g, aluminumMat, -halfW + 0.095, ROOM.windowTop + 0.04, zMid, 0.018, 0.018, bw + 0.28);
-    for (const side of [-1, 1]) {
-      const cGeo = new T.PlaneGeometry(0.36, 2.06, 12, 14);
-      const curtain = new T.Mesh(cGeo, curtainMat);
-      curtain.rotation.y = Math.PI * 0.5;
-      curtain.position.set(-halfW + 0.11, ROOM.windowTop - 1.01, side < 0 ? bay.z0 + 0.12 : bay.z1 - 0.12);
-      curtain.castShadow = false;
-      curtain.receiveShadow = false;
-      curtain.userData.noBatch = true;
-      g.add(curtain);
+    const cloth = new T.MeshStandardMaterial({
+      map: tex.banners[bayIdx], roughness: 0.91, emissiveMap: tex.banners[bayIdx],
+      emissive: 0xffffff, emissiveIntensity: 0.23,
+    });
+    addBox(g, cloth, -halfW + 0.052, 2.89, zMid, 0.012, 0.42, bw+0.21);
+    if (bayIdx === 0) {
+      const chart = new T.MeshStandardMaterial({ map: tex.notices[2], roughness: 0.8 });
+      addBox(g, chart, -halfW+0.03, 1.88, -1.285, 0.008, 0.98, 0.58);
     }
   });
 
@@ -534,7 +504,6 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
 
   return {
     staticGroup: g,
-    curtainUniforms,
     materials: {
       floorMat,
       plasterMat,

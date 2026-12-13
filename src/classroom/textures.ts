@@ -18,7 +18,10 @@ export interface ClassroomTextures {
   rearBlackboard: T.CanvasTexture;
   examPaper: T.CanvasTexture;
   clockFace: T.CanvasTexture;
-  mottoPlaque: T.CanvasTexture;
+  plaques: T.Texture[];
+  notices: T.Texture[];
+  banners: T.Texture[];
+  broadcast: T.Texture;
   classPlaque: T.CanvasTexture;
   bookCovers: T.CanvasTexture[];
   leafCluster: T.CanvasTexture;
@@ -208,106 +211,28 @@ function createBlackboardTex(): T.CanvasTexture {
     ctx.fillStyle = bot;
     ctx.fillRect(0, h - 110, w, 110);
 
-    // Subtle chalk handwriting helper
-    const chalk = (text: string, x: number, y: number, size: number, color = 'rgba(239,243,238,0.82)') => {
-      ctx.font = `${size}px "Kaiti SC", "STKaiti", "PingFang SC", serif`;
-      ctx.fillStyle = color;
-      ctx.fillText(text, x, y);
-    };
-
-    // Left panel: High school math (导数与函数单调性)
-    chalk('§3.2  导数与函数极值', 72, 108, 42, 'rgba(248,244,218,0.9)');
-    ctx.strokeStyle = 'rgba(245,235,190,0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(68, 124);
-    ctx.lineTo(495, 124);
-    ctx.stroke();
-
-    chalk('例1：已知 f(x) = x³ - 3x² + a', 76, 192, 34);
-    chalk('解： f\'(x) = 3x² - 6x = 3x(x - 2)', 76, 256, 33);
-    chalk('令 f\'(x) = 0，得 x₁ = 0，x₂ = 2', 76, 318, 32);
-    chalk('当 x ∈ (-∞, 0) ∪ (2, +∞)，f\'(x) > 0  ↗', 76, 384, 30, 'rgba(232,240,234,0.78)');
-    chalk('当 x ∈ (0, 2)，f\'(x) < 0  ↘', 76, 442, 30, 'rgba(232,240,234,0.78)');
-    chalk('∴ 极大值 f(0) = a，极小值 f(2) = a - 4', 76, 512, 31, 'rgba(255,220,165,0.84)');
-
-    // Coordinate sketch below
-    ctx.strokeStyle = 'rgba(235,242,236,0.65)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(110, 648);
-    ctx.lineTo(480, 648);
-    ctx.moveTo(220, 705);
-    ctx.lineTo(220, 558);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,228,150,0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(140, 695);
-    ctx.bezierCurveTo(185, 575, 245, 575, 290, 642);
-    ctx.bezierCurveTo(335, 695, 385, 675, 445, 566);
-    ctx.stroke();
-    chalk('O', 196, 676, 24);
-    chalk('2', 330, 676, 24);
-    chalk('x', 488, 656, 24);
-    chalk('y', 230, 568, 24);
-
-    // Right panel: Homework + Duty roster + Countdown
-    chalk('今日作业：', 1425, 112, 38, 'rgba(255,232,175,0.88)');
-    chalk('1. 数学：五三 P.84 1~8', 1430, 178, 30);
-    chalk('2. 物理：动量守恒卷（明天交）', 1430, 234, 30);
-    chalk('3. 英语：完形填空两篇', 1430, 290, 30);
-
-    // Vertical divider
-    ctx.strokeStyle = 'rgba(230,238,230,0.28)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(1425, 340);
-    ctx.lineTo(1960, 340);
-    ctx.stroke();
-
-    chalk('值日生：陈默  林知夏', 1430, 412, 30, 'rgba(220,238,228,0.78)');
-    chalk('5月18日 · 星期四', 1430, 468, 28, 'rgba(220,238,228,0.7)');
-
-    // Countdown box at bottom right
-    ctx.strokeStyle = 'rgba(245,155,135,0.68)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1445, 526, 480, 150);
-    chalk('距 高 考', 1485, 594, 34, 'rgba(255,212,188,0.86)');
-    chalk('20 天', 1685, 628, 72, 'rgba(255,172,140,0.92)');
   });
 }
 
 function createRearBlackboardTex(): T.CanvasTexture {
-  return makeCanvasTex(1024, 512, (ctx, w, h) => {
-    const rng = seededRandom(60209);
-    ctx.fillStyle = '#1b352a';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      ctx.fillStyle = `rgba(220,232,224,${0.015 + rng() * 0.025})`;
-      ctx.fillRect(rng() * w, rng() * h, 40 + rng() * 140, 12 + rng() * 40);
+  return makeCanvasTex(1536, 512, (c, w, h) => {
+    c.fillStyle = '#223a36';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#9cbab2';
+    c.lineWidth = 3;
+    c.strokeRect(24, 24, w - 48, h - 48);
+    c.font = '56px "Kaiti SC", serif';
+    c.fillStyle = '#ffe5a8';
+    c.fillText('六月 · 考前备忘', 72, 104);
+    c.font = '36px "Kaiti SC", serif';
+    c.fillStyle = '#d2dfda';
+    ['准考证、身份证', '黑色签字笔、2B 铅笔、橡皮', '直尺、圆规、三角板'].forEach((line,i) => c.fillText(line, 88, 210 + 85*i));
+    c.strokeStyle = '#ccd9c4';
+    for (let i=0; i<7; i++) {
+      c.beginPath();
+      for (let x=740; x<1490; x+=4) c.lineTo(x, 380 - i*29 + Math.sin(x*.014+i)*39 + Math.sin(x*.033+i)*11);
+      c.stroke();
     }
-    // Decorative chalk border
-    ctx.strokeStyle = 'rgba(250,224,155,0.52)';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(24, 24, w - 48, h - 48);
-    ctx.font = 'bold 58px "Kaiti SC", "STKaiti", "PingFang SC", serif';
-    ctx.fillStyle = 'rgba(255,235,172,0.88)';
-    ctx.textAlign = 'center';
-    ctx.fillText('青 春 无 悔  ·  冲 刺 六 月', w * 0.5, 118);
-
-    ctx.textAlign = 'left';
-    ctx.font = '26px "Kaiti SC", "PingFang SC", serif';
-    ctx.fillStyle = 'rgba(232,242,236,0.78)';
-    const lines = [
-      '少年应有鸿鹄志，当骑骏马踏平川。',
-      '每一张写满演算的草稿纸，',
-      '都在把未来的门轻轻推开。',
-    ];
-    lines.forEach((line, idx) => ctx.fillText(line, 86, 210 + idx * 54));
-
-    ctx.fillStyle = 'rgba(170,225,245,0.74)';
-    ctx.fillText('—— 高三（2）班 宣委组', 580, 420);
   });
 }
 
@@ -339,7 +264,7 @@ function createExamPaperTex(): T.CanvasTexture {
     ctx.fillStyle = '#24262a';
     ctx.font = 'bold 24px "Songti SC", "STSong", serif';
     ctx.textAlign = 'center';
-    ctx.fillText('2020届高三第二次模拟考试', 278, 86);
+    ctx.fillText('高三数学考前练习卷', 278, 86);
     ctx.font = 'bold 30px "Songti SC", "STSong", serif';
     ctx.fillText('数 学（理 科）', 278, 128);
 
@@ -486,22 +411,91 @@ function createClockFaceTex(): T.CanvasTexture {
   });
 }
 
-function createMottoPlaqueTex(): T.CanvasTexture {
-  return makeCanvasTex(1024, 240, (ctx, w, h) => {
-    ctx.fillStyle = '#f5f1e6';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#a92a24';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(10, 10, w - 20, h - 20);
-    ctx.strokeStyle = '#c84a3d';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(24, 24, w - 48, h - 48);
+function createMottoPlaqueTex(text: string, cells = false): T.CanvasTexture {
+  return makeCanvasTex(2048, cells ? 510 : 166, (c, w, h) => {
+    c.fillStyle = '#fffdf8';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = c.fillStyle = '#a41128';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineWidth = cells ? 23 : 6;
+    c.font = 'bold ' + (cells ? 380 : 112) + 'px "Kaiti SC","STKaiti","Songti SC",serif';
+    if (cells) {
+      [...text].forEach((ch,i) => {
+        c.strokeRect(i*512+14,14,484,482);
+        c.fillText(ch,i*512+256,264);
+      });
+    } else {
+      c.strokeRect(4,4,w-8,h-8);
+      c.fillText(text,w/2,h/2+3);
+    }
+  });
+}
 
-    ctx.fillStyle = '#a82620';
-    ctx.font = 'bold 88px "Kaiti SC", "STKaiti", "Songti SC", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('自 信   自 立   自 律   自 强', w * 0.5, h * 0.53);
+function createNotice(title: string, warm: boolean) {
+  return makeCanvasTex(512, 768, (c,w,h) => {
+    const rng = seededRandom(title.charCodeAt(0));
+    c.fillStyle = warm ? '#f9ce69' : '#f8f8ef';
+    c.fillRect(0,0,w,h);
+    c.fillStyle = warm ? '#ae2027' : '#434958';
+    c.textAlign = 'center';
+    c.font = 'bold 52px serif';
+    c.fillText(title,w/2,85);
+    for(let y=122; y<710; y+=95) {
+      for(let x=18;x<480;x+=159) {
+        c.fillStyle = warm ? '#ae2920' : '#abb7c6';
+        c.fillRect(x,y,145,28);
+        c.fillStyle = '#65615a';
+        for(let j=0;j<5;j++) c.fillRect(x+4,y+36+j*9,84+52*rng(),3);
+      }
+    }
+  });
+}
+
+function createBroadcast() {
+  return makeCanvasTex(1024,576,(c,w,h) => {
+    const backdrop = c.createLinearGradient(0,0,w,h);
+    backdrop.addColorStop(0,'#a51e34');
+    backdrop.addColorStop(.54,'#cf4242');
+    backdrop.addColorStop(.55,'#8c5846');
+    backdrop.addColorStop(1,'#dfac78');
+    c.fillStyle = backdrop;
+    c.fillRect(0,0,w,h);
+    for (let x=660; x<1024; x+=74) {
+      c.fillStyle = '#ffffff28';
+      c.fillRect(x,0,4,h);
+    }
+    // Original auditorium pictogram, with no photographic input.
+    const oval = (x:number,y:number,a:number,b:number,color:string) => {
+      c.fillStyle=color;
+      c.beginPath(); c.ellipse(x,y,a,b,0,0,Math.PI*2); c.fill();
+    };
+    oval(506,180,73,92,'#24202a');
+    oval(506,205,55,66,'#ecb69a');
+    oval(506,393,143,122,'#16438a');
+    oval(506,278,36,21,'#efb298');
+    for (const side of [-1,1]) {
+      oval(506+side*25,206,5,3,'#453238');
+      oval(506+side*138,354,12,8,'#252735');
+      c.fillStyle='#343032'; c.fillRect(504+side*138,354,4,135);
+    }
+    c.fillStyle='#fff'; c.font='bold 30px sans-serif';
+    c.fillText('校园电视台',50,66);
+    c.fillStyle='#983135'; c.fillRect(0,482,w,94);
+    c.fillStyle='#f5ede6'; c.fillRect(83,454,856,78);
+    c.fillStyle='#214986'; c.fillRect(83,454,154,78);
+    c.fillStyle='#fff'; c.fillText('六月',129,505);
+    c.fillStyle='#33364b'; c.font='bold 36px sans-serif';
+    c.fillText('高考考前动员会  ·  青阳中学',292,506);
+  });
+}
+
+function createBanner(text: string) {
+  return makeCanvasTex(1536,224,(c,w,h) => {
+    c.fillStyle='#be1426'; c.fillRect(0,0,w,h);
+    c.font='bold 142px "PingFang SC",sans-serif';
+    c.fillStyle='#ffcc51'; c.textAlign='center';
+    c.fillText(text,w/2,165,w-80);
   });
 }
 
@@ -515,7 +509,7 @@ function createClassPlaqueTex(): T.CanvasTexture {
     ctx.fillStyle = '#f5f2ea';
     ctx.textAlign = 'center';
     ctx.font = 'bold 54px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText('高三（2）班', w * 0.5, 92);
+    ctx.fillText('青阳中学 602', w * 0.5, 92);
     ctx.font = '600 28px -apple-system, sans-serif';
     ctx.fillStyle = '#dfd0b0';
     ctx.fillText('ROOM 602 · 1F', w * 0.5, 148);
@@ -735,7 +729,11 @@ export async function loadClassroomTextures(): Promise<ClassroomTextures> {
     rearBlackboard: createRearBlackboardTex(),
     examPaper: createExamPaperTex(),
     clockFace: createClockFaceTex(),
-    mottoPlaque: createMottoPlaqueTex(),
+    plaques: [createMottoPlaqueTex('欲戴王冠',true), createMottoPlaqueTex('必承其重',true),
+      createMottoPlaqueTex('层楼终究误少年，自由早晚乱余生。')],
+    notices: [createNotice('通知栏',false),createNotice('高考加油',true),createNotice('考场安排',false)],
+    banners: ['真抓实干  奋力突破','直面问题  精学细研','静心备考  全力以赴'].map(createBanner),
+    broadcast: createBroadcast(),
     classPlaque: createClassPlaqueTex(),
     bookCovers: createBookCovers(),
     leafCluster: createLeafClusterTex(),
