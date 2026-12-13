@@ -207,10 +207,10 @@ export function buildFullCampusLandmarks(
   nightWindowMat.userData.finish = 'campusWindow';
 
   const nightLampMat = new T.MeshStandardMaterial({
-    color: 0xf4ecd8,
-    roughness: 0.35,
+    color: 0xffe4b2,
+    roughness: 0.3,
     metalness: 0.05,
-    emissive: new T.Color(0xffd78e),
+    emissive: new T.Color(0xffb84d),
     emissiveIntensity: 0.001,
   });
   nightLampMat.userData.finish = 'campusLamp';
@@ -655,6 +655,21 @@ export function buildFullCampusLandmarks(
     addBox(g, nightLampMat, lx, grade + 5.72, lz, 0.38, 0.24, 0.68);
     addObstacle(lx, lz, 0.28, 0.28, 'campus-lamp');
   }
+  // Scattered courtyard streetlights outside 602 north windows & T1-T2 lawn (stay lit on independent grid during outage!)
+  const courtyardWorldLamps: SitePoint[] = [
+    [-8.6, -4.4],
+    [-8.9, 5.2],
+    [-16.4, -14.8],
+    [13.4, -2.5],
+    [13.4, 14.5],
+  ];
+  for (const [lx, lz] of courtyardWorldLamps) {
+    lampPositions.push([lx, lz]);
+    addCylinder(g, mats.bronze, lx, grade + 2.6, lz, 0.05, 0.088, 5.2, 8);
+    addCylinder(g, mats.slate, lx, grade + 0.28, lz, 0.12, 0.14, 0.56, 8);
+    addBox(g, nightLampMat, lx, grade + 5.3, lz, 0.36, 0.24, 0.62);
+    addObstacle(lx, lz, 0.26, 0.26, 'courtyard-lamp');
+  }
   // Include the central avenue streetlights so dynamic night pools cover them too
   for (const e of [188.6, 202.74]) {
     for (let s = 353; s < 435; s += 16) {
@@ -672,7 +687,7 @@ export function buildFullCampusLandmarks(
     setNightWeight(night: number) {
       const clamped = T.MathUtils.clamp(night, 0, 1);
       nightWindowMat.emissiveIntensity = clamped * 1.95;
-      nightLampMat.emissiveIntensity = clamped * 3.8;
+      nightLampMat.emissiveIntensity = clamped * 5.2;
     },
   };
 }

@@ -12,7 +12,7 @@ export interface ExteriorBuild {
   staticGroup: T.Group;
   site: T.Group;
   skyMesh: T.Mesh<T.SphereGeometry, T.ShaderMaterial>;
-  foliageUniforms: { time: { value: number } };
+  foliageUniforms: { time: { value: number }; wind: { value: number } };
   nightLights: CampusNightLights;
 }
 
@@ -28,6 +28,7 @@ function createSkyDome(tex: ClassroomTextures) {
       panorama: { value: tex.sky[0] },
       dusk: { value: 0 },
       uNight: { value: 0 },
+      uStorm: { value: 0 },
       uSunVisible: { value: 1 },
       uStarPhase: { value: 0 },
       uSkyTop: { value: DAYTIME_PRESET.skyTop.clone() },
@@ -50,6 +51,7 @@ function createSkyDome(tex: ClassroomTextures) {
       uniform sampler2D panorama;
       uniform float dusk;
       uniform float uNight;
+      uniform float uStorm;
       uniform float uSunVisible;
       uniform float uStarPhase;
 
@@ -81,11 +83,12 @@ function createSkyDome(tex: ClassroomTextures) {
           sky+=warmth*uSunVisible*23.*(1.-smoothstep(.012,.022+dusk*.013,d));
         }
 
-        // Moon glow & procedural starfield at night
-        if (uNight > 0.05) {
+        // Moon glow & procedural starfield at night (dimmed under heavy storm cloud deck)
+        float clearNight = uNight * (1.0 - 0.78 * uStorm);
+        if (clearNight > 0.04) {
           float moonDisc = 1.0 - smoothstep(0.014, 0.024, d);
           float moonHalo = 0.014 / (0.015 + d * d);
-          sky += uNight * vec3(0.72, 0.84, 1.0) * (moonHalo * 0.42 + moonDisc * 2.1);
+          sky += clearNight * vec3(0.72, 0.84, 1.0) * (moonHalo * 0.42 + moonDisc * 2.1);
 
           if (ray.y > 0.02) {
             vec3 cell = floor(ray * 190.0);
@@ -95,9 +98,13 @@ function createSkyDome(tex: ClassroomTextures) {
               float distStar = length(ray - center) * 190.0;
               float twinkle = 0.65 + 0.35 * sin(uStarPhase * 2.2 + seed * 120.0);
               float star = smoothstep(0.32, 0.04, distStar) * twinkle * smoothstep(0.02, 0.25, ray.y);
-              sky += uNight * star * mix(vec3(0.82, 0.9, 1.0), vec3(1.0, 0.94, 0.84), fract(seed * 73.1)) * 1.35;
+              sky += clearNight * star * mix(vec3(0.82, 0.9, 1.0), vec3(1.0, 0.94, 0.84), fract(seed * 73.1)) * 1.35;
             }
           }
+        }
+        if (uStorm > 0.02) {
+          vec3 stormClouds = mix(vec3(0.045, 0.078, 0.135), vec3(0.018, 0.032, 0.062), pow(h, 0.65));
+          sky = mix(sky, stormClouds, 0.72 * uStorm);
         }
         gl_FragColor = vec4(min(sky, vec3(24.0)), 1.0);
       }
@@ -120,8 +127,8 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   skywalk(site, tex);
   const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0x72685c, roughness: 0.91 });
 
-  // Leaf cluster material with gentle wind sway & alpha cutout (instanced across all trees = 1 draw call!)
-  const foliageUniforms = { time: { value: 0 } };
+  // Leaf cluster material with gentle wind sway (amplified during storm!) & alpha cutout
+  const foliageUniforms = { time: { value: 0 }, wind: { value: 1 } };
   tex.leafCluster.anisotropy = 1;
   const leafMat = new T.MeshStandardMaterial({
     map: tex.leafCluster,
@@ -135,8 +142,9 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
 
   leafMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = foliageUniforms.time;
+    shader.uniforms.uWind = foliageUniforms.wind;
     shader.vertexShader =
-      `uniform float uTime;\n` +
+      `uniform float uTime;\nuniform float uWind;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -145,8 +153,9 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
            instOrigin = instanceMatrix * instOrigin;
          #endif
          vec4 wp = modelMatrix * instOrigin;
-         float sway = sin(uTime * 1.5 + wp.x * 0.7 + wp.z * 0.9) * 0.05;
-         float flutter = cos(uTime * 3.1 + wp.y * 2.2 + wp.z * 1.6) * 0.022;
+         float wScale = uWind;
+         float sway = sin(uTime * (1.5 + 1.2 * (wScale - 1.0)) + wp.x * 0.7 + wp.z * 0.9) * 0.05 * wScale;
+         float flutter = cos(uTime * (3.1 + 2.2 * (wScale - 1.0)) + wp.y * 2.2 + wp.z * 1.6) * 0.022 * wScale;
          transformed.x += sway;
          transformed.z += flutter;`,
       );

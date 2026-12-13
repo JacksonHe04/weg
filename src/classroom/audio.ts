@@ -14,7 +14,11 @@ export class ClassroomAudio {
   private fanWhooshGain?: GainNode;
   private fanFilter?: BiquadFilterNode;
   private breezeBus?: GainNode;
+  private rainBus?: GainNode;
+  private rainFilter?: BiquadFilterNode;
   private nextBirdAt = 0;
+  private nextThunderAt = 0;
+  private fanPower = 1;
   private muted = false;
   private started = false;
 
@@ -113,7 +117,43 @@ export class ClassroomAudio {
     addWindLayer(980, 1.5, 0.022, 0.19, 190);
     addWindLayer(3400, 1.8, 0.008, 0.27, 480);
 
+    // --- 3. Storm Rain & Distant Thunder Layer (stays active during power outage!) ---
+    const rainBus = (this.rainBus = ctx.createGain());
+    rainBus.gain.value = 0;
+    rainBus.connect(master);
+
+    const rainFilter = (this.rainFilter = ctx.createBiquadFilter());
+    rainFilter.type = 'lowpass';
+    rainFilter.frequency.value = 2600;
+    rainFilter.connect(rainBus);
+
+    for (const [freq, q, vol, offset] of [
+      [520, 0.55, 0.28, 0.1],
+      [1650, 0.7, 0.24, 1.3],
+      [4200, 0.9, 0.14, 2.7],
+    ] as const) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = freq;
+      bp.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = vol;
+      src.connect(bp).connect(g).connect(rainFilter);
+      src.start(0, offset);
+    }
+
     this.nextBirdAt = ctx.currentTime + 2.4;
+    this.nextThunderAt = ctx.currentTime + 4.5;
+  }
+
+  setFanPower(on: boolean): void {
+    this.fanPower = on ? 1 : 0;
+    if (this.fanBus && this.ctx && !on) {
+      this.fanBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+    }
   }
 
   toggleMute(): boolean {
@@ -147,6 +187,7 @@ export class ClassroomAudio {
     primaryFanAngle: number,
     doorOpenAmount: number,
     nightFactor = 0,
+    rainFactor = 0,
   ): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.muted) return;
     const now = this.ctx.currentTime;
@@ -159,8 +200,8 @@ export class ClassroomAudio {
     }
     const outside = Math.abs(playerX) > ROOM.halfW + 0.1 || Math.abs(playerZ) > ROOM.halfL;
 
-    // Fan audible in room, softly attenuated outside in corridor (louder if door is open!)
-    const roomGain = (outside ? 0.19 + 0.39 * doorOpenAmount : 0.82) / (1 + minFanDist2 * 0.06);
+    // Fan audible in room when powered, softly attenuated outside in corridor
+    const roomGain = this.fanPower * ((outside ? 0.19 + 0.39 * doorOpenAmount : 0.82) / (1 + minFanDist2 * 0.06));
     this.fanBus?.gain.setTargetAtTime(roomGain, now, 0.08);
 
     // Phase-locked rhythmic blade whoosh (3 blades per revolution)
@@ -168,14 +209,24 @@ export class ClassroomAudio {
     this.fanWhooshGain?.gain.setTargetAtTime(0.065 + 0.055 * bladePulse, now, 0.03);
     this.fanFilter?.frequency.setTargetAtTime(165 + 48 * bladePulse, now, 0.03);
 
-    // Breeze gets brighter near north windows or out on the open corridor, calmer at night
+    // Breeze gets brighter near north windows or out on the open corridor
     const nearNorthWin = Math.max(0, 1 - Math.abs(playerX + ROOM.halfW) / 4.0);
     const breezeBase = outside ? 0.92 : 0.34 + 0.36 * nearNorthWin + 0.18 * doorOpenAmount;
-    const breezeVol = breezeBase * (1 - 0.25 * nightFactor);
+    const breezeVol = breezeBase * (1 - 0.25 * nightFactor + 0.45 * rainFactor);
     this.breezeBus?.gain.setTargetAtTime(breezeVol, now, 0.12);
 
-    // Occasional gentle campus birdsong by day, soft evening crickets at night
-    if (now >= this.nextBirdAt) {
+    // Storm rain volume & indoor/outdoor lowpass muffling
+    const rainGain = rainFactor * (outside ? 0.92 : 0.38 + 0.24 * nearNorthWin + 0.2 * doorOpenAmount);
+    this.rainBus?.gain.setTargetAtTime(rainGain, now, 0.18);
+    this.rainFilter?.frequency.setTargetAtTime(outside ? 5200 : 1250 + 900 * nearNorthWin + 700 * doorOpenAmount, now, 0.15);
+
+    if (rainFactor > 0.45 && now >= this.nextThunderAt) {
+      this.playDistantThunder(outside ? 0.26 : 0.16);
+      this.nextThunderAt = now + 9.5 + Math.random() * 14;
+    }
+
+    // Occasional gentle campus birdsong by day, soft evening crickets on dry nights
+    if (now >= this.nextBirdAt && rainFactor < 0.35) {
       if (nightFactor > 0.55) {
         this.playCricketChirp(outside ? 0.014 : 0.006);
         this.nextBirdAt = now + 2.8 + Math.random() * 5.2;
@@ -184,6 +235,28 @@ export class ClassroomAudio {
         this.nextBirdAt = now + 4.8 + Math.random() * 8.5;
       }
     }
+  }
+
+  private playDistantThunder(vol: number): void {
+    if (!this.ctx || !this.master || !this.noiseBuf || this.muted) return;
+    const now = this.ctx.currentTime;
+    const dur = 3.2 + Math.random() * 2.2;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(145, now);
+    lp.frequency.exponentialRampToValueAtTime(52, now + dur);
+    lp.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.22);
+    g.gain.exponentialRampToValueAtTime(vol * 0.45, now + dur * 0.45);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start(now, Math.random() * 2.0);
+    src.stop(now + dur + 0.05);
   }
 
   private playCricketChirp(vol: number): void {

@@ -13,6 +13,10 @@ export interface RadianceUniforms {
   uNight: { value: number };
   uIndoorLight: { value: number };
   uWetness: { value: number };
+  uRain: { value: number };
+  uTime: { value: number };
+  uLampStrength: { value: number };
+  uLampPos: { value: [T.Vector3, T.Vector3, T.Vector3, T.Vector3] };
   uSky: { value: T.Texture };
   uWear: { value: T.Texture };
 }
@@ -50,8 +54,40 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform float uNight;
   uniform float uIndoorLight;
   uniform float uWetness;
+  uniform float uRain;
+  uniform float uTime;
+  uniform float uLampStrength;
+  uniform vec3 uLampPos[4];
   uniform sampler2D uSky;
   uniform vec4 uFanAngles;
+
+  float rainRipple(vec2 p, float t) {
+    vec2 id = floor(p);
+    vec2 f = fract(p);
+    vec3 h = fract(vec3(id.x * 0.1031, id.y * 0.1030, (id.x + id.y) * 0.0973));
+    h += dot(h, h.yzx + 33.33);
+    h = fract((h.xxy + h.yzz) * h.zyx);
+    vec2 d = f - mix(vec2(0.24), vec2(0.76), h.xy);
+    float r = length(d);
+    float age = fract(t + h.z);
+    float dr = r - age * 0.34;
+    float w = smoothstep(-0.12, -0.05, dr) * (1.0 - smoothstep(-0.015, 0.02, dr)) * (1.0 - age) * smoothstep(0.0, 0.18, age);
+    return cos(dr * 95.0) * w;
+  }
+
+  float wetGGX(vec3 N, vec3 V, vec3 L, float a) {
+    vec3 H = normalize(L + V);
+    float nl = max(dot(N, L), 0.0);
+    float nv = max(dot(N, V), 0.004);
+    float nh = clamp(dot(N, H), 0.0, 1.0);
+    float a2 = a * a;
+    float denom = nh * nh * (a2 - 1.0) + 1.0;
+    float D = a2 / max(0.00001, denom * denom);
+    float G = 0.5 / (nl * mix(nv, 1.0, a) + nv * mix(nl, 1.0, a) + 0.0002);
+    float vh = clamp(dot(V, H), 0.0, 1.0);
+    float F = 0.025 + 0.975 * pow(1.0 - vh, 5.0);
+    return D * G * nl * F;
+  }
 
   vec3 sampleProbeLobe(vec3 uv, float face) {
     uv.x = (face + uv.x) / 6.0;
@@ -84,17 +120,19 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float outZ = max(smoothstep(0.0, 0.85, uGridMin.z - p.z), smoothstep(0.0, 0.85, p.z - gridMax.z));
     float outdoors = clamp(outX + outY + outZ, 0.0, 1.0);
 
-    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.84,.87,.90),vec3(.67,.55,.49),uDusk) * (1.0 - 0.82 * uNight);
-    // Nearest fluorescent bank lights the upper plaster and the desks below (modulated by power & night).
+    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.78,.82,.87),vec3(.68,.54,.46),uDusk) * (1.0 - 0.88 * uNight);
+    // Nearest fluorescent bank lights the upper plaster and the desks below (modulated by power & time of day).
     vec2 d = p.xz - clamp(round((p.xz-vec2(0.0,.1))/vec2(2.46,2.95)), -1.0,1.0)
       * vec2(2.46,2.95) - vec2(0.0,.1);
     d.y = max(0.0, abs(d.y)-0.49);
     float falloff = dot(d,d) + pow(abs(3.41-p.y), 2.0);
-    vec3 tubeTint = mix(vec3(.26,.26,.27), vec3(.24,.21,.17), uNight);
+    vec3 tubeTint = mix(vec3(.24,.245,.26), vec3(.22,.19,.15), uNight);
     indoor += uIndoorLight * tubeTint * (.52+.48*n.y) / (.52+falloff);
-    indoor += uIndoorLight * vec3(.115,.11,.105) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
-    // Subtle cool moonlight / emergency ambient floor indoors during night outage
-    indoor += uNight * vec3(.018,.028,.048) * (0.4 + 0.6 * (n.y * 0.5 + 0.5));
+    indoor += uIndoorLight * vec3(.105,.10,.095) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
+    // Cool storm skylight + faint warm distant streetlamp leak near north windows during night outage
+    float winProximity = 1.0 - smoothstep(-3.6, 2.2, p.x);
+    indoor += uNight * vec3(.014,.026,.052) * (0.35 + 0.65 * (n.y * 0.5 + 0.5)) * (0.45 + 0.85 * winProximity);
+    indoor += uNight * uLampStrength * vec3(.048,.025,.009) * winProximity * (0.55 - 0.45 * n.x);
 
     // Subtle upward-bounce shadow modulation on the white ceiling above the 4 spinning fans
     if (n.y < -0.5 && p.y > 3.1 && outdoors < 0.5) {
@@ -107,8 +145,8 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     }
 
     // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
-    vec3 dayExterior = mix(vec3(0.42, 0.44, 0.38), vec3(0.78, 0.94, 1.18), n.y * 0.5 + 0.5);
-    vec3 nightExterior = mix(vec3(0.035, 0.052, 0.088), vec3(0.085, 0.145, 0.255), n.y * 0.5 + 0.5);
+    vec3 dayExterior = mix(vec3(0.36, 0.38, 0.34), vec3(0.72, 0.88, 1.12), n.y * 0.5 + 0.5);
+    vec3 nightExterior = mix(vec3(0.022, 0.036, 0.068), vec3(0.062, 0.112, 0.215), n.y * 0.5 + 0.5);
     vec3 exterior = mix(dayExterior, nightExterior, uNight);
     // The daylight field ends at 602. In the recessed stairwell the sky
     // is visible through two low openings, with a much darker wedge under
@@ -228,8 +266,19 @@ export function injectClassroomRadiance(
     uWear: { value: wear },
     uDusk: { value: 0 },
     uNight: { value: 0 },
-    uIndoorLight: { value: 1 },
+    uIndoorLight: { value: 0.12 },
     uWetness: { value: 0 },
+    uRain: { value: 0 },
+    uTime: { value: 0 },
+    uLampStrength: { value: 0 },
+    uLampPos: {
+      value: [
+        new T.Vector3(0, -100, 0),
+        new T.Vector3(0, -100, 0),
+        new T.Vector3(0, -100, 0),
+        new T.Vector3(0, -100, 0),
+      ],
+    },
     uSky: { value: sky },
     uFanAngles: { value: new T.Vector4(0, 0, 0, 0) },
   };
@@ -314,6 +363,13 @@ export function injectClassroomRadiance(
           patinaCode = `
           diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(.001)),vec3(.69)) * vec3(1.23,1.07,.95);
           roughnessFactor=clamp(roughnessFactor+.16,.27,.77);`;
+        if (finish === 'metal')
+          patinaCode = `
+          vec2 muv = vec2(vWorldPos.x + vWorldPos.z * 0.72, vWorldPos.y) * 2.8;
+          float mWear = texture2D(uPatina, muv).r;
+          float mScuff = texture2D(uWear, muv * 0.55).r;
+          diffuseColor.rgb *= 0.88 + 0.18 * mWear + 0.09 * mScuff;
+          roughnessFactor = clamp(roughnessFactor + (0.5 - mWear) * 0.16, 0.42, 0.84);`;
         if (finish === 'paint')
           patinaCode = `
           if(abs(vWorldPos.z-(${stairCentre.toFixed(3)}))<${(stairWidth / 2).toFixed(3)} &&
@@ -349,13 +405,43 @@ export function injectClassroomRadiance(
           roughnessFactor = .92;`;
         if (finish === 'ground')
           patinaCode = `
-          float grain=texture2D(uPatina,vWorldPos.xz*.11).r;
-          vec3 stain=texture2D(uWear,vWorldPos.xz*.133).rgb;
-          diffuseColor.rgb*=.68+.46*grain+.44*stain;
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),.225);
-          float puddle = smoothstep(0.35, 0.78, grain) * uWetness;
-          diffuseColor.rgb *= 1.0 - 0.34 * puddle;
-          roughnessFactor = mix(mix(roughnessFactor,.28,smoothstep(.55,.89,grain)), 0.08, puddle);`;
+          float grain = texture2D(uPatina, vWorldPos.xz * 0.11).r;
+          float macroPuddle = texture2D(uPatina, vWorldPos.xz * 0.042 + vec2(0.17, 0.63)).r;
+          vec3 stain = texture2D(uWear, vWorldPos.xz * 0.133).rgb;
+          diffuseColor.rgb *= 0.72 + 0.42 * grain + 0.36 * stain;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.2);
+          float puddle = smoothstep(0.34, 0.72, 0.58 * macroPuddle + 0.42 * grain) * uWetness;
+          float damp = uWetness;
+          diffuseColor.rgb *= 1.0 - 0.30 * damp - 0.22 * puddle;
+          roughnessFactor = mix(mix(roughnessFactor, 0.34, smoothstep(0.55, 0.89, grain)), mix(0.24, 0.055, puddle), damp);
+          if (uWetness > 0.04) {
+            vec3 Vw = normalize(cameraPosition - vWorldPos);
+            float rip = uRain > 0.05 ? (rainRipple(vWorldPos.xz * 1.9, uTime * 2.1) + rainRipple(vWorldPos.xz * 3.1 + 7.4, uTime * 2.7)) * 0.022 * puddle * uRain : 0.0;
+            vec3 Nw = normalize(vec3((grain - 0.5) * 0.08 * (1.0 - puddle) + rip, 1.0, (stain.r - 0.5) * 0.08 * (1.0 - puddle) - rip));
+            float wetRough = mix(0.26, 0.058, puddle);
+            // Fruit Blade-grade elongated sodium streetlight reflections dancing on rain-slicked concrete & puddles
+            if (uLampStrength > 0.02) {
+              vec3 wetSpec = vec3(0.0);
+              vec3 along = normalize(vec3(Vw.x, 0.0, Vw.z) + vec3(0.0001, 0.0, 0.0));
+              vec3 across = vec3(-along.z, 0.0, along.x);
+              for (int li = 0; li < 4; li++) {
+                vec3 toL = uLampPos[li] - vWorldPos;
+                float d2 = dot(toL, toL);
+                if (d2 > 1800.0) continue;
+                vec3 Lw = toL * inversesqrt(d2 + 0.01);
+                float cone = smoothstep(-0.1, 0.45, Lw.y);
+                float hi = wetGGX(Nw, Vw, Lw, wetRough);
+                vec3 Hw = normalize(Lw + Vw);
+                float tail = 0.52 * exp(-pow(dot(Hw - Nw, across) / mix(0.09, 0.042, puddle), 2.0) - pow(dot(Hw - Nw, along) / mix(0.36, 0.24, puddle), 2.0));
+                float atten = 28.0 / (d2 + 2.5);
+                wetSpec += vec3(1.0, 0.44, 0.11) * cone * atten * (min(hi, 48.0) * 1.35 + tail * 1.65) * mix(0.28, 1.0, puddle);
+              }
+              totalEmissiveRadiance += wetSpec * uLampStrength * damp;
+            }
+            // Cool storm-sky grazing Fresnel reflection across standing water puddles
+            float skyFres = pow(1.0 - max(dot(Nw, Vw), 0.0), 4.0);
+            totalEmissiveRadiance += vec3(0.075, 0.135, 0.255) * skyFres * mix(0.18, 0.95, puddle) * uNight * damp;
+          }`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +

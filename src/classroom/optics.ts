@@ -61,7 +61,7 @@ const CONTACT_AO_GLSL = /* glsl */ `
       occ += h * max(0.0, 1.0 - len * len * 3.8);
       dir = turn * dir;
     }
-    return clamp(1.0 - occ * 0.203, 0.36, 1.0);
+    return clamp(1.0 - occ * 0.232, 0.32, 1.0);
   }
 `;
 
@@ -115,11 +115,12 @@ const DOWNSAMPLE_FRAG = /* glsl */ `
   uniform vec2 uTexel;
   uniform sampler2D uSrc;
   uniform float uFirst;
+  uniform float uBloomThreshold;
 
   vec3 tap(vec2 offset) {
     vec3 c = texture2D(uSrc, vUv + offset * uTexel).rgb;
     if (uFirst > 0.5) {
-      c = max(min(c, vec3(8.0)) - vec3(0.88), vec3(0.0));
+      c = max(min(c, vec3(10.0)) - vec3(uBloomThreshold), vec3(0.0));
     }
     return c;
   }
@@ -209,7 +210,8 @@ const FILM_FRAG = /* glsl */ `
     beams+=.19*(texture2D(uBeams,vUv+span).rgb+texture2D(uBeams,vUv-span).rgb+
       texture2D(uBeams,vUv+vec2(span.x,-span.y)).rgb+texture2D(uBeams,vUv+vec2(-span.x,span.y)).rgb);
 
-    col += bloom * mix(.139,.242,uDusk) + beams * mix(vec3(.92,.91,.9),vec3(1.,.557,.24),uDusk)+veilingGlare();
+    float bloomGain = mix(mix(0.145, 0.255, uDusk), 0.32, uNight);
+    col += bloom * bloomGain + beams * mix(vec3(.92,.91,.9),vec3(1.,.557,.24),uDusk)+veilingGlare();
     // Gentle optical vignette
     col *= 1.0 - 0.08 * r2 - 0.085*r2*r2;
 
@@ -306,6 +308,7 @@ export function createOpticsPipeline(
     uTexel: { value: new T.Vector2() },
     uSrc: { value: hdrTarget.texture as T.Texture },
     uFirst: { value: 1 },
+    uBloomThreshold: { value: 0.88 },
   };
   const downQuad = makeQuad(DOWNSAMPLE_FRAG, downUniforms);
 
@@ -334,8 +337,11 @@ export function createOpticsPipeline(
 
   return {
     light(moment: OpticsLightInput) {
-      filmUniforms.uDusk.value = moment.duskWeight ?? (moment.id === 'dusk' ? 1 : 0);
-      filmUniforms.uNight.value = moment.nightWeight ?? 0;
+      const duskW = moment.duskWeight ?? (moment.id === 'dusk' ? 1 : 0);
+      const nightW = moment.nightWeight ?? 0;
+      filmUniforms.uDusk.value = duskW;
+      filmUniforms.uNight.value = nightW;
+      downUniforms.uBloomThreshold.value = T.MathUtils.lerp(0.88, 0.52, nightW);
       outdoorExposure = moment.exposure;
       commonUniforms.uSunDir.value.copy(moment.sunDir);
       strength.value = moment.shaftStrength;

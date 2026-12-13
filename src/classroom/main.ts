@@ -7,6 +7,7 @@ import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants
 import { createClassroomControls } from './controls';
 import { buildDoors } from './doors';
 import { lakeSurface } from './campus';
+import { createStormWeather } from './weather';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
 import { createOpticsPipeline, createSunlitDust } from './optics';
@@ -114,15 +115,18 @@ async function boot(): Promise<void> {
   const shell = batchStaticGroup(arch.staticGroup);
   const teaching = batchStaticGroup(ext.staticGroup);
   const grounds = batchStaticGroup(ext.site);
+  const rainUniform = { value: 0 };
   const lake = lakeSurface(
     textures,
     ext.foliageUniforms.time,
     ext.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 },
+    rainUniform,
   );
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
   scene.add(shell, batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
+  const stormWeather = createStormWeather(scene);
   setProgress(70);
 
   // 3. Inject offline 3-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
@@ -161,10 +165,18 @@ async function boot(): Promise<void> {
   const windowLight = new T.DirectionalLight(0xfff6ec, 0.19);
   windowLight.position.set(-5, 3.6, -1.5);
   scene.add(windowLight);
-  const ambient = new T.HemisphereLight(0xfff9f3, 0xe4dcd7, 0.28);
+  const ambient = new T.HemisphereLight(0xe6effa, 0x6f7784, 0.22);
   const streetLights = [
-    new T.PointLight(0xffcb7a, 0, 32, 1.5),
-    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+  ];
+  const nearestLampPositions = [
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
   ];
   scene.add(ambient, ...streetLights);
 
@@ -236,35 +248,69 @@ async function boot(): Promise<void> {
   let duskField: T.Data3DTexture | undefined;
   let lightChange = 0;
 
-  const updateStreetLights = (px: number, pz: number, strength: number) => {
-    if (strength <= 0.02) {
-      streetLights[0].intensity = 0;
-      streetLights[1].intensity = 0;
-      return;
+  const indoorEmissive = new Map<T.MeshStandardMaterial, number>();
+  const emergencyLights: T.MeshStandardMaterial[] = [];
+  scene.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    for (const mat of [obj.material].flat()) {
+      if (mat instanceof T.MeshStandardMaterial && mat.emissiveIntensity && mat.emissive.getHex()) {
+        if (mat === ext.nightLights.windows || mat === ext.nightLights.lamps) continue;
+        if (mat.userData.finish === 'emergency') {
+          emergencyLights.push(mat);
+          continue;
+        }
+        indoorEmissive.set(mat, mat.emissiveIntensity);
+      }
     }
+  });
+
+  const updateStreetLights = (px: number, pz: number, strength: number) => {
     const pts = ext.nightLights.lampPositions;
-    let i0 = -1, i1 = -1, d0 = Infinity, d1 = Infinity;
+    const bestIdx = [-1, -1, -1, -1];
+    const bestD = [Infinity, Infinity, Infinity, Infinity];
     for (let i = 0; i < pts.length; i++) {
       const [lx, lz] = pts[i];
       const d = (lx - px) * (lx - px) + (lz - pz) * (lz - pz);
-      if (d < d0) { d1 = d0; i1 = i0; d0 = d; i0 = i; }
-      else if (d < d1) { d1 = d; i1 = i; }
+      for (let slot = 0; slot < 4; slot++) {
+        if (d < bestD[slot]) {
+          for (let j = 3; j > slot; j--) {
+            bestD[j] = bestD[j - 1];
+            bestIdx[j] = bestIdx[j - 1];
+          }
+          bestD[slot] = d;
+          bestIdx[slot] = i;
+          break;
+        }
+      }
     }
-    for (const [k, idx] of [[0, i0], [1, i1]] as const) {
-      if (idx < 0) { streetLights[k].intensity = 0; continue; }
-      streetLights[k].position.set(pts[idx][0], grade + 5.2, pts[idx][1]);
-      streetLights[k].intensity = strength * 16.5;
+    for (let k = 0; k < 4; k++) {
+      const idx = bestIdx[k];
+      if (idx < 0 || strength <= 0.02) {
+        streetLights[k].intensity = 0;
+        nearestLampPositions[k].set(0, -100, 0);
+        radianceUniforms.uLampPos.value[k].set(0, -100, 0);
+        continue;
+      }
+      const [lx, lz] = pts[idx];
+      const ly = grade + 5.35;
+      streetLights[k].position.set(lx, ly, lz);
+      streetLights[k].intensity = strength * (k < 2 ? 24.0 : 16.0);
+      nearestLampPositions[k].set(lx, ly, lz);
+      radianceUniforms.uLampPos.value[k].set(lx, ly, lz);
     }
+    radianceUniforms.uLampStrength.value = strength;
   };
 
   const applyContinuousTime = (forceShadow = false) => {
     evaluateWorldLighting(worldClock.minutes, lightState);
+    const stormNow = lightState.stormWeight;
     const sky = ext.skyMesh.material.uniforms;
     const useDusk = lightState.duskWeight > 0.42;
     sky.panorama.value = textures.sky[Number(useDusk)];
     sky.dusk.value = lightState.duskWeight;
     sky.uNight.value = lightState.nightWeight;
-    sky.uSunVisible.value = lightState.sunVisible;
+    sky.uStorm.value = stormNow;
+    sky.uSunVisible.value = lightState.sunVisible * (1 - 0.85 * stormNow);
     sky.uStarPhase.value = elapsed;
     sky.uSunDir.value.copy(lightState.sunDir);
     sky.uSkyTop.value.copy(lightState.skyTop);
@@ -272,12 +318,25 @@ async function boot(): Promise<void> {
     radianceUniforms.uSky.value = sky.panorama.value;
     radianceUniforms.uDusk.value = lightState.duskWeight;
     radianceUniforms.uNight.value = lightState.nightWeight;
-    radianceUniforms.uIndoorLight.value = lightState.nightWeight > 0.35 ? 0.55 : 1.0;
+    radianceUniforms.uIndoorLight.value = lightState.indoorLight;
+    radianceUniforms.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.52 : 0);
+    radianceUniforms.uRain.value = stormNow;
+    radianceUniforms.uTime.value = elapsed;
+    rainUniform.value = stormNow;
+    ext.foliageUniforms.wind.value = 1 + stormNow * 2.4;
     radianceUniforms.uProbeField.value = lightState.probeChoice === 'dusk' && duskField ? duskField : probeField;
+    for (const [mat, base] of indoorEmissive) {
+      const isDisplay = mat.map === textures.broadcast;
+      const scale = lightState.nightWeight > 0.7 ? 0 : isDisplay ? 1 : Math.max(0.08, lightState.indoorLight);
+      mat.emissiveIntensity = base * scale;
+    }
+    for (const em of emergencyLights) {
+      em.emissiveIntensity = lightState.nightWeight > 0.65 ? 2.1 : 0.25;
+    }
     fog.color.copy(lightState.fogColor);
-    fog.density = lightState.fogDensity;
+    fog.density = Math.max(lightState.fogDensity, stormNow * 0.0115);
     sun.color.copy(lightState.sunColor);
-    sun.intensity = lightState.sunIntensity;
+    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * lightState.nightWeight);
     sun.position
       .copy(lightState.sunDir)
       .multiplyScalar(outdoor ? 88 : 28)
@@ -285,13 +344,13 @@ async function boot(): Promise<void> {
     ambient.color.copy(lightState.fillColor);
     ambient.groundColor.copy(lightState.fillGround);
     ambient.intensity = lightState.fillIntensity;
-    windowLight.intensity = 0.19 * (1 - 0.85 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
+    windowLight.intensity = 0.14 * (1 - 0.9 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
     ext.nightLights.setNightWeight(lightState.campusLights);
     updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
     optics.light({
       sunDir: lightState.sunDir,
       exposure: lightState.exposure,
-      shaftStrength: lightState.shaftStrength,
+      shaftStrength: stormNow > 0.4 ? 0 : lightState.shaftStrength,
       duskWeight: lightState.duskWeight,
       nightWeight: lightState.nightWeight,
     });
@@ -494,7 +553,9 @@ async function boot(): Promise<void> {
     lake.visible = Math.hypot(p.x + 34, p.z + 100) < 185 && (p.z < -20 || p.x < -9);
     const [pe, pv] = worldToPlan(p.x, p.z);
     mapUI?.updatePlayer(pe, pv, worldYawToPlanHeading(controls.getAngles().yaw));
-    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight);
+    stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
+    audio.setFanPower(lightState.nightWeight < 0.72);
+    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight, lightState.stormWeight);
     updateDust(elapsed);
 
     // Render full HDR + Shadow + Shafts + Contact AO + Bloom + Filmic pass

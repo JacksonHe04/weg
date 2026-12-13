@@ -332,6 +332,16 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
     // Upper plaster above transom to ceiling
     const topH = height - transomTop;
     addBox(g, plasterMat, xCorrCenter, transomTop + topH * 0.5, dz, wallThick, topH, dw);
+    // Battery-backed green emergency exit sign above front door (glows softly during outage)
+    if (door.id === 'front-door') {
+      const exitSignMat = makePaint(0x28e072, 0.3, 0.1, {
+        emissive: 0x22dc6e,
+        emissiveIntensity: 1.45,
+        finish: 'emergency',
+      });
+      addBox(g, aluminumMat, halfW - 0.028, transomTop + 0.15, dz, 0.042, 0.145, 0.36);
+      addBox(g, exitSignMat, halfW - 0.052, transomTop + 0.15, dz, 0.008, 0.11, 0.31);
+    }
     // Transom aluminum frame + glass
     const th = transomTop - transomBot;
     const ty = (transomBot + transomTop) * 0.5;

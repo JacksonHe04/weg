@@ -65,7 +65,12 @@ function ribbon(a: SitePoint, b: SitePoint, width: number) {
 
 // The projected reflection is sampled at wind-displaced coordinates.
 // The actual shoreline, towers and trees appear on the water from either bank.
-export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun: { value: T.Vector3 }) {
+export function lakeSurface(
+  tex: ClassroomTextures,
+  time: { value: number },
+  sun: { value: T.Vector3 },
+  rain: { value: number } = { value: 0 },
+) {
   const lake = new Reflector(new T.ShapeGeometry(groundShape(bank)), {
     textureWidth: 640,
     textureHeight: 360,
@@ -75,7 +80,7 @@ export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun
   lake.rotation.x = -Math.PI / 2;
   lake.position.y = grade - 0.21;
   const mat = lake.material as T.ShaderMaterial;
-  Object.assign(mat.uniforms, { noiseMap: { value: tex.patinaNoise }, seconds: time, lightDir: sun });
+  Object.assign(mat.uniforms, { noiseMap: { value: tex.patinaNoise }, seconds: time, lightDir: sun, uRain: rain });
   mat.vertexShader = `
     uniform mat4 textureMatrix;
     varying vec4 projected;
@@ -89,21 +94,38 @@ export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun
   mat.fragmentShader = `
     uniform sampler2D tDiffuse,noiseMap;
     uniform float seconds;
+    uniform float uRain;
     uniform vec3 lightDir;
     varying vec4 projected;
     varying vec3 point;
+    float dropWave(vec2 q, float t){
+      vec2 id=floor(q), f=fract(q);
+      vec3 h=fract(vec3(id.x*.1031,id.y*.1030,(id.x+id.y)*.0973));
+      h+=dot(h,h.yzx+33.33);
+      h=fract((h.xxy+h.yzz)*h.zyx);
+      vec2 d=f-mix(vec2(.22),vec2(.78),h.xy);
+      float r=length(d);
+      float age=fract(t+h.z);
+      float dr=r-age*.38;
+      float w=smoothstep(-.12,-.04,dr)*(1.-smoothstep(-.015,.02,dr))*(1.-age)*smoothstep(.0,.16,age);
+      return cos(dr*85.)*w;
+    }
     void main(){
       vec2 p=point.xz;
       vec2 u=p*vec2(.32,.074);
       vec2 w=texture2D(noiseMap,u+vec2(.029,.013)*seconds).rg-.5;
       w+=texture2D(noiseMap,p.yx*vec2(.112,.51)-.017*seconds).gr-.5;
+      if(uRain>.05){
+        float rip=dropWave(p*1.1,seconds*2.1)+dropWave(p*1.85+5.2,seconds*2.6);
+        w+=vec2(rip,-rip)*.16*uRain;
+      }
       vec3 ray=normalize(cameraPosition-point);
       vec3 n=normalize(vec3(w.x*.21,1.,w.y*.21));
       vec2 uv=projected.xy/projected.w;
       vec3 mirrored=texture2D(tDiffuse,uv+w*vec2(.013,.035)).rgb;
       float facing=clamp(dot(ray,n),0.,1.);
       float fresnel=.17+.61*pow(1.-facing,3.);
-      float sparkle=pow(max(dot(reflect(-ray,n),lightDir),0.),190.);
+      float sparkle=pow(max(dot(reflect(-ray,n),lightDir),0.),190.)*(1.-.85*uRain);
       vec3 water=mix(vec3(.039,.102,.082),min(mirrored,vec3(2.6))*vec3(.74,.86,.73),fresnel);
       gl_FragColor=vec4(water+vec3(2.3,1.9,1.4)*sparkle,1.);
     }`;

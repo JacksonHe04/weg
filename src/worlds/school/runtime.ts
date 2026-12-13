@@ -5,6 +5,7 @@ import { buildFurniture } from '../../classroom/furniture'
 import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
 import { lakeSurface } from '../../classroom/campus'
+import { createStormWeather } from '../../classroom/weather'
 import { ClassroomAudio } from '../../classroom/audio'
 import { createClassroomControls } from '../../classroom/controls'
 import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
@@ -38,9 +39,9 @@ function fail() {
 }
 
 class SchoolAudio extends ClassroomAudio {
-  power = true
-  override start(context?: AudioContext) { if (this.power) super.start(context) }
-  override resume() { if (this.power) super.resume() }
+  setPower(on: boolean) {
+    this.setFanPower(on)
+  }
 }
 
 const lifetime = new AbortController()
@@ -91,11 +92,19 @@ async function create(): Promise<School> {
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = .008
   sun.shadow.bias = -.000065
-  const fill = new T.HemisphereLight(0xfffbf3, 0xb3b6c2, .45)
-  // Two dynamic warm streetlamp pools track the nearest lampposts at dusk & night (stay lit during indoor outage).
+  const fill = new T.HemisphereLight(0xe6effa, 0x6f7784, .22)
+  // Four dynamic warm sodium streetlamp pools track nearest lampposts at dusk & stormy night (stay lit during classroom outage!)
   const streetLights = [
-    new T.PointLight(0xffcb7a, 0, 32, 1.5),
-    new T.PointLight(0xffcb7a, 0, 32, 1.5),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+    new T.PointLight(0xffb454, 0, 38, 1.45),
+  ]
+  const nearestLampPositions = [
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
+    new T.Vector3(0, -100, 0),
   ]
   const roomNightFill = new T.PointLight(0xfff1d6, 0, 12, 1.6)
   roomNightFill.position.set(0, 3.15, 0)
@@ -108,8 +117,9 @@ async function create(): Promise<School> {
   desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
   const campus = buildExterior(materials)
+  const rainUniform = { value: 0 }
   const lake = lakeSurface(materials, campus.foliageUniforms.time,
-    campus.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 })
+    campus.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 }, rainUniform)
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
     interior, desks.dynamicGroup, group, campus.skyMesh, lake)
@@ -118,6 +128,18 @@ async function create(): Promise<School> {
   scene.add(sash)
 
   const lighting = injectClassroomRadiance(scene, sunField, materials.patinaNoise, materials.weathering, materials.sky[0])
+  const stormWeather = createStormWeather(scene)
+  // Lightweight interior/sky PMREM reflection probe for silver-iron lectern, glazed tiles & wet ground
+  const pmrem = new T.PMREMGenerator(renderer)
+  pmrem.compileCubemapShader()
+  const cubeRT = new T.WebGLCubeRenderTarget(128, {
+    type: T.HalfFloatType,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  const cubeCam = new T.CubeCamera(0.15, 120, cubeRT)
+  cubeCam.position.set(-0.35, 1.65, 0.2)
+  let envCaptured = false
   const lesson = document.createElement('canvas')
   lesson.width = 768
   lesson.height = 432
@@ -140,11 +162,16 @@ async function create(): Promise<School> {
   question.colorSpace = T.SRGBColorSpace
   const displays: T.MeshStandardMaterial[] = []
   const indoorEmissive = new Map<T.MeshStandardMaterial, number>()
+  const emergencyLights: T.MeshStandardMaterial[] = []
   scene.traverse(object => {
     if (!(object instanceof T.Mesh)) return
     for (const mat of [object.material].flat()) {
       if (mat instanceof T.MeshStandardMaterial && mat.emissiveIntensity && mat.emissive.getHex()) {
         if (mat === campus.nightLights.windows || mat === campus.nightLights.lamps) continue
+        if (mat.userData.finish === 'emergency') {
+          emergencyLights.push(mat)
+          continue
+        }
         indoorEmissive.set(mat, mat.emissiveIntensity)
         if (mat.map === materials.broadcast) displays.push(mat)
       }
@@ -205,72 +232,91 @@ async function create(): Promise<School> {
   }
 
   function updateStreetLightPools(px: number, pz: number, strength: number) {
-    if (strength <= 0.02) {
-      streetLights[0].intensity = 0
-      streetLights[1].intensity = 0
-      return
-    }
     const positions = campus.nightLights.lampPositions
-    let idx0 = -1, idx1 = -1
-    let d0 = Infinity, d1 = Infinity
+    const bestIdx = [-1, -1, -1, -1]
+    const bestD = [Infinity, Infinity, Infinity, Infinity]
     for (let i = 0; i < positions.length; i++) {
       const [lx, lz] = positions[i]
       const d = (lx - px) * (lx - px) + (lz - pz) * (lz - pz)
-      if (d < d0) {
-        d1 = d0; idx1 = idx0
-        d0 = d; idx0 = i
-      } else if (d < d1) {
-        d1 = d; idx1 = i
+      for (let slot = 0; slot < 4; slot++) {
+        if (d < bestD[slot]) {
+          for (let j = 3; j > slot; j--) {
+            bestD[j] = bestD[j - 1]
+            bestIdx[j] = bestIdx[j - 1]
+          }
+          bestD[slot] = d
+          bestIdx[slot] = i
+          break
+        }
       }
     }
-    const targets = [idx0, idx1]
-    for (let k = 0; k < 2; k++) {
-      const idx = targets[k]
-      if (idx < 0) { streetLights[k].intensity = 0; continue }
+    for (let k = 0; k < 4; k++) {
+      const idx = bestIdx[k]
+      if (idx < 0 || strength <= 0.02) {
+        streetLights[k].intensity = 0
+        nearestLampPositions[k].set(0, -100, 0)
+        lighting.uLampPos.value[k].set(0, -100, 0)
+        continue
+      }
       const [lx, lz] = positions[idx]
-      streetLights[k].position.set(lx, grade + 5.2, lz)
-      streetLights[k].intensity = strength * 16.5
+      const ly = grade + 5.35
+      streetLights[k].position.set(lx, ly, lz)
+      streetLights[k].intensity = strength * (k < 2 ? 24.0 : 16.0)
+      nearestLampPositions[k].set(lx, ly, lz)
+      lighting.uLampPos.value[k].set(lx, ly, lz)
     }
+    lighting.uLampStrength.value = strength
   }
 
   function applyWorldLighting(forceShadow = false) {
     evaluateWorldLighting(worldClock.minutes, lightState)
+    const stormNow = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
+    const nightNow = Math.max(lightState.nightWeight, cut ? 0.96 : 0)
+
     const sky = campus.skyMesh.material.uniforms
     sky.uSunDir.value.copy(lightState.sunDir)
     sky.uSkyTop.value.copy(lightState.skyTop)
     sky.uSkyHorizon.value.copy(lightState.skyHorizon)
     sky.dusk.value = lightState.duskWeight
-    sky.uNight.value = lightState.nightWeight
-    sky.uSunVisible.value = lightState.sunVisible
+    sky.uNight.value = nightNow
+    sky.uStorm.value = stormNow
+    sky.uSunVisible.value = lightState.sunVisible * (1 - 0.85 * stormNow)
     sky.uStarPhase.value = elapsed
     const useDuskSky = lightState.duskWeight > 0.42
     sky.panorama.value = materials.sky[useDuskSky ? 1 : 0]
     lighting.uSky.value = sky.panorama.value
 
     fog.color.copy(lightState.fogColor)
-    fog.density = cut ? Math.max(lightState.fogDensity, 0.0085) : lightState.fogDensity
+    fog.density = Math.max(lightState.fogDensity, stormNow * 0.0115)
 
     sun.color.copy(lightState.sunColor)
-    sun.intensity = lightState.sunIntensity
+    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * nightNow)
     sun.position.copy(lightState.sunDir).multiplyScalar(outdoor ? 92 : 29).add(sun.target.position)
 
     fill.color.copy(lightState.fillColor)
     fill.groundColor.copy(lightState.fillGround)
-    fill.intensity = cut ? Math.min(lightState.fillIntensity, 0.14) : lightState.fillIntensity
+    fill.intensity = cut ? 0.12 : lightState.fillIntensity
 
-    // Indoor classroom lights: dim/off during outage; gentle warm glow on non-outage dusk/night
-    const indoorLit = cut ? 0 : lightState.nightWeight > 0.35 ? 0.52 : 1.0
+    // Indoor classroom lights: off during outage & stormy night, very subtle in blazing noon sun so sunlight owns the room!
+    const indoorLit = cut ? 0 : lightState.indoorLight
     lighting.uDusk.value = lightState.duskWeight
-    lighting.uNight.value = lightState.nightWeight
+    lighting.uNight.value = nightNow
     lighting.uIndoorLight.value = indoorLit
-    // Damp ground reflection hook for rainy night outage
-    lighting.uWetness.value = cut ? 0.58 : lightState.nightWeight > 0.7 ? 0.22 : 0
+    lighting.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.52 : 0)
+    lighting.uRain.value = stormNow
+    lighting.uTime.value = elapsed
+    rainUniform.value = stormNow
+    campus.foliageUniforms.wind.value = 1 + stormNow * 2.4
 
     for (const [material, base] of indoorEmissive) {
-      const scale = cut ? 0 : lightState.nightWeight > 0.5 ? 0.55 : 1
+      const isDisplay = displays.includes(material)
+      const scale = cut ? 0 : isDisplay ? (nightNow > 0.7 ? 0 : 1) : Math.max(0.08, indoorLit)
       material.emissiveIntensity = base * scale
     }
-    roomNightFill.intensity = !cut && lightState.nightWeight > 0.3 ? lightState.nightWeight * 2.8 : 0
+    for (const em of emergencyLights) {
+      em.emissiveIntensity = cut || nightNow > 0.65 ? 2.1 : 0.25
+    }
+    roomNightFill.intensity = !cut && lightState.nightWeight > 0.3 && indoorLit > 0.1 ? lightState.nightWeight * 2.2 : 0
 
     if (lightState.probeChoice === 'night' || cut) {
       lighting.uProbeField.value = special ?? moonField
@@ -280,18 +326,20 @@ async function create(): Promise<School> {
       lighting.uProbeField.value = sunField
     }
 
-    // Independent campus streetlight circuit stays warmly lit at dusk & night even during classroom power outage!
+    // Independent campus streetlight circuit stays warmly lit at dusk & stormy night even during classroom power outage!
     const nightOut = Math.max(lightState.campusLights, cut ? 1 : 0)
     campus.nightLights.setNightWeight(nightOut)
     updateStreetLightPools(camera.position.x, camera.position.z, nightOut)
 
-    const exposure = cut ? Math.min(lightState.exposure, 0.72) : lightState.exposure
+    scene.environmentIntensity = cut ? 0.16 : T.MathUtils.lerp(0.72, 0.22, nightNow)
+
+    const exposure = cut ? 1.1 : lightState.exposure
     optics.light({
       sunDir: lightState.sunDir,
       exposure,
-      shaftStrength: cut ? 0 : lightState.shaftStrength,
+      shaftStrength: cut || stormNow > 0.4 ? 0 : lightState.shaftStrength,
       duskWeight: lightState.duskWeight,
-      nightWeight: Math.max(lightState.nightWeight, cut ? 0.95 : 0),
+      nightWeight: nightNow,
     })
 
     if (forceShadow) renderer.shadowMap.needsUpdate = true
@@ -355,9 +403,8 @@ async function create(): Promise<School> {
       screen.color.setHex(off ? 0 : 0xffffff)
       screen.map = screen.emissiveMap = current.behavior === 'wake' ? question : materials.broadcast
     }
-    audio.power = !off
-    if (off) audio.pause()
-    else if (document.hasFocus()) audio.resume()
+    // Silence ceiling fans on power cut while keeping outdoor rainstorm & thunder audio running!
+    audio.setPower(!off)
     lamp.hidden = !off
     light(savedLamp)
     applyWorldLighting(true)
@@ -432,6 +479,19 @@ async function create(): Promise<School> {
       frameShadow(x, z)
     }
     applyWorldLighting(false)
+    if (!envCaptured) {
+      envCaptured = true
+      const lakeWasVis = lake.visible
+      lake.visible = false
+      scene.environment = null
+      cubeCam.update(renderer, scene)
+      scene.environment = pmrem.fromCubemap(cubeRT.texture).texture
+      lake.visible = lakeWasVis
+      cubeRT.dispose()
+      pmrem.dispose()
+    }
+    const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
+    stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
     lake.visible = Math.hypot(x + 34, z + 100) < 185 && (z < -20 || x < -9 || (!!opening && x > 14))
@@ -439,7 +499,7 @@ async function create(): Promise<School> {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
     }
-    audio.updateSpatial(x, z, desks.fans[0].angle, open, lightState.nightWeight)
+    audio.updateSpatial(x, z, desks.fans[0].angle, open, lightState.nightWeight, rainStrength)
     dust(elapsed)
     optics.render(elapsed)
     if (!hasDrawn) {
@@ -590,6 +650,7 @@ async function create(): Promise<School> {
       if (firstFrame) gl.deleteSync(firstFrame)
       renderer.setAnimationLoop(null)
       audio.dispose()
+      stormWeather.dispose()
       optics.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
