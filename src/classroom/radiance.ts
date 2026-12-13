@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { flightRun, grade, landingX, stairCentre, stairFront, stairWidth, wall } from './site';
-import { CEILING_FANS, DESK_LAYOUT, PROBE_GRID } from './constants';
+import { CEILING_FANS, DAYTIME_PRESET, DESK_LAYOUT, PROBE_GRID } from './constants';
+import { SHARED_ATMOS_GLSL, type SkyAtmosphereUniforms } from './sky';
 
 export interface RadianceUniforms {
   uProbeField: { value: T.Data3DTexture };
@@ -19,6 +20,14 @@ export interface RadianceUniforms {
   uLampPos: { value: [T.Vector3, T.Vector3, T.Vector3, T.Vector3] };
   uSky: { value: T.Texture };
   uWear: { value: T.Texture };
+  uSunDir: { value: T.Vector3 };
+  uSunColor: { value: T.Color };
+  uSkyTop: { value: T.Color };
+  uSkyHorizon: { value: T.Color };
+  uSkyGround: { value: T.Color };
+  uStorm: { value: number };
+  uSunVisible: { value: number };
+  uLightning: { value: number };
 }
 
 export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTexture> {
@@ -60,6 +69,16 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform vec3 uLampPos[4];
   uniform sampler2D uSky;
   uniform vec4 uFanAngles;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunColor;
+  uniform vec3 uSkyTop;
+  uniform vec3 uSkyHorizon;
+  uniform vec3 uSkyGround;
+  uniform float uStorm;
+  uniform float uSunVisible;
+  uniform float uLightning;
+
+  ${SHARED_ATMOS_GLSL}
 
   float rainRipple(vec2 p, float t) {
     vec2 id = floor(p);
@@ -144,10 +163,14 @@ const PROBE_FIELD_GLSL = /* glsl */ `
       indoor *= fm;
     }
 
-    // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
-    vec3 dayExterior = mix(vec3(0.36, 0.38, 0.34), vec3(0.74, 0.9, 1.15), n.y * 0.5 + 0.5);
-    vec3 nightExterior = mix(vec3(0.012, 0.022, 0.044), vec3(0.036, 0.068, 0.135), n.y * 0.5 + 0.5);
+    // Physical outdoor hemisphere synced live with sky scattering (golden sunset, blue hour, starry/stormy night)
+    float hemiUp = n.y * 0.5 + 0.5;
+    vec3 liveSkyBounce = mix(uSkyHorizon, uSkyTop, 0.42) * mix(1.05, 0.92, uDusk);
+    vec3 liveGroundBounce = mix(uSkyGround * 0.72, vec3(0.015, 0.025, 0.048), uNight);
+    vec3 dayExterior = mix(liveGroundBounce, liveSkyBounce * mix(1.12, 0.58, uStorm), hemiUp);
+    vec3 nightExterior = mix(vec3(0.012, 0.022, 0.044), uSkyTop * 1.45 + vec3(0.024, 0.048, 0.095), hemiUp);
     vec3 exterior = mix(dayExterior, nightExterior, uNight);
+    exterior += vec3(0.14, 0.20, 0.34) * uLightning * uStorm * (0.35 + 0.65 * hemiUp);
     // The daylight field ends at 602. In the recessed stairwell the sky
     // is visible through two low openings, with a much darker wedge under
     // the west flight. Use the same coordinates as the tread geometry.
@@ -256,6 +279,7 @@ export function injectClassroomRadiance(
   patinaNoise: T.Texture,
   wear: T.Texture,
   sky: T.Texture,
+  skyAtmosphere?: SkyAtmosphereUniforms,
 ): RadianceUniforms {
   const uniforms: RadianceUniforms = {
     uProbeField: { value: probeField },
@@ -264,8 +288,8 @@ export function injectClassroomRadiance(
     uGridSpacing: { value: PROBE_GRID.spacing.clone() },
     uPatina: { value: patinaNoise },
     uWear: { value: wear },
-    uDusk: { value: 0 },
-    uNight: { value: 0 },
+    uDusk: skyAtmosphere ? skyAtmosphere.uDusk : { value: 0 },
+    uNight: skyAtmosphere ? skyAtmosphere.uNight : { value: 0 },
     uIndoorLight: { value: 0.12 },
     uWetness: { value: 0 },
     uRain: { value: 0 },
@@ -281,6 +305,14 @@ export function injectClassroomRadiance(
     },
     uSky: { value: sky },
     uFanAngles: { value: new T.Vector4(0, 0, 0, 0) },
+    uSunDir: skyAtmosphere ? skyAtmosphere.uSunDir : { value: DAYTIME_PRESET.sunDir.clone() },
+    uSunColor: skyAtmosphere ? skyAtmosphere.uSunColor : { value: DAYTIME_PRESET.sunColor.clone() },
+    uSkyTop: skyAtmosphere ? skyAtmosphere.uSkyTop : { value: DAYTIME_PRESET.skyTop.clone() },
+    uSkyHorizon: skyAtmosphere ? skyAtmosphere.uSkyHorizon : { value: DAYTIME_PRESET.skyHorizon.clone() },
+    uSkyGround: skyAtmosphere ? skyAtmosphere.uSkyGround : { value: new T.Color(0x6f7784) },
+    uStorm: skyAtmosphere ? skyAtmosphere.uStorm : { value: 0 },
+    uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
+    uLightning: skyAtmosphere ? skyAtmosphere.uLightning : { value: 0 },
   };
 
   const seen = new Set<T.Material>();
@@ -341,13 +373,17 @@ export function injectClassroomRadiance(
           vec3 paneN=normalize(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
           vec3 V=normalize(cameraPosition-vWorldPos);
           vec3 R=reflect(-V,paneN);
-          float fresnel=.21+pow(1.-max(0.,dot(paneN,V)),3.);
-          vec2 envUV=vec2(.5+atan(R.z,R.x)*.159155,.5+asin(clamp(R.y,0.,1.))*.31831);
-          vec3 reflected=texture2D(uSky,envUV).rgb;
-          float veil=smoothstep(-.05,.43,R.y);
-          float dust=texture2D(uWear,vec2(vWorldPos.x+vWorldPos.z,vWorldPos.y)*.29).r;
-          diffuseColor.rgb*=.31+.44*dust;
-          totalEmissiveRadiance+=reflected*vec3(.42,.51,.62)*(.04+veil*fresnel)*(.85+.38*dust)*(1.0 - 0.86 * uNight);`;
+          float fresnel=0.06+0.92*pow(1.0-max(0.0,dot(paneN,V)),4.2);
+          vec3 reflected=evalWegSkyColor(
+            R, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
+            uDusk, uNight, uStorm, uSunVisible, uLightning
+          );
+          float sunGlint=pow(max(dot(R,uSunDir),0.0),64.0)*uSunVisible*(1.0-0.82*uStorm);
+          reflected+=uSunColor*sunGlint*mix(1.3,2.6,uDusk);
+          float veil=smoothstep(-0.18,0.38,R.y);
+          float dust=texture2D(uWear,vec2(vWorldPos.x+vWorldPos.z,vWorldPos.y)*0.29).r;
+          diffuseColor.rgb*=0.30+0.42*dust;
+          totalEmissiveRadiance+=reflected*(0.06+0.68*veil*fresnel)*(0.86+0.28*dust);`;
         if (finish === 'facade')
           patinaCode = `
           vec3 wn=abs(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
@@ -394,7 +430,7 @@ export function injectClassroomRadiance(
           float crown=texture2D(uPatina,slope*.085).x;
           float gully=texture2D(uWear,slope*.012).r;
           diffuseColor.rgb*=.42+.6*crown+.82*gully;
-          diffuseColor.rgb+=vec3(.034,.046,.053)*smoothstep(120.,210.,length(vWorldPos.xz-vec2(0.,-33.)));`;
+          diffuseColor.rgb+=vec3(.028,.038,.048)*(1.0-0.88*uNight)*smoothstep(120.,210.,length(vWorldPos.xz-vec2(0.,-33.)));`;
         if (finish === 'meadow')
           patinaCode = `
           vec3 earth=texture2D(uWear,vWorldPos.xz*.123).rgb;
@@ -446,9 +482,15 @@ export function injectClassroomRadiance(
               }
               totalEmissiveRadiance += wetSpec * uLampStrength * damp;
             }
-            // Restrained cool stormy-indigo grazing Fresnel reflection on standing puddles
-            float skyFres = pow(1.0 - max(dot(Nw, Vw), 0.0), 4.5);
-            totalEmissiveRadiance += vec3(0.032, 0.068, 0.145) * skyFres * mix(0.12, 0.85, puddle) * uNight * damp;
+            // Live overhead sky reflection on standing puddles & rain-slicked plazas (mirrors sunset, blue hour, storm clouds & lightning!)
+            vec3 Rw = reflect(-Vw, Nw);
+            vec3 wetSkyRefl = evalWegSkyColor(
+              vec3(Rw.x, max(Rw.y, 0.04), Rw.z),
+              uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
+              uDusk, uNight, uStorm, uSunVisible, uLightning
+            );
+            float skyFres = 0.06 + 0.94 * pow(1.0 - max(dot(Nw, Vw), 0.0), 3.8);
+            totalEmissiveRadiance += wetSkyRefl * skyFres * mix(0.18, 0.96, puddle) * damp;
           }`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
@@ -464,6 +506,34 @@ export function injectClassroomRadiance(
               `#include <lights_fragment_maps>
                vec3 giWorldN = normalize(transformNormalByInverseViewMatrix(geometryNormal, viewMatrix));
                iblIrradiance = classroomIndirectLight(vWorldPos, giWorldN);`,
+            )
+            .replace(
+              '#include <fog_fragment>',
+              `#ifdef USE_FOG
+                 #ifdef FOG_EXP2
+                   vec3 apVec = vWorldPos - cameraPosition;
+                   float apDist = length(apVec);
+                   vec3 apDir = apVec / max(apDist, 0.001);
+                   float apAvgY = max(0.0, (cameraPosition.y + vWorldPos.y) * 0.5 + 4.0);
+                   float apScale = exp(-apAvgY * 0.0068);
+                   float apOd = fogDensity * apDist * (0.72 + 0.28 * apScale);
+                   float apFactor = clamp(1.0 - exp(-apOd * apOd), 0.0, 0.96);
+                   float apOutMask = smoothstep(8.0, 28.0, apDist);
+                   vec3 apHorizDir = normalize(vec3(apDir.x, max(apDir.y, 0.0) * 0.42 + 0.045, apDir.z));
+                   vec3 apSky = evalWegSkyColor(
+                     apHorizDir, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
+                     uDusk, uNight, uStorm, uSunVisible, uLightning
+                   );
+                   float apSun = max(dot(apDir, uSunDir), 0.0);
+                   apSky += mix(vec3(1.0, 0.92, 0.78), vec3(1.0, 0.50, 0.18), uDusk)
+                          * (0.14 * pow(apSun, 6.0) + 0.30 * pow(apSun, 30.0))
+                          * uSunVisible * (1.0 - 0.80 * uStorm);
+                   vec3 apFogCol = mix(fogColor, apSky, apOutMask * 0.90);
+                   gl_FragColor.rgb = mix(gl_FragColor.rgb, apFogCol, apFactor);
+                 #else
+                   #include <fog_fragment>
+                 #endif
+               #endif`,
             );
       };
       mat.needsUpdate = true;

@@ -8,6 +8,7 @@ import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants
 import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
 import { buildDoors } from './doors';
 import { lakeSurface } from './campus';
+import { createDynamicSkySystem } from './sky';
 import { createStormWeather } from './weather';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
@@ -126,6 +127,7 @@ async function boot(): Promise<void> {
   furn.dynamicGroup.add(people.group);
   const doorsBuild = buildDoors(textures);
   const ext = buildExterior(textures);
+  const skySystem = createDynamicSkySystem(renderer, scene, ext.skyMesh);
   const campusCrowd = buildCampusCrowd(characterPrototypes);
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
@@ -138,8 +140,9 @@ async function boot(): Promise<void> {
   const lake = lakeSurface(
     textures,
     ext.foliageUniforms.time,
-    ext.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 },
+    skySystem.uniforms.uSunDir,
     rainUniform,
+    skySystem.uniforms,
   );
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
@@ -148,13 +151,14 @@ async function boot(): Promise<void> {
   const stormWeather = createStormWeather(scene);
   setProgress(70);
 
-  // 3. Inject offline 3-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
+  // 3. Inject offline 3-bounce 6-lobe indirect radiance + live dynamic sky atmosphere into every surface
   const radianceUniforms = injectClassroomRadiance(
     scene,
     probeField,
     textures.patinaNoise,
     textures.weathering,
     textures.sky[0],
+    skySystem.uniforms,
   );
 
   // 4. Primary afternoon directional sun light with live high-resolution PCF shadow map
@@ -199,24 +203,10 @@ async function boot(): Promise<void> {
   ];
   scene.add(ambient, ...streetLights);
 
-  // 5. Capture real interior PMREM environment reflection probe via CubeCamera
-  //    Gives glazed white tiles, lacquered desks, window glass & blackboard screen authentic reflections!
+  // 5. Dynamic Sky-PMREM reflection probe synced automatically in applyContinuousTime
   setProgress(84);
-  const pmrem = new T.PMREMGenerator(renderer);
-  pmrem.compileCubemapShader();
-  const cubeRT = new T.WebGLCubeRenderTarget(256, {
-    type: T.HalfFloatType,
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  });
-  const cubeCam = new T.CubeCamera(0.15, 120, cubeRT);
-  cubeCam.position.set(-0.4, 1.65, 0.2);
-
-  // Render shadow map once before capturing reflections so bounce & sunlit patches appear in reflections
-  scene.environmentIntensity = 0;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  const environments = new Map<string, T.Texture>();
   let moment = DAYTIME_PRESET;
   let outdoor = false;
   function frameShadow(x: number, z: number, y = 1.5) {
@@ -326,22 +316,27 @@ async function boot(): Promise<void> {
   const applyContinuousTime = (forceShadow = false) => {
     evaluateWorldLighting(worldClock.minutes, lightState);
     const stormNow = lightState.stormWeight;
-    const sky = ext.skyMesh.material.uniforms;
+    const fogDensityNow = Math.max(lightState.fogDensity, stormNow * 0.0108);
+    skySystem.update({
+      sunDir: lightState.sunDir,
+      sunColor: lightState.sunColor,
+      skyTop: lightState.skyTop,
+      skyHorizon: lightState.skyHorizon,
+      fillGround: lightState.fillGround,
+      duskWeight: lightState.duskWeight,
+      nightWeight: lightState.nightWeight,
+      stormWeight: stormNow,
+      sunVisible: lightState.sunVisible * (1 - 0.85 * stormNow),
+      fogDensity: fogDensityNow,
+      minutes: worldClock.minutes,
+      elapsed,
+      forceProbe: forceShadow,
+      insideRoom: !outdoor,
+    });
     const useDusk = lightState.duskWeight > 0.42;
-    sky.panorama.value = textures.sky[Number(useDusk)];
-    sky.dusk.value = lightState.duskWeight;
-    sky.uNight.value = lightState.nightWeight;
-    sky.uStorm.value = stormNow;
-    sky.uSunVisible.value = lightState.sunVisible * (1 - 0.85 * stormNow);
-    sky.uStarPhase.value = elapsed;
-    sky.uSunDir.value.copy(lightState.sunDir);
-    sky.uSkyTop.value.copy(lightState.skyTop);
-    sky.uSkyHorizon.value.copy(lightState.skyHorizon);
-    radianceUniforms.uSky.value = sky.panorama.value;
-    radianceUniforms.uDusk.value = lightState.duskWeight;
-    radianceUniforms.uNight.value = lightState.nightWeight;
+    radianceUniforms.uSky.value = textures.sky[Number(useDusk)];
     radianceUniforms.uIndoorLight.value = lightState.indoorLight;
-    radianceUniforms.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.52 : 0);
+    radianceUniforms.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.42 : 0);
     radianceUniforms.uRain.value = stormNow;
     radianceUniforms.uTime.value = elapsed;
     rainUniform.value = stormNow;
@@ -358,16 +353,17 @@ async function boot(): Promise<void> {
       em.emissiveIntensity = lightState.nightWeight > 0.65 ? 2.1 : 0.25;
     }
     fog.color.copy(lightState.fogColor);
-    fog.density = Math.max(lightState.fogDensity, stormNow * 0.0115);
+    fog.density = fogDensityNow;
+    const lightningLift = skySystem.uniforms.uLightning.value * stormNow;
     sun.color.copy(lightState.sunColor);
-    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * lightState.nightWeight);
+    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * lightState.nightWeight) + lightningLift * 1.15;
     sun.position
       .copy(lightState.sunDir)
       .multiplyScalar(outdoor ? 88 : 28)
       .add(sun.target.position);
     ambient.color.copy(lightState.fillColor);
     ambient.groundColor.copy(lightState.fillGround);
-    ambient.intensity = lightState.fillIntensity;
+    ambient.intensity = lightState.fillIntensity + lightningLift * 0.22;
     windowLight.intensity = 0.14 * (1 - 0.9 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
     ext.nightLights.setNightWeight(lightState.campusLights);
     updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
@@ -377,6 +373,7 @@ async function boot(): Promise<void> {
       shaftStrength: stormNow > 0.4 ? 0 : lightState.shaftStrength,
       duskWeight: lightState.duskWeight,
       nightWeight: lightState.nightWeight,
+      stormWeight: stormNow,
     });
     const snap = worldClock.snapshot();
     if (clockDigits && clockDigits.textContent !== snap.formatted) clockDigits.textContent = snap.formatted;
@@ -400,25 +397,6 @@ async function boot(): Promise<void> {
     moment = dusk ? DUSK_PRESET : DAYTIME_PRESET;
     worldClock.setMinutes(dusk ? 17 * 60 + 45 : 14 * 60);
     applyContinuousTime(true);
-    if (!environments.has(moment.id)) {
-      const old = outdoor;
-      const visible = [lake, batchedWorld, furn.dynamicGroup, doorsBuild.group].map((o) => o.visible);
-      outdoor = false;
-      frameShadow(0, 0);
-      lake.visible = false;
-      batchedWorld.visible = furn.dynamicGroup.visible = doorsBuild.group.visible = true;
-      scene.environment = null;
-      cubeCam.update(renderer, scene);
-      environments.set(moment.id, pmrem.fromCubemap(cubeRT.texture).texture);
-      [lake, batchedWorld, furn.dynamicGroup, doorsBuild.group].forEach((o, i) => (o.visible = visible[i]));
-      outdoor = old;
-      if (environments.size === 2) {
-        cubeRT.dispose();
-        pmrem.dispose();
-      }
-    }
-    scene.environment = environments.get(moment.id)!;
-    scene.environmentIntensity = dusk ? 1.09 : 0.72;
     frameShadow(camera.position.x, camera.position.z);
     document.title = '无限月读 · ' + (dusk ? '傍晚' : '白天') + '的教室（青阳中学 602）';
     canvas.setAttribute('aria-label', (dusk ? '傍晚' : '白天') + '的教室与校园 3D 场景');

@@ -20,6 +20,7 @@ import {
 import { plan } from './plan';
 import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
+import type { SkyAtmosphereUniforms } from './sky';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
 
 const bronze = makePaint(0x525453, 0.49, 0.42);
@@ -64,23 +65,35 @@ function ribbon(a: SitePoint, b: SitePoint, width: number) {
 }
 
 // The projected reflection is sampled at wind-displaced coordinates.
-// The actual shoreline, towers and trees appear on the water from either bank.
+// The actual shoreline, towers, trees AND live dynamic sky/clouds/sunset appear on the water from either bank.
 export function lakeSurface(
   tex: ClassroomTextures,
   time: { value: number },
   sun: { value: T.Vector3 },
   rain: { value: number } = { value: 0 },
+  skyAtmosphere?: SkyAtmosphereUniforms,
 ) {
   const lake = new Reflector(new T.ShapeGeometry(groundShape(bank)), {
-    textureWidth: 640,
-    textureHeight: 360,
+    textureWidth: 768,
+    textureHeight: 432,
     multisample: 0,
     clipBias: 0.0004,
   });
   lake.rotation.x = -Math.PI / 2;
   lake.position.y = grade - 0.21;
   const mat = lake.material as T.ShaderMaterial;
-  Object.assign(mat.uniforms, { noiseMap: { value: tex.patinaNoise }, seconds: time, lightDir: sun, uRain: rain });
+  Object.assign(mat.uniforms, {
+    noiseMap: { value: tex.patinaNoise },
+    seconds: time,
+    lightDir: skyAtmosphere ? skyAtmosphere.uSunDir : sun,
+    uRain: rain,
+    uSunColor: skyAtmosphere ? skyAtmosphere.uSunColor : { value: new T.Color(0xfff1d6) },
+    uSkyHorizon: skyAtmosphere ? skyAtmosphere.uSkyHorizon : { value: new T.Color(0xdcebf7) },
+    uNight: skyAtmosphere ? skyAtmosphere.uNight : { value: 0 },
+    uDusk: skyAtmosphere ? skyAtmosphere.uDusk : { value: 0 },
+    uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
+    uFogDensity: skyAtmosphere ? skyAtmosphere.uFogDensity : { value: 0.0036 },
+  });
   mat.vertexShader = `
     uniform mat4 textureMatrix;
     varying vec4 projected;
@@ -95,7 +108,13 @@ export function lakeSurface(
     uniform sampler2D tDiffuse,noiseMap;
     uniform float seconds;
     uniform float uRain;
+    uniform float uNight;
+    uniform float uDusk;
+    uniform float uSunVisible;
+    uniform float uFogDensity;
     uniform vec3 lightDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uSkyHorizon;
     varying vec4 projected;
     varying vec3 point;
     float dropWave(vec2 q, float t){
@@ -119,15 +138,27 @@ export function lakeSurface(
         float rip=dropWave(p*1.1,seconds*2.1)+dropWave(p*1.85+5.2,seconds*2.6);
         w+=vec2(rip,-rip)*.16*uRain;
       }
-      vec3 ray=normalize(cameraPosition-point);
-      vec3 n=normalize(vec3(w.x*.21,1.,w.y*.21));
+      vec3 toEye=cameraPosition-point;
+      float dist=length(toEye);
+      vec3 ray=toEye/max(dist,0.001);
+      vec3 n=normalize(vec3(w.x*.18,1.,w.y*.18));
       vec2 uv=projected.xy/projected.w;
-      vec3 mirrored=texture2D(tDiffuse,uv+w*vec2(.013,.035)).rgb;
+      vec3 mirrored=texture2D(tDiffuse,clamp(uv+w*vec2(.011,.028),vec2(0.002),vec2(0.998))).rgb;
       float facing=clamp(dot(ray,n),0.,1.);
-      float fresnel=.17+.61*pow(1.-facing,3.);
-      float sparkle=pow(max(dot(reflect(-ray,n),lightDir),0.),190.)*(1.-.85*uRain);
-      vec3 water=mix(vec3(.039,.102,.082),min(mirrored,vec3(2.6))*vec3(.74,.86,.73),fresnel);
-      gl_FragColor=vec4(water+vec3(2.3,1.9,1.4)*sparkle,1.);
+      // Physical water Schlick Fresnel: steeper angles reveal deep pond green, grazing angles mirror the true sky & sunset!
+      float fresnel=0.06+0.88*pow(1.-facing,3.6);
+      vec3 reflDir=reflect(-ray,n);
+      float sunSpec=pow(max(dot(reflDir,lightDir),0.),mix(210.,95.,uDusk))*uSunVisible*(1.-.85*uRain);
+      float broadGlint=pow(max(dot(reflDir,lightDir),0.),24.)*uSunVisible*(1.-.85*uRain)*mix(0.08,0.28,uDusk);
+      vec3 deepBody=mix(vec3(0.028,0.072,0.064),vec3(0.008,0.016,0.028),uNight);
+      vec3 reflTint=mix(vec3(0.86,0.92,0.90),vec3(0.96,0.92,0.90),max(uDusk,uNight*0.5));
+      vec3 water=mix(deepBody,min(mirrored,vec3(4.2))*reflTint,fresnel);
+      vec3 glintCol=mix(uSunColor*1.65,vec3(1.0,0.56,0.22)*2.1,uDusk);
+      water+=glintCol*(sunSpec*1.8+broadGlint);
+      // Couple distant lake horizon seamlessly with atmospheric fog
+      float fogF=clamp(1.-exp(-pow(uFogDensity*dist*0.78,2.0)),0.,0.92);
+      water=mix(water,uSkyHorizon,fogF*0.85);
+      gl_FragColor=vec4(water,1.);
     }`;
   return lake;
 }

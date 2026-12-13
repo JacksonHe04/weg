@@ -6,6 +6,7 @@ import { buildFurniture } from '../../classroom/furniture'
 import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
 import { lakeSurface } from '../../classroom/campus'
+import { createDynamicSkySystem } from '../../classroom/sky'
 import { createStormWeather } from '../../classroom/weather'
 import { ClassroomAudio } from '../../classroom/audio'
 import { createClassroomControls } from '../../classroom/controls'
@@ -197,10 +198,16 @@ async function create(): Promise<School> {
   desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
   const campus = buildExterior(materials)
+  const skySystem = createDynamicSkySystem(renderer, scene, campus.skyMesh)
   const campusCrowd = buildCampusCrowd(characterPrototypes)
   const rainUniform = { value: 0 }
-  const lake = lakeSurface(materials, campus.foliageUniforms.time,
-    campus.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 }, rainUniform)
+  const lake = lakeSurface(
+    materials,
+    campus.foliageUniforms.time,
+    skySystem.uniforms.uSunDir,
+    rainUniform,
+    skySystem.uniforms,
+  )
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
     interior, desks.dynamicGroup, campusCrowd.group, group, campus.skyMesh, lake)
@@ -208,36 +215,15 @@ async function create(): Promise<School> {
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
   scene.add(sash)
 
-  const lighting = injectClassroomRadiance(scene, sunField, materials.patinaNoise, materials.weathering, materials.sky[0])
+  const lighting = injectClassroomRadiance(
+    scene,
+    sunField,
+    materials.patinaNoise,
+    materials.weathering,
+    materials.sky[0],
+    skySystem.uniforms,
+  )
   const stormWeather = createStormWeather(scene)
-  // Ultra-fast procedural studio/sky PMREM reflection probe (<2ms, zero startup stall!)
-  const pmrem = new T.PMREMGenerator(renderer)
-  const envScene = new T.Scene()
-  const skyPanel = new T.Mesh(
-    new T.BoxGeometry(20, 20, 20),
-    new T.MeshBasicMaterial({ color: 0x8ea9c4, side: T.BackSide }),
-  )
-  const sunWindow = new T.Mesh(
-    new T.PlaneGeometry(10, 6),
-    new T.MeshBasicMaterial({ color: 0xfff5e0 }),
-  )
-  sunWindow.position.set(-9.5, 2.5, 0)
-  sunWindow.rotation.y = Math.PI * 0.5
-  const warmFloor = new T.Mesh(
-    new T.PlaneGeometry(20, 20),
-    new T.MeshBasicMaterial({ color: 0x5c5850 }),
-  )
-  warmFloor.position.y = -9.5
-  warmFloor.rotation.x = -Math.PI * 0.5
-  envScene.add(skyPanel, sunWindow, warmFloor)
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture
-  skyPanel.geometry.dispose()
-  ;(skyPanel.material as T.Material).dispose()
-  sunWindow.geometry.dispose()
-  ;(sunWindow.material as T.Material).dispose()
-  warmFloor.geometry.dispose()
-  ;(warmFloor.material as T.Material).dispose()
-  pmrem.dispose()
   const lesson = document.createElement('canvas')
   lesson.width = 768
   lesson.height = 432
@@ -453,37 +439,45 @@ async function create(): Promise<School> {
     evaluateWorldLighting(worldClock.minutes, lightState)
     const stormNow = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     const nightNow = Math.max(lightState.nightWeight, cut ? 0.96 : 0)
+    const fogDensityNow = Math.max(lightState.fogDensity, stormNow * 0.0108)
 
-    const sky = campus.skyMesh.material.uniforms
-    sky.uSunDir.value.copy(lightState.sunDir)
-    sky.uSkyTop.value.copy(lightState.skyTop)
-    sky.uSkyHorizon.value.copy(lightState.skyHorizon)
-    sky.dusk.value = lightState.duskWeight
-    sky.uNight.value = nightNow
-    sky.uStorm.value = stormNow
-    sky.uSunVisible.value = lightState.sunVisible * (1 - 0.85 * stormNow)
-    sky.uStarPhase.value = elapsed
+    skySystem.update({
+      sunDir: lightState.sunDir,
+      sunColor: lightState.sunColor,
+      skyTop: lightState.skyTop,
+      skyHorizon: lightState.skyHorizon,
+      fillGround: lightState.fillGround,
+      duskWeight: lightState.duskWeight,
+      nightWeight: nightNow,
+      stormWeight: stormNow,
+      sunVisible: lightState.sunVisible * (1 - 0.85 * stormNow),
+      fogDensity: fogDensityNow,
+      minutes: worldClock.minutes,
+      elapsed,
+      isFastForward: Boolean(fastForward),
+      forceProbe: forceShadow,
+      insideRoom: !outdoor,
+    })
+
     const useDuskSky = lightState.duskWeight > 0.42
-    sky.panorama.value = materials.sky[useDuskSky ? 1 : 0]
-    lighting.uSky.value = sky.panorama.value
+    lighting.uSky.value = materials.sky[useDuskSky ? 1 : 0]
 
     fog.color.copy(lightState.fogColor)
-    fog.density = Math.max(lightState.fogDensity, stormNow * 0.0115)
+    fog.density = fogDensityNow
 
+    const lightningLift = skySystem.uniforms.uLightning.value * stormNow
     sun.color.copy(lightState.sunColor)
-    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * nightNow)
+    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * nightNow) + lightningLift * 1.15
     sun.position.copy(lightState.sunDir).multiplyScalar(outdoor ? 92 : 29).add(sun.target.position)
 
     fill.color.copy(lightState.fillColor)
     fill.groundColor.copy(lightState.fillGround)
-    fill.intensity = cut ? 0.12 : lightState.fillIntensity
+    fill.intensity = (cut ? 0.14 : lightState.fillIntensity) + lightningLift * 0.22
 
     // Indoor classroom lights: off during outage & stormy night, very subtle in blazing noon sun so sunlight owns the room!
     const indoorLit = cut ? 0 : lightState.indoorLight
-    lighting.uDusk.value = lightState.duskWeight
-    lighting.uNight.value = nightNow
     lighting.uIndoorLight.value = indoorLit
-    lighting.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.52 : 0)
+    lighting.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.42 : 0)
     lighting.uRain.value = stormNow
     lighting.uTime.value = elapsed
     rainUniform.value = stormNow
@@ -512,7 +506,7 @@ async function create(): Promise<School> {
     campus.nightLights.setNightWeight(nightOut)
     updateStreetLightPools(camera.position.x, camera.position.z, nightOut)
 
-    scene.environmentIntensity = cut ? 0.16 : T.MathUtils.lerp(0.72, 0.22, nightNow)
+    if (cut) scene.environmentIntensity *= 0.68
 
     const exposure = cut ? 1.1 : lightState.exposure
     optics.light({
@@ -521,6 +515,7 @@ async function create(): Promise<School> {
       shaftStrength: cut || stormNow > 0.4 ? 0 : lightState.shaftStrength,
       duskWeight: lightState.duskWeight,
       nightWeight: nightNow,
+      stormWeight: stormNow,
     })
 
     if (forceShadow) renderer.shadowMap.needsUpdate = true
@@ -1038,6 +1033,7 @@ async function create(): Promise<School> {
       if (firstFrame) gl.deleteSync(firstFrame)
       renderer.setAnimationLoop(null)
       audio.dispose()
+      skySystem.dispose()
       stormWeather.dispose()
       optics.dispose()
       renderer.dispose()

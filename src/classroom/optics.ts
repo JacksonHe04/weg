@@ -151,9 +151,10 @@ const FILM_FRAG = /* glsl */ `
   uniform vec3 uSunScreen;
   uniform float uDusk;
   uniform float uNight;
+  uniform float uStorm;
   // Estimate visible area of the sun through muntins, moving blades and leaves.
   vec3 veilingGlare(){
-    if(uNight > 0.85) return vec3(0.);
+    if(uNight > 0.85 || uStorm > 0.78) return vec3(0.);
     vec2 centre=uSunScreen.xy;
     if(uSunScreen.z<.1||max(abs(centre.x-.5),abs(centre.y-.5))>.501)return vec3(0.);
     vec2 delta=(vUv-centre)*vec2(uPx.y/uPx.x,1.);
@@ -168,7 +169,8 @@ const FILM_FRAG = /* glsl */ `
     float halo=.011/(.004+d2)+.17*exp(-1.52*d2);
     float flare=.17*exp(-220.*dot(ghost,ghost));
     float streak=exp(-abs(delta.y)*215.-abs(delta.x)*7.);
-    return (1.0 - smoothstep(0.25, 0.85, uNight)) * open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
+    float stormFade = 1.0 - smoothstep(0.15, 0.78, uStorm);
+    return stormFade * (1.0 - smoothstep(0.25, 0.85, uNight)) * open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
   }
 
   vec3 filmicShoulder(vec3 x) {
@@ -238,6 +240,7 @@ export interface OpticsLightInput {
   shaftStrength: number;
   duskWeight?: number;
   nightWeight?: number;
+  stormWeight?: number;
 }
 
 export interface OpticsPipeline {
@@ -317,6 +320,7 @@ export function createOpticsPipeline(
     uSunScreen: { value: sunScreen },
     uDusk: { value: 0 },
     uNight: { value: 0 },
+    uStorm: { value: 0 },
     ...commonUniforms,
     uPx: { value: px },
     uSceneHDR: { value: hdrTarget.texture },
@@ -339,8 +343,10 @@ export function createOpticsPipeline(
     light(moment: OpticsLightInput) {
       const duskW = moment.duskWeight ?? (moment.id === 'dusk' ? 1 : 0);
       const nightW = moment.nightWeight ?? 0;
+      const stormW = moment.stormWeight ?? 0;
       filmUniforms.uDusk.value = duskW;
       filmUniforms.uNight.value = nightW;
+      filmUniforms.uStorm.value = stormW;
       downUniforms.uBloomThreshold.value = T.MathUtils.lerp(0.88, 0.52, nightW);
       outdoorExposure = moment.exposure;
       commonUniforms.uSunDir.value.copy(moment.sunDir);
