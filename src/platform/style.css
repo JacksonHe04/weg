@@ -28,35 +28,52 @@ header { display: flex; align-items: center; gap: 12px; top: var(--top); height:
 header svg { width: 26px; stroke-width: 1.2 }
 header i { width: 1px; height: 13px; background: #ffffff78 }
 header span { letter-spacing: .08em; font-weight: 400 }
-#menu, nav, output, #loading, .interact {
+#menu, #heart, output, #loading, .interact {
   position: fixed; background: var(--glass); backdrop-filter: blur(14px);
   border: 1px solid #ffffff35; border-radius: 30px;
 }
-#menu { right: var(--gap); top: var(--top); width: 42px; height: 42px; letter-spacing: .15em }
-#caption { bottom: calc(6vh + env(safe-area-inset-bottom)); max-width: min(74vw, 720px) }
+#menu { right: max(var(--gap), env(safe-area-inset-right)); top: var(--top); width: 42px; height: 42px; letter-spacing: .15em }
+#caption { bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom)); max-width: min(74vw, 720px) }
 #meta { letter-spacing: .15em; font-weight: 500 }
 h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-spacing: .08em; margin: 9px 0 18px; overflow-wrap: anywhere }
 #dots { display: flex; gap: 5px; overflow: hidden }
 #dots i { background: #ffffff66; width: 10px; height: 3px; border-radius: 2px }
 #dots i.current { background: #fffdf5; width: 30px }
-nav {
-  top: 50%; right: var(--gap); transform: translateY(-50%); display: grid;
-  grid-template-columns: 42px 48px 42px; grid-template-rows: 42px 48px 42px;
-  border-radius: 50%; touch-action: none; text-shadow: 0 1px 3px #111;
-  -webkit-touch-callout: none;
+nav { position: fixed; inset: 0; pointer-events: none; -webkit-touch-callout: none }
+nav button {
+  display: grid; place-items: center; position: absolute; pointer-events: auto;
+  touch-action: none; border-radius: 40px;
 }
-nav button { display: grid; place-items: center; border-radius: 50%; touch-action: none }
 nav button > * { pointer-events: none }
-nav button[aria-disabled=true] { opacity: .32 }
-nav button:first-child { grid-column: 2 }
-nav button:nth-child(2) { grid-column: 1 }
-nav button:nth-child(2) svg { rotate: -90deg }
-nav button:nth-child(4) svg { rotate: 90deg }
-nav button:nth-child(5) { grid-column: 2 }
-nav button:nth-child(5) svg { rotate: 180deg }
-nav small { position: absolute; top: 108%; width: 100%; text-align: center; letter-spacing: .07em; pointer-events: none }
-#heart { background: #ffffff21 }
+nav [data-axis=world] { left: 50%; translate: -50% 0; width: 122px; height: 52px }
+nav [data-axis=moment] { top: 50%; translate: 0 -50%; width: 56px; height: clamp(88px, 16vh, 146px) }
+nav [data-axis=world][data-step="-1"] { top: calc(10px + env(safe-area-inset-top)) }
+nav [data-axis=world][data-step="1"] { bottom: calc(10px + env(safe-area-inset-bottom)) }
+nav [data-axis=moment][data-step="-1"] { left: max(16px, env(safe-area-inset-left)) }
+nav [data-axis=moment][data-step="1"] { right: max(16px, env(safe-area-inset-right)) }
+nav [data-axis] svg {
+  width: 62px; height: 36px; padding: 4px; border-radius: 24px;
+  background: #11192255; backdrop-filter: blur(9px);
+  border: 1px solid #ffffff38; transition: background .2s, opacity .2s;
+}
+nav [data-axis=world][data-step="1"] svg { rotate: 180deg }
+nav [data-axis=moment][data-step="-1"] svg { rotate: -90deg }
+nav [data-axis=moment][data-step="1"] svg { rotate: 90deg }
+nav button[aria-disabled=true] svg { opacity: .42 }
+nav [data-axis]:hover svg { background: #11192299 }
+#heart {
+  right: max(var(--gap), env(safe-area-inset-right));
+  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  width: 50px; height: 50px;
+}
 #heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }
+@media (max-width: 680px) {
+  header { display: grid; grid-template-columns: auto 1fr; row-gap: 0 !important }
+  header i { display: none }
+  header svg { grid-row: span 2 }
+  header span { grid-column: 2 }
+  #caption h1 { text-wrap: balance; font-size: clamp(20px, 5.7vw, 26px) }
+}
 output, #loading { top: 17%; left: 50%; transform: translateX(-50%); padding: 9px 17px; pointer-events: none; text-align: center; width: max-content; max-width: 86vw }
 #loading { top: 48% }
 output:empty, #loading:empty { display: none }
@@ -81,13 +98,13 @@ dialog a { font-size: 13px; text-decoration: none }
   .stick { display: grid; place-items: center }
   #caption { bottom: calc(140px + env(safe-area-inset-bottom)); max-width: 70vw }
   header { font-size: 12px; gap: 8px }
-  nav { right: 14px; top: 45%; scale: .9; transform-origin: right top }
-  nav small { font-size: 11px }
-  .interact { bottom: 45px; left: 62% }
+  .interact { bottom: calc(76px + env(safe-area-inset-bottom)); left: 62% }
+  #heart { bottom: calc(148px + env(safe-area-inset-bottom)) }
+  nav [data-axis=world] { width: clamp(72px, 23vw, 106px) }
 }
 @media (max-height: 540px) {
-  #caption { left: 140px; bottom: 12px; max-width: 45vw }
+  #caption { left: 132px; bottom: calc(64px + env(safe-area-inset-bottom)); max-width: 43vw }
   h1 { font-size: 17px; margin: 2px 0 }
-  nav { scale: .82; transform-origin: right top }
+  #heart { bottom: calc(16px + env(safe-area-inset-bottom)) }
   .interact { bottom: 22% }
 }
