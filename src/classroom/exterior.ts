@@ -1,11 +1,11 @@
 import * as T from 'three';
-import { DAYTIME_PRESET } from './constants';
 import { grade, locate } from './site';
 import { buildTeachingBuildings } from './teachingBuildings';
 import { campus } from './campus';
 import type { CampusNightLights } from './campusLandmarks3d';
 import { CAMPUS_PLAN_TREES } from './campusPlan';
 import { addObstacle, addCylinder, addRod, seededRandom } from './parts';
+import { createSkyDomeMesh } from './sky';
 import type { ClassroomTextures } from './textures';
 
 export interface ExteriorBuild {
@@ -16,104 +16,9 @@ export interface ExteriorBuild {
   nightLights: CampusNightLights;
 }
 
-/**
- * Physical 24-hour sky dome shader: dawn, bright day, golden dusk, and deep starry night.
- */
 function createSkyDome(tex: ClassroomTextures) {
-  const skyMat = new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uSunDir: { value: DAYTIME_PRESET.sunDir.clone() },
-      panorama: { value: tex.sky[0] },
-      dusk: { value: 0 },
-      uNight: { value: 0 },
-      uStorm: { value: 0 },
-      uSunVisible: { value: 1 },
-      uStarPhase: { value: 0 },
-      uSkyTop: { value: DAYTIME_PRESET.skyTop.clone() },
-      uSkyHorizon: { value: DAYTIME_PRESET.skyHorizon.clone() },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() {
-        vDir = position;
-        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-        gl_Position = p.xyww;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec3 vDir;
-      uniform vec3 uSunDir;
-      uniform vec3 uSkyTop;
-      uniform vec3 uSkyHorizon;
-
-      uniform sampler2D panorama;
-      uniform float dusk;
-      uniform float uNight;
-      uniform float uStorm;
-      uniform float uSunVisible;
-      uniform float uStarPhase;
-
-      float starHash(vec3 p) {
-        p = fract(p * vec3(443.897, 441.423, 437.195));
-        p += dot(p, p.yzx + 19.19);
-        return fract((p.x + p.y) * p.z);
-      }
-
-      void main() {
-        vec3 ray = normalize(vDir);
-        float h = clamp(ray.y, 0.0, 1.0);
-        vec3 sky = mix(uSkyHorizon, uSkyTop, pow(h, 0.55));
-        // Below horizon ground bounce haze (darkens cleanly at night)
-        vec3 groundBounce = mix(vec3(0.46, 0.51, 0.48), vec3(0.035, 0.058, 0.105), uNight);
-        sky = mix(groundBounce, sky, smoothstep(-0.08, 0.03, ray.y));
-
-        float yaw=atan(ray.z,ray.x)-atan(uSunDir.z,uSunDir.x);
-        vec2 uv=vec2(.5+yaw*.15915494,.5+asin(h)*.31830989);
-        vec3 hdr=texture2D(panorama,uv).rgb;
-        vec3 warmth=mix(vec3(1.,.906,.735),vec3(1.,.46,.135),dusk);
-        float panoBlend = .76 * (1.0 - smoothstep(0.15, 0.85, uNight));
-        sky=mix(sky,hdr*mix(1.37,1.67,dusk),panoBlend);
-
-        // Solar disc & atmospheric glow during daylight / dawn / dusk
-        float d=distance(ray,uSunDir);
-        if (uSunVisible > 0.01) {
-          sky+=warmth*uSunVisible*(.025+dusk*.052)/(.009+d*d);
-          sky+=warmth*uSunVisible*23.*(1.-smoothstep(.012,.022+dusk*.013,d));
-        }
-
-        // Moon glow & procedural starfield at night (dimmed under heavy storm cloud deck)
-        float clearNight = uNight * (1.0 - 0.78 * uStorm);
-        if (clearNight > 0.04) {
-          float moonDisc = 1.0 - smoothstep(0.014, 0.024, d);
-          float moonHalo = 0.014 / (0.015 + d * d);
-          sky += clearNight * vec3(0.72, 0.84, 1.0) * (moonHalo * 0.42 + moonDisc * 2.1);
-
-          if (ray.y > 0.02) {
-            vec3 cell = floor(ray * 190.0);
-            float seed = starHash(cell);
-            if (seed > 0.992) {
-              vec3 center = normalize(cell + 0.5);
-              float distStar = length(ray - center) * 190.0;
-              float twinkle = 0.65 + 0.35 * sin(uStarPhase * 2.2 + seed * 120.0);
-              float star = smoothstep(0.32, 0.04, distStar) * twinkle * smoothstep(0.02, 0.25, ray.y);
-              sky += clearNight * star * mix(vec3(0.82, 0.9, 1.0), vec3(1.0, 0.94, 0.84), fract(seed * 73.1)) * 1.35;
-            }
-          }
-        }
-        if (uStorm > 0.02) {
-          vec3 stormClouds = mix(vec3(0.045, 0.078, 0.135), vec3(0.018, 0.032, 0.062), pow(h, 0.65));
-          sky = mix(sky, stormClouds, 0.72 * uStorm);
-        }
-        gl_FragColor = vec4(min(sky, vec3(24.0)), 1.0);
-      }
-    `,
-  });
-
-  const mesh = new T.Mesh(new T.SphereGeometry(1, 36, 20), skyMat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 1000;
+  const { mesh, uniforms } = createSkyDomeMesh();
+  uniforms.panorama.value = tex.sky[0];
   return mesh;
 }
 
