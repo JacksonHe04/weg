@@ -15,15 +15,33 @@ export interface OpeningTarget {
   fly?: boolean
 }
 
-export interface OpeningTrajectory {
+export type CameraArcPose = OpeningTarget
+
+export interface OverviewPose {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  fov: number
+}
+
+export interface CameraArcTrajectory {
+  readonly mode: 'descent' | 'ascent'
+  readonly startPose: CameraArcPose
+  readonly endPose: CameraArcPose
   readonly target: OpeningTarget
   readonly duration: number
   readonly startPosition: T.Vector3
   readonly campusCenter: T.Vector3
+  readonly focusPoint: T.Vector3
   readonly control1: T.Vector3
   readonly control2: T.Vector3
   readonly endPosition: T.Vector3
 }
+
+/** Backward-compatible alias used by runtime.ts */
+export type OpeningTrajectory = CameraArcTrajectory
 
 export function defaultOpeningTarget(): OpeningTarget {
   return {
@@ -78,13 +96,8 @@ function cubicBezierPoint(
 // Fallback outward vector (center -> south-southeast) when user stands right on campus center.
 const defaultRefWorld = locate([258, 435])
 
-export interface OverviewPose {
-  x: number
-  y: number
-  z: number
-  yaw: number
-  pitch: number
-  fov: number
+function getCampusCenterVec(): T.Vector3 {
+  return new T.Vector3(CAMPUS_CENTER_WORLD[0], grade + 4.5, CAMPUS_CENTER_WORLD[1])
 }
 
 /**
@@ -131,26 +144,39 @@ export function computeOverviewPose(fromPos: { x: number; y: number; z: number }
     z: pos2d.y,
     yaw,
     pitch,
-    fov: 58,
+    fov: 56,
   }
 }
 
 /**
- * Builds a universal high-altitude sweeping arc opening trajectory for ANY target pose on campus:
- * - Computes vector from campus geometric center to target position
- * - Places start camera along that direction, elevated well above the tallest buildings (~43m+)
- * - Starts looking directly at the campus center to showcase the broadest campus vista
- * - Sweeps along a smooth C-infinity cubic Bezier lateral arc (never a straight stab or stiff polyline)
- *   straight through walls if indoors, landing seamlessly on the user's exact pose and orientation.
+ * Shared cubic-Bezier sweeping arc builder used by:
+ * 1. Initial page-load opening descent (overview -> target)
+ * 2. Overview ascent button (ground/room -> overview)
+ * 3. Land-to-ground button (aerial -> saved return pose or ground below)
  */
-export function createOpeningTrajectory(target: OpeningTarget = defaultOpeningTarget()): OpeningTrajectory {
-  const campusCenter = new T.Vector3(CAMPUS_CENTER_WORLD[0], grade + 4.5, CAMPUS_CENTER_WORLD[1])
-  const endPosition = new T.Vector3(target.x, target.y, target.z)
+export function createSweepingArcTrajectory(
+  startPose: CameraArcPose,
+  endPose: CameraArcPose,
+  options?: {
+    mode?: 'descent' | 'ascent'
+    duration?: number
+    focusPoint?: T.Vector3
+  },
+): CameraArcTrajectory {
+  const campusCenter = getCampusCenterVec()
+  const mode = options?.mode ?? (endPose.y >= startPose.y ? 'ascent' : 'descent')
+  const startPosition = new T.Vector3(startPose.x, startPose.y, startPose.z)
+  const endPosition = new T.Vector3(endPose.x, endPose.y, endPose.z)
 
-  let vx = target.x - campusCenter.x
-  let vz = target.z - campusCenter.z
+  // Always compute the graceful lateral orbit frame from the low/ground endpoint & high endpoint
+  // so ascent and descent along the same pair follow a unified mirror-symmetric cinema crane path.
+  const highPos = mode === 'descent' ? startPosition : endPosition
+  const lowPos = mode === 'descent' ? endPosition : startPosition
+  const lowPose = mode === 'descent' ? endPose : startPose
+
+  let vx = lowPos.x - campusCenter.x
+  let vz = lowPos.z - campusCenter.z
   let distToCenter = Math.hypot(vx, vz)
-
   if (distToCenter < 12) {
     vx = defaultRefWorld[0] - campusCenter.x
     vz = defaultRefWorld[1] - campusCenter.z
@@ -159,85 +185,146 @@ export function createOpeningTrajectory(target: OpeningTarget = defaultOpeningTa
   const dirX = vx / distToCenter
   const dirZ = vz / distToCenter
 
-  // Start high above all 5-6 floor buildings (~21m roof) and far enough to frame the full campus
-  const extraBeyondTarget = T.MathUtils.clamp(56 - distToCenter * 0.1, 30, 56)
-  const startRadius = Math.max(138, distToCenter + extraBeyondTarget)
-  const startY = Math.max(43, target.y + 24)
-  const startPosition = new T.Vector3(
-    campusCenter.x + dirX * startRadius,
-    startY,
-    campusCenter.z + dirZ * startRadius,
-  )
+  const travelXZ = Math.hypot(highPos.x - lowPos.x, highPos.z - lowPos.z)
+  const dropY = Math.abs(highPos.y - lowPos.y)
+  const fwdX = -Math.sin(lowPose.yaw)
+  const fwdZ = -Math.cos(lowPose.yaw)
 
-  const travelXZ = Math.hypot(endPosition.x - startPosition.x, endPosition.z - startPosition.z)
-  const fwdX = -Math.sin(target.yaw)
-  const fwdZ = -Math.cos(target.yaw)
-
-  // Choose lateral orbit side so the sweep flows smoothly into the user's final look direction
+  // Choose lateral orbit side so the sweep flows smoothly with the ground pose's gaze direction
   const cross = dirX * fwdZ - dirZ * fwdX
   const sideSign = cross >= 0 ? 1 : -1
   const sideX = -dirZ * sideSign
   const sideZ = dirX * sideSign
 
-  const arcOffset = T.MathUtils.clamp(travelXZ * 0.48, 22, 54)
-  const approachBack = T.MathUtils.clamp(travelXZ * 0.16, 3.8, 10.5)
+  // Scale lateral arc gracefully for both wide campus sweeps and near-vertical local landings
+  const arcOffset =
+    travelXZ >= 12
+      ? T.MathUtils.clamp(travelXZ * 0.48, 22, 54)
+      : T.MathUtils.clamp(dropY * 0.48, 3.2, 22)
+  const approachBack =
+    travelXZ >= 12
+      ? T.MathUtils.clamp(travelXZ * 0.16, 3.8, 10.5)
+      : T.MathUtils.clamp(dropY * 0.22, 2.2, 8.5)
 
-  // Control 1: high sweeping aerial orbit arm
-  const control1 = new T.Vector3(
-    T.MathUtils.lerp(startPosition.x, endPosition.x, 0.34) + sideX * arcOffset + dirX * (arcOffset * 0.12),
-    T.MathUtils.lerp(startPosition.y, endPosition.y, 0.24),
-    T.MathUtils.lerp(startPosition.z, endPosition.z, 0.34) + sideZ * arcOffset + dirZ * (arcOffset * 0.12),
+  // High sweeping orbit arm
+  const highArm = new T.Vector3(
+    T.MathUtils.lerp(highPos.x, lowPos.x, 0.34) + sideX * arcOffset + dirX * (arcOffset * 0.12),
+    T.MathUtils.lerp(highPos.y, lowPos.y, 0.24),
+    T.MathUtils.lerp(highPos.z, lowPos.z, 0.34) + sideZ * arcOffset + dirZ * (arcOffset * 0.12),
   )
 
-  // Control 2: graceful curved descent approaching from behind/beside the user's final view
-  const control2 = new T.Vector3(
-    endPosition.x - fwdX * approachBack + sideX * (arcOffset * 0.26),
-    endPosition.y + T.MathUtils.clamp((startPosition.y - endPosition.y) * 0.15, 1.4, 6.0),
-    endPosition.z - fwdZ * approachBack + sideZ * (arcOffset * 0.26),
+  // Low curved approach arm gently entering from behind/beside the ground view
+  const lowArm = new T.Vector3(
+    lowPos.x - fwdX * approachBack + sideX * (arcOffset * 0.26),
+    lowPos.y + T.MathUtils.clamp((highPos.y - lowPos.y) * 0.16, 1.2, 6.0),
+    lowPos.z - fwdZ * approachBack + sideZ * (arcOffset * 0.26),
   )
 
-  const duration = T.MathUtils.clamp(5.2 + travelXZ * 0.012, 5.4, 6.8)
+  const control1 = mode === 'descent' ? highArm : lowArm
+  const control2 = mode === 'descent' ? lowArm : highArm
+
+  const totalDist = Math.hypot(travelXZ, dropY)
+  const defaultDuration =
+    mode === 'ascent'
+      ? T.MathUtils.clamp(2.0 + totalDist * 0.008, 2.2, 2.9)
+      : T.MathUtils.clamp(1.6 + totalDist * 0.014, 1.8, 3.2)
+
+  const focusPoint = options?.focusPoint ? options.focusPoint.clone() : campusCenter.clone()
 
   return {
-    target,
-    duration,
+    mode,
+    startPose,
+    endPose,
+    target: endPose,
+    duration: options?.duration ?? defaultDuration,
     startPosition,
     campusCenter,
+    focusPoint,
     control1,
     control2,
     endPosition,
   }
 }
 
+/**
+ * Builds the universal page-load high-altitude sweeping arc opening trajectory for ANY target pose.
+ * Shares the exact overview vantage and cubic-Bezier arc engine with enterOverview & landToGround.
+ */
+export function createOpeningTrajectory(target: OpeningTarget = defaultOpeningTarget()): OpeningTrajectory {
+  const overview = computeOverviewPose(target)
+  const startPose: CameraArcPose = {
+    x: overview.x,
+    y: overview.y,
+    z: overview.z,
+    yaw: overview.yaw,
+    pitch: overview.pitch,
+    fov: 54,
+    seated: false,
+    fly: true,
+  }
+  const travelXZ = Math.hypot(target.x - startPose.x, target.z - startPose.z)
+  const duration = T.MathUtils.clamp(5.2 + travelXZ * 0.012, 5.4, 6.8)
+  return createSweepingArcTrajectory(startPose, target, {
+    mode: 'descent',
+    duration,
+  })
+}
+
 export const openingDuration = createOpeningTrajectory().duration
 
 const tmpPos = new T.Vector3()
-const tmpFinalLook = new T.Vector3()
+const tmpStartLook = new T.Vector3()
+const tmpEndLook = new T.Vector3()
 const tmpLook = new T.Vector3()
 
-export function frameOpening(
-  camera: T.PerspectiveCamera,
+export interface ArcSampleResult {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  fov: number
+  u: number
+}
+
+/**
+ * Evaluates a unified sweeping camera arc at `seconds` (0..trajectory.duration) with zero snap
+ * at both start (u=0) and end (u=1). Used identically by opening, overview ascent, and landing.
+ */
+export function sampleCameraArc(
   seconds: number,
-  trajectory: OpeningTrajectory = createOpeningTrajectory(),
-): void {
-  const { target, duration, startPosition, campusCenter, control1, control2, endPosition } = trajectory
+  trajectory: CameraArcTrajectory,
+  aspect = 16 / 9,
+  portraitBoost = false,
+): ArcSampleResult {
+  const { mode, startPose, endPose, duration, startPosition, focusPoint, control1, control2, endPosition } =
+    trajectory
   const u = T.MathUtils.clamp(seconds / Math.max(0.001, duration), 0, 1)
   const s = cinemaEase(u)
 
   cubicBezierPoint(startPosition, control1, control2, endPosition, s, tmpPos)
-  camera.position.copy(tmpPos)
 
-  // Target gaze anchor 24m ahead of final pose along final (yaw, pitch)
-  const cosP = Math.cos(target.pitch)
-  tmpFinalLook.set(
-    endPosition.x - Math.sin(target.yaw) * cosP * 24,
-    endPosition.y + Math.sin(target.pitch) * 24,
-    endPosition.z - Math.cos(target.yaw) * cosP * 24,
+  const cosStartP = Math.cos(startPose.pitch)
+  tmpStartLook.set(
+    startPosition.x - Math.sin(startPose.yaw) * cosStartP * 24,
+    startPosition.y + Math.sin(startPose.pitch) * 24,
+    startPosition.z - Math.cos(startPose.yaw) * cosStartP * 24,
   )
 
-  // Smoothly pan gaze from campus geometric center toward the user's final forward view
-  const lookShift = T.MathUtils.smootherstep(u, 0.18, 0.86)
-  tmpLook.copy(campusCenter).lerp(tmpFinalLook, lookShift)
+  const cosEndP = Math.cos(endPose.pitch)
+  tmpEndLook.set(
+    endPosition.x - Math.sin(endPose.yaw) * cosEndP * 24,
+    endPosition.y + Math.sin(endPose.pitch) * 24,
+    endPosition.z - Math.cos(endPose.yaw) * cosEndP * 24,
+  )
+
+  if (mode === 'descent') {
+    const lookShift = T.MathUtils.smootherstep(u, 0.18, 0.86)
+    tmpLook.copy(focusPoint).lerp(tmpEndLook, lookShift)
+  } else {
+    const lookShift = T.MathUtils.smootherstep(u, 0.14, 0.84)
+    tmpLook.copy(tmpStartLook).lerp(focusPoint, lookShift)
+  }
 
   const dx = tmpLook.x - tmpPos.x
   const dy = tmpLook.y - tmpPos.y
@@ -246,15 +333,38 @@ export function frameOpening(
   const orbYaw = Math.atan2(-dx, -dz)
   const orbPitch = T.MathUtils.clamp(Math.atan2(dy, horiz), -1.45, 1.45)
 
-  // Final angular lock guarantees zero snap when handing control over at u = 1
+  // Guarantee zero jump at u=0 (matches exact startPose) and exact lock at u=1 (matches exact endPose)
+  const startBlend = T.MathUtils.smootherstep(u, 0.0, 0.24)
+  const midYaw = startPose.yaw + wrapAngleDelta(orbYaw - startPose.yaw) * startBlend
+  const midPitch = T.MathUtils.lerp(startPose.pitch, orbPitch, startBlend)
+
   const lockBlend = T.MathUtils.smootherstep(u, 0.58, 1.0)
-  const yaw = orbYaw + wrapAngleDelta(target.yaw - orbYaw) * lockBlend
-  const pitch = T.MathUtils.lerp(orbPitch, target.pitch, lockBlend)
+  const yaw = midYaw + wrapAngleDelta(endPose.yaw - midYaw) * lockBlend
+  const pitch = T.MathUtils.lerp(midPitch, endPose.pitch, lockBlend)
 
-  camera.rotation.set(pitch, yaw, 0, 'YXZ')
+  const baseFov = T.MathUtils.lerp(startPose.fov, endPose.fov, T.MathUtils.smootherstep(u, 0.18, 0.94))
+  const portrait = portraitBoost ? 1 - T.MathUtils.smoothstep(aspect, 0.45, 1.15) : 0
+  const fov = baseFov + portrait * 24 * (1 - T.MathUtils.smoothstep(u, 0.45, 0.9))
 
-  const portrait = 1 - T.MathUtils.smoothstep(camera.aspect, 0.45, 1.15)
-  const baseFov = T.MathUtils.lerp(54, target.fov, T.MathUtils.smootherstep(u, 0.2, 0.95))
-  camera.fov = baseFov + portrait * 24 * (1 - T.MathUtils.smoothstep(u, 0.45, 0.9))
+  return {
+    x: tmpPos.x,
+    y: tmpPos.y,
+    z: tmpPos.z,
+    yaw,
+    pitch,
+    fov,
+    u,
+  }
+}
+
+export function frameOpening(
+  camera: T.PerspectiveCamera,
+  seconds: number,
+  trajectory: OpeningTrajectory = createOpeningTrajectory(),
+): void {
+  const sample = sampleCameraArc(seconds, trajectory, camera.aspect, true)
+  camera.position.set(sample.x, sample.y, sample.z)
+  camera.rotation.set(sample.pitch, sample.yaw, 0, 'YXZ')
+  camera.fov = sample.fov
   camera.updateProjectionMatrix()
 }

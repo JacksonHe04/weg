@@ -5,19 +5,19 @@ import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
 import { clampToOuterRoadBoundary, grade, shoreLimit, siteLevel, unlocate } from './site';
 import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
-import { computeOverviewPose, type OverviewPose } from '../worlds/school/opening';
+import {
+  computeOverviewPose,
+  createSweepingArcTrajectory,
+  sampleCameraArc,
+  type CameraArcPose,
+  type CameraArcTrajectory,
+} from '../worlds/school/opening';
 
 const { clamp, damp } = T.MathUtils;
 
 const GRAVITY = 13.8; // m/s^2 natural gravity for jump & V-toggle free-fall
 const JUMP_VELOCITY = 5.45; // m/s -> ~1.07m apex, ~0.79s airtime
 const FLY_VERTICAL_SPEED = 8.5; // m/s steady climb/descent speed
-
-function wrapAngleDelta(delta: number): number {
-  let d = (delta + Math.PI) % (Math.PI * 2);
-  if (d < 0) d += Math.PI * 2;
-  return d - Math.PI;
-}
 
 export interface MovementModes {
   fly: boolean;
@@ -200,16 +200,13 @@ export function createClassroomControls(
   let grounded = true;
   let verticalVel = 0;
   let lastAirborne = false;
-  let overviewGlide:
+  let overviewReturnPose: CameraArcPose | null = null;
+  let overviewAnchor: T.Vector3 | null = null;
+  let activeArc:
     | {
-        fromX: number;
-        fromY: number;
-        fromZ: number;
-        fromYaw: number;
-        fromPitch: number;
-        to: OverviewPose;
+        kind: 'overview' | 'land';
+        trajectory: CameraArcTrajectory;
         elapsed: number;
-        duration: number;
       }
     | null = null;
   let seatTransition = 0; // 0 = seated, 1 = standing
@@ -241,7 +238,7 @@ export function createClassroomControls(
   };
 
   const computeAirborne = (): boolean => {
-    if (flyMode) return true;
+    if (flyMode || activeArc) return true;
     if (seated || grounded) return false;
     const groundY = resolveGroundBelow(pos.x, pos.y, footY, false);
     return footY - groundY > 0.18;
@@ -333,9 +330,9 @@ export function createClassroomControls(
 
   const setFlyMode = (on: boolean) => {
     const next = Boolean(on);
-    if (flyMode === next) return;
+    if (flyMode === next && !activeArc) return;
     markInteracted();
-    overviewGlide = null;
+    activeArc = null;
     flyMode = next;
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
@@ -369,44 +366,146 @@ export function createClassroomControls(
   };
 
   const landToGround = () => {
-    overviewGlide = null;
-    if (flyMode) {
-      setFlyMode(false);
-      // Give a crisp initial downward impulse so landing from 44m overview feels swift yet clearly gravitational
-      if (!grounded) {
-        verticalVel = Math.min(verticalVel, -4.5);
-      }
-      return;
-    }
-    if (!grounded && !seated) {
-      verticalVel = Math.min(verticalVel, -4.5);
-    }
-  };
-
-  const enterOverview = () => {
     markInteracted();
-    const target = computeOverviewPose({ x: pos.x, y: eyeY, z: pos.y });
-    if (seated) {
-      seated = false;
-      seatTransition = 1;
-      onStand?.();
-      syncPostureButton();
+    const isAscendingOverview = activeArc?.kind === 'overview';
+    const nearOverviewAnchor = Boolean(
+      overviewReturnPose &&
+        overviewAnchor &&
+        Math.hypot(pos.x - overviewAnchor.x, eyeY - overviewAnchor.y, pos.y - overviewAnchor.z) < 3.0,
+    );
+
+    const startPose: CameraArcPose = {
+      x: pos.x,
+      y: eyeY,
+      z: pos.y,
+      yaw,
+      pitch,
+      fov: camera.fov,
+      seated: false,
+      fly: true,
+    };
+
+    let endPose: CameraArcPose;
+    let focusPoint: T.Vector3 | undefined;
+
+    if ((nearOverviewAnchor || isAscendingOverview) && overviewReturnPose) {
+      // Return seamlessly along the unified sweeping arc right back to the pre-overview ground/room pose!
+      endPose = { ...overviewReturnPose, fly: false };
+      focusPoint = undefined; // defaults to campusCenter (identical to initial page-load opening!)
+    } else {
+      // Flew elsewhere in campus: sweep gracefully down to the legal ground or upper floor directly below
+      const landPos = new T.Vector2(pos.x, pos.y);
+      clampToOuterRoadBoundary(landPos, PLAYER_SEAT.radius);
+      let targetFootY = resolveGroundBelow(landPos.x, landPos.y, Math.max(grade, eyeY - PLAYER_SEAT.standEyeY), false);
+      constrainPosition(landPos, targetFootY, doors, floorNav);
+      targetFootY = resolveGroundBelow(landPos.x, landPos.y, targetFootY, false);
+      const targetEyeY = targetFootY + PLAYER_SEAT.standEyeY;
+      const targetFov =
+        Math.abs(landPos.x) > 7.5 || Math.abs(landPos.y) > 8.5 || targetFootY < -0.1 || targetFootY > 2.2
+          ? 68
+          : REAR_VIEW.fov;
+      const targetPitch = clamp(pitch, -0.22, 0.14);
+
+      if (Math.abs(eyeY - targetEyeY) < 0.25 && Math.hypot(pos.x - landPos.x, pos.y - landPos.y) < 0.25) {
+        activeArc = null;
+        overviewReturnPose = null;
+        overviewAnchor = null;
+        flyMode = false;
+        document.body.classList.remove('fly-mode');
+        pos.copy(landPos);
+        footY = targetFootY;
+        eyeY = targetEyeY;
+        grounded = true;
+        verticalVel = 0;
+        velocity.set(0, 0);
+        flyVelocity.set(0, 0, 0);
+        emitModeChange();
+        return;
+      }
+
+      endPose = {
+        x: landPos.x,
+        y: targetEyeY,
+        z: landPos.y,
+        yaw,
+        pitch: targetPitch,
+        fov: targetFov,
+        seated: false,
+        fly: false,
+      };
+      // Keep gaze naturally oriented toward the landing vicinity rather than whipping across campus
+      const cosP = Math.cos(targetPitch);
+      focusPoint = new T.Vector3(
+        landPos.x - Math.sin(yaw) * cosP * 26,
+        targetEyeY + Math.sin(targetPitch) * 26,
+        landPos.y - Math.cos(yaw) * cosP * 26,
+      );
     }
+
+    const trajectory = createSweepingArcTrajectory(startPose, endPose, {
+      mode: 'descent',
+      focusPoint,
+    });
     flyMode = true;
     grounded = false;
     verticalVel = 0;
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
     document.body.classList.add('fly-mode');
-    overviewGlide = {
-      fromX: pos.x,
-      fromY: eyeY,
-      fromZ: pos.y,
-      fromYaw: yaw,
-      fromPitch: pitch,
-      to: target,
+    activeArc = {
+      kind: 'land',
+      trajectory,
       elapsed: 0,
-      duration: 0.85,
+    };
+    emitModeChange();
+  };
+
+  const enterOverview = () => {
+    markInteracted();
+    const startPose: CameraArcPose = {
+      x: pos.x,
+      y: eyeY,
+      z: pos.y,
+      yaw,
+      pitch,
+      fov: camera.fov,
+      seated,
+      fly: false,
+    };
+    overviewReturnPose = startPose;
+    const overview = computeOverviewPose(startPose);
+    overviewAnchor = new T.Vector3(overview.x, overview.y, overview.z);
+
+    if (seated) {
+      seated = false;
+      seatTransition = 1;
+      onStand?.();
+      syncPostureButton();
+    }
+    const endPose: CameraArcPose = {
+      x: overview.x,
+      y: overview.y,
+      z: overview.z,
+      yaw: overview.yaw,
+      pitch: overview.pitch,
+      fov: overview.fov,
+      seated: false,
+      fly: true,
+    };
+    const trajectory = createSweepingArcTrajectory(startPose, endPose, {
+      mode: 'ascent',
+    });
+
+    flyMode = true;
+    grounded = false;
+    verticalVel = 0;
+    velocity.set(0, 0);
+    flyVelocity.set(0, 0, 0);
+    document.body.classList.add('fly-mode');
+    activeArc = {
+      kind: 'overview',
+      trajectory,
+      elapsed: 0,
     };
     emitModeChange();
   };
@@ -423,7 +522,7 @@ export function createClassroomControls(
   const standUp = () => {
     if (!seated) return;
     markInteracted();
-    overviewGlide = null;
+    activeArc = null;
     seated = false;
     footY = 0;
     grounded = true;
@@ -437,7 +536,9 @@ export function createClassroomControls(
   const sitDown = () => {
     if (seated && !flyMode) return;
     markInteracted();
-    overviewGlide = null;
+    activeArc = null;
+    overviewReturnPose = null;
+    overviewAnchor = null;
     flyMode = false;
     document.body.classList.remove('fly-mode');
     flyVelocity.set(0, 0, 0);
@@ -664,7 +765,13 @@ export function createClassroomControls(
     if (e.code === 'Space') {
       e.preventDefault();
       markInteracted();
-      overviewGlide = null;
+      if (activeArc) {
+        activeArc = null;
+        if (flyMode) {
+          keys.add(e.code);
+          return;
+        }
+      }
       if (flyMode) {
         keys.add(e.code);
         return;
@@ -683,7 +790,7 @@ export function createClassroomControls(
     if (/^(Key[WASD]|ShiftLeft|ShiftRight|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
       e.preventDefault();
       markInteracted();
-      if (/^Key[WASD]$/.test(e.code)) overviewGlide = null;
+      if (/^Key[WASD]$/.test(e.code)) activeArc = null;
       keys.add(e.code);
       if (seated && /^Key[WASD]$/.test(e.code)) {
         standUp();
@@ -842,28 +949,52 @@ export function createClassroomControls(
         return;
       }
 
-      if (overviewGlide) {
+      if (activeArc) {
         if (dragging) {
-          overviewGlide = null;
+          activeArc = null;
         } else {
-          overviewGlide.elapsed += dt;
-          const u = clamp(overviewGlide.elapsed / overviewGlide.duration, 0, 1);
-          const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-          pos.x = T.MathUtils.lerp(overviewGlide.fromX, overviewGlide.to.x, eased);
-          pos.y = T.MathUtils.lerp(overviewGlide.fromZ, overviewGlide.to.z, eased);
-          eyeY = T.MathUtils.lerp(overviewGlide.fromY, overviewGlide.to.y, eased);
+          activeArc.elapsed += dt;
+          const sample = sampleCameraArc(activeArc.elapsed, activeArc.trajectory, camera.aspect, false);
+          pos.set(sample.x, sample.z);
+          eyeY = sample.y;
           footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
-          yaw = targetYaw = overviewGlide.fromYaw + wrapAngleDelta(overviewGlide.to.yaw - overviewGlide.fromYaw) * eased;
-          pitch = targetPitch = T.MathUtils.lerp(overviewGlide.fromPitch, overviewGlide.to.pitch, eased);
+          yaw = targetYaw = sample.yaw;
+          pitch = targetPitch = sample.pitch;
           roll = damp(roll, 0, 12, dt);
-          camera.position.set(pos.x, eyeY, pos.y);
-          camera.rotation.set(pitch, yaw, roll, 'YXZ');
-          const glideFov = damp(camera.fov, overviewGlide.to.fov, 8, dt);
-          if (Math.abs(camera.fov - glideFov) > 0.001) {
-            camera.fov = glideFov;
+          camera.position.set(sample.x, sample.y, sample.z);
+          camera.rotation.set(sample.pitch, sample.yaw, roll, 'YXZ');
+          if (Math.abs(camera.fov - sample.fov) > 0.001) {
+            camera.fov = sample.fov;
             camera.updateProjectionMatrix();
           }
-          if (u >= 1) overviewGlide = null;
+          if (sample.u >= 1) {
+            const finished = activeArc;
+            activeArc = null;
+            if (finished.kind === 'land') {
+              const end = finished.trajectory.endPose;
+              overviewReturnPose = null;
+              overviewAnchor = null;
+              flyMode = false;
+              document.body.classList.remove('fly-mode');
+              seated = Boolean(end.seated);
+              seatTransition = seated ? 0 : 1;
+              pos.set(end.x, end.z);
+              eyeY = end.y;
+              footY = seated ? 0 : resolveGroundBelow(pos.x, pos.y, Math.max(grade, end.y - PLAYER_SEAT.standEyeY), true);
+              grounded = true;
+              verticalVel = 0;
+              velocity.set(0, 0);
+              flyVelocity.set(0, 0, 0);
+              yaw = targetYaw = end.yaw;
+              pitch = targetPitch = end.pitch;
+              camera.position.set(pos.x, eyeY, pos.y);
+              camera.rotation.set(pitch, yaw, 0, 'YXZ');
+              camera.fov = end.fov;
+              camera.updateProjectionMatrix();
+              syncPostureButton();
+              emitModeChange();
+            }
+          }
           updateInteractionTarget();
           return;
         }
@@ -1131,7 +1262,9 @@ export function createClassroomControls(
       explicitEyeY?: number,
       explicitFly?: boolean,
     ) {
-      overviewGlide = null;
+      activeArc = null;
+      overviewReturnPose = null;
+      overviewAnchor = null;
       seated = isSeat;
       if (typeof explicitFly === 'boolean') {
         flyMode = isSeat ? false : explicitFly;
