@@ -31,7 +31,7 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
     color: 0xe6e1d5,
     map: tex.terrazzo.map,
     normalMap: tex.terrazzo.normalMap,
-    normalScale: new T.Vector2(0.45, 0.45),
+    normalScale: new T.Vector2(0.42, 0.42),
     roughnessMap: tex.terrazzo.roughnessMap,
     roughness: 0.62,
     metalness: 0.04,
@@ -39,22 +39,23 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
   floorMat.userData.finish = 'floor';
 
   const plasterMat = new T.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xf6f4ee,
     map: tex.plaster.map,
     normalMap: tex.plaster.normalMap,
-    normalScale: new T.Vector2(0.24, 0.24),
+    normalScale: new T.Vector2(0.28, 0.28),
     roughnessMap: tex.plaster.roughnessMap,
-    roughness: 0.88,
+    roughness: 0.9,
     metalness: 0.0,
   });
   plasterMat.userData.finish = 'plaster';
 
   const ceilingMat = new T.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xf4f2ec,
     map: tex.plaster.map,
     normalMap: tex.plaster.normalMap,
-    normalScale: new T.Vector2(0.18, 0.18),
-    roughness: 0.92,
+    normalScale: new T.Vector2(0.22, 0.22),
+    roughnessMap: tex.plaster.roughnessMap,
+    roughness: 0.93,
     metalness: 0.0,
   });
   ceilingMat.userData.finish = 'ceiling';
@@ -71,15 +72,15 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
   tileMat.userData.finish = 'tile';
 
   const exteriorWallMat = new T.MeshStandardMaterial({
-    color: 0xeee8db,
+    color: 0xece7dc,
     map: tex.exteriorPlaster.map,
     normalMap: tex.exteriorPlaster.normalMap,
-    normalScale: new T.Vector2(0.45, 0.45),
+    normalScale: new T.Vector2(0.55, 0.55),
     roughnessMap: tex.exteriorPlaster.roughnessMap,
-    roughness: 0.86,
+    roughness: 0.92,
     metalness: 0.0,
   });
-  exteriorWallMat.userData.finish = 'plaster';
+  exteriorWallMat.userData.finish = 'facade';
 
   const baseboardMat = makePaint(0x6d6961, 0.52, 0.06);
   const tileCapMat = makePaint(0xe8e4da, 0.25, 0.06);

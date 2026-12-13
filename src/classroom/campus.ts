@@ -18,7 +18,7 @@ import {
   type SitePoint,
 } from './site';
 import { plan } from './plan';
-import { facadeMaterial } from './teaching';
+import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
 
@@ -112,14 +112,22 @@ export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun
 
 function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Material) {
   const wall = facadeMaterial(tex);
-  const stone = new T.MeshStandardMaterial({ map: tex.worn.map, roughness: 0.71 });
+  const dampBase = baseConcreteMaterial(tex);
+  const stone = new T.MeshStandardMaterial({
+    color: 0xd4d0c7,
+    map: tex.exteriorBaseConcrete.map,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.48, 0.48),
+    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+    roughness: 0.88,
+  });
   function volume(paths: Outline, height: number, round: boolean, art = false) {
     patch(g, coping, paths, height, 3);
     for (const [i, [a, b]] of edges(paths).entries()) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const slices = Math.max(1, Math.ceil(len / 3.85));
       strip(g, wall, a, b, 0.36, (height + grade) / 2, height - grade, 0.14);
-      strip(g, slate, a, b, 0.51, grade + 0.48, 0.96, 0.13);
+      strip(g, dampBase, a, b, 0.52, grade + 0.52, 1.04, 0.14);
       strip(g, coping, a, b, 0.96, height - 0.185, 0.38, 0.12);
       strip(g, bronze, a, b, 1.02, height + 0.032, 0.075, 0.12);
       const floors = Math.floor(height / 3.58);
@@ -177,20 +185,34 @@ function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Materi
 export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: CampusNightLights } {
   const g = new T.Group();
   const lawn = new T.MeshStandardMaterial({ map: tex.lawnTex, roughness: 0.9 });
+  // Real Poly Haven CC0 worn concrete floor replacing fake procedural paving across all campus grounds & plazas!
   const paving = new T.MeshStandardMaterial({
-    map: tex.pavingTex,
+    color: 0xdcd9d2,
+    map: tex.worn.map,
     normalMap: tex.worn.normalMap,
-    normalScale: new T.Vector2(0.19, 0.19),
-    roughness: 0.68,
+    normalScale: new T.Vector2(0.48, 0.48),
+    roughnessMap: tex.worn.roughnessMap,
+    roughness: 0.84,
+    metalness: 0.02,
   });
   const asphalt = new T.MeshStandardMaterial({
+    color: 0xd4d4d8,
     map: tex.asphalt.map,
     normalMap: tex.asphalt.normalMap,
-    normalScale: new T.Vector2(0.28, 0.28),
-    roughness: 0.76,
+    normalScale: new T.Vector2(0.38, 0.38),
+    roughnessMap: tex.asphalt.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.02,
   });
   const gravel = new T.MeshStandardMaterial({ map: tex.soil, color: 0x867e60, roughness: 0.96 });
-  const rock = new T.MeshStandardMaterial({ map: tex.worn.map, normalMap: tex.worn.normalMap, roughness: 0.75 });
+  const rock = new T.MeshStandardMaterial({
+    color: 0xd4d0c7,
+    map: tex.exteriorBaseConcrete.map,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.5, 0.5),
+    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+    roughness: 0.88,
+  });
   lawn.userData.finish = 'meadow';
   for (const m of [paving, asphalt]) m.userData.finish = 'ground';
   patch(

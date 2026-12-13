@@ -40,15 +40,30 @@ const trim = makePaint(0xdadbd6, 0.37, 0.38);
 const mullion = makePaint(0x737879, 0.28, 0.46);
 const roof = makePaint(0x52687e, 0.51, 0.28);
 const dark = makePaint(0x203341, 0.25, 0.32, { finish: 'pane' });
-const wood = makePaint(0x724f36, 0.7);
 
 export function facadeMaterial(tex: ClassroomTextures) {
   const m = new T.MeshStandardMaterial({
-    color: 0xe1dfd9,
+    color: 0xeae5d9,
     map: tex.exteriorPlaster.map,
     normalMap: tex.exteriorPlaster.normalMap,
-    normalScale: new T.Vector2(0.27, 0.27),
-    roughness: 0.85,
+    normalScale: new T.Vector2(0.54, 0.54),
+    roughnessMap: tex.exteriorPlaster.roughnessMap,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  m.userData.finish = 'facade';
+  return m;
+}
+
+export function baseConcreteMaterial(tex: ClassroomTextures) {
+  const m = new T.MeshStandardMaterial({
+    color: 0xd4d0c7,
+    map: tex.exteriorBaseConcrete.map,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.5, 0.5),
+    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+    roughness: 0.9,
+    metalness: 0.0,
   });
   m.userData.finish = 'facade';
   return m;
@@ -102,8 +117,18 @@ function emptyClass(g: T.Group, tex: ClassroomTextures, z: number) {
     addBox(room, trim, 0, 1.58, k * 4.53, 4.67, 1.44, 0.097);
     addBox(room, makePaint(0x163934), 0, 1.58, k * 4.47, 4.57, 1.34, 0.044);
   }
-  addBox(room, wood, 0, 0.47, -3.77, 1.41, 0.94, 0.57);
-  addObstacle(0, z - 3.77, 1.41, 0.57, 'lectern');
+  const emptyLecternMat = new T.MeshStandardMaterial({
+    color: 0xe2e6ea,
+    map: tex.lecternMetal.map,
+    normalMap: tex.lecternMetal.normalMap,
+    normalScale: new T.Vector2(0.36, 0.36),
+    roughnessMap: tex.lecternMetal.roughnessMap,
+    roughness: 0.62,
+    metalness: 0.4,
+  });
+  emptyLecternMat.userData.finish = 'metal';
+  addBox(room, emptyLecternMat, -0.22, 0.47, -3.77, 2.16, 0.94, 0.64);
+  addObstacle(-0.22, z - 3.77, 2.16, 0.64, 'lectern');
   const blue = makePaint(0x4669ac, 0.47),
     shell = makePaint(0xd6d6cf, 0.66);
   const { rowCentersZ, pairCentersX, deskW, deskH, deskD, pairGap } = DESK_LAYOUT;
@@ -227,13 +252,37 @@ function corridorFloor(tex: ClassroomTextures) {
 }
 export function teachingBlock(tex: ClassroomTextures) {
   const g = new T.Group(),
-    stucco = facadeMaterial(tex);
+    stucco = facadeMaterial(tex),
+    dampBase = baseConcreteMaterial(tex);
   const tile = new T.MeshStandardMaterial({ map: tex.whiteTile.map, roughness: 0.49 });
+  const officeFloorMat = new T.MeshStandardMaterial({
+    color: 0xe8e3d9,
+    map: tex.officeTile.map,
+    normalMap: tex.officeTile.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.officeTile.roughnessMap,
+    roughness: 0.58,
+    metalness: 0.03,
+  });
+  const officeDeskWood = new T.MeshStandardMaterial({
+    color: 0xc8b298,
+    map: tex.doorWood.map,
+    normalMap: tex.doorWood.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.doorWood.roughnessMap,
+    roughness: 0.66,
+    metalness: 0.02,
+  });
+  officeDeskWood.userData.finish = 'wood';
   const floor = corridorFloor(tex);
   const gallery = (wall + parapet) / 2;
   deck(g, floor, gallery, centre, parapet - wall, length);
   const endOf601 = wingEast + stairWidth;
-  deck(g, stone, 0, (wingWest + endOf601) / 2, 2 * wall, wingWest - endOf601, -0.04);
+  deck(g, dampBase, 0, (wingWest + endOf601) / 2, 2 * wall, wingWest - endOf601, -0.04);
+  // Damp weathered concrete skirt along exterior north wall base (y = grade .. grade + 1.05m)
+  addBox(g, dampBase, -wall - 0.04, grade + 0.52, (wingWest + endOf601) * 0.5, 0.09, 1.04, wingWest - endOf601);
+  // Damp concrete outer apron on corridor edge below parapet
+  addBox(g, dampBase, parapet + 0.03, grade + 0.46, centre, 0.08, 0.92, length);
   for (const [i, z] of roomOffsets.entries()) if (i) emptyClass(g, tex, z);
   northeastStair(g, tex, stucco, floor);
   const { z0, z1, z: axis } = links[0];
@@ -250,7 +299,10 @@ export function teachingBlock(tex: ClassroomTextures) {
   const staff = (z: number, width: number, side: number) => {
     addBox(g, stucco, 0, storey / 2, z, 2 * wall, storey, width);
     addBox(g, tile, wall + 0.014, 0.585, z, 0.025, 1.17, width);
-    addBox(g, stone, wall + 0.03, 0.064, z, 0.038, 0.126, width);
+    addBox(g, dampBase, wall + 0.03, 0.14, z, 0.038, 0.28, width);
+    // Visible tiled office floor strip & worn wooden office desk inside window bay
+    addBox(g, officeFloorMat, wall - 0.65, 0.03, z + side * 0.65, 1.2, 0.04, width * 0.48);
+    addBox(g, officeDeskWood, wall - 0.58, 0.76, z + side * 0.65, 0.72, 0.042, 1.42);
     addObstacle(0, z, 2 * wall, width, 'staff');
     pane(g, wall, 1.962, z + side * 0.72, width * 0.506, 1);
     for (const s of [-1, 1]) pane(g, -wall, 1.96, z + s * width * 0.234, width * 0.367, -1);
@@ -283,7 +335,7 @@ export function teachingBlock(tex: ClassroomTextures) {
   postZ.push(wc, wcEnd, wingWest - bay / 2, wingWest - 0.21, wingEast + 0.22);
   for (const z of postZ) {
     addBox(g, stucco, parapet - 0.235, height / 2, z, 0.461, height, 0.448);
-    addBox(g, stone, parapet - 0.235, 0.229, z, 0.477, 0.479, 0.466);
+    addBox(g, dampBase, parapet - 0.235, 0.42, z, 0.485, 0.86, 0.472);
     addObstacle(parapet - 0.235, z, 0.48, 0.467, 'arcade-post');
   }
   for (let i = 0; i < 5; i++) {
@@ -341,9 +393,19 @@ export function teachingBlock(tex: ClassroomTextures) {
 }
 
 export function skywalk(g: T.Group, tex: ClassroomTextures) {
-  const facade = facadeMaterial(tex);
+  const facade = facadeMaterial(tex),
+    dampBase = baseConcreteMaterial(tex);
   const first = links[0],
-    flooring = corridorFloor(tex);
+    flooring = new T.MeshStandardMaterial({
+      color: 0xdcd9d2,
+      map: tex.worn.map,
+      normalMap: tex.worn.normalMap,
+      normalScale: new T.Vector2(0.46, 0.46),
+      roughnessMap: tex.worn.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.02,
+    });
+  flooring.userData.finish = 'ground';
   for (const side of [-1, 1]) {
     addBox(g, stone, 0, 0.084, first.z + side * 3.775, 2 * wall, 0.169, 0.064);
     addBox(g, trim, 0, 1.221, first.z + side * 3.774, 2 * wall, 0.046, 0.069);
@@ -392,6 +454,7 @@ export function skywalk(g: T.Group, tex: ClassroomTextures) {
     ]) {
       const mid = (a + b) / 2;
       addBox(g, facade, x - 1.6, (height + grade) / 2, mid, 11.3, height - grade, b - a);
+      addBox(g, dampBase, x - 1.6, grade + 0.52, mid, 11.42, 1.04, b - a + 0.08);
       addObstacle(x - 1.6, mid, 11.3, b - a, 'northern-classrooms');
       addObstacle(x + 5.65, mid, 3.2, b - a, 'northern-gallery');
       for (let f = 0; f < 5; f++) {

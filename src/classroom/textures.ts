@@ -18,6 +18,10 @@ export interface ClassroomTextures {
   soil: T.Texture;
   plaster: PBRSet;
   exteriorPlaster: PBRSet;
+  exteriorBaseConcrete: PBRSet;
+  officeTile: PBRSet;
+  lecternMetal: PBRSet;
+  paintedMetal: PBRSet;
   whiteTile: PBRSet;
   blackboard: T.CanvasTexture;
   rearBlackboard: T.CanvasTexture;
@@ -759,19 +763,37 @@ function createPatinaNoise(): T.DataTexture {
 export async function loadClassroomTextures(load: LoadTexture = url => loader.loadAsync(url)): Promise<ClassroomTextures> {
   const surface = async (name: string) =>
     configureTex(await load(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`), 1, 1, true);
-  const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster, worn, asphalt, sky, weathering, soil] =
-    await Promise.all([
-      loadPBR(load, 'terrazzo_tiles', 6.5, 8.2),
-      loadPBR(load, 'plywood', 1.2, 1.0),
-      loadPBR(load, 'wood_table_worn', 1.0, 2.0),
-      loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
-      loadPBR(load, 'beige_wall_001', 6.0, 3.0),
-      loadPBR(load, 'concrete_floor_worn_001', 1, 1),
-      loadPBR(load, 'asphalt_02', 1, 1),
-      Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
-      surface('weathering'),
-      surface('soil'),
-    ]);
+  const [
+    terrazzo,
+    deskWood,
+    doorWood,
+    plaster,
+    exteriorPlaster,
+    exteriorBaseConcrete,
+    officeTile,
+    lecternMetal,
+    paintedMetal,
+    worn,
+    asphalt,
+    sky,
+    weathering,
+    soil,
+  ] = await Promise.all([
+    loadPBR(load, 'terrazzo_tiles', 6.5, 8.2),
+    loadPBR(load, 'plywood', 1.2, 1.0),
+    loadPBR(load, 'wood_table_worn', 1.5, 1.5),
+    loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
+    loadPBR(load, 'white_plaster_rough_02', 5.0, 2.5),
+    loadPBR(load, 'dirty_concrete', 4.0, 2.0),
+    loadPBR(load, 'floor_tiles_08', 6.0, 6.0),
+    loadPBR(load, 'silver_iron_podium', 2.2, 1.1),
+    loadPBR(load, 'blue_metal_plate', 2.0, 1.2),
+    loadPBR(load, 'concrete_floor_worn_001', 1, 1),
+    loadPBR(load, 'asphalt_02', 1, 1),
+    Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
+    surface('weathering'),
+    surface('soil'),
+  ]);
 
   return {
     terrazzo,
@@ -779,6 +801,10 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     doorWood,
     plaster,
     exteriorPlaster,
+    exteriorBaseConcrete,
+    officeTile,
+    lecternMetal,
+    paintedMetal,
     worn,
     asphalt,
     sky,

@@ -23,7 +23,7 @@ import {
 } from './campusPlan';
 import { creek, edges, grade, locate, m1EastWing, rotunda, type Outline, type SitePoint } from './site';
 import { plan } from './plan';
-import { facadeMaterial } from './teaching';
+import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
 
 export interface CampusNightLights {
@@ -152,8 +152,34 @@ export function buildFullCampusLandmarks(
   },
 ): CampusNightLights {
   const wall = facadeMaterial(tex);
-  const warmStone = makePaint(0xd8d1c2, 0.72, 0.06);
-  const dormFacade = makePaint(0xd8dad6, 0.82, 0.04);
+  const dampBase = baseConcreteMaterial(tex);
+  const warmStone = new T.MeshStandardMaterial({
+    color: 0xe2dcd0,
+    map: tex.exteriorPlaster.map,
+    normalMap: tex.exteriorPlaster.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.exteriorPlaster.roughnessMap,
+    roughness: 0.88,
+  });
+  warmStone.userData.finish = 'facade';
+  const dormFacade = new T.MeshStandardMaterial({
+    color: 0xe3e1db,
+    map: tex.exteriorPlaster.map,
+    normalMap: tex.exteriorPlaster.normalMap,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughnessMap: tex.exteriorPlaster.roughnessMap,
+    roughness: 0.9,
+  });
+  dormFacade.userData.finish = 'facade';
+  const officeFloorTile = new T.MeshStandardMaterial({
+    color: 0xe8e3d9,
+    map: tex.officeTile.map,
+    normalMap: tex.officeTile.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.officeTile.roughnessMap,
+    roughness: 0.58,
+    metalness: 0.03,
+  });
   const dormRoof = makePaint(0x526578, 0.55, 0.22);
   const canteenWall = makePaint(0xd2dbe3, 0.68, 0.12);
   const canteenStripe = makePaint(0x3f6e94, 0.48, 0.18);
@@ -533,7 +559,7 @@ export function buildFullCampusLandmarks(
     const floorH = 3.35;
     const bh = b.floors * floorH;
     addBox(dg, dormFacade, 0, bh * 0.5, 0, b.h, bh, b.w);
-    addBox(dg, mats.slate, 0, 0.48, 0, b.h + 0.3, 0.96, b.w + 0.3);
+    addBox(dg, dampBase, 0, 0.52, 0, b.h + 0.3, 1.04, b.w + 0.3);
     addBox(dg, dormRoof, 0, bh + 0.55, 0, b.h + 0.8, 1.1, b.w + 0.8);
     // Horizontal balcony bands & alternating warm night-lit dorm windows
     for (let f = 0; f < b.floors; f++) {
@@ -575,7 +601,7 @@ export function buildFullCampusLandmarks(
     for (const [a, b] of edges(pts)) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       strip(g, bodyMat, a, b, 0.4, (h + grade) * 0.5, h - grade, 0.12);
-      strip(g, mats.slate, a, b, 0.52, grade + 0.5, 1.0, 0.12);
+      strip(g, dampBase, a, b, 0.52, grade + 0.52, 1.04, 0.12);
       strip(g, mats.coping, a, b, 0.9, h - 0.18, 0.38, 0.12);
       const count = Math.max(1, Math.floor(len / 4.8));
       for (let f = 0; f < floors; f++) {
@@ -593,6 +619,9 @@ export function buildFullCampusLandmarks(
   };
   buildPolyHall(ADMIN_OFFICE.poly, ADMIN_OFFICE.floors, warmStone);
   buildPolyHall(BINGGONG_BLDG.poly, BINGGONG_BLDG.floors, wall);
+  // Square floor tile entry porches on Admin Office & Binggong Building
+  patch(g, officeFloorTile, ADMIN_OFFICE.poly.map(locate), grade + 0.04, 4.0);
+  patch(g, officeFloorTile, BINGGONG_BLDG.poly.map(locate), grade + 0.04, 4.0);
 
   // --- 11. Campus Bike Sheds (lightweight open canopies) ---
   for (const shed of CAMPUS_SHEDS) {

@@ -81,19 +81,29 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   const edge = makePaint(0x3e5996, 0.34, 0.16);
   const screw = makePaint(0x949598, 0.28, 0.68);
 
-  // Teacher's lectern wood (Poly Haven worn table)
-  const lecternMat = new T.MeshPhysicalMaterial({
-    color: 0x9c724c,
-    map: tex.doorWood.map,
-    normalMap: tex.doorWood.normalMap,
-    normalScale: new T.Vector2(0.45, 0.45),
-    roughnessMap: tex.doorWood.roughnessMap,
-    roughness: 0.54,
-    metalness: 0.03,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.35,
+  // Old weathered silver-white painted iron teacher lectern (3–4 student desks wide, matte worn sheen)
+  const lecternMat = new T.MeshStandardMaterial({
+    color: 0xe2e6ea,
+    map: tex.lecternMetal.map,
+    normalMap: tex.lecternMetal.normalMap,
+    normalScale: new T.Vector2(0.38, 0.38),
+    roughnessMap: tex.lecternMetal.roughnessMap,
+    roughness: 0.62,
+    metalness: 0.4,
   });
-  lecternMat.userData.finish = 'wood';
+  lecternMat.userData.finish = 'metal';
+
+  // Scratched painted iron cabinet / electrical box finish
+  const paintedMetalMat = new T.MeshStandardMaterial({
+    color: 0xdce2e8,
+    map: tex.paintedMetal.map,
+    normalMap: tex.paintedMetal.normalMap,
+    normalScale: new T.Vector2(0.4, 0.4),
+    roughnessMap: tex.paintedMetal.roughnessMap,
+    roughness: 0.54,
+    metalness: 0.45,
+  });
+  paintedMetalMat.userData.finish = 'metal';
 
   const deskFrameMat = makePaint(0xb2afaa, 0.45, 0.4);
   const deskDrawerMat = makePaint(0xb7b6b6, 0.5, 0.28);
@@ -155,16 +165,41 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   addBox(g, podiumTrimMat, 1.8, 0.08, frontZ + 0.59, 0.035, 0.16, 1.18);
   addObstacle(0, frontZ + 0.62, 3.6, 1.2, 'podium');
 
-  // Teacher lectern desk on podium (shifted slightly left-center as in real classrooms)
-  const lx = -0.78;
-  const lz = frontZ + 0.72;
+  // Wide old silver-white iron multimedia lectern (~3.85 student desks wide = 2.16m)
+  const lx = -0.22;
+  const lz = frontZ + 0.86; // leaves comfortable standing clearance behind lectern for the teacher
   const ly = 0.16;
-  addBox(g, lecternMat, lx, ly + 0.45, lz, 0.88, 0.9, 0.54);
-  addSlab(g, lecternMat, lx, ly + 0.92, lz + 0.02, 0.96, 0.036, 0.62, 0.008);
-  // Modesty front lip & chalk box on lectern
-  addBox(g, lecternMat, lx, ly + 0.99, lz + 0.28, 0.92, 0.11, 0.024);
-  addBox(g, makePaint(0xc95542, 0.72, 0.02), lx + 0.24, ly + 0.97, lz - 0.04, 0.12, 0.06, 0.085);
-  addBox(g, bookCoverMats[0], lx - 0.16, ly + 0.955, lz, 0.2, 0.026, 0.28, 0, 0.12, 0);
+  const podiumW = 2.16; // ~3.85 × 0.56m student desk width
+  const podiumD = 0.66;
+  const podiumH = 0.9;
+  const lecternTrimDark = makePaint(0x2d3238, 0.66, 0.32);
+  const lecternSeamMat = makePaint(0x6d757e, 0.52, 0.48);
+
+  // Main iron cabinet body + dark steel kickplate + cabinet seam lines & locks
+  addBox(g, lecternMat, lx, ly + podiumH * 0.5, lz, podiumW - 0.08, podiumH, podiumD - 0.08);
+  addBox(g, lecternTrimDark, lx, ly + 0.025, lz, podiumW - 0.06, 0.05, podiumD - 0.06);
+  // Subtle recessed vertical iron cabinet door seams facing students (+Z) & side vents
+  for (const sx of [-0.52, 0, 0.52]) {
+    addBox(g, lecternSeamMat, lx + sx, ly + 0.46, lz + (podiumD - 0.08) * 0.5 + 0.004, 0.012, 0.78, 0.008);
+  }
+  addBox(g, lecternSeamMat, lx, ly + 0.76, lz + (podiumD - 0.08) * 0.5 + 0.004, podiumW - 0.18, 0.012, 0.008);
+  // Overhanging beveled silver-white iron desktop
+  addSlab(g, lecternMat, lx, ly + podiumH + 0.02, lz + 0.015, podiumW, 0.038, podiumD, 0.007);
+  // Student-facing raised iron modesty / chalk guard rail (+Z edge)
+  addBox(g, lecternMat, lx, ly + podiumH + 0.09, lz + podiumD * 0.5 - 0.006, podiumW - 0.02, 0.115, 0.026);
+  // Embedded multimedia control console / tilted glass monitor panel on right half of lectern
+  addBox(g, screenBezelMat, lx + 0.48, ly + podiumH + 0.048, lz - 0.04, 0.48, 0.018, 0.32);
+  addBox(g, makePaint(0x283645, 0.22, 0.35), lx + 0.48, ly + podiumH + 0.058, lz - 0.04, 0.43, 0.006, 0.27);
+  addBox(g, lecternTrimDark, lx + 0.84, ly + podiumH + 0.046, lz - 0.02, 0.14, 0.014, 0.18); // control keypad
+  // Chalk box, open lesson plan textbook, and teacher thermos on left half of lectern
+  addBox(g, makePaint(0xc95542, 0.72, 0.02), lx - 0.64, ly + podiumH + 0.07, lz - 0.05, 0.125, 0.062, 0.088);
+  addBox(g, pageBlockMat, lx - 0.22, ly + podiumH + 0.048, lz + 0.02, 0.24, 0.022, 0.31, 0, 0.09, 0);
+  addBox(g, bookCoverMats[0], lx - 0.22, ly + podiumH + 0.06, lz + 0.02, 0.245, 0.004, 0.315, 0, 0.09, 0);
+  addCylinder(g, makePaint(0x3a647a, 0.34, 0.48), lx - 0.88, ly + podiumH + 0.13, lz - 0.08, 0.032, 0.032, 0.2, 12);
+  addCylinder(g, screw, lx - 0.88, ly + podiumH + 0.235, lz - 0.08, 0.033, 0.033, 0.016, 12);
+  // Wall-mounted painted iron electrical breaker box near back-right corridor pier
+  addBox(g, paintedMetalMat, halfW - 0.065, 1.56, halfL - 0.42, 0.11, 0.48, 0.36);
+  addBox(g, lecternTrimDark, halfW - 0.122, 1.56, halfL - 0.42, 0.012, 0.42, 0.3);
 
   // Main Green Chalkboard (4.24m wide x 1.26m tall, centered at y = 1.66)
   const bbW = 4.24;
