@@ -2,7 +2,14 @@
 #lamp[hidden] { display: none }
 #line { position: fixed; width: 100%; bottom: 23%; text-align: center; color: white; font-size: 16px; letter-spacing: .12em; text-shadow: 0 2px 4px #101519, 0 0 12px #101519; pointer-events: none }
 #touch-knob { pointer-events: none }
+body:not(.ready) :is(.touch-pad, .action-prompt, .controls-corner) { display: none }
+#skip-opening {
+  position: fixed;
+  right: max(calc(18px + env(safe-area-inset-right)), calc(clamp(20px, 3.5vw, 64px) + 54px));
+  top: calc(24px + env(safe-area-inset-top));
+}
 @media (max-width: 820px) {
+  #skip-opening { top: calc(78px + env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)) }
   .touch-pad { display: grid; place-items: center }
   .controls-corner { top: calc(78px + env(safe-area-inset-top)); bottom: auto; right: max(18px, env(safe-area-inset-right)); gap: 4px }
   .corner-btn { font-size: 12px; padding: 8px 11px }

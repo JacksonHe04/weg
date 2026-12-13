@@ -15,8 +15,10 @@ export interface Stage {
 export interface Host {
   root: HTMLElement
   signal: AbortSignal
+  opening: boolean
   bindInput(target: Window): void
-  ready(): void
+  ready(revealed?: () => void): void
+  fail(message: string): void
   notice(message: string): void
 }
 

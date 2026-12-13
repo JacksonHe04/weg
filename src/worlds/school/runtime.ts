@@ -14,6 +14,12 @@ import { blackout, daylight } from './keys'
 import type { School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
+import { enterRoomAt, frameOpening, openDoorAt, openingDuration, openingSeatPitch } from './opening'
+
+function fail() {
+  document.body.dataset.failed = 'true'
+  window.dispatchEvent(new Event('school-failed'))
+}
 
 class SchoolAudio extends ClassroomAudio {
   power = true
@@ -35,6 +41,7 @@ async function create(): Promise<School> {
   signal.throwIfAborted()
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  canvas.addEventListener('webglcontextlost', fail, { signal })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFShadowMap
@@ -110,13 +117,45 @@ async function create(): Promise<School> {
   const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio)
   const lamp = document.querySelector<HTMLButtonElement>('#lamp')!
   const line = document.querySelector<HTMLElement>('#line')!
+  const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const frontDoor = doors[0]
   const placeAtDoor = () => controls.setPose(2.45, 3.45, -Math.PI / 2, -.22)
+  const seatPlayer = () => controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, openingSeatPitch, true)
   document.getElementById('door')!.onclick = placeAtDoor
   let current = first
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
   let waking = false, cut = false, savedLamp = false
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
+  let opening: { time: number, playing: boolean } | undefined
+  let painted: (() => void) | undefined
+  let queuedPaint = 0
+  let hasDrawn = false
+  let started = false
+
+  function stopOpening() {
+    if (!opening) return
+    if (opening.time < enterRoomAt && opening.time >= openDoorAt) frontDoor.isOpen = false
+    opening = undefined
+    skip.hidden = true
+  }
+  function takeOver(focus = false) {
+    if (!opening) return
+    stopOpening()
+    seatPlayer()
+    document.body.classList.add('ready')
+    if (focus) canvas.focus({ preventScroll: true })
+  }
+  skip.onclick = () => takeOver(true)
+  motion.addEventListener('change', () => { if (motion.matches && opening?.playing) takeOver() }, { signal })
+  document.addEventListener('visibilitychange', () => { if (document.hidden && opening?.playing) takeOver() }, { signal })
+  window.addEventListener('keydown', event => {
+    if (!opening?.playing || event.repeat || !['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF'].includes(event.code)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    takeOver(true)
+  }, { capture: true, signal })
 
   function light(on: boolean) {
     savedLamp = on
@@ -155,7 +194,8 @@ async function create(): Promise<School> {
   }
 
   function animate(now: number) {
-    const dt = Math.min(.06, (now - (previous || now)) / 1000)
+    const step = (now - (previous || now)) / 1000
+    const dt = Math.min(.06, step)
     previous = now
     age += dt
     elapsed += dt
@@ -184,15 +224,22 @@ async function create(): Promise<School> {
     for (const [hand, period] of [[hour, 43200], [minute, 3600], [second, 60]] as const) {
       hand.rotation.z = -2 * Math.PI * seconds / period
     }
+    const cameraStep = Math.min(.25, step)
+    if (opening?.playing) {
+      opening.time += cameraStep
+      if (opening.time >= openDoorAt) frontDoor.isOpen = true
+      if (opening.time >= openingDuration) takeOver()
+    }
     let open = 0
     for (const door of doors) {
-      if (door.update(dt) > .02) renderer.shadowMap.needsUpdate = true
+      if (door.update(opening ? cameraStep : dt) > .02) renderer.shadowMap.needsUpdate = true
       open = Math.max(open, door.angle / door.maxAngle)
     }
-    controls.update(dt, elapsed)
-    const { x, z } = controls.getPosition()
-    interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
-    lake.visible = z < -20 || x < -9
+    if (opening) frameOpening(camera, opening.time)
+    else controls.update(dt, elapsed)
+    const { x, z } = camera.position
+    interior.visible = desks.dynamicGroup.visible = !!opening || Math.abs(x) < 20 && Math.abs(z) < 15
+    lake.visible = z < -20 || x < -9 || !!opening && x > 14
     if (elapsed - lastShadow > .22) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
@@ -200,21 +247,47 @@ async function create(): Promise<School> {
     audio.updateSpatial(x, z, desks.fans[0].angle, open)
     dust(elapsed)
     optics.render(elapsed)
+    if (!hasDrawn) {
+      const gl = renderer.getContext()
+      gl.finish()
+      if (gl.isContextLost() || !optics.getSceneRenderInfo().calls) return fail()
+      hasDrawn = true
+    }
+    if (painted) {
+      const report = painted
+      painted = undefined
+      // Let the completed film pass reach the compositor before releasing the cover.
+      queuedPaint = requestAnimationFrame(report)
+    }
   }
 
-  renderer.setAnimationLoop(animate)
-  document.body.classList.add('ready')
   return {
-    enter(item) {
+    enter(item, options) {
+      cancelAnimationFrame(queuedPaint)
+      stopOpening()
       current = item
+      painted = options?.painted
       age = 0
       line.textContent = ''
       savedLamp = false
       waking = item.behavior === 'wake' && item.entry === 'desk'
-      if (item.entry === 'desk') controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, waking ? -1.15 : seat.initialPitch, true)
+      if (options?.opening) {
+        seatPlayer()
+        if (!motion.matches) {
+          opening = { time: 0, playing: false }
+          frameOpening(camera, 0)
+        }
+      } else if (item.entry === 'desk') controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, waking ? -1.15 : seat.initialPitch, true)
       else if (item.entry === 'door') placeAtDoor()
       else controls.setPose(rear.x, rear.z, rear.yaw, rear.pitch)
+      document.body.classList.toggle('ready', !opening)
       power(item.behavior === 'outage', false)
+      if (!started) {
+        started = true
+        renderer.setAnimationLoop(now => {
+          try { animate(now) } catch { fail() }
+        })
+      }
       pending?.abort()
       if (remoteEnabled() && item.id === 'lights-out' && !special) {
         const request = pending = new AbortController()
@@ -224,10 +297,18 @@ async function create(): Promise<School> {
         })
       }
     },
+    playOpening() {
+      if (!opening) return
+      if (motion.matches || document.hidden) return takeOver()
+      skip.hidden = false
+      opening.playing = true
+      previous = 0
+    },
     snapshot() {
       const { x, z } = controls.getPosition()
       const { yaw, pitch } = controls.getAngles()
-      return { pose: [x, z, yaw, pitch, controls.isSeated()], doors: doors.filter(d => d.isOpen).map(d => d.id), lamp: savedLamp }
+      const open = doors.filter(door => door.isOpen && (!opening || opening.time >= enterRoomAt || door !== frontDoor))
+      return { pose: [x, z, yaw, pitch, controls.isSeated()], doors: open.map(door => door.id), lamp: savedLamp }
     },
     restore(state) {
       waking = false
@@ -244,6 +325,7 @@ async function create(): Promise<School> {
       window.school = undefined
       lifetime.abort()
       pending?.abort()
+      cancelAnimationFrame(queuedPaint)
       renderer.setAnimationLoop(null)
       audio.pause()
       optics.dispose()
@@ -254,7 +336,5 @@ async function create(): Promise<School> {
 }
 
 if (window.parent === window) location.replace('/?world=school')
-else create().then(stage => { window.school = stage }).catch(() => {
-  document.body.dataset.failed = 'true'
-  document.body.textContent = '无法加载校园，请检查浏览器的 WebGL 2 支持。'
-}).finally(() => window.dispatchEvent(new Event('school-ready')))
+else create().then(stage => { window.school = stage }).catch(fail)
+  .finally(() => window.dispatchEvent(new Event('school-ready')))

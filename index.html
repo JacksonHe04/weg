@@ -6,6 +6,29 @@
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="data:,">
   <title>无限月读 · WEG</title>
+  <style>
+    body { margin: 0; background: #13191d }
+    body:not([data-mounted]) > :not(#loading) { visibility: hidden }
+    #loading {
+      position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center;
+      gap: 16px; padding: 24px; text-align: center; pointer-events: none;
+      background: radial-gradient(ellipse at 50% 43%, #253237, #13191d 68%);
+      color: #fffdf5; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; letter-spacing: .12em;
+    }
+    #loading[hidden], #loading [hidden] { display: none }
+    #loading-ring {
+      box-sizing: border-box; width: 32px; height: 32px; border: 2px solid #d0dedd35;
+      border-top-color: #f4d08a; border-right-color: #f4d08a; border-radius: 50%;
+      animation: loading-turn .85s linear infinite;
+    }
+    #loading[data-state="error"] #loading-ring { display: none }
+    #retry {
+      pointer-events: auto; padding: 7px 16px; border: 1px solid #ffffff55; border-radius: 6px;
+      background: #ffffff16; color: inherit; font: inherit; cursor: pointer;
+    }
+    @keyframes loading-turn { to { transform: rotate(1turn) } }
+    @media (prefers-reduced-motion: reduce) { #loading-ring { animation: none } }
+  </style>
   <script type="module" src="/src/platform/main.ts"></script>
 </head>
 <body>
@@ -30,7 +53,37 @@
     <button data-axis="moment" data-step="1" aria-label="下个此刻"></button>
     <button data-axis="world" data-step="1" aria-label="下个世界"></button>
   </nav>
-  <div id="loading">正在走近</div>
+  <div id="loading" data-state="boot">
+    <span id="loading-ring" aria-hidden="true"></span>
+    <span id="loading-label" role="status">正在进入 602 教室</span>
+    <button id="retry" type="button" hidden>重新加载</button>
+  </div>
+  <script>
+    {
+      const loading = document.getElementById('loading');
+      const label = document.getElementById('loading-label');
+      const retry = document.getElementById('retry');
+      const params = new URLSearchParams(location.search);
+      const moment = params.get('moment');
+      if ((moment && !['after-pe', 'next-question', 'lights-out'].includes(moment)) ||
+          (!moment && params.has('world') && params.get('world') !== 'school')) {
+        label.textContent = '正在加载场景';
+      }
+      const fail = () => {
+        if (loading.dataset.state !== 'boot') return;
+        loading.dataset.state = 'error';
+        label.textContent = '页面加载失败，请重试';
+        retry.hidden = false;
+      };
+      window.addEventListener('error', event => {
+        if (event.target instanceof HTMLScriptElement && event.target.type === 'module') fail();
+      }, true);
+      setTimeout(fail, 30000);
+      retry.addEventListener('click', () => {
+        if (!document.body.hasAttribute('data-mounted')) location.reload();
+      });
+    }
+  </script>
   <output aria-live="polite"></output>
   <dialog>
     <button id="close" aria-label="关闭">×</button>

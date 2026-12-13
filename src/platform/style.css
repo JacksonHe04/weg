@@ -28,7 +28,7 @@ header { display: flex; align-items: center; gap: 12px; top: var(--top); height:
 header svg { width: 26px; stroke-width: 1.2 }
 header i { width: 1px; height: 13px; background: #ffffff78 }
 header span { letter-spacing: .08em; font-weight: 400 }
-#menu, #heart, output, #loading, .interact {
+#menu, #heart, output, .interact {
   position: fixed; background: var(--glass); backdrop-filter: blur(14px);
   border: 1px solid #ffffff35; border-radius: 30px;
 }
@@ -40,6 +40,8 @@ h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-s
 #dots i { background: #ffffff66; width: 10px; height: 3px; border-radius: 2px }
 #dots i.current { background: #fffdf5; width: 30px }
 nav { position: fixed; inset: 0; pointer-events: none; -webkit-touch-callout: none }
+body:has(#loading:not([hidden])) nav { z-index: 6 }
+body:has(#loading:not([hidden])) #heart { visibility: hidden }
 nav button {
   display: grid; place-items: center; position: absolute; pointer-events: auto;
   touch-action: none; border-radius: 40px;
@@ -74,9 +76,8 @@ nav [data-axis]:hover svg { background: #11192299 }
   header span { grid-column: 2 }
   #caption h1 { text-wrap: balance; font-size: clamp(20px, 5.7vw, 26px) }
 }
-output, #loading { top: 17%; left: 50%; transform: translateX(-50%); padding: 9px 17px; pointer-events: none; text-align: center; width: max-content; max-width: 86vw }
-#loading { top: 48% }
-output:empty, #loading:empty { display: none }
+output { top: 17%; left: 50%; transform: translateX(-50%); padding: 9px 17px; pointer-events: none; text-align: center; width: max-content; max-width: 86vw }
+output:empty { display: none }
 dialog { width: min(410px, 92vw); border: 1px solid #ffffff29; background: #171f23ee; border-radius: 25px; padding: 26px; backdrop-filter: blur(22px); max-height: 86dvh }
 dialog::backdrop { background: #0e161c54 }
 h2 { margin: 0 0 16px; font: 24px "Songti SC", serif }

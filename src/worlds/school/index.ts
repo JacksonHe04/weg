@@ -1,6 +1,8 @@
 import type { Host, Moment, Stage } from '../../platform/world'
 
 export interface School extends Stage {
+  enter(moment: Moment, options?: { opening: boolean, painted(): void }): void
+  playOpening(): void
   snapshot(): { pose: [number, number, number, number, boolean], doors: string[], lamp: boolean }
   restore(state: ReturnType<School['snapshot']>): void
 }
@@ -25,34 +27,57 @@ export function mount(host: Host): Stage {
   frame.src = '/school/'
   let current: Moment
   let school: School | undefined
+  let drawn: Moment | undefined
+  let opening = host.opening
   function save() {
-    if (!school || !current) return
+    if (!school || drawn !== current) return
     const state = school.snapshot()
     memory.set(current.id, state)
     try { sessionStorage.setItem('weg.school.' + current.id, JSON.stringify(state)) } catch { /* In memory only */ }
   }
+  const refocus = () => {
+    if (school && !host.root.inert && !document.querySelector('dialog[open]')) frame.contentWindow?.focus()
+  }
   function apply() {
     if (!school) return
-    school.enter(current)
-    const state = recall(current.id)
+    const item = current
+    const state = recall(item.id)
+    const introduce = opening && item.id === 'after-pe' && !state
+    opening = false
+    drawn = undefined
+    school.enter(item, {
+      opening: introduce,
+      painted() {
+        if (host.signal.aborted) return
+        drawn = item
+        host.ready(() => {
+          school?.playOpening()
+          refocus()
+        })
+      },
+    })
     if (state) school.restore(state)
-    if (!document.querySelector('dialog[open]')) frame.contentWindow?.focus()
+    refocus()
   }
   frame.onload = () => {
-    const view = frame.contentWindow!
-    host.bindInput(view)
-    const connect = () => {
-      if (host.signal.aborted) return
-      school = view.school
-      host.ready()
-      if (school) apply()
-      else host.notice('教室加载失败，请检查 WebGL 支持')
+    const { signal } = host
+    const view = frame.contentWindow
+    if (!view || signal.aborted) return
+    const fail = () => host.fail('无法加载 602 教室，请检查 WebGL 支持后重试')
+    try {
+      host.bindInput(view)
+      const connect = () => {
+        if (signal.aborted) return
+        school = view.school
+        if (school) apply()
+        else fail()
+      }
+      view.addEventListener('school-failed', fail, { signal })
+      if (view.school || view.document.body.dataset.failed) connect()
+      else view.addEventListener('school-ready', connect, { once: true, signal })
+    } catch {
+      fail()
     }
-    if (view.school || view.document.body.dataset.failed) connect()
-    else view.addEventListener('school-ready', connect, { once: true, signal: host.signal })
-  }
-  const refocus = () => {
-    if (!document.querySelector('dialog[open]')) frame.contentWindow?.focus()
   }
   // Return WASD and E to the scene after using the platform HUD.
   window.addEventListener('click', event => {
@@ -62,7 +87,9 @@ export function mount(host: Host): Stage {
   host.root.append(frame)
   return {
     enter(item) {
+      if (current === item) return
       save()
+      if (current) opening = false
       current = item
       apply()
     },

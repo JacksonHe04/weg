@@ -1,4 +1,4 @@
-import './style.css'
+import css from './style.css?inline'
 import { worlds } from '../worlds'
 import { find, first, inWorld, isLocal, liked, publish, toggle } from '../moments'
 import { navigation, type Move } from './input'
@@ -8,13 +8,25 @@ const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.q
 const root = el('#stage')
 const dialog = el<HTMLDialogElement>('dialog')
 const heart = el('#heart')
+const loading = el('#loading')
+const loadingLabel = el('#loading-label')
+const retry = el<HTMLButtonElement>('#retry')
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const arrows = document.querySelectorAll<HTMLButtonElement>('nav [data-axis]')
 const last = new Map<string, Moment>()
+const initialRoute = new URLSearchParams(location.search)
+let opening = !initialRoute.has('world') && !initialRoute.has('moment')
 let active: Moment
 let world: World
 let stage: Stage | undefined
 let session: AbortController | undefined
+let fade: Animation | undefined
+let deadline = 0
 let timer = 0
+
+const style = document.createElement('style')
+style.textContent = css
+document.head.append(style)
 
 function notice(message: string) {
   const toast = el('output')
@@ -37,7 +49,7 @@ const move: Move = (axis, step) => {
   if (item) show(item)
   else notice('已是' + (step < 0 ? '第一个' : '最后一个') + (axis === 'world' ? '世界' : '此刻'))
 }
-const bind = navigation(move, el('nav'), () => dialog.open, () => !stage)
+const bind = navigation(move, el('nav'), () => dialog.open, () => !loading.hidden)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset
@@ -47,6 +59,10 @@ for (const arrow of arrows) {
 
 function leave() {
   session?.abort()
+  session = undefined
+  clearTimeout(deadline)
+  fade?.cancel()
+  fade = undefined
   stage?.dispose()
   stage = undefined
   root.replaceChildren()
@@ -54,20 +70,50 @@ function leave() {
 async function start() {
   leave()
   const { signal } = session = new AbortController()
-  el('#loading').textContent = '正在走近 · ' + world.name
+  const target = world
+  root.inert = true
+  loading.hidden = false
+  loading.dataset.state = 'loading'
+  loadingLabel.textContent = target.id === 'school' ? '正在进入 602 教室' : '正在进入' + target.name
+  retry.hidden = true
+  function fail(message: string) {
+    if (signal.aborted) return
+    leave()
+    loading.hidden = false
+    loading.dataset.state = 'error'
+    loadingLabel.textContent = message
+    retry.hidden = false
+  }
+  deadline = window.setTimeout(() => fail('场景加载超时，请重试'), 30000)
   try {
-    const adapter = await world.load()
+    const adapter = await target.load()
     if (signal.aborted) return
     stage = adapter.mount({
-      root, signal, notice,
-      ready: () => { if (!signal.aborted) el('#loading').textContent = '' },
+      root, signal, notice, opening, fail,
+      async ready(revealed) {
+        if (signal.aborted || loading.dataset.state !== 'loading') return
+        clearTimeout(deadline)
+        opening = false
+        loading.dataset.state = 'revealing'
+        if (!reducedMotion.matches) {
+          fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' })
+          try { await fade.finished } catch { return }
+        }
+        if (signal.aborted) return
+        loading.hidden = true
+        fade?.cancel()
+        fade = undefined
+        root.inert = false
+        revealed?.()
+      },
       bindInput: target => bind(target, signal),
     })
     stage.enter(active)
   } catch {
-    if (!signal.aborted) el('#loading').textContent = '未能打开场景，可上下切换或刷新重试'
+    fail('未能打开场景，请重试')
   }
 }
+retry.onclick = () => void start()
 
 function link(item: Moment) {
   return '/?world=' + item.world + '&moment=' + item.id
@@ -77,6 +123,7 @@ function updateHeart() {
 }
 function show(item: Moment, push = true) {
   const previous = world
+  const changed = active !== item
   active = item
   world = worlds.find(w => w.id === item.world)!
   last.set(world.id, item)
@@ -102,13 +149,14 @@ function show(item: Moment, push = true) {
     arrow.title = next ? axis === 'world' ? worlds.find(w => w.id === next.world)!.name : next.title : '已到边界'
   }
   if (previous) {
+    if (previous !== world || active !== first) opening = false
     const vertical = previous !== world
     notice(vertical ? '世界 · ' + world.name : '此刻 · ' + item.title)
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!reducedMotion.matches) {
       el('#caption').animate([{ opacity: 0, transform: vertical ? 'translateY(15px)' : 'translateX(15px)' }, {}], 400)
     }
   }
-  if (previous !== world || !stage && !root.childElementCount) void start()
+  if (previous !== world || !session || changed && loading.dataset.state === 'revealing' && !loading.hidden) void start()
   else stage?.enter(item)
 }
 
@@ -122,7 +170,7 @@ function route() {
 }
 window.addEventListener('popstate', route)
 window.addEventListener('storage', updateHeart)
-window.addEventListener('pagehide', leave)
+window.addEventListener('pagehide', () => { opening = false; leave() })
 window.addEventListener('pageshow', e => { if (e.persisted) void start() })
 
 heart.onclick = () => {
@@ -189,3 +237,4 @@ form.onsubmit = e => {
 }
 
 route()
+document.body.dataset.mounted = ''

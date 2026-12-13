@@ -4,9 +4,10 @@ import type { Host, Moment, Stage } from '../platform/world'
 interface Visit { x: number, z: number, yaw: number, pitch: number, lit: boolean }
 const memory = new Map<string, Visit>()
 
-export function mount({ root, signal, ready }: Host): Stage {
+export function mount({ root, signal, ready, fail }: Host): Stage {
   const renderer = new T.WebGLRenderer({ antialias: true })
   const canvas = renderer.domElement
+  canvas.addEventListener('webglcontextlost', () => fail('场景画面中断，请重试'), { signal })
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(64, 1, .08, 160)
   const action = document.createElement('button')
@@ -149,6 +150,7 @@ export function mount({ root, signal, ready }: Host): Stage {
   const key = (name: string) => Number(keys.has('Key' + name))
   const change = new T.Vector2(), origin = new T.Vector2()
   let previous = 0
+  let hasDrawn = false
   renderer.setAnimationLoop(time => {
     const dt = Math.min(.06, (time - previous) / 1000)
     previous = time
@@ -176,6 +178,10 @@ export function mount({ root, signal, ready }: Host): Stage {
     lamp.intensity = state.lit ? 9 : 0
     paints.get(0xf2edce)!.emissiveIntensity = state.lit ? 2.8 : 0
     renderer.render(scene, camera)
+    if (!hasDrawn) {
+      hasDrawn = true
+      requestAnimationFrame(() => ready())
+    }
   })
   return {
     enter(moment) {
@@ -201,7 +207,6 @@ export function mount({ root, signal, ready }: Host): Stage {
       sky.intensity = night ? .4 : 1.6
       scene.background = new T.Color(nordic ? flakes.visible ? 0x839cb6 : 0x8cc8ef : night ? 0x131831 : 0xffaa83)
       scene.fog = new T.FogExp2(scene.background, flakes.visible ? .05 : .018)
-      ready()
     },
     dispose() {
       save()
