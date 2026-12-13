@@ -3,6 +3,7 @@ import { buildArchitecture } from './architecture';
 import { ClassroomAudio } from './audio';
 import { loadCharacterPrototypes } from './characterRoster';
 import { buildClassroomPeople } from './classmates';
+import { buildCampusCrowd } from './crowd';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls } from './controls';
 import { buildDoors } from './doors';
@@ -108,6 +109,7 @@ async function boot(): Promise<void> {
   furn.dynamicGroup.add(people.group);
   const doorsBuild = buildDoors(textures);
   const ext = buildExterior(textures);
+  const campusCrowd = buildCampusCrowd(characterPrototypes);
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
   const staticWorld = new T.Group();
@@ -125,7 +127,7 @@ async function boot(): Promise<void> {
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
-  scene.add(shell, batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
+  scene.add(shell, batchedWorld, furn.dynamicGroup, campusCrowd.group, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
   const stormWeather = createStormWeather(scene);
   setProgress(70);
 
@@ -509,6 +511,7 @@ async function boot(): Promise<void> {
 
     for (const move of furn.motions) move(elapsed);
     people.update(elapsed, lightState.nightWeight, false);
+    campusCrowd.update(dt, elapsed, lightState.nightWeight, lightState.stormWeight);
 
     // Live wall clock hands synced with 60x world time
     const simSec = worldClock.minutes * 60;

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildArchitecture } from '../../classroom/architecture'
 import { buildClassroomPeople } from '../../classroom/classmates'
+import { buildCampusCrowd } from '../../classroom/crowd'
 import { buildFurniture } from '../../classroom/furniture'
 import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
@@ -117,12 +118,13 @@ async function create(): Promise<School> {
   desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
   const campus = buildExterior(materials)
+  const campusCrowd = buildCampusCrowd(characterPrototypes)
   const rainUniform = { value: 0 }
   const lake = lakeSurface(materials, campus.foliageUniforms.time,
     campus.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 }, rainUniform)
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
-    interior, desks.dynamicGroup, group, campus.skyMesh, lake)
+    interior, desks.dynamicGroup, campusCrowd.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
   scene.add(sash)
@@ -492,6 +494,7 @@ async function create(): Promise<School> {
     }
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
+    campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength)
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
     lake.visible = Math.hypot(x + 34, z + 100) < 185 && (z < -20 || x < -9 || (!!opening && x > 14))
