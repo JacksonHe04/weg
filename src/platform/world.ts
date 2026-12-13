@@ -1,3 +1,5 @@
+export type TimelineMode = 'present' | 'moment'
+
 export interface Moment {
   id: string
   world: string
@@ -5,11 +7,34 @@ export interface Moment {
   creator: string
   entry: string
   behavior: string
+  date?: string
+}
+
+export interface MovementModes {
+  fly: boolean
+  boost: boolean
+  seated: boolean
+  muted: boolean
+}
+
+export interface ClockMeta {
+  date?: string
+  shortDate?: string
+  timeline?: TimelineMode
 }
 
 export interface Stage {
-  enter(moment: Moment): void
+  enter(moment: Moment, options?: { timeline?: TimelineMode }): void
   dispose(): void
+  setFlyMode?(on: boolean): void
+  getFlyMode?(): boolean
+  setBoostMode?(on: boolean): void
+  getBoostMode?(): boolean
+  getMovementModes?(): MovementModes
+  onMovementModeChange?(cb: (state: MovementModes) => void): () => void
+  sitDown?(): void
+  standUp?(): void
+  toggleMute?(): boolean
 }
 
 export interface LoadProgress {
@@ -20,10 +45,13 @@ export interface LoadProgress {
 export interface HostHud {
   minimapMount: HTMLElement
   modalMount: HTMLElement
-  setClock(formatted: string, phase: string, onCycle?: () => void): void
+  setClock(formatted: string, phase: string, onCycle?: () => void, meta?: ClockMeta): void
   clearClock(): void
   setHasMinimap(active: boolean): void
   setMapModalOpen(open: boolean): void
+  setControlsReady?(ready: boolean): void
+  setMovementModes?(state: MovementModes): void
+  setTimeline?(timeline: TimelineMode, onReturnPresent?: () => void): void
 }
 
 export interface Host {

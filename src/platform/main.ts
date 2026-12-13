@@ -2,18 +2,30 @@ import css from './style.css?inline'
 import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
 import { find, first, inWorld, isLocal, liked, publish, toggle } from '../moments'
+import { Bird, ChevronUp, CornerUpRight, Ellipsis, Volume2, VolumeX, Zap, renderIcon } from './icons'
 import { navigation, type Move } from './input'
-import type { HostHud, Moment, Stage, World } from './world'
+import type { ClockMeta, HostHud, Moment, MovementModes, Stage, TimelineMode, World } from './world'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const root = el('#stage')
 const dialog = el<HTMLDialogElement>('dialog')
 const heart = el('#heart')
+const menu = el<HTMLButtonElement>('#menu')
 const minimapMount = el('#hud-minimap')
 const modalMount = el('#hud-modal')
+const hudToolbar = el('#hud-toolbar')
+const returnPresentBtn = el<HTMLButtonElement>('#btn-return-present')
+const returnPresentIcon = returnPresentBtn.querySelector<HTMLElement>('.hud-btn-icon')!
+const postureBtn = el<HTMLButtonElement>('#btn-posture')
+const flyBtn = el<HTMLButtonElement>('#btn-fly')
+const boostBtn = el<HTMLButtonElement>('#btn-boost')
+const muteBtn = el<HTMLButtonElement>('#btn-mute')
 const worldClock = el<HTMLButtonElement>('#world-clock')
+const clockDateFull = worldClock.querySelector<HTMLElement>('.weg-clock-date-full')!
+const clockDateShort = worldClock.querySelector<HTMLElement>('.weg-clock-date-short')!
 const clockDigits = worldClock.querySelector<HTMLElement>('.weg-clock-digits')!
 const clockPhase = worldClock.querySelector<HTMLElement>('.weg-clock-phase')!
+const toast = el<HTMLOutputElement>('output')
 const loading = el('#loading')
 const loadingLabel = el('#loading-label')
 const loadingMoment = el('#loading-moment')
@@ -23,39 +35,150 @@ const loadingAudio = el<HTMLButtonElement>('#loading-audio')
 const retry = el<HTMLButtonElement>('#retry')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const arrows = document.querySelectorAll<HTMLButtonElement>('nav [data-axis]')
-const last = new Map<string, Moment>()
-const initialRoute = new URLSearchParams(location.search)
-let opening = !initialRoute.has('world') && !initialRoute.has('moment')
-let active: Moment
-let world: World
+
+// Always play the overview opening camera on initial page load / reload;
+// only skip it during subsequent in-session timeline switches.
+let opening = true
+let timeline: TimelineMode = 'present'
+let active: Moment = first
+let world: World = worlds[0]
+let mountedOnce = false
 let stage: Stage | undefined
+let unsubModes: (() => void) | undefined
 let session: AbortController | undefined
 let fade: Animation | undefined
 let deadline = 0
-let timer = 0
+let toastTimer = 0
+let toastHideTimer = 0
+let lastToastMessage = ''
+let lastToastAt = 0
 let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
+let customReturnPresent: (() => void) | undefined
+let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false }
+
+renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
+renderIcon(flyBtn, Bird, 18, 1.85)
+renderIcon(boostBtn, Zap, 18, 1.85)
+renderIcon(muteBtn, Volume2, 18, 1.85)
+renderIcon(menu, Ellipsis, 19, 2)
+
+function formatTodayDate() {
+  const now = new Date()
+  return `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
+}
+
+function applyTimelineUI(nextTimeline: TimelineMode) {
+  document.body.dataset.timeline = nextTimeline
+  worldClock.dataset.timeline = nextTimeline
+  returnPresentBtn.hidden = nextTimeline !== 'moment'
+  worldClock.title = nextTimeline === 'moment'
+    ? '过去此刻的日期与时间（60× 流速）· 点击或按 T 切换时段'
+    : '现实世界的日期与时间（60× 流速）· 点击或按 T 切换时段'
+}
+
+function applyMovementModes(next: MovementModes) {
+  const prevMuted = modes.muted
+  modes = { ...next }
+  postureBtn.textContent = modes.seated ? '起身' : '回座'
+  postureBtn.title = modes.seated ? '起身自由走动（WASD / F）' : '回到 602 座位（F）'
+  postureBtn.setAttribute('aria-label', modes.seated ? '起身' : '回到座位')
+  postureBtn.setAttribute('aria-pressed', String(!modes.seated))
+
+  flyBtn.setAttribute('aria-pressed', String(modes.fly))
+  flyBtn.title = modes.fly ? '关闭飞行模式' : '飞行模式（自由升降取景）'
+  flyBtn.setAttribute('aria-label', modes.fly ? '飞行模式已开启，点击关闭' : '开启飞行模式')
+
+  boostBtn.setAttribute('aria-pressed', String(modes.boost))
+  boostBtn.title = modes.boost ? '关闭加速模式' : '加速模式（高速移动）'
+  boostBtn.setAttribute('aria-label', modes.boost ? '加速模式已开启，点击关闭' : '开启加速模式')
+
+  muteBtn.setAttribute('aria-pressed', String(modes.muted))
+  muteBtn.title = modes.muted ? '取消静音（M）' : '静音（M）'
+  muteBtn.setAttribute('aria-label', modes.muted ? '已静音，点击开启声音' : '声音已开启，点击静音')
+  if (prevMuted !== modes.muted) {
+    renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
+  }
+}
 
 worldClock.onclick = () => clockCycle?.()
+
+returnPresentBtn.onclick = () => {
+  if (customReturnPresent) {
+    customReturnPresent()
+    return
+  }
+  showPresent(world)
+}
+
+postureBtn.onclick = () => {
+  if (!stage) return
+  if (modes.seated) stage.standUp?.()
+  else stage.sitDown?.()
+  const updated = stage.getMovementModes?.()
+  if (updated) applyMovementModes(updated)
+}
+
+flyBtn.onclick = () => {
+  if (!stage?.setFlyMode) return
+  const next = !modes.fly
+  stage.setFlyMode(next)
+  const updated = stage.getMovementModes?.()
+  applyMovementModes(updated ?? { ...modes, fly: next })
+  notice(next ? '飞行模式 · Space/E 上升 · Q/C 下降' : '已关闭飞行模式')
+}
+
+boostBtn.onclick = () => {
+  if (!stage?.setBoostMode) return
+  const next = !modes.boost
+  stage.setBoostMode(next)
+  const updated = stage.getMovementModes?.()
+  applyMovementModes(updated ?? { ...modes, boost: next })
+  notice(next ? '加速模式已开启' : '已关闭加速模式')
+}
+
+muteBtn.onclick = () => {
+  if (!stage?.toggleMute) return
+  const muted = stage.toggleMute()
+  const updated = stage.getMovementModes?.()
+  applyMovementModes(updated ?? { ...modes, muted })
+}
 
 const hud: HostHud = {
   minimapMount,
   modalMount,
-  setClock(formatted, phase, onCycle) {
+  setClock(formatted, phase, onCycle, meta?: ClockMeta) {
     worldClock.hidden = false
+    const effectiveTimeline = meta?.timeline ?? timeline
+    const dateFull = meta?.date ?? (effectiveTimeline === 'moment' ? active.date ?? formatTodayDate() : formatTodayDate())
+    const dateShort = meta?.shortDate ?? (dateFull.length === 10 ? dateFull.slice(2) : dateFull)
+    if (clockDateFull.textContent !== dateFull) clockDateFull.textContent = dateFull
+    if (clockDateShort.textContent !== dateShort) clockDateShort.textContent = dateShort
     if (clockDigits.textContent !== formatted) clockDigits.textContent = formatted
     if (clockPhase.textContent !== phase) clockPhase.textContent = phase
     if (worldClock.dataset.phase !== phase) worldClock.dataset.phase = phase
+    if (worldClock.dataset.timeline !== effectiveTimeline) applyTimelineUI(effectiveTimeline)
     if (onCycle) clockCycle = onCycle
   },
   clearClock() {
     worldClock.hidden = true
     clockCycle = undefined
   },
-  setHasMinimap(active) {
-    minimapMount.hidden = !active
-    document.body.classList.toggle('has-minimap', active)
+  setHasMinimap(activeMap) {
+    minimapMount.hidden = !activeMap
+    document.body.classList.toggle('has-minimap', activeMap)
+    hudToolbar.hidden = !activeMap
+  },
+  setControlsReady(ready) {
+    hudToolbar.hidden = !ready
+  },
+  setMovementModes(state) {
+    applyMovementModes(state)
+  },
+  setTimeline(nextTimeline, onReturnPresent) {
+    customReturnPresent = onReturnPresent
+    applyTimelineUI(nextTimeline)
   },
   setMapModalOpen(open) {
     mapModalOpen = open
@@ -83,35 +206,77 @@ loadingAudio.onclick = () => {
 }
 
 const style = document.createElement('style')
-style.textContent = css + '\n' + mapCss
+style.textContent = mapCss + '\n' + css
 document.head.append(style)
 
 function notice(message: string) {
-  const toast = el('output')
+  const now = performance.now()
+  if (message === lastToastMessage && toast.classList.contains('visible') && now - lastToastAt < 650) {
+    clearTimeout(toastTimer)
+    clearTimeout(toastHideTimer)
+    toastTimer = window.setTimeout(hideToast, 2100)
+    return
+  }
+  lastToastMessage = message
+  lastToastAt = now
+  clearTimeout(toastTimer)
+  clearTimeout(toastHideTimer)
   toast.textContent = message
-  clearTimeout(timer)
-  timer = window.setTimeout(() => toast.textContent = '', 2300)
+  toast.classList.add('visible')
+  toastTimer = window.setTimeout(hideToast, 2100)
 }
 
-function adjacent(axis: string, step: number) {
-  if (axis === 'world') {
-    const next = worlds[worlds.indexOf(world) + step]
-    return next && (last.get(next.id) ?? inWorld(next.id)[0])
+function hideToast() {
+  toast.classList.remove('visible')
+  toastHideTimer = window.setTimeout(() => {
+    if (!toast.classList.contains('visible')) {
+      toast.textContent = ''
+      lastToastMessage = ''
+    }
+  }, 240)
+}
+
+// Chronological timeline rail for the current world:
+// [oldest past moment, ..., newest past moment, present (rightmost)]
+function pastRail(worldId: string): Moment[] {
+  return [...inWorld(worldId)].reverse()
+}
+
+type RailStop = { timeline: 'present' } | { timeline: 'moment'; moment: Moment }
+
+function adjacentTimeline(step: number): RailStop | undefined {
+  const rail = pastRail(world.id)
+  if (timeline === 'present') {
+    if (step < 0 && rail.length > 0) return { timeline: 'moment', moment: rail[rail.length - 1] }
+    return undefined
   }
-  const items = inWorld(world.id)
-  return items[items.indexOf(active) + step]
+  const idx = rail.indexOf(active)
+  if (idx < 0) return step > 0 ? { timeline: 'present' } : undefined
+  const nextIdx = idx + step
+  if (nextIdx === rail.length) return { timeline: 'present' }
+  if (nextIdx >= 0 && nextIdx < rail.length) return { timeline: 'moment', moment: rail[nextIdx] }
+  return undefined
 }
 
 const move: Move = (axis, step) => {
-  const item = adjacent(axis, step)
-  if (item) show(item)
-  else notice('已是' + (step < 0 ? '第一个' : '最后一个') + (axis === 'world' ? '世界' : '此刻'))
+  if (axis === 'world') {
+    notice('没有新的世界')
+    return
+  }
+  const stop = adjacentTimeline(step)
+  if (!stop) {
+    notice(step > 0 ? '已在最新的现实世界' : '已是最早的此刻')
+    return
+  }
+  if (stop.timeline === 'present') showPresent(world)
+  else showMoment(stop.moment)
 }
+
 const bind = navigation(move, el('nav'), () => dialog.open || mapModalOpen, () => !loading.hidden)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset
-  arrow.innerHTML = '<svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>'
+  renderIcon(arrow, ChevronUp, 24, 1.7)
   arrow.onclick = () => move(axis as Parameters<Move>[0], Number(step))
 }
 
@@ -122,15 +287,21 @@ function leave(preservePreload = false) {
   fade?.cancel()
   fade = undefined
   releaseLoadingAudio()
+  unsubModes?.()
+  unsubModes = undefined
   stage?.dispose()
   stage = undefined
+  customReturnPresent = undefined
   hud.clearClock()
   hud.setHasMinimap(false)
+  hud.setControlsReady?.(false)
   hud.setMapModalOpen(false)
+  applyMovementModes({ fly: false, boost: false, seated: true, muted: false })
   minimapMount.replaceChildren()
   modalMount.replaceChildren()
   if (!preservePreload) root.replaceChildren()
 }
+
 async function start() {
   const target = world
   leave(!session && target.id === 'school' && !!root.querySelector('[data-preload]'))
@@ -139,7 +310,7 @@ async function start() {
   loading.hidden = false
   loading.dataset.state = 'loading'
   loading.dataset.picture = 'waiting'
-  loadingLabel.textContent = target.id === 'school' ? '正在进入 602 教室' : '正在进入' + target.name
+  loadingLabel.textContent = target.id === 'school' ? '正在进入青阳中学' : '正在进入' + target.name
   sceneProgress.removeAttribute('value')
   pictureProgress.value = 0
   loadingAudio.hidden = !opening || !window.AudioContext
@@ -192,75 +363,156 @@ async function start() {
       },
       bindInput: target => bind(target, signal),
     })
-    stage.enter(active)
+    unsubModes = stage.onMovementModeChange?.(applyMovementModes)
+    const initialModes = stage.getMovementModes?.()
+    if (initialModes) applyMovementModes(initialModes)
+    stage.enter(active, { timeline })
   } catch {
     fail('未能打开场景，请重试')
   }
 }
 retry.onclick = () => void start()
 
-function link(item: Moment) {
-  return '/?world=' + item.world + '&moment=' + item.id
+function linkForCurrent() {
+  return timeline === 'present'
+    ? '/?world=' + world.id
+    : '/?world=' + active.world + '&moment=' + active.id
 }
+
 function updateHeart() {
-  heart.setAttribute('aria-pressed', String(liked(active)))
+  heart.hidden = timeline !== 'moment'
+  if (timeline === 'moment') {
+    heart.setAttribute('aria-pressed', String(liked(active)))
+  }
 }
-function show(item: Moment, push = true) {
-  const previous = world
-  const changed = active !== item
-  active = item
-  world = worlds.find(w => w.id === item.world)!
-  last.set(world.id, item)
-  if (push) history.pushState(null, '', link(item))
-  else history.replaceState(null, '', link(item))
-  el<HTMLAnchorElement>('#about').href = '/about/?moment=' + item.id
-  document.title = item.title + ' · ' + world.name + ' · 无限月读'
-  el('#world').textContent = world.name
-  loadingMoment.hidden = false
-  loadingMoment.textContent = world.name + ' · ' + (item === first ? '体育课后' : item.title)
-  if (item !== first) loadingAudio.hidden = true
-  const items = inWorld(item.world)
-  el('#meta').textContent = (world.prototype ? '轻量原型 · ' : '') +
-    (isLocal(item) ? '本机作品 · ' : '') + item.creator + '　/　' + (items.indexOf(item) + 1) + ' of ' + items.length
-  el('h1').textContent = item.title
-  el('#dots').replaceChildren(...items.map(m => {
-    const dot = document.createElement('i')
-    if (m === item) dot.className = 'current'
-    return dot
-  }))
-  updateHeart()
+
+function updateArrows() {
   for (const arrow of arrows) {
     const { axis, step } = arrow.dataset
-    const next = adjacent(axis!, Number(step))
+    if (axis === 'world') {
+      arrow.setAttribute('aria-disabled', 'true')
+      arrow.title = '没有新的世界'
+      continue
+    }
+    const next = adjacentTimeline(Number(step))
     arrow.setAttribute('aria-disabled', String(!next))
-    arrow.title = next ? axis === 'world' ? worlds.find(w => w.id === next.world)!.name : next.title : '已到边界'
-  }
-  if (previous) {
-    if (previous !== world || active !== first) opening = false
-    const vertical = previous !== world
-    notice(vertical ? '世界 · ' + world.name : '此刻 · ' + item.title)
-    if (!reducedMotion.matches) {
-      el('#caption').animate([{ opacity: 0, transform: vertical ? 'translateY(15px)' : 'translateX(15px)' }, {}], 400)
+    if (!next) {
+      arrow.title = Number(step) > 0 ? '已在最新的现实世界' : '已是最早的此刻'
+    } else if (next.timeline === 'present') {
+      arrow.title = '回到现在 · ' + world.name
+    } else {
+      arrow.title = (next.moment.date ? next.moment.date + ' · ' : '') + next.moment.title
     }
   }
-  if (previous !== world || !session || changed && loading.dataset.state === 'revealing' && !loading.hidden) void start()
-  else stage?.enter(item)
+}
+
+function updateCaption() {
+  const rail = pastRail(world.id)
+  if (timeline === 'present') {
+    el('#meta').textContent = '现实世界'
+    el('h1').textContent = world.name
+  } else {
+    const idx = rail.indexOf(active)
+    const prefix = [active.date, isLocal(active) ? '本机记忆' : undefined, active.creator].filter(Boolean).join(' · ')
+    const counter = rail.length > 1 && idx >= 0 ? '　/　' + (idx + 1) + ' of ' + rail.length : ''
+    el('#meta').textContent = prefix + counter
+    el('h1').textContent = active.title
+  }
+  const dots = rail.map(m => {
+    const dot = document.createElement('i')
+    if (timeline === 'moment' && m === active) dot.className = 'current'
+    return dot
+  })
+  const liveDot = document.createElement('i')
+  liveDot.className = timeline === 'present' ? 'live current' : 'live'
+  dots.push(liveDot)
+  el('#dots').replaceChildren(...dots)
+}
+
+function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Moment, push: boolean) {
+  const hadSession = mountedOnce
+  const previousWorld = world
+  const previousTimeline = timeline
+  const previousActive = active
+  const changed = !hadSession || previousWorld !== nextWorld || previousTimeline !== nextTimeline || previousActive !== nextMoment
+
+  mountedOnce = true
+  world = nextWorld
+  timeline = nextTimeline
+  active = nextMoment
+
+  if (push) history.pushState(null, '', linkForCurrent())
+  else history.replaceState(null, '', linkForCurrent())
+
+  el<HTMLAnchorElement>('#about').href = timeline === 'moment' ? '/about/?moment=' + active.id : '/about/'
+  document.title = timeline === 'present'
+    ? world.name + ' · 无限月读'
+    : active.title + ' · ' + world.name + ' · 无限月读'
+  el('#world').textContent = world.name
+  loadingMoment.hidden = false
+  loadingMoment.textContent = timeline === 'present'
+    ? world.name + ' · 现实世界'
+    : (active.date ? active.date + ' · ' : world.name + ' · ') + active.title
+
+  applyTimelineUI(timeline)
+  updateCaption()
+  updateHeart()
+  updateArrows()
+
+  if (hadSession && changed) {
+    opening = false
+    if (timeline === 'present') {
+      notice('已回到现在 · ' + world.name)
+    } else {
+      notice((active.date ? active.date + ' · ' : '过去此刻 · ') + active.title)
+    }
+    if (!reducedMotion.matches) {
+      el('#caption').animate([{ opacity: 0, transform: 'translateX(15px)' }, {}], 400)
+    }
+  }
+
+  if (!session || previousWorld !== world || (changed && loading.dataset.state === 'revealing' && !loading.hidden)) {
+    void start()
+  } else if (changed) {
+    stage?.enter(active, { timeline })
+  }
+}
+
+function showPresent(targetWorld: World, push = true) {
+  const defaultMoment = inWorld(targetWorld.id)[0] ?? first
+  renderView(targetWorld, 'present', defaultMoment, push)
+}
+
+function showMoment(item: Moment, push = true) {
+  const targetWorld = worlds.find(w => w.id === item.world) ?? worlds[0]
+  renderView(targetWorld, 'moment', item, push)
 }
 
 function route() {
   dialog.close()
   const params = new URLSearchParams(location.search)
   const id = params.get('moment')
-  const target = id && find(id)
-  show(target || inWorld(params.get('world') ?? '')[0] || first, false)
-  if (id && !target) notice('未找到此刻，本机作品只在原浏览器可用')
+  if (id) {
+    const target = find(id)
+    if (target) {
+      showMoment(target, false)
+      return
+    }
+    showPresent(worlds[0], false)
+    notice('未找到该此刻，已回到现实世界')
+    return
+  }
+  const requestedWorld = worlds.find(w => w.id === params.get('world')) ?? worlds[0]
+  showPresent(requestedWorld, false)
 }
+
 window.addEventListener('popstate', route)
 window.addEventListener('storage', updateHeart)
 window.addEventListener('pagehide', () => { opening = false; leave() })
 window.addEventListener('pageshow', e => { if (e.persisted) void start() })
 
 heart.onclick = () => {
+  if (timeline !== 'moment') return
   try {
     toggle(active)
     updateHeart()
@@ -279,26 +531,45 @@ function options() {
   }
 }
 target.onchange = options
-el('#menu').onclick = () => {
+
+menu.onclick = () => {
   form.hidden = true
   el('#library').hidden = false
-  el('#share').textContent = isLocal(active) ? '复制本机链接' : '复制此刻链接'
-  el('#list').replaceChildren(...worlds.flatMap(w => inWorld(w.id).map(m => {
+  el('#share').textContent = timeline === 'present'
+    ? '复制现实世界链接'
+    : isLocal(active) ? '复制本机链接' : '复制此刻链接'
+
+  const presentButton = document.createElement('button')
+  presentButton.textContent = '● ' + world.name + ' · 现实世界（现在）'
+  presentButton.setAttribute('aria-current', String(timeline === 'present'))
+  presentButton.onclick = () => {
+    dialog.close()
+    if (timeline !== 'present') showPresent(world)
+  }
+
+  const momentButtons = worlds.flatMap(w => inWorld(w.id).map(m => {
     const button = document.createElement('button')
-    button.textContent = (liked(m) ? '♥ ' : '') + w.name + ' · ' + m.title
-    button.setAttribute('aria-current', String(active === m))
-    button.onclick = () => { dialog.close(); if (active !== m) show(m) }
+    const dateLabel = m.date ? m.date + ' · ' : ''
+    button.textContent = (liked(m) ? '♥ ' : '') + dateLabel + m.title
+    button.setAttribute('aria-current', String(timeline === 'moment' && active === m))
+    button.onclick = () => {
+      dialog.close()
+      if (timeline !== 'moment' || active !== m) showMoment(m)
+    }
     return button
-  })))
+  }))
+
+  el('#list').replaceChildren(presentButton, ...momentButtons)
   dialog.showModal()
 }
+
 el('#close').onclick = () => dialog.close()
 el('#share').onclick = async () => {
-  const url = location.origin + link(active)
+  const url = location.origin + linkForCurrent()
   try {
     await navigator.clipboard.writeText(url)
     dialog.close()
-    notice(isLocal(active) ? '已复制，仅此浏览器可打开' : '已复制此刻链接')
+    notice(timeline === 'moment' && isLocal(active) ? '已复制，仅此浏览器可打开' : '已复制链接')
   } catch { el('#share').textContent = url }
 }
 el('#add').onclick = () => {
@@ -318,7 +589,7 @@ form.onsubmit = e => {
       world: target.value, entry: select('entry').value, behavior: select('behavior').value,
     })
     dialog.close()
-    show(item)
+    showMoment(item)
     notice('已发布到本机 · ' + world.name)
   } catch { el('#error').textContent = '请填写有效内容，并允许浏览器保存' }
 }

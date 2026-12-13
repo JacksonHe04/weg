@@ -70,31 +70,49 @@
     <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M17 2a14 14 0 0 0 0 28A12 15 0 0 1 17 2Z" fill="currentColor"/></svg>
     无限月读 <i></i> <span id="world"></span>
   </header>
-  <button id="world-clock" class="weg-clock" type="button" hidden title="当前时间（60× 流速）· 点击或按 T 切换时段" aria-label="校园 24 小时时间">
-    <span class="weg-clock-dot" aria-hidden="true"></span>
-    <span class="weg-clock-digits">--:--</span>
-    <span class="weg-clock-phase"></span>
-  </button>
-  <button id="menu" aria-label="更多" title="更多">•••</button>
+  <div id="hud-topbar" class="hud-topbar">
+    <div id="hud-toolbar" class="hud-toolbar" hidden>
+      <button id="btn-return-present" class="hud-pill hud-return-btn" type="button" hidden title="回到最新的现实世界" aria-label="回到现在">
+        <span class="hud-btn-icon" aria-hidden="true"></span>
+        <span>回到现在</span>
+      </button>
+      <button id="btn-posture" class="hud-pill" type="button" title="起身自由走动（WASD / F）" aria-label="起身或回座">起身</button>
+      <button id="btn-fly" class="hud-icon-btn" type="button" title="飞行模式（自由升降取景）" aria-label="飞行模式" aria-pressed="false"></button>
+      <button id="btn-boost" class="hud-icon-btn" type="button" title="加速模式（高速移动）" aria-label="加速模式" aria-pressed="false"></button>
+      <button id="btn-mute" class="hud-icon-btn" type="button" title="静音（M）" aria-label="声音开关" aria-pressed="false"></button>
+    </div>
+    <div class="hud-topbar-primary">
+      <button id="world-clock" class="weg-clock" type="button" hidden data-timeline="present" title="当前日期与时间（60× 流速）· 点击或按 T 切换时段" aria-label="校园日期与 24 小时时间">
+        <span class="weg-clock-dot" aria-hidden="true"></span>
+        <span class="weg-clock-date">
+          <span class="weg-clock-date-full"></span>
+          <span class="weg-clock-date-short"></span>
+        </span>
+        <span class="weg-clock-digits">--:--</span>
+        <span class="weg-clock-phase"></span>
+      </button>
+      <button id="menu" type="button" aria-label="更多" title="更多"></button>
+    </div>
+  </div>
   <section id="caption">
     <small id="meta"></small>
     <h1></h1>
     <div id="dots"></div>
   </section>
-  <nav aria-label="切换区，上下换世界，左右换此刻">
-    <button data-axis="world" data-step="-1" aria-label="上个世界"></button>
+  <nav aria-label="切换区，左右换此刻，上下暂无新世界">
+    <button data-axis="world" data-step="-1" aria-label="上个世界（没有新的世界）" aria-disabled="true" title="没有新的世界"></button>
     <button data-axis="moment" data-step="-1" aria-label="上个此刻"></button>
     <button id="heart" title="喜欢并收藏到本机" aria-label="喜欢并收藏" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5A5.5 5.5 0 0 1 12 5a5.5 5.5 0 0 1 10 3.5C22 15 12 21 12 21Z"/></svg>
     </button>
     <button data-axis="moment" data-step="1" aria-label="下个此刻"></button>
-    <button data-axis="world" data-step="1" aria-label="下个世界"></button>
+    <button data-axis="world" data-step="1" aria-label="下个世界（没有新的世界）" aria-disabled="true" title="没有新的世界"></button>
   </nav>
   <div id="loading" data-state="boot" data-picture="waiting">
     <div class="loading-window" aria-hidden="true"></div>
     <div class="loading-copy">
-      <p id="loading-moment">青阳中学 · 体育课后</p>
-      <p id="loading-label" role="status">正在进入 602 教室</p>
+      <p id="loading-moment">青阳中学 · 现实世界</p>
+      <p id="loading-label" role="status">正在进入青阳中学</p>
       <div class="loading-progress">
         <label>场景素材 <progress id="loading-scene" max="1" aria-label="场景素材"></progress></label>
         <label>首帧画面 <progress id="loading-picture" max="1" value="0" aria-label="首帧画面"></progress></label>
@@ -112,21 +130,17 @@
       const retry = document.getElementById('retry');
       const params = new URLSearchParams(location.search);
       const moment = params.get('moment');
-      const school = moment ? ['after-pe', 'next-question', 'lights-out'].includes(moment) :
-        !params.has('world') || params.get('world') === 'school';
-      if (school) {
-        const frame = document.createElement('iframe');
-        frame.title = '青阳中学 · 602';
-        frame.src = '/school/';
-        frame.setAttribute('data-preload', '');
-        document.getElementById('stage').append(frame);
-      }
-      if (moment === 'next-question' || moment === 'lights-out') {
-        document.getElementById('loading-moment').textContent = moment === 'lights-out' ? '青阳中学 · 晚自习' : '青阳中学 · 课堂上';
-      } else if ((moment && moment !== 'after-pe') ||
-          (!moment && params.has('world') && params.get('world') !== 'school')) {
-        label.textContent = '正在加载场景';
-        document.getElementById('loading-moment').hidden = true;
+      const frame = document.createElement('iframe');
+      frame.title = '青阳中学 · 602';
+      frame.src = '/school/';
+      frame.setAttribute('data-preload', '');
+      document.getElementById('stage').append(frame);
+      if (moment === 'after-pe') {
+        document.getElementById('loading-moment').textContent = '2022.06.05 · 体育课结束';
+      } else if (moment === 'next-question') {
+        document.getElementById('loading-moment').textContent = '2022.06.04 · 课堂上';
+      } else if (moment === 'lights-out') {
+        document.getElementById('loading-moment').textContent = '2022.05.28 · 晚自习停电';
       }
       const fail = () => {
         if (loading.dataset.state !== 'boot') return;
@@ -151,7 +165,7 @@
     <div id="library">
       <h2>此刻</h2>
       <div id="list"></div>
-      <p>拖动画面环顾，WASD 或左侧摇杆移动。靠近物件后点击提示或按 E，按 Esc 退出鼠标锁定。点四边箭头、按方向键、滚动或在箭头处滑动。上下换世界，左右换此刻。</p>
+      <p>拖动画面环顾，WASD 或左侧摇杆移动。靠近物件后点击提示或按 E，按 Esc 退出鼠标锁定。点左右箭头或按左右方向键在过去此刻与现实世界间穿行。</p>
       <button id="share">复制此刻链接</button>
       <button id="add">＋ 发布到已有世界</button>
       <p>体验原型 · 收藏与发布只存于本机浏览器。</p>

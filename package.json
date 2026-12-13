@@ -25,6 +25,7 @@
   },
   "packageManager": "pnpm@12.6.0",
   "dependencies": {
+    "lucide": "^1.91.0",
     "three": "^0.187.0"
   },
   "files": [
