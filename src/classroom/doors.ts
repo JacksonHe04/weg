@@ -34,11 +34,11 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
 
   const frameMat = makePaint(0xaa825b, 0.52, 0.04);
   const doorWoodMat = new T.MeshPhysicalMaterial({
-    color: 0xf4d6ac,
-    map: tex.deskWood.map,
-    normalMap: tex.deskWood.normalMap,
+    color: 0xf4d7b9,
+    map: tex.doorWood.map,
+    normalMap: tex.doorWood.normalMap,
     normalScale: new T.Vector2(0.38, 0.38),
-    roughnessMap: tex.deskWood.roughnessMap,
+    roughnessMap: tex.doorWood.roughnessMap,
     roughness: 0.48,
     metalness: 0.02,
     clearcoat: 0.25,
@@ -46,7 +46,7 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
   });
   doorWoodMat.userData.finish = 'wood';
 
-  const panelTrimMat = makePaint(0xc2986d, 0.48, 0.05);
+  const panelTrimMat = makePaint(0x916842, 0.48, 0.05);
   const kickPlateMat = makePaint(0xa9b0b6, 0.3, 0.85);
   const handleSteelMat = makePaint(0xd0d6dc, 0.2, 0.9);
   const thresholdMat = makePaint(0x969ca2, 0.38, 0.72);
@@ -110,9 +110,24 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     const topRailH = leafH - winTop;
     const m4 = addBox(pivot, doorWoodMat, 0, winTop + topRailH * 0.5, cz, leafThick, topRailH, leafW - stileW * 2);
 
-    // Recessed molded panel on lower half (both sides)
-    addBox(pivot, panelTrimMat, leafThick * 0.5 + 0.005, 0.64, cz, 0.01, 0.86, leafW - 0.34);
-    addBox(pivot, panelTrimMat, -leafThick * 0.5 - 0.005, 0.64, cz, 0.01, 0.86, leafW - 0.34);
+    // Stepped joinery and a dark reveal against the rails.
+    const groove=makePaint(0x452712,.75);
+    for(const side of [-1,1]){
+      for(const y of [.478,.963]){
+        const h=y>.8?.352:.481;
+        const w=leafW-.321;
+        addBox(pivot,groove,side*.024,y,cz,.003,h+.038,w+.038);
+        addSlab(pivot,doorWoodMat,side*.027,y,cz,.009,h,w,.004);
+        for(const sign of [-1,1]){
+          addSlab(pivot,panelTrimMat,side*.028,y+sign*(h*.5+.012),cz,.016,.016,w+.039,.004);
+          addSlab(pivot,panelTrimMat,side*.028,y,cz+sign*(w*.5+.012),.016,h+.013,.016,.004);
+        }
+      }
+      for(const z of [cz-.391,cz+.391])for(const y of [.044,.172]){
+        addCylinder(pivot,handleSteelMat,side*.031,y,z,.005,.005,.004,8,0,0,Math.PI/2);
+      }
+      addCylinder(pivot,groove,side*.036,.935,leafDirZ*(leafW-.095),.011,.011,.005,12,0,0,Math.PI/2);
+    }
     // Brushed stainless kick plate at bottom
     addBox(pivot, kickPlateMat, leafThick * 0.5 + 0.004, 0.11, cz, 0.006, 0.2, leafW - 0.06);
     addBox(pivot, kickPlateMat, -leafThick * 0.5 - 0.004, 0.11, cz, 0.006, 0.2, leafW - 0.06);
@@ -124,6 +139,10 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     addBox(pivot, panelTrimMat, 0, lowerH + 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
     addBox(pivot, panelTrimMat, 0, winTop - 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
     addBox(pivot, panelTrimMat, 0, winY, cz, 0.026, winH, 0.022);
+    for(const side of [-1,1]){
+      addSlab(pivot,panelTrimMat,0,winY,cz+side*(winW*.5-.009),.057,winH,.02,.004);
+      addBox(pivot,groove,0,winY,cz+side*(winW*.5-.023),.018,winH-.055,.008);
+    }
     const glass = addBox(pivot, doorGlassMat, 0, winY, cz, 0.008, winH - 0.04, winW - 0.02);
     glass.castShadow = false;
     glass.receiveShadow = false;
