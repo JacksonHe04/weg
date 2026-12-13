@@ -1,5 +1,10 @@
 import * as T from 'three';
-import { ROOM } from './constants';
+import {
+  clearCharacterColliders,
+  registerCharacterCollider,
+  setCharacterColliderActive,
+} from './characterCollision';
+import { DESK_LAYOUT, ROOM } from './constants';
 import { rosterByRole } from './characterRoster';
 import { addBall, addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
 
@@ -189,6 +194,11 @@ interface PreparedPrototype {
   hairSlot: MergedSlot | null;
   shirtSlot: MergedSlot | null;
   pantsSlot: MergedSlot | null;
+  headLocalX: number;
+  headLocalZ: number;
+  headMinY: number;
+  headMaxY: number;
+  maxY: number;
 }
 
 function prepareStudentPrototype(id: string, scene: T.Group): PreparedPrototype {
@@ -273,7 +283,44 @@ function prepareStudentPrototype(id: string, scene: T.Group): PreparedPrototype 
     pantsSlot = { geo, mat };
   }
 
-  return { id, bodySlot, hairSlot, shirtSlot, pantsSlot };
+  // Compute accurate head & top-of-body local bounds for cylinder collision
+  const headBox = new T.Box3();
+  const bodyBox = new T.Box3();
+  const meshBox = new T.Box3();
+  for (const name of ['Hair', 'Eyes', 'Eyebrows', 'Glasses']) {
+    const m = byName.get(name);
+    if (m) {
+      m.geometry.computeBoundingBox();
+      if (m.geometry.boundingBox) {
+        meshBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrix);
+        headBox.union(meshBox);
+      }
+    }
+  }
+  for (const m of byName.values()) {
+    m.geometry.computeBoundingBox();
+    if (m.geometry.boundingBox) {
+      meshBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrix);
+      bodyBox.union(meshBox);
+    }
+  }
+  const headCenter = headBox.isEmpty() ? new T.Vector3(0, 1.08, -0.14) : headBox.getCenter(new T.Vector3());
+  const headMinY = headBox.isEmpty() ? 0.84 : Math.max(0.75, headBox.min.y);
+  const headMaxY = headBox.isEmpty() ? 1.28 : headBox.max.y;
+  const maxY = bodyBox.isEmpty() ? 1.28 : Math.max(1.2, bodyBox.max.y);
+
+  return {
+    id,
+    bodySlot,
+    hairSlot,
+    shirtSlot,
+    pantsSlot,
+    headLocalX: headCenter.x,
+    headLocalZ: headCenter.z,
+    headMinY,
+    headMaxY,
+    maxY,
+  };
 }
 
 /**
@@ -302,13 +349,19 @@ function buildPodiumTeacher(prototypes: Map<string, T.Group>): {
         obj.castShadow = !isHair;
         obj.receiveShadow = true;
         const mat = obj.material as T.MeshStandardMaterial;
-        if (mat && isHair) {
-          mat.alphaTest = 0.42;
-          mat.transparent = false;
-          mat.depthWrite = true;
-          mat.roughness = Math.max(mat.roughness, 0.74);
-          mat.metalness = 0.0;
-          mat.side = T.DoubleSide;
+        if (mat) {
+          if (isHair) {
+            mat.alphaTest = 0.42;
+            mat.transparent = false;
+            mat.depthWrite = true;
+            mat.roughness = Math.max(mat.roughness, 0.74);
+            mat.metalness = 0.0;
+            mat.side = T.DoubleSide;
+          } else {
+            // Ensure head/skin/eyes/outfit meshes stay strictly opaque with solid depth writes
+            mat.transparent = false;
+            mat.depthWrite = true;
+          }
         }
       }
     });
@@ -479,6 +532,14 @@ export function buildClassroomPeople(
   const group = new T.Group();
   group.name = 'classroom-people';
 
+  // Reset classroom character colliders cleanly on rebuild (preserving campus walkers)
+  clearCharacterColliders('seated');
+  clearCharacterColliders('teacher');
+
+  const playerSeatRow = DESK_LAYOUT.playerRowIdx;
+  const playerSeatCol = DESK_LAYOUT.playerPairIdx * 2 + DESK_LAYOUT.playerSideInPair;
+  const occupiedSeats = seats.filter((s) => !(s.row === playerSeatRow && s.col === playerSeatCol));
+
   const seatedRoster = rosterByRole('student-seated');
   const loadedPrototypes: PreparedPrototype[] = [];
   for (const entry of seatedRoster) {
@@ -488,7 +549,7 @@ export function buildClassroomPeople(
 
   let studentDrawCalls = 0;
 
-  if (loadedPrototypes.length > 0 && seats.length > 0) {
+  if (loadedPrototypes.length > 0 && occupiedSeats.length > 0) {
     const rng = seededRandom(6022026);
     const buckets: Array<{ seat: SeatAnchor; shirtHex: number; pantsHex: number; matrix: T.Matrix4 }[]> =
       loadedPrototypes.map(() => []);
@@ -501,8 +562,10 @@ export function buildClassroomPeople(
     const jitterEuler = new T.Euler();
     const jitterQuat = new T.Quaternion();
     const finalMat = new T.Matrix4();
+    const bodyWorld = new T.Vector3();
+    const headWorld = new T.Vector3();
 
-    for (const seat of seats) {
+    for (const seat of occupiedSeats) {
       const leftNeighbor = assigned.get(`${seat.row}:${seat.col - 1}`);
       const frontNeighbor = assigned.get(`${seat.row - 1}:${seat.col}`);
       let protoIdx = Math.floor(rng() * loadedPrototypes.length);
@@ -524,6 +587,28 @@ export function buildClassroomPeople(
       pos.y -= 0.01; // GLB chairSeatTopY=0.44 -> 602 chair seat=0.43
       scale.set(sXZ, sY, sXZ);
       finalMat.compose(pos, quat, scale);
+
+      // Register solid torso + head cylinder aligned to the actual world pose of this classmate.
+      // Radius 0.245m + playerRadius 0.196m = 0.441m -> keeps >10cm near-plane safety margin from skull
+      // while matching the 0.443m desk-pair aisle edge so all 602 aisles remain 100% passable.
+      const proto = loadedPrototypes[protoIdx];
+      bodyWorld.set(0, 0, -0.06).applyMatrix4(finalMat);
+      headWorld.set(proto.headLocalX, 0, proto.headLocalZ).applyMatrix4(finalMat);
+      registerCharacterCollider({
+        id: `student-${seat.row}-${seat.col}`,
+        x: bodyWorld.x,
+        z: bodyWorld.z,
+        minY: 0,
+        maxY: proto.maxY * sY + 0.04,
+        radius: 0.245,
+        kind: 'seated',
+        headX: headWorld.x,
+        headZ: headWorld.z,
+        headMinY: proto.headMinY * sY,
+        headMaxY: proto.headMaxY * sY + 0.04,
+        headRadius: 0.24,
+        active: true,
+      });
 
       // Bias 68% toward crisp white/pale-blue summer school uniform, 32% realistic casual summer tees
       const uniformRoll = rng();
@@ -572,11 +657,49 @@ export function buildClassroomPeople(
       mountInstanced(proto.pantsSlot, true, (i) => items[i].pantsHex);
     }
   } else {
-    studentDrawCalls = buildFallbackSeatedClassmates(seats, group);
+    studentDrawCalls = buildFallbackSeatedClassmates(occupiedSeats, group);
+    const bodyWorld = new T.Vector3();
+    const headWorld = new T.Vector3();
+    for (const seat of occupiedSeats) {
+      bodyWorld.set(0, 0, -0.04).applyMatrix4(seat.matrix);
+      headWorld.set(0, 0, -0.09).applyMatrix4(seat.matrix);
+      registerCharacterCollider({
+        id: `student-${seat.row}-${seat.col}`,
+        x: bodyWorld.x,
+        z: bodyWorld.z,
+        minY: 0,
+        maxY: 1.24,
+        radius: 0.245,
+        kind: 'seated',
+        headX: headWorld.x,
+        headZ: headWorld.z,
+        headMinY: 0.9,
+        headMaxY: 1.24,
+        headRadius: 0.24,
+        active: true,
+      });
+    }
   }
 
   const teacherBuild = buildPodiumTeacher(prototypes);
   group.add(teacherBuild.group);
+
+  // Register solid cylinder for the standing lecturer on the 0.16m podium
+  registerCharacterCollider({
+    id: 'classroom-teacher',
+    x: teacherBuild.group.position.x,
+    z: teacherBuild.group.position.z,
+    minY: teacherBuild.group.position.y,
+    maxY: teacherBuild.group.position.y + 1.82,
+    radius: 0.36,
+    kind: 'teacher',
+    headX: teacherBuild.group.position.x,
+    headZ: teacherBuild.group.position.z + 0.04,
+    headMinY: teacherBuild.group.position.y + 1.38,
+    headMaxY: teacherBuild.group.position.y + 1.82,
+    headRadius: 0.35,
+    active: true,
+  });
 
   return {
     group,
@@ -586,6 +709,7 @@ export function buildClassroomPeople(
       // Teacher lectures in 602 during daytime and dusk; leaves during night power outage
       const teacherPresent = !outage && nightWeight < 0.72;
       teacherBuild.group.visible = teacherPresent;
+      setCharacterColliderActive('classroom-teacher', teacherPresent);
       if (teacherPresent) {
         teacherBuild.animate(t);
       }

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { SPORTS_COMPLEX } from './campusPlan';
+import { clearCharacterColliders, upsertCharacterCollider } from './characterCollision';
 import { rosterByRole } from './characterRoster';
 import { seededRandom } from './parts';
 import { plan } from './plan';
@@ -10,7 +11,14 @@ export interface CampusCrowdBuild {
   totalCount: number;
   studentCount: number;
   teacherCount: number;
-  update: (dt: number, elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) => void;
+  update: (
+    dt: number,
+    elapsed: number,
+    nightWeight: number,
+    stormWeight: number,
+    cameraPos?: T.Vector3,
+    playerPos?: T.Vector3 | null,
+  ) => void;
 }
 
 type RoleKind = 'student' | 'teacher';
@@ -21,6 +29,7 @@ interface RouteWaypoint {
 }
 
 interface WalkerAgent {
+  id: string;
   role: RoleKind;
   gender: 'female' | 'male';
   sheltered: boolean;
@@ -29,6 +38,7 @@ interface WalkerAgent {
   loop: boolean;
   standing: boolean;
   standingYaw: number;
+  maxAvoidOffset: number;
   segment: number;
   progress: number;
   direction: 1 | -1;
@@ -40,10 +50,18 @@ interface WalkerAgent {
   hairHex: number;
   skinHex: number;
   bagHex: number;
+  routeX: number;
+  routeZ: number;
   x: number;
   y: number;
   z: number;
   yaw: number;
+  avoidOffset: number;
+  avoidSide: 1 | -1;
+  avoidSideLocked: boolean;
+  yieldFactor: number;
+  motionWeight: number;
+  gazeYawOffset: number;
 }
 
 const STUDENT_SHIRTS = [0xf2f5f8, 0xe8f0f8, 0xd4e4f5, 0xf4f1e8, 0xdbe6f0, 0x324560, 0x4b5664];
@@ -88,6 +106,8 @@ interface RouteDef {
   sheltered?: boolean;
   standing?: boolean;
   standingYaw?: number;
+  /** Max lateral sidestep distance from route centerline (kept tight on bridges/corridors) */
+  maxAvoidOffset?: number;
   agents: Array<{ role: RoleKind; speed: number; nightActive?: boolean; startT: number }>;
 }
 
@@ -102,6 +122,7 @@ function buildCampusRoutes(): RouteDef[] {
         [5.75, 44.0],
       ]),
       sheltered: true,
+      maxAvoidOffset: 0.65,
       agents: [
         { role: 'student', speed: 1.18, nightActive: true, startT: 0.18 },
         { role: 'teacher', speed: 1.04, nightActive: true, startT: 0.54 },
@@ -117,6 +138,7 @@ function buildCampusRoutes(): RouteDef[] {
         [-62.0, skyZ],
       ]),
       sheltered: true,
+      maxAvoidOffset: 0.65,
       agents: [
         { role: 'student', speed: 1.22, nightActive: true, startT: 0.15 },
         { role: 'teacher', speed: 1.02, nightActive: true, startT: 0.48 },
@@ -131,6 +153,7 @@ function buildCampusRoutes(): RouteDef[] {
         [193.5, 330],
         [193.5, 282],
       ]),
+      maxAvoidOffset: 1.05,
       agents: [
         { role: 'student', speed: 1.32, nightActive: true, startT: 0.14 },
         { role: 'teacher', speed: 1.08, nightActive: false, startT: 0.45 },
@@ -145,6 +168,7 @@ function buildCampusRoutes(): RouteDef[] {
         [198.2, 338],
         [198.2, 274],
       ]),
+      maxAvoidOffset: 1.05,
       agents: [
         { role: 'student', speed: 1.28, nightActive: false, startT: 0.22 },
         { role: 'student', speed: 1.35, nightActive: true, startT: 0.56 },
@@ -160,6 +184,7 @@ function buildCampusRoutes(): RouteDef[] {
         [227.5, 422.5],
       ]),
       loop: true,
+      maxAvoidOffset: 1.15,
       agents: [
         { role: 'student', speed: 1.16, nightActive: true, startT: 0.12 },
         { role: 'teacher', speed: 1.02, nightActive: false, startT: 0.42 },
@@ -171,17 +196,20 @@ function buildCampusRoutes(): RouteDef[] {
       route: planWaypoints([[234.5, 429.0]]),
       standing: true,
       standingYaw: 0.85,
+      maxAvoidOffset: 0,
       agents: [{ role: 'student', speed: 0, startT: 0 }],
     },
     {
       route: planWaypoints([[235.6, 428.3]]),
       standing: true,
       standingYaw: -2.2,
+      maxAvoidOffset: 0,
       agents: [{ role: 'student', speed: 0, startT: 0 }],
     },
     // 7. Pond Z-Jetty Concrete Boardwalk (follows exact plan.jetty centerline over the lake!)
     {
       route: planWaypoints([...plan.jetty].reverse() as SitePoint[]),
+      maxAvoidOffset: 0.34,
       agents: [
         { role: 'student', speed: 1.04, nightActive: false, startT: 0.28 },
         { role: 'teacher', speed: 0.96, nightActive: false, startT: 0.72 },
@@ -194,6 +222,7 @@ function buildCampusRoutes(): RouteDef[] {
         [205.5, 376.0],
         [205.5, 352.0],
       ]),
+      maxAvoidOffset: 0.55,
       agents: [
         { role: 'student', speed: 1.14, nightActive: false, startT: 0.3 },
         { role: 'student', speed: 1.18, nightActive: false, startT: 0.78 },
@@ -203,6 +232,7 @@ function buildCampusRoutes(): RouteDef[] {
     {
       route: buildTrackLoop(3.5),
       loop: true,
+      maxAvoidOffset: 1.15,
       agents: [
         { role: 'student', speed: 2.35, nightActive: false, startT: 0.08 },
         { role: 'student', speed: 2.2, nightActive: false, startT: 0.34 },
@@ -217,6 +247,7 @@ function buildCampusRoutes(): RouteDef[] {
         [211.0, 158.0],
         [211.0, 192.0],
       ]),
+      maxAvoidOffset: 0.9,
       agents: [
         { role: 'student', speed: 1.26, nightActive: false, startT: 0.25 },
         { role: 'student', speed: 1.2, nightActive: false, startT: 0.72 },
@@ -231,6 +262,7 @@ function buildCampusRoutes(): RouteDef[] {
         [284.0, 345.0],
         [284.0, 412.0],
       ]),
+      maxAvoidOffset: 1.0,
       agents: [
         { role: 'student', speed: 1.3, nightActive: false, startT: 0.18 },
         { role: 'teacher', speed: 1.06, nightActive: false, startT: 0.52 },
@@ -292,8 +324,14 @@ function buildGlbWalkerVisual(proto: T.Group, shirtHex: number, role: RoleKind):
         sharedShirtMat = mat.clone();
         sharedShirtMat.color.setHex(shirtHex);
         sharedShirtMat.roughness = 0.88;
+        sharedShirtMat.transparent = false;
+        sharedShirtMat.depthWrite = true;
       }
       obj.material = sharedShirtMat;
+    } else {
+      // Ensure skin/head/eyes/outfit meshes stay strictly opaque with solid depth writes
+      mat.transparent = false;
+      mat.depthWrite = true;
     }
   });
   return {
@@ -315,6 +353,9 @@ function buildGlbWalkerVisual(proto: T.Group, shirtHex: number, role: RoleKind):
 export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowdBuild {
   const group = new T.Group();
   group.name = 'campus-crowd';
+
+  // Reset walker colliders cleanly on rebuild (preserving classroom seated/teacher colliders)
+  clearCharacterColliders('walker');
 
   const walkStudentProtos = rosterByRole('student-walking')
     .map((e) => prototypes?.get(e.id))
@@ -341,6 +382,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
       const y = siteLevel(init.x, init.z);
 
       agents.push({
+        id: `campus-walker-${agents.length}`,
         role: spec.role,
         gender,
         sheltered: !!def.sheltered,
@@ -349,6 +391,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         loop: !!def.loop,
         standing: !!def.standing,
         standingYaw: def.standingYaw ?? 0,
+        maxAvoidOffset: def.maxAvoidOffset ?? 0.9,
         segment: init.seg,
         progress: init.prog,
         direction: rng() < 0.5 ? 1 : -1,
@@ -362,10 +405,18 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         hairHex: HAIR_COLORS[Math.floor(rng() * HAIR_COLORS.length)],
         skinHex: SKIN_COLORS[Math.floor(rng() * SKIN_COLORS.length)],
         bagHex: isTeacher ? 0x5c3e2e : rng() < 0.5 ? 0x1e2536 : 0x2b313a,
+        routeX: init.x,
+        routeZ: init.z,
         x: init.x,
         y,
         z: init.z,
         yaw: def.standing ? (def.standingYaw ?? 0) : init.yaw,
+        avoidOffset: 0,
+        avoidSide: 1,
+        avoidSideLocked: false,
+        yieldFactor: 1,
+        motionWeight: def.standing ? 0 : 1,
+        gazeYawOffset: 0,
       });
     }
   }
@@ -444,6 +495,30 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   const xAxis = new T.Vector3(1, 0, 0);
   const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
 
+  const syncColliders = (nightWeight: number, stormWeight: number) => {
+    const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
+    for (let i = 0; i < N; i++) {
+      const a = agents[i];
+      const active = !stormyOrLate || a.nightActive;
+      const topY = a.y + 1.84 * a.heightScale;
+      upsertCharacterCollider({
+        id: a.id,
+        x: a.x,
+        z: a.z,
+        minY: a.y - 0.05,
+        maxY: topY,
+        radius: 0.36,
+        kind: 'walker',
+        headX: a.x,
+        headZ: a.z,
+        headMinY: a.y + 1.28 * a.heightScale,
+        headMaxY: topY,
+        headRadius: 0.34,
+        active,
+      });
+    }
+  };
+
   function syncMatrices(elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) {
     const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
 
@@ -457,15 +532,19 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         vis.root.visible = active && nearCam;
         if (!vis.root.visible) continue;
 
-        const swing = a.standing ? 0 : Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31);
-        const bob = a.standing ? 0 : Math.abs(Math.sin(a.stridePhase)) * 0.022;
+        const moveAmp = a.standing ? 0 : a.motionWeight;
+        const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31) * moveAmp;
+        const bob = Math.abs(Math.sin(a.stridePhase)) * 0.022 * moveAmp;
         vis.root.position.set(a.x, a.y + bob, a.z);
         vis.root.rotation.y = a.yaw;
         if (vis.leftLeg) vis.leftLeg.rotation.x = swing;
         if (vis.rightLeg) vis.rightLeg.rotation.x = -swing;
         if (vis.leftArm) vis.leftArm.rotation.x = -swing * 0.78;
         if (vis.rightArm) vis.rightArm.rotation.x = swing * 0.78;
-        if (vis.head) vis.head.rotation.y = a.standing ? Math.sin(elapsed * 0.9 + i) * 0.16 : Math.sin(elapsed * 0.6 + i) * 0.06;
+        if (vis.head) {
+          const idleHead = a.standing ? Math.sin(elapsed * 0.9 + i) * 0.16 : Math.sin(elapsed * 0.6 + i) * 0.06;
+          vis.head.rotation.y = idleHead + a.gazeYawOffset;
+        }
         if (vis.torso) vis.torso.rotation.y = a.standing ? Math.sin(elapsed * 0.5 + i) * 0.05 : -swing * 0.12;
       }
       return;
@@ -490,8 +569,12 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
       }
 
       const h = a.heightScale;
-      const swing = a.standing ? 0 : Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.56 : 0.36);
-      const bob = a.standing ? Math.sin(elapsed * 1.6 + i) * 0.005 : Math.abs(Math.sin(a.stridePhase)) * 0.028 * h;
+      const moveAmp = a.standing ? 0 : a.motionWeight;
+      const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.56 : 0.36) * moveAmp;
+      const bob =
+        a.standing || moveAmp < 0.08
+          ? Math.sin(elapsed * 1.6 + i) * 0.005
+          : Math.abs(Math.sin(a.stridePhase)) * 0.028 * h * moveAmp;
       rootQuat.setFromAxisAngle(yAxis, a.yaw);
 
       const place = (
@@ -553,43 +636,157 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
     for (const m of allMeshes) m.instanceMatrix.needsUpdate = true;
   }
 
-  // Initial pose
+  // Initial pose & collider registration
   syncMatrices(0, 0, 0);
+  syncColliders(0, 0);
+
+  // Shortest signed angular difference in [-PI, PI]
+  const wrapAngle = (rad: number): number => {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  };
+
+  const HARD_PLAYER_MIN_DIST = 0.68; // > walker radius (0.36) + player radius (0.196) + near-plane safety
 
   return {
     group,
     totalCount: N,
     studentCount,
     teacherCount,
-    update(dt, elapsed, nightWeight, stormWeight, cameraPos) {
+    update(dt, elapsed, nightWeight, stormWeight, cameraPos, playerPos) {
       const stormy = stormWeight > 0.45;
+      const stormyOrLate = nightWeight > 0.68 || stormy;
       const paceMul = stormy ? 1.42 : 1.0;
+      const avoidPos = playerPos !== undefined ? playerPos : cameraPos;
 
       for (const a of agents) {
-        if (a.standing || a.route.length < 2) continue;
+        const active = !stormyOrLate || a.nightActive;
+        if (a.standing || a.route.length < 2) {
+          // Subtle polite glance toward nearby player for chatting students
+          let targetGaze = 0;
+          if (active && avoidPos && Math.abs(avoidPos.y - (a.y + 1.0)) < 2.4) {
+            const dx = avoidPos.x - a.x;
+            const dz = avoidPos.z - a.z;
+            if (dx * dx + dz * dz < 2.2 * 2.2) {
+              const toPlayerYaw = Math.atan2(dx, dz);
+              targetGaze = T.MathUtils.clamp(wrapAngle(toPlayerYaw - a.yaw), -0.42, 0.42);
+            }
+          }
+          a.gazeYawOffset = T.MathUtils.damp(a.gazeYawOffset, targetGaze, 5, dt);
+          continue;
+        }
+
         if (!a.loop) {
           if (a.segment <= 0 && a.direction < 0) a.direction = 1;
           else if (a.segment >= a.route.length - 1 && a.direction > 0) a.direction = -1;
         }
-        const v = a.speed * paceMul;
+
         const cur = a.route[a.segment];
         const nextIdx = a.loop
           ? (a.segment + (a.direction > 0 ? 1 : a.route.length - 1)) % a.route.length
           : T.MathUtils.clamp(a.segment + a.direction, 0, a.route.length - 1);
         const nxt = a.route[nextIdx];
-        const segLen = Math.max(0.1, Math.hypot(nxt.x - cur.x, nxt.z - cur.z));
+        const segDx = nxt.x - cur.x;
+        const segDz = nxt.z - cur.z;
+        const segLen = Math.max(0.1, Math.hypot(segDx, segDz));
+        const dirX = segDx / segLen;
+        const dirZ = segDz / segLen;
+        // Right-hand perpendicular normal in XZ plane
+        const perpX = dirZ;
+        const perpZ = -dirX;
 
-        a.progress += (v * dt) / segLen;
-        if (a.progress >= 1) {
-          a.progress -= 1;
-          a.segment = nextIdx;
-          if (!a.loop) {
-            if (a.segment >= a.route.length - 1) {
-              a.segment = a.route.length - 1;
-              a.direction = -1;
-            } else if (a.segment <= 0) {
-              a.segment = 0;
-              a.direction = 1;
+        const playerNearVertically = Boolean(
+          active && avoidPos && Math.abs(avoidPos.y - (a.y + 1.0)) < 2.4,
+        );
+
+        let targetOffset = 0;
+        let targetYield = 1;
+        let targetGaze = 0;
+
+        if (playerNearVertically && avoidPos) {
+          const rDx = avoidPos.x - a.routeX;
+          const rDz = avoidPos.z - a.routeZ;
+          const distRoute = Math.hypot(rDx, rDz);
+
+          const pDx = avoidPos.x - a.x;
+          const pDz = avoidPos.z - a.z;
+          const distActual = Math.hypot(pDx, pDz);
+
+          const fwdDist = pDx * dirX + pDz * dirZ;
+          const latPlayer = rDx * perpX + rDz * perpZ;
+
+          if (distActual < 2.1 || distRoute < 2.1) {
+            if (!a.avoidSideLocked) {
+              // Pick the side away from the player and lock it until passed so NPC never zigzags
+              a.avoidSide = latPlayer >= 0 ? -1 : 1;
+              a.avoidSideLocked = true;
+            }
+          } else if (distActual > 2.45 && distRoute > 2.45) {
+            a.avoidSideLocked = false;
+          }
+
+          // Smooth lateral sidestep when approaching player within ~2.3m (peaks before 1.35m on wide avenues)
+          if (fwdDist > -0.9 && fwdDist < 2.5 && Math.min(distRoute, distActual) < 2.4) {
+            const desiredClearLat = 1.18;
+            const signedGap = a.avoidSide * latPlayer;
+            const neededMag = Math.max(0, desiredClearLat + signedGap);
+            const proximityWeight = 1 - T.MathUtils.smoothstep(Math.min(distRoute, distActual), 1.35, 2.4);
+            targetOffset = T.MathUtils.clamp(
+              a.avoidSide * neededMag * proximityWeight,
+              -a.maxAvoidOffset,
+              a.maxAvoidOffset,
+            );
+          }
+
+          // Polite yield/stop if player stands directly in our path and sidestep cannot clear safely
+          const projectedLatGap = Math.abs(latPlayer - targetOffset);
+          if (fwdDist > -0.15 && fwdDist < 1.55 && projectedLatGap < 0.96) {
+            if (distActual < 1.15) {
+              targetYield = 0;
+            } else {
+              targetYield = T.MathUtils.smoothstep(distActual, 1.12, 1.6);
+            }
+          }
+          if (distActual < 0.88 && fwdDist > -0.3) {
+            targetYield = 0;
+          }
+
+          if (distActual < 1.85) {
+            const toPlayerYaw = Math.atan2(pDx, pDz);
+            targetGaze = T.MathUtils.clamp(wrapAngle(toPlayerYaw - a.yaw), -0.45, 0.45);
+          }
+        } else {
+          a.avoidSideLocked = false;
+        }
+
+        a.avoidOffset = T.MathUtils.damp(a.avoidOffset, targetOffset, 5.2, dt);
+        a.yieldFactor = T.MathUtils.damp(
+          a.yieldFactor,
+          targetYield,
+          targetYield < a.yieldFactor ? 15 : 5.5,
+          dt,
+        );
+        a.gazeYawOffset = T.MathUtils.damp(a.gazeYawOffset, targetGaze, 6, dt);
+
+        const prevX = a.x;
+        const prevZ = a.z;
+        const v = a.speed * paceMul * a.yieldFactor;
+
+        if (v > 0.005) {
+          a.progress += (v * dt) / segLen;
+          if (a.progress >= 1) {
+            a.progress -= 1;
+            a.segment = nextIdx;
+            if (!a.loop) {
+              if (a.segment >= a.route.length - 1) {
+                a.segment = a.route.length - 1;
+                a.direction = -1;
+              } else if (a.segment <= 0) {
+                a.segment = 0;
+                a.direction = 1;
+              }
             }
           }
         }
@@ -599,13 +796,66 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
           ? (a.segment + (a.direction > 0 ? 1 : a.route.length - 1)) % a.route.length
           : T.MathUtils.clamp(a.segment + a.direction, 0, a.route.length - 1);
         const p1 = a.route[p1Idx];
-        a.x = T.MathUtils.lerp(p0.x, p1.x, a.progress);
-        a.z = T.MathUtils.lerp(p0.z, p1.z, a.progress);
+        const fDx = p1.x - p0.x;
+        const fDz = p1.z - p0.z;
+        const fLen = Math.max(0.1, Math.hypot(fDx, fDz));
+        const fDirX = fDx / fLen;
+        const fDirZ = fDz / fLen;
+        const fPerpX = fDirZ;
+        const fPerpZ = -fDirX;
+
+        a.routeX = T.MathUtils.lerp(p0.x, p1.x, a.progress);
+        a.routeZ = T.MathUtils.lerp(p0.z, p1.z, a.progress);
+
+        let candX = a.routeX + fPerpX * a.avoidOffset;
+        let candZ = a.routeZ + fPerpZ * a.avoidOffset;
+
+        // Hard non-penetration safety clamp: an NPC can NEVER step into the player's camera sphere
+        if (playerNearVertically && avoidPos) {
+          const hDx = candX - avoidPos.x;
+          const hDz = candZ - avoidPos.z;
+          const hDist = Math.hypot(hDx, hDz);
+          if (hDist < HARD_PLAYER_MIN_DIST) {
+            if (a.maxAvoidOffset <= 0.45) {
+              // Narrow walkway (e.g. Pond Z-Jetty over water): stay strictly on deck by backing off along route
+              const prevDist = Math.hypot(prevX - avoidPos.x, prevZ - avoidPos.z);
+              if (prevDist >= HARD_PLAYER_MIN_DIST) {
+                candX = prevX;
+                candZ = prevZ;
+              } else {
+                const backPush = HARD_PLAYER_MIN_DIST - hDist + 0.02;
+                candX -= fDirX * backPush;
+                candZ -= fDirZ * backPush;
+              }
+            } else if (hDist > 1e-4) {
+              const scale = HARD_PLAYER_MIN_DIST / hDist;
+              candX = avoidPos.x + hDx * scale;
+              candZ = avoidPos.z + hDz * scale;
+            } else {
+              candX = avoidPos.x + fPerpX * a.avoidSide * HARD_PLAYER_MIN_DIST;
+              candZ = avoidPos.z + fPerpZ * a.avoidSide * HARD_PLAYER_MIN_DIST;
+            }
+          }
+        }
+
+        a.x = candX;
+        a.z = candZ;
         a.y = siteLevel(a.x, a.z);
-        a.yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-        a.stridePhase += dt * v * 4.4;
+
+        const moveDx = a.x - prevX;
+        const moveDz = a.z - prevZ;
+        const stepDist = Math.hypot(moveDx, moveDz);
+        const effSpeed = dt > 1e-4 ? stepDist / dt : 0;
+        const routeYaw = Math.atan2(fDirX, fDirZ);
+        const targetYaw = effSpeed > 0.2 ? Math.atan2(moveDx, moveDz) : routeYaw;
+        a.yaw = a.yaw + wrapAngle(targetYaw - a.yaw) * (1 - Math.exp(-dt * 8));
+
+        const targetMotion = T.MathUtils.clamp(effSpeed / Math.max(0.4, a.speed * paceMul), 0, 1);
+        a.motionWeight = T.MathUtils.damp(a.motionWeight, targetMotion, 10, dt);
+        a.stridePhase += stepDist * 4.4;
       }
 
+      syncColliders(nightWeight, stormWeight);
       syncMatrices(elapsed, nightWeight, stormWeight, cameraPos);
     },
   };
