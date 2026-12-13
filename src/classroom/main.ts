@@ -421,7 +421,7 @@ async function boot(): Promise<void> {
     frameShadow(p.x, p.z);
     applyContinuousTime(true);
     stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
-    campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight);
+    campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
     people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
     optics.render(elapsed);
     return true;
@@ -520,7 +520,7 @@ async function boot(): Promise<void> {
 
     for (const move of furn.motions) move(elapsed);
     people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
-    campusCrowd.update(dt, elapsed, lightState.nightWeight, lightState.stormWeight);
+    campusCrowd.update(dt, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
 
     // Live wall clock hands synced with 60x world time
     const simSec = worldClock.minutes * 60;
@@ -588,7 +588,7 @@ async function boot(): Promise<void> {
       applyContinuousTime(true);
       stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
       people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
-      campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight);
+      campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
       optics.render(elapsed);
     },
     teleportTo,

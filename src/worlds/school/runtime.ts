@@ -502,7 +502,7 @@ async function create(): Promise<School> {
     applyWorldLighting(false)
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
-    campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength)
+    campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength, camera.position)
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
     lake.visible = Math.hypot(x + 34, z + 100) < 185 && (z < -20 || x < -9 || (!!opening && x > 14))

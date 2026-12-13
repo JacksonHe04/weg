@@ -17,12 +17,27 @@ export interface CharacterRosterEntry {
  * only requires appending entries here plus keys.ts & supabase/manifest.mjs.
  */
 export const CHARACTER_ROSTER: readonly CharacterRosterEntry[] = [
+  // 10 seated East Asian high school students (5 female, 5 male)
   { id: 'student_girl_ponytail_uniform', file: 'characters/student_girl_ponytail_uniform.glb', role: 'student-seated', gender: 'female' },
   { id: 'student_girl_bob_glasses', file: 'characters/student_girl_bob_glasses.glb', role: 'student-seated', gender: 'female' },
   { id: 'student_girl_long_dark', file: 'characters/student_girl_long_dark.glb', role: 'student-seated', gender: 'female' },
+  { id: 'student_girl_braid_chinrest', file: 'characters/student_girl_braid_chinrest.glb', role: 'student-seated', gender: 'female' },
+  { id: 'student_girl_shoulder_bob_read', file: 'characters/student_girl_shoulder_bob_read.glb', role: 'student-seated', gender: 'female' },
   { id: 'student_boy_short_polo', file: 'characters/student_boy_short_polo.glb', role: 'student-seated', gender: 'male' },
   { id: 'student_boy_crew_dark', file: 'characters/student_boy_crew_dark.glb', role: 'student-seated', gender: 'male' },
   { id: 'student_boy_medium_sage', file: 'characters/student_boy_medium_sage.glb', role: 'student-seated', gender: 'male' },
+  { id: 'student_boy_parted_glasses_lean', file: 'characters/student_boy_parted_glasses_lean.glb', role: 'student-seated', gender: 'male' },
+  { id: 'student_boy_polo_glancing', file: 'characters/student_boy_polo_glancing.glb', role: 'student-seated', gender: 'male' },
+  // 5 walking East Asian high school students (zero-skinning joint-pivoted)
+  { id: 'walk_student_girl_ponytail', file: 'characters/walk_student_girl_ponytail.glb', role: 'student-walking', gender: 'female' },
+  { id: 'walk_student_girl_bob_glasses', file: 'characters/walk_student_girl_bob_glasses.glb', role: 'student-walking', gender: 'female' },
+  { id: 'walk_student_girl_long', file: 'characters/walk_student_girl_long.glb', role: 'student-walking', gender: 'female' },
+  { id: 'walk_student_boy_polo_glasses', file: 'characters/walk_student_boy_polo_glasses.glb', role: 'student-walking', gender: 'male' },
+  { id: 'walk_student_boy_crew_tee', file: 'characters/walk_student_boy_crew_tee.glb', role: 'student-walking', gender: 'male' },
+  // 3 adult high school teachers (zero-skinning joint-pivoted)
+  { id: 'teacher_male_senior', file: 'characters/teacher_male_senior.glb', role: 'teacher', gender: 'male' },
+  { id: 'teacher_female_mid', file: 'characters/teacher_female_mid.glb', role: 'teacher', gender: 'female' },
+  { id: 'teacher_male_young', file: 'characters/teacher_male_young.glb', role: 'teacher', gender: 'male' },
 ];
 
 export function rosterByRole(role: CharacterRole): readonly CharacterRosterEntry[] {

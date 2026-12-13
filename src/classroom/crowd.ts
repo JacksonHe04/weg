@@ -10,7 +10,7 @@ export interface CampusCrowdBuild {
   totalCount: number;
   studentCount: number;
   teacherCount: number;
-  update: (dt: number, elapsed: number, nightWeight: number, stormWeight: number) => void;
+  update: (dt: number, elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) => void;
 }
 
 type RoleKind = 'student' | 'teacher';
@@ -260,18 +260,69 @@ function sampleRoute(
   return { seg, prog, x, z, yaw };
 }
 
+interface GlbWalkerVisual {
+  root: T.Group;
+  torso?: T.Object3D;
+  head?: T.Object3D;
+  leftArm?: T.Object3D;
+  rightArm?: T.Object3D;
+  leftLeg?: T.Object3D;
+  rightLeg?: T.Object3D;
+}
+
+function buildGlbWalkerVisual(proto: T.Group, shirtHex: number, role: RoleKind): GlbWalkerVisual {
+  const root = proto.clone(true);
+  let sharedShirtMat: T.MeshStandardMaterial | undefined;
+  root.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    const isHair = /hair|eyebrow/i.test(obj.name);
+    obj.castShadow = !isHair;
+    obj.receiveShadow = true;
+    const mat = obj.material as T.MeshStandardMaterial;
+    if (!mat) return;
+    if (isHair) {
+      mat.alphaTest = 0.42;
+      mat.transparent = false;
+      mat.depthWrite = true;
+      mat.roughness = Math.max(mat.roughness, 0.74);
+      mat.metalness = 0.0;
+      mat.side = T.DoubleSide;
+    } else if (role === 'student' && /shirt/i.test(obj.name)) {
+      if (!sharedShirtMat) {
+        sharedShirtMat = mat.clone();
+        sharedShirtMat.color.setHex(shirtHex);
+        sharedShirtMat.roughness = 0.88;
+      }
+      obj.material = sharedShirtMat;
+    }
+  });
+  return {
+    root,
+    torso: root.getObjectByName('Torso') ?? undefined,
+    head: root.getObjectByName('Head') ?? undefined,
+    leftArm: root.getObjectByName('LeftArm') ?? undefined,
+    rightArm: root.getObjectByName('RightArm') ?? undefined,
+    leftLeg: root.getObjectByName('LeftLeg') ?? undefined,
+    rightLeg: root.getObjectByName('RightLeg') ?? undefined,
+  };
+}
+
 /**
- * Builds campus-wide walking and chatting students & teachers (28 figures in <= 9 draw calls).
- * Automatically uses characters-v2 walking/teacher GLB slots when registered in characterRoster.ts,
- * and otherwise renders crisp articulated instanced figures with natural stride & arm swing.
+ * Builds campus-wide walking and chatting students & teachers (28 figures).
+ * Uses real MPFB2 CC0 joint-pivoted walking student & teacher GLBs when loaded,
+ * with distance culling (95m) and an 8-draw-call instanced fallback for no-asset builds.
  */
 export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowdBuild {
   const group = new T.Group();
   group.name = 'campus-crowd';
 
-  // Future seamless characters-v2 hook (reads roster roles cleanly without changing callers)
-  void rosterByRole('student-walking');
-  void prototypes;
+  const walkStudentProtos = rosterByRole('student-walking')
+    .map((e) => prototypes?.get(e.id))
+    .filter((g): g is T.Group => Boolean(g));
+  const teacherProtos = rosterByRole('teacher')
+    .map((e) => prototypes?.get(e.id))
+    .filter((g): g is T.Group => Boolean(g));
+  const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
 
   const rng = seededRandom(20261214);
   const routes = buildCampusRoutes();
@@ -303,7 +354,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         direction: rng() < 0.5 ? 1 : -1,
         speed: spec.speed,
         stridePhase: rng() * Math.PI * 2,
-        heightScale: isTeacher ? 1.0 + (rng() - 0.3) * 0.06 : 0.94 + rng() * 0.09,
+        heightScale: isTeacher ? 1.0 + (rng() - 0.3) * 0.04 : 0.96 + rng() * 0.07,
         shirtHex: isTeacher
           ? TEACHER_SHIRTS[Math.floor(rng() * TEACHER_SHIRTS.length)]
           : STUDENT_SHIRTS[Math.floor(rng() * STUDENT_SHIRTS.length)],
@@ -320,47 +371,69 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   }
 
   const N = agents.length;
-  const headGeo = new T.SphereGeometry(0.09, 12, 10);
-  const hairGeo = new T.SphereGeometry(0.097, 12, 10);
-  const torsoGeo = new T.CapsuleGeometry(0.138, 0.26, 6, 12);
-  const pelvisGeo = new T.CylinderGeometry(0.132, 0.128, 0.16, 10);
-  const legGeo = new T.CylinderGeometry(0.056, 0.042, 0.78, 8);
-  const shoeGeo = new T.BoxGeometry(0.086, 0.062, 0.21);
-  const armGeo = new T.CapsuleGeometry(0.036, 0.44, 4, 8);
-  const bagGeo = new T.BoxGeometry(0.2, 0.28, 0.095);
+  let glbVisuals: GlbWalkerVisual[] | null = null;
+  let allMeshes: T.InstancedMesh[] = [];
+  let headMesh!: T.InstancedMesh;
+  let hairMesh!: T.InstancedMesh;
+  let torsoMesh!: T.InstancedMesh;
+  let pelvisMesh!: T.InstancedMesh;
+  let legMesh!: T.InstancedMesh;
+  let shoeMesh!: T.InstancedMesh;
+  let armMesh!: T.InstancedMesh;
+  let bagMesh!: T.InstancedMesh;
 
-  const matte = (roughness: number) => new T.MeshStandardMaterial({ color: 0xffffff, roughness, metalness: 0.0 });
-  const headMesh = new T.InstancedMesh(headGeo, matte(0.68), N);
-  const hairMesh = new T.InstancedMesh(hairGeo, matte(0.76), N);
-  const torsoMesh = new T.InstancedMesh(torsoGeo, matte(0.88), N);
-  const pelvisMesh = new T.InstancedMesh(pelvisGeo, matte(0.9), N);
-  const legMesh = new T.InstancedMesh(legGeo, matte(0.9), N * 2);
-  const shoeMesh = new T.InstancedMesh(shoeGeo, matte(0.62), N * 2);
-  const armMesh = new T.InstancedMesh(armGeo, matte(0.84), N * 2);
-  const bagMesh = new T.InstancedMesh(bagGeo, matte(0.82), N);
+  if (useGlbCrowd) {
+    glbVisuals = agents.map((a, idx) => {
+      const pool = a.role === 'teacher' ? teacherProtos : walkStudentProtos;
+      const proto = pool[idx % pool.length];
+      const vis = buildGlbWalkerVisual(proto, a.shirtHex, a.role);
+      vis.root.scale.setScalar(a.heightScale);
+      group.add(vis.root);
+      return vis;
+    });
+  } else {
+    const headGeo = new T.SphereGeometry(0.09, 12, 10);
+    const hairGeo = new T.SphereGeometry(0.097, 12, 10);
+    const torsoGeo = new T.CapsuleGeometry(0.138, 0.26, 6, 12);
+    const pelvisGeo = new T.CylinderGeometry(0.132, 0.128, 0.16, 10);
+    const legGeo = new T.CylinderGeometry(0.056, 0.042, 0.78, 8);
+    const shoeGeo = new T.BoxGeometry(0.086, 0.062, 0.21);
+    const armGeo = new T.CapsuleGeometry(0.036, 0.44, 4, 8);
+    const bagGeo = new T.BoxGeometry(0.2, 0.28, 0.095);
 
-  const tmpCol = new T.Color();
-  for (let i = 0; i < N; i++) {
-    const a = agents[i];
-    headMesh.setColorAt(i, tmpCol.setHex(a.skinHex));
-    hairMesh.setColorAt(i, tmpCol.setHex(a.hairHex));
-    torsoMesh.setColorAt(i, tmpCol.setHex(a.shirtHex));
-    pelvisMesh.setColorAt(i, tmpCol.setHex(a.pantsHex));
-    bagMesh.setColorAt(i, tmpCol.setHex(a.bagHex));
-    for (let s = 0; s < 2; s++) {
-      legMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.pantsHex));
-      shoeMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.role === 'teacher' ? 0x1e1d20 : 0xe4e2da));
-      armMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.shirtHex));
+    const matte = (roughness: number) => new T.MeshStandardMaterial({ color: 0xffffff, roughness, metalness: 0.0 });
+    headMesh = new T.InstancedMesh(headGeo, matte(0.68), N);
+    hairMesh = new T.InstancedMesh(hairGeo, matte(0.76), N);
+    torsoMesh = new T.InstancedMesh(torsoGeo, matte(0.88), N);
+    pelvisMesh = new T.InstancedMesh(pelvisGeo, matte(0.9), N);
+    legMesh = new T.InstancedMesh(legGeo, matte(0.9), N * 2);
+    shoeMesh = new T.InstancedMesh(shoeGeo, matte(0.62), N * 2);
+    armMesh = new T.InstancedMesh(armGeo, matte(0.84), N * 2);
+    bagMesh = new T.InstancedMesh(bagGeo, matte(0.82), N);
+
+    const tmpCol = new T.Color();
+    for (let i = 0; i < N; i++) {
+      const a = agents[i];
+      headMesh.setColorAt(i, tmpCol.setHex(a.skinHex));
+      hairMesh.setColorAt(i, tmpCol.setHex(a.hairHex));
+      torsoMesh.setColorAt(i, tmpCol.setHex(a.shirtHex));
+      pelvisMesh.setColorAt(i, tmpCol.setHex(a.pantsHex));
+      bagMesh.setColorAt(i, tmpCol.setHex(a.bagHex));
+      for (let s = 0; s < 2; s++) {
+        legMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.pantsHex));
+        shoeMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.role === 'teacher' ? 0x1e1d20 : 0xe4e2da));
+        armMesh.setColorAt(i * 2 + s, tmpCol.setHex(a.shirtHex));
+      }
     }
-  }
 
-  const allMeshes = [headMesh, hairMesh, torsoMesh, pelvisMesh, legMesh, shoeMesh, armMesh, bagMesh];
-  for (const m of allMeshes) {
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.frustumCulled = false;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    group.add(m);
+    allMeshes = [headMesh, hairMesh, torsoMesh, pelvisMesh, legMesh, shoeMesh, armMesh, bagMesh];
+    for (const m of allMeshes) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      group.add(m);
+    }
   }
 
   const dummy = new T.Object3D();
@@ -371,8 +444,32 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   const xAxis = new T.Vector3(1, 0, 0);
   const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
 
-  function syncMatrices(elapsed: number, nightWeight: number, stormWeight: number) {
+  function syncMatrices(elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) {
     const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
+
+    if (glbVisuals) {
+      for (let i = 0; i < N; i++) {
+        const a = agents[i];
+        const vis = glbVisuals[i];
+        const active = !stormyOrLate || a.nightActive;
+        const nearCam =
+          !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
+        vis.root.visible = active && nearCam;
+        if (!vis.root.visible) continue;
+
+        const swing = a.standing ? 0 : Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31);
+        const bob = a.standing ? 0 : Math.abs(Math.sin(a.stridePhase)) * 0.022;
+        vis.root.position.set(a.x, a.y + bob, a.z);
+        vis.root.rotation.y = a.yaw;
+        if (vis.leftLeg) vis.leftLeg.rotation.x = swing;
+        if (vis.rightLeg) vis.rightLeg.rotation.x = -swing;
+        if (vis.leftArm) vis.leftArm.rotation.x = -swing * 0.78;
+        if (vis.rightArm) vis.rightArm.rotation.x = swing * 0.78;
+        if (vis.head) vis.head.rotation.y = a.standing ? Math.sin(elapsed * 0.9 + i) * 0.16 : Math.sin(elapsed * 0.6 + i) * 0.06;
+        if (vis.torso) vis.torso.rotation.y = a.standing ? Math.sin(elapsed * 0.5 + i) * 0.05 : -swing * 0.12;
+      }
+      return;
+    }
 
     for (let i = 0; i < N; i++) {
       const a = agents[i];
@@ -464,7 +561,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
     totalCount: N,
     studentCount,
     teacherCount,
-    update(dt, elapsed, nightWeight, stormWeight) {
+    update(dt, elapsed, nightWeight, stormWeight, cameraPos) {
       const stormy = stormWeight > 0.45;
       const paceMul = stormy ? 1.42 : 1.0;
 
@@ -509,7 +606,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         a.stridePhase += dt * v * 4.4;
       }
 
-      syncMatrices(elapsed, nightWeight, stormWeight);
+      syncMatrices(elapsed, nightWeight, stormWeight, cameraPos);
     },
   };
 }

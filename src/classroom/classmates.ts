@@ -292,27 +292,44 @@ function buildPodiumTeacher(prototypes: Map<string, T.Group>): {
   root.position.set(-0.08, 0.16, frontZ + 0.34);
 
   const teacherRoster = rosterByRole('teacher');
-  const loadedTeacher = teacherRoster.map((e) => prototypes.get(e.id)).find(Boolean);
+  const loadedTeacher =
+    prototypes.get('teacher_male_senior') ?? teacherRoster.map((e) => prototypes.get(e.id)).find(Boolean);
   if (loadedTeacher) {
     const model = loadedTeacher.clone(true);
     model.traverse((obj) => {
       if (obj instanceof T.Mesh) {
-        obj.castShadow = true;
+        const isHair = /hair|eyebrow/i.test(obj.name);
+        obj.castShadow = !isHair;
         obj.receiveShadow = true;
         const mat = obj.material as T.MeshStandardMaterial;
-        if (mat && /hair|eyebrow/i.test(obj.name)) {
+        if (mat && isHair) {
           mat.alphaTest = 0.42;
           mat.transparent = false;
-          mat.roughness = Math.max(mat.roughness, 0.72);
+          mat.depthWrite = true;
+          mat.roughness = Math.max(mat.roughness, 0.74);
+          mat.metalness = 0.0;
           mat.side = T.DoubleSide;
         }
       }
     });
+    const headNode = model.getObjectByName('Head');
+    const torsoNode = model.getObjectByName('Torso');
+    const rightArmNode = model.getObjectByName('RightArm');
+    const leftArmNode = model.getObjectByName('LeftArm');
+    const baseHeadRotY = headNode?.rotation.y ?? 0;
+    const baseRightX = rightArmNode?.rotation.x ?? 0;
+    const baseLeftX = leftArmNode?.rotation.x ?? 0;
     root.add(model);
     return {
       group: root,
       animate(t: number) {
-        model.rotation.y = Math.sin(t * 0.42) * 0.09;
+        if (torsoNode) torsoNode.rotation.y = Math.sin(t * 0.34) * 0.07;
+        if (headNode) {
+          headNode.rotation.y = baseHeadRotY + Math.sin(t * 0.52 + 0.6) * 0.22;
+          headNode.rotation.x = 0.04 + Math.sin(t * 0.78) * 0.04;
+        }
+        if (rightArmNode) rightArmNode.rotation.x = baseRightX - 0.14 + Math.sin(t * 1.15) * 0.12;
+        if (leftArmNode) leftArmNode.rotation.x = baseLeftX - 0.06 + Math.cos(t * 0.85) * 0.04;
       },
     };
   }
