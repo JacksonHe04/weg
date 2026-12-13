@@ -27,7 +27,7 @@ export interface ClassroomTextures {
   notices: T.Texture[];
   banners: T.Texture[];
   broadcast: T.Texture;
-  classPlaque: T.CanvasTexture;
+  roomPlates: T.Texture[];
   bookCovers: T.CanvasTexture[];
   leafCluster: T.CanvasTexture;
   lawnTex: T.CanvasTexture;
@@ -532,20 +532,24 @@ function createBanner(text: string) {
   });
 }
 
-function createClassPlaqueTex(label = '602'): T.CanvasTexture {
+function createClassPlaqueTex(label: string): T.CanvasTexture {
   return makeCanvasTex(512, 192, (ctx, w, h) => {
-    ctx.fillStyle = '#1b4776';
+    ctx.fillStyle = '#104699';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#d7c49e';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(10, 10, w - 20, h - 20);
-    ctx.fillStyle = '#f5f2ea';
+    ctx.strokeStyle = '#e6edf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(9, 9, w - 18, h - 18);
+    ctx.fillStyle = '#fafbfa';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 54px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText(/^60/.test(label) ? '青阳中学 ' + label : label, w * 0.5, 92);
-    ctx.font = '600 28px -apple-system, sans-serif';
-    ctx.fillStyle = '#dfd0b0';
-    ctx.fillText(/^60/.test(label) ? 'ROOM ' + label + ' · 1F' : '格物楼 · 1F', w * 0.5, 148);
+    ctx.textBaseline = 'middle';
+    ctx.font = /^\d+$/.test(label) ? '700 136px Arial,sans-serif' : '600 84px "PingFang SC",sans-serif';
+    ctx.fillText(label, w / 2, h * 0.53, w - 72);
+    for (const x of [25, w - 25]) {
+      ctx.fillStyle = '#c9d0d9';
+      ctx.beginPath();
+      ctx.arc(x, h / 2, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   });
 }
 
@@ -825,8 +829,8 @@ export async function loadClassroomTextures(): Promise<ClassroomTextures> {
     notices: [createNotice('通知栏', false), createNotice('高考加油', true), createNotice('考场安排', false)],
     banners: ['真抓实干  奋力突破', '直面问题  精学细研', '静心备考  全力以赴'].map(createBanner),
     broadcast: createBroadcast(),
-    classPlaque: createClassPlaqueTex(),
-    wingSigns: ['601', '教室', '教师办公室', '卫生间', '出口 ↑', '楼梯 ↑'].map(createClassPlaqueTex),
+    roomPlates: ['602', '601', '603', '604', '605'].map(createClassPlaqueTex),
+    wingSigns: ['教师办公室', '卫生间'].map(createClassPlaqueTex),
     bookCovers: createBookCovers(),
     leafCluster: createLeafClusterTex(),
     lawnTex: createLawnTex(),

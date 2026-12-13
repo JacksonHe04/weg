@@ -1,7 +1,22 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from './parts';
-import { annex, arts, artsWing, bank, edges, grade, hall, jetty, locate, type Outline, type SitePoint } from './site';
+import {
+  annex,
+  arts,
+  artsWing,
+  bank,
+  edges,
+  grade,
+  hall,
+  jetty,
+  locate,
+  stairCentre,
+  stairWidth,
+  wall,
+  type Outline,
+  type SitePoint,
+} from './site';
 import { plan } from './plan';
 import { facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
@@ -210,10 +225,10 @@ export function campus(tex: ClassroomTextures) {
   );
   path(
     [
-      [-5.28, -18.16],
-      [-10, -18.16],
+      [-wall + 0.01, stairCentre],
+      [-10, stairCentre],
     ],
-    2.96,
+    stairWidth + 0.03,
     grade + 0.012,
     paving,
   );

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { ROOM, DESK_LAYOUT, NORTH_WINDOWS } from './constants';
 import { addBox, addObstacle, addRod, makePaint } from './parts';
+import { blueEnamel, schoolBlue, jambBlue } from './doors';
 import { buildArchitecture } from './architecture';
 import {
   grade,
@@ -17,6 +18,9 @@ import {
   northern,
   landingX,
   stairWidth,
+  stairCentre,
+  entranceLevel,
+  climbZ,
   entranceZ,
   galleryY,
   tread,
@@ -89,8 +93,8 @@ function plate(texture: T.Texture) {
 }
 
 // The unoccupied rooms share 602's walls, glazing, doors and desk grid.
-function emptyClass(g: T.Group, tex: ClassroomTextures, z: number, first: boolean) {
-  const room = buildArchitecture(tex, z, tex.wingSigns[first ? 0 : 1]).staticGroup;
+function emptyClass(g: T.Group, tex: ClassroomTextures, z: number) {
+  const room = buildArchitecture(tex, z).staticGroup;
   for (const k of [-1, 1]) {
     addBox(room, trim, 0, 1.58, k * 4.53, 4.67, 1.44, 0.097);
     addBox(room, makePaint(0x163934), 0, 1.58, k * 4.47, 4.57, 1.34, 0.044);
@@ -120,77 +124,90 @@ function emptyClass(g: T.Group, tex: ClassroomTextures, z: number, first: boolea
   g.add(room);
 }
 
-// Facing north, the west (left) flight rises alongside 601. The east
-// passage drops to grade under the landing and leaves through the north wall.
+// Seen from 601, both first risers line up with the inner edge of the gallery.
 function northeastStair(g: T.Group, tex: ClassroomTextures, facade: T.Material, floor: T.Material) {
-  const z = wingEast + stairWidth / 2,
-    side = wingEast + 2.15;
-  const length = wall - landingX;
-  deck(g, floor, (wall + landingX) / 2, z, length, stairWidth);
-  for (let i = 0; i < 3; i++) {
-    const d = tread * (i + 0.5),
-      y = stepLevel(d);
-    deck(g, cement, landingX - d, entranceZ, tread, 2.15, y);
-    addBox(g, stone, landingX - tread * i - 0.013, y + 0.004, entranceZ, 0.024, 0.009, 2.07);
+  const half = stairWidth * 0.5,
+    mid = stairCentre;
+  const front = -wall,
+    start = landingX,
+    run = 4.65,
+    bend = start - run;
+  const first = 12,
+    count = 22,
+    pitch = storey / count;
+  const cementEdge = makePaint(0xaba89e, 0.78);
+  // The gallery itself is the top landing. Only one intermediate tread
+  // separates it from the paving under the returning flight.
+  deck(g, floor, landingX - tread * 0.5, entranceZ, tread, half, entranceLevel(landingX - tread * 0.5));
+  deck(g, floor, (front + landingX - tread) * 0.5, entranceZ, landingX - tread - front, half, grade);
+  for (const x of [landingX, landingX - tread]) {
+    addBox(g, stone, x + 0.029, entranceLevel(x + 0.02) + 0.001, entranceZ, 0.058, 0.007, half - 0.08);
+    addBox(g, cementEdge, x - 0.006, entranceLevel(x + 0.02) - 0.108, entranceZ, 0.013, 0.209, half - 0.02);
   }
-  deck(g, cement, landingX - 3 * tread - 0.893, entranceZ, 1.785, 2.15, grade);
-  const eastWall = wingEast + 0.1;
-  addBox(g, facade, -5.545, height / 2, wingEast + stairWidth - 0.093, 3.41, height, 0.186);
-  addObstacle(-5.545, wingEast + stairWidth - 0.093, 3.41, 0.186, 'stair-west-wall');
-  for (const z of [eastWall, side + 0.09, side + 1.285]) {
-    const long = z === eastWall;
-    addBox(g, stone, long ? -1.705 : -5.545, grade * 0.5, z, long ? 11.09 : 3.41, -grade, long ? 0.207 : 0.183);
-  }
-  addBox(g, stone, -7.14, grade * 0.5, side + 1.285, 0.227, -grade, 2.57);
-  addBox(g, stone, -5.545, grade * 0.5, wingEast + stairWidth - 0.093, 3.41, -grade, 0.19);
-  for (const p of [-3.5, -1.75, 0, 1.75]) {
-    addBox(g, mullion, p, 0.422, side + 0.023, 0.036, 0.838, 0.036);
-  }
-  addRod(g, mullion, -3.84, 0.846, side + 0.023, 1.76, 0.846, side + 0.023, 0.031);
-  addBox(g, facade, -2.755, storey - 0.096, entranceZ, 8.992, 0.19, 2.15);
-  addBox(g, stone, -1.65, 0.094, wingEast + 0.207, 10.93, 0.189, 0.027);
-  addBox(g, facade, -1.705, height / 2, eastWall, 11.09, height, 0.2);
-  addObstacle(-1.705, eastWall, 11.09, 0.2, 'east-stair-wall');
-  addBox(g, facade, -7.14, height / 2, side + 1.285, 0.22, height, 2.57);
-  addObstacle(-7.14, side + 1.285, 0.22, 2.57, 'landing-wall');
-  addBox(g, facade, -5.545, height / 2, side + 0.09, 3.41, height, 0.18);
-  addObstacle(-5.545, side + 0.09, 3.41, 0.18, 'entry-return');
-  addObstacle(-1.107, side + 1.285, 5.655, 2.57, 'upper-flight');
-  addBox(g, stone, -1.07, 0.068, side + 0.043, 5.54, 0.135, 0.086);
+  deck(g, floor, (front + start) * 0.5, climbZ, start - front, half, grade);
+  // Keep the triangular space visible and prevent walking into its low end.
+  addObstacle((start + bend) * 0.5, climbZ, run, half, 'upper-flight');
+  addBox(g, cementEdge, start - 0.1, (grade + galleryY) / 2, climbZ, 0.2, galleryY - grade, half);
+  const flank = (a: number, b: number, z: number) => {
+    addBox(g, facade, (a + b) * 0.5, (height + grade) / 2, z, b - a, height - grade, 0.188);
+    addObstacle((a + b) * 0.5, z, b - a, 0.188, 'stair-side');
+    addBox(g, stone, (a + b) * 0.5, grade + 0.277, z, b - a + 0.016, 0.555, 0.21);
+  };
+  flank(front, wall, wingEast + 0.094);
+  // The other side shares 601's east wall. Continue its plinth to grade.
+  addBox(g, stone, 0, grade / 2, mid + half - 0.018, 2 * wall, -grade, 0.036);
   for (let i = 0; i < 5; i++) {
-    const y = i * storey;
-    if (i) addBox(g, facade, -7.14, y + 1.89, entranceZ, 0.22, storey, 2.15);
-    addBox(g, facade, -7.14, y + 3.28, entranceZ, 0.22, 1, 2.15);
-    for (const k of [0, 1, 2]) {
-      const xc = -5.55 + 3.175 * k;
-      addBox(g, dark, xc, y + 1.83, wingEast - 0.018, 2.67, 2.06, 0.058);
-      for (const f of [-1, 0, 1]) addBox(g, trim, xc + 1.32 * f, y + 1.83, wingEast - 0.067, 0.046, 2.092, 0.064);
-      addBox(g, trim, xc, y + 2.24, wingEast - 0.067, 2.71, 0.053, 0.051);
-    }
-    if (i === 4) continue;
-    const run = 0.31,
-      rise = storey / 22;
-    for (const f of [0, 1]) {
-      const start = 1.686 - f * run * 11,
-        dir = f ? 1 : -1,
-        base = y + f * storey * 0.5;
-      const edge = side + 0.081 + (1 - f) * 1.23;
-      for (let j = 0; j < 11; j++) {
-        const x = start + dir * (j + 0.5) * run,
-          h = base + rise * (j + 1);
-        addBox(g, cement, x, h - 0.148, edge + 0.556, run, 0.296, 1.189);
-        addBox(g, stone, x - dir * 0.137, h + 0.001, edge + 0.556, 0.034, 0.009, 1.184);
-        if (j % 2 === 0) addBox(g, mullion, x, h + 0.406, edge, 0.038, 0.84, 0.038);
+    const level = i * storey;
+    const landing = level + pitch * first;
+    if (i < 4) {
+      addBox(g, cement, (front + bend) * 0.5, landing - 0.103, mid, bend - front, 0.206, stairWidth);
+      for (const returning of [false, true]) {
+        const steps = returning ? count - first : first,
+          direction = returning ? 1 : -1;
+        const ox = returning ? bend : start,
+          oy = returning ? landing : level;
+        const z = returning ? entranceZ : climbZ;
+        const edge = mid + (returning ? -0.052 : 0.052);
+        const dy = pitch * steps;
+        const span = run / steps;
+        // A continuous concrete soffit under the sawtooth treads.
+        addBox(
+          g,
+          cement,
+          (start + bend) * 0.5,
+          oy + dy / 2 - 0.13,
+          z,
+          Math.hypot(run, dy),
+          0.194,
+          half - 0.032,
+          0,
+          0,
+          Math.atan2(direction * dy, run),
+        );
+        for (let j = 0; j < steps; j++) {
+          const x = ox + direction * (j + 0.5) * span,
+            h = oy + (j + 1) * pitch;
+          addBox(g, cementEdge, x, h - 0.108, z, span, 0.216, half - 0.04);
+          addBox(g, stone, x - direction * (span * 0.5 - 0.031), h + 0.002, z, 0.036, 0.008, half - 0.072);
+          if (j % 2 === 0) addBox(g, mullion, x, h + 0.412, edge, 0.037, 0.844, 0.037);
+        }
+        addRod(g, mullion, ox, oy + 0.91, edge, ox + direction * run, oy + dy + 0.91, edge, 0.037);
       }
-      addRod(g, mullion, start, base + 0.91, edge, start + dir * run * 11, base + storey * 0.5 + 0.91, edge, 0.037);
     }
-    addBox(g, cement, -4.48, y + storey * 0.5 - 0.11, side + 1.27, 5.52, 0.22, 2.56);
-    addBox(g, cement, 2.76, y + storey - 0.093, z, 2.141, 0.19, stairWidth);
+    if (i) {
+      addBox(g, facade, front + 0.096, level + 1.88, mid, 0.192, storey, stairWidth);
+      pane(g, front, level + 1.64, mid, 3.785, -1);
+    }
+    for (const x of [-1.81, 1.81]) {
+      addBox(g, dark, x, level + 1.83, wingEast - 0.018, 2.67, 2.06, 0.058);
+      for (const f of [-1, 0, 1]) addBox(g, trim, x + 1.32 * f, level + 1.83, wingEast - 0.067, 0.046, 2.092, 0.064);
+      addBox(g, trim, x, level + 2.24, wingEast - 0.067, 2.71, 0.053, 0.051);
+    }
   }
-  addBox(g, plate(tex.campusSigns[0]), -7.29, 3.256, z, 0.075, 0.766, 2.285);
-  addBox(g, plate(tex.wingSigns[4]), -7.011, 3.16, entranceZ, 0.049, 0.322, 0.894);
-  addBox(g, plate(tex.wingSigns[5]), 2.121, 2.719, side + 1.34, 0.067, 0.336, 0.95);
-  addBox(g, cement, 2.06, 2.897, z, 0.156, 0.35, stairWidth);
+  const lintel = first * pitch;
+  addBox(g, facade, front + 0.094, (storey + lintel) / 2, mid, 0.188, storey - lintel, stairWidth);
+  addBox(g, stone, front - 0.196, lintel + 0.112, mid, 0.733, 0.166, stairWidth + 0.21);
+  addBox(g, plate(tex.campusSigns[0]), front - 0.045, lintel + 0.947, mid, 0.096, 0.741, 2.293);
 }
 
 function corridorFloor(tex: ClassroomTextures) {
@@ -212,18 +229,18 @@ export function teachingBlock(tex: ClassroomTextures) {
   deck(g, floor, gallery, centre, parapet - wall, length);
   const endOf601 = wingEast + stairWidth;
   deck(g, stone, 0, (wingWest + endOf601) / 2, 2 * wall, wingWest - endOf601, -0.04);
-  for (const [i, z] of roomOffsets.entries()) if (i) emptyClass(g, tex, z, i === 1);
+  for (const [i, z] of roomOffsets.entries()) if (i) emptyClass(g, tex, z);
   northeastStair(g, tex, stucco, floor);
   const { z0, z1, z: axis } = links[0];
+  const frameBlue = makePaint(jambBlue, 0.54),
+    doorBlue = makePaint(schoolBlue, 0.55);
+  const paint = blueEnamel(tex);
   const placeDoor = (z: number, side: number, sign: T.Texture) => {
-    const frame = new T.MeshStandardMaterial({ map: tex.doorWood.map, color: 0xdcb994, roughness: 0.53 });
-    addBox(g, wood, wall + 0.024, 1.385, z, 0.064, 2.77, 1.147);
-    addBox(g, frame, wall + 0.071, 1.088, z, 0.042, 2.147, 1.01);
+    addBox(g, frameBlue, wall + 0.024, 1.114, z, 0.064, 2.228, 1.147);
+    addBox(g, paint, wall + 0.071, 1.088, z, 0.042, 2.147, 1.01);
     addBox(g, dark, wall + 0.076, 2.481, z, 0.039, 0.423, 1.01);
-    addBox(g, dark, wall + 0.107, 1.647, z, 0.024, 0.604, 0.644);
-    addBox(g, mullion, wall + 0.119, 1.647, z, 0.03, 0.604, 0.028);
     addBox(g, trim, wall + 0.119, 0.969, z + side * 0.341, 0.091, 0.036, 0.19);
-    addBox(g, plate(sign), wall + 0.061, 1.982, z + side * 0.826, 0.036, 0.19, 0.51);
+    addBox(g, plate(sign), wall + 0.112, 1.546, z, 0.022, 0.178, 0.456);
   };
   const staff = (z: number, width: number, side: number) => {
     addBox(g, stucco, 0, storey / 2, z, 2 * wall, storey, width);
@@ -232,7 +249,7 @@ export function teachingBlock(tex: ClassroomTextures) {
     addObstacle(0, z, 2 * wall, width, 'staff');
     pane(g, wall, 1.962, z + side * 0.72, width * 0.506, 1);
     for (const s of [-1, 1]) pane(g, -wall, 1.96, z + s * width * 0.234, width * 0.367, -1);
-    placeDoor(z - side * (width / 2 - 1.28), side, tex.wingSigns[2]);
+    placeDoor(z - side * (width / 2 - 1.28), side, tex.wingSigns[0]);
   };
   staff(z0 - office * 0.5, office, 1);
   staff(z1 + office * 0.5, office, -1);
@@ -241,8 +258,8 @@ export function teachingBlock(tex: ClassroomTextures) {
     wc = (wcEnd + wcStart) / 2;
   addBox(g, stucco, 0, 1.88, wc, wall * 2, 3.76, wcEnd - wcStart);
   addObstacle(0, wc, wall * 2, wcEnd - wcStart, 'wc');
-  placeDoor(wc - 2.16, 1, tex.wingSigns[3]);
-  placeDoor(wc + 2.16, -1, tex.wingSigns[3]);
+  placeDoor(wc - 2.16, 1, tex.wingSigns[1]);
+  placeDoor(wc + 2.16, -1, tex.wingSigns[1]);
   for (let i = 0; i < 5; i++) addBox(g, dark, wall + 0.066, 2.671, wc + i * 0.51 - 1.02, 0.076, 0.55, 0.395);
 
   const postZ = [
@@ -285,13 +302,13 @@ export function teachingBlock(tex: ClassroomTextures) {
         pane(g, wall, y + 1.99, z, 4.625, 1, false);
         for (const side of [-1, 1]) {
           if ((z === z0 - office * 0.5 && side > 0) || (z === z1 + office * 0.5 && side < 0)) continue;
-          addBox(g, wood, wall + 0.037, y + 1.094, z + side * 3.45, 0.072, 2.188, 1.04);
+          addBox(g, doorBlue, wall + 0.037, y + 1.094, z + side * 3.45, 0.072, 2.188, 1.04);
           addBox(g, dark, wall + 0.037, y + 2.494, z + side * 3.45, 0.072, 0.49, 1.04);
         }
       }
     }
     addBox(g, cement, -1.7, y + storey - 0.094, axis, 11.116, 0.19, z1 - z0);
-    if (i > 0) addBox(g, cement, -1.7, y + storey - 0.094, wingEast + stairWidth / 2, 11.116, 0.19, stairWidth);
+    if (i === 4) addBox(g, cement, 0, y + storey - 0.094, stairCentre, wall * 2, 0.19, stairWidth);
     addBox(g, stucco, -wall, y + storey - 0.159, (wingWest + endOf601) * 0.5, 0.244, 0.318, wingWest - endOf601);
     addBox(g, stucco, wall, y + storey - 0.266, centre, 0.213, 0.531, length);
     if (!i)
@@ -379,7 +396,7 @@ export function skywalk(g: T.Group, tex: ClassroomTextures) {
           const p = a + ((j + 0.5) * (b - a)) / count;
           addBox(g, cement, south - 0.234, y + 1.89, a + (j * (b - a)) / count, 0.437, storey, 0.41);
           pane(g, north, y + 1.936, p, 3.344, -1, false);
-          if (j % 2 === 0) addBox(g, wood, x + 4.087, y + 1.136, p, 0.094, 2.272, 1.01);
+          if (j % 2 === 0) addBox(g, makePaint(schoolBlue, 0.55), x + 4.087, y + 1.136, p, 0.094, 2.272, 1.01);
           else pane(g, x + 4.05, y + 1.998, p, 3.44, 1, false);
         }
       }

@@ -15,11 +15,7 @@ export interface ArchitectureBuild {
   };
 }
 
-export function buildArchitecture(
-  tex: ClassroomTextures,
-  zOffset = 0,
-  plate: T.Texture = tex.classPlaque,
-): ArchitectureBuild {
+export function buildArchitecture(tex: ClassroomTextures, zOffset = 0): ArchitectureBuild {
   function addObstacle(x: number, z: number, w: number, d: number, tag: string) {
     worldObstacle(x, z + zOffset, w, d, tag);
   }
@@ -375,11 +371,6 @@ export function buildArchitecture(
   const cwGlass = addBox(g, glassMat, xCorrCenter, cwMidY, cwMid, 0.008, cwH - 0.05, cwLen - 0.05);
   cwGlass.castShadow = false;
   cwGlass.receiveShadow = false;
-
-  // Class plaque on corridor wall right beside Front Door
-  const plaqueMat = new T.MeshStandardMaterial({ map: plate, roughness: 0.34, metalness: 0.22 });
-  const plaque = addBox(g, plaqueMat, halfW + wallThick + 0.014, 1.92, -2.68, 0.012, 0.14, 0.36);
-  plaque.castShadow = false;
 
   // --- 6. Static Wall Colliders (exact doorway gaps preserved!) ---
   // Front wall
