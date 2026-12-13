@@ -280,6 +280,7 @@ export function batchStaticGroup(root: T.Group): T.Group {
       const pos = g.attributes.position;
       const norm = g.attributes.normal;
       const uv = g.attributes.uv;
+      const tint = g.attributes.color;
       const mat = m.material as T.MeshStandardMaterial;
       nm.getNormalMatrix(m.matrixWorld);
 
@@ -299,9 +300,9 @@ export function batchStaticGroup(root: T.Group): T.Group {
         if (batch.isPaint) {
           uvs[o2] = mat.roughness;
           uvs[o2 + 1] = mat.metalness;
-          colors![o3] = mat.color.r;
-          colors![o3 + 1] = mat.color.g;
-          colors![o3 + 2] = mat.color.b;
+          colors![o3] = mat.color.r * (tint?.getX(i) ?? 1);
+          colors![o3 + 1] = mat.color.g * (tint?.getY(i) ?? 1);
+          colors![o3 + 2] = mat.color.b * (tint?.getZ(i) ?? 1);
         } else if (uv) {
           uvs[o2] = uv.getX(i);
           uvs[o2 + 1] = uv.getY(i);
