@@ -5,8 +5,8 @@ import * as T from 'three';
  * Coordinate convention: right-handed Y-up, 1 unit = 1 meter.
  * -X: South window wall (sunlight enters from student's left, per GB 50099)
  * +X: North corridor wall (front/back doors open outward into corridor)
- * -Z: Front wall (podium, blackboard, clock, motto)
- * +Z: Back wall (rear blackboard, cleaning corner)
+ * -Z: Front wall (podium, blackboard, display, motto)
+ * +Z: Back wall (rear blackboard, clock, cleaning corner)
  */
 export const ROOM = {
   width: 7.2,
@@ -18,7 +18,6 @@ export const ROOM = {
   wainscotH: 1.2,
   beamBottom: 3.24,
   corridorWidth: 2.45,
-  corridorHalfL: 12.5,
   corridorRailingH: 1.12,
   windowSill: 0.88,
   windowTop: 3.04,
@@ -118,7 +117,7 @@ export const PLAYER_SEAT = {
  * can swap lighting, sky, fan speed, and grading cleanly without changing scene geometry).
  */
 export interface MomentPreset {
-  id: 'daytime';
+  id: 'daytime' | 'dusk';
   label: string;
   sunDir: T.Vector3;
   sunColor: T.Color;
@@ -135,15 +134,24 @@ export const DAYTIME_PRESET: MomentPreset = {
   id: 'daytime',
   label: '青阳中学 602 · 六月',
   // Warm ~25 deg late-afternoon sun streaming from South-Southwest (-X, +Y, +Z)
-  sunDir: new T.Vector3(-0.82, 0.43, 0.37).normalize(),
+  sunDir: new T.Vector3(-0.95, 0.406, 0.297).normalize(),
   sunColor: new T.Color(1.0, 0.92, 0.78),
-  sunIntensity: 3.35,
+  sunIntensity: 7.42,
   skyTop: new T.Color(0.28, 0.56, 0.92),
   skyHorizon: new T.Color(0.86, 0.93, 0.99),
   fogColor: new T.Color(0.82, 0.89, 0.95),
   fogDensity: 0.0042,
-  exposure: 1.22,
-  shaftStrength: 0.77,
+  exposure: 1.134,
+  shaftStrength: 1.67,
+};
+
+export const DUSK_PRESET:MomentPreset={
+  id:'dusk',label:'青阳中学 602 · 傍晚',
+  sunDir:new T.Vector3(-.916,.201,.423).normalize(),
+  sunColor:new T.Color(1,.516,.195),sunIntensity:10.14,
+  skyTop:new T.Color(.161,.288,.559),skyHorizon:new T.Color(.92,.441,.235),
+  fogColor:new T.Color(.82,.59,.427),fogDensity:.0051,
+  exposure:1.064,shaftStrength:3.46,
 };
 
 /**

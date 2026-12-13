@@ -19,7 +19,7 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   const g = new T.Group();
   g.name = 'architecture';
 
-  const { halfW, halfL, height, wallThick, wainscotH, beamBottom, corridorWidth, corridorHalfL, corridorRailingH } =
+  const { halfW, halfL, height, wallThick, wainscotH, beamBottom } =
     ROOM;
 
   // --- Shared PBR Materials ---
@@ -33,17 +33,6 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     metalness: 0.04,
   });
   floorMat.userData.finish = 'floor';
-
-  const corridorFloorMat = new T.MeshStandardMaterial({
-    color: 0xd9d4c8,
-    map: tex.terrazzo.map,
-    normalMap: tex.terrazzo.normalMap,
-    normalScale: new T.Vector2(0.55, 0.55),
-    roughnessMap: tex.terrazzo.roughnessMap,
-    roughness: 0.74,
-    metalness: 0.02,
-  });
-  corridorFloorMat.userData.finish = 'floor';
 
   const plasterMat = new T.MeshStandardMaterial({
     color: 0xffffff,
@@ -88,25 +77,13 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   });
   exteriorWallMat.userData.finish = 'plaster';
 
-  const plinthMat = makePaint(0x52575e, 0.86, 0.04);
   const baseboardMat = makePaint(0x6d6961, 0.52, 0.06);
   const tileCapMat = makePaint(0xe8e4da, 0.25, 0.06);
   const sillMat = makePaint(0xd8d3c8, 0.36, 0.05);
   const aluminumMat = makePaint(0xdadbd7, 0.35, 0.47);
   const darkFrameMat = makePaint(0xdadede, 0.32, 0.37);
-  const railSteelMat = makePaint(0xbcc3ca, 0.22, 0.86);
-  const railBarMat = makePaint(0x70777e, 0.42, 0.62);
   const fixtureBodyMat = makePaint(0xe8e7e2, 0.42, 0.18);
   const tubeMat = makePaint(0xfffdfa, 0.28, 0, { emissiveIntensity: 6.4 });
-  const closedDoorMat = new T.MeshStandardMaterial({
-    color: 0x8e6745,
-    map: tex.doorWood.map,
-    normalMap: tex.doorWood.normalMap,
-    normalScale: new T.Vector2(0.45, 0.45),
-    roughness: 0.56,
-    metalness: 0.04,
-  });
-
   const glassMat = new T.MeshPhysicalMaterial({
     color: 0xdff0fa,
     roughness: 0.06,
@@ -385,103 +362,6 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   const plaque = addBox(g, plaqueMat, halfW + wallThick + 0.014, 1.92, -2.68, 0.012, 0.14, 0.36);
   plaque.castShadow = false;
 
-  // --- 5. Exterior Corridor (x ∈ [halfW + wallThick, halfW + wallThick + corridorWidth]) ---
-  const corrInnerX = halfW + wallThick;
-  const corrOuterX = corrInnerX + corridorWidth;
-  const corrMidX = (corrInnerX + corrOuterX) * 0.5;
-  const corrTotalL = corridorHalfL * 2;
-
-  // Corridor floor (slight -1.5cm water-shed drop from classroom floor)
-  const corrFloor = addBox(g, corridorFloorMat, corrMidX, -0.075, 0, corridorWidth + 0.2, 0.12, corrTotalL);
-  corrFloor.castShadow = false;
-  // Exterior grey stone plinth edge below corridor slab (Qingyang campus look)
-  addBox(g, plinthMat, corrOuterX + 0.02, -0.45, 0, 0.24, 0.72, corrTotalL);
-
-  // Corridor ceiling slab & edge fascia beam
-  addBox(g, ceilingMat, corrMidX, height + 0.08, 0, corridorWidth + 0.35, 0.22, corrTotalL);
-  addBox(g, exteriorWallMat, corrOuterX + 0.04, height - 0.14, 0, 0.26, 0.44, corrTotalL);
-
-  // Adjacent classrooms wing walls along corridor (z < -4.6 and z > +4.6)
-  for (const wing of [
-    { z0: -corridorHalfL, z1: -halfL - wallThick },
-    { z0: halfL + wallThick, z1: corridorHalfL },
-  ]) {
-    const wLen = wing.z1 - wing.z0;
-    const wMid = (wing.z0 + wing.z1) * 0.5;
-    // Solid neighbor classroom block behind corridor wall (prevents seeing void)
-    addBox(g, exteriorWallMat, halfW - 1.8, height * 0.5, wMid, 3.84, height, wLen);
-    // Corridor-facing tile wainscot on neighboring classroom walls
-    addBox(g, tileMat, corrInnerX + 0.008, wainscotH * 0.5, wMid, 0.014, wainscotH, wLen);
-    addBox(g, tileCapMat, corrInnerX + 0.012, wainscotH + 0.016, wMid, 0.022, 0.032, wLen);
-    addBox(g, baseboardMat, corrInnerX + 0.013, 0.055, wMid, 0.018, 0.11, wLen);
-    // Neighboring closed door + corridor window hints for architectural rhythm
-    const nDoorZ = wing.z0 < 0 ? -6.2 : 6.2;
-    addBox(g, darkFrameMat, corrInnerX + 0.02, ROOM.doorHeight * 0.5, nDoorZ, 0.05, ROOM.doorHeight, 1.04);
-    addBox(g, closedDoorMat, corrInnerX + 0.03, ROOM.doorHeight * 0.5, nDoorZ, 0.04, ROOM.doorHeight - 0.06, 0.96);
-    const nWinZ = wing.z0 < 0 ? -9.2 : 9.2;
-    addBox(g, aluminumMat, corrInnerX + 0.025, 2.02, nWinZ, 0.05, 1.42, 3.64);
-    addBox(g, makePaint(0x3a4a57, 0.14, 0.3), corrInnerX + 0.012, 2.02, nWinZ, 0.02, 1.34, 3.54);
-    // Neighbor window sill & mullions matching Class 602
-    addSlab(g, sillMat, corrInnerX + 0.03, 1.31, nWinZ, 0.08, 0.032, 3.68, 0.005);
-    addBox(g, aluminumMat, corrInnerX + 0.032, 2.28, nWinZ, 0.03, 0.03, 3.56);
-    for (const mz of [-0.9, 0, 0.9]) {
-      addBox(g, aluminumMat, corrInnerX + 0.032, 2.02, nWinZ + mz, 0.03, 1.38, 0.03);
-    }
-  }
-
-  // Corridor stairwell end-wall returns at z = ±corridorHalfL so the corridor never ends in void
-  for (const ez of [-corridorHalfL, corridorHalfL]) {
-    addBox(g, exteriorWallMat, corrMidX, height * 0.5, ez, corridorWidth + 0.3, height, 0.28);
-    addBox(g, tileMat, corrMidX, wainscotH * 0.5, ez - Math.sign(ez) * 0.15, corridorWidth, wainscotH, 0.016);
-    addBox(g, aluminumMat, corrMidX, 2.05, ez - Math.sign(ez) * 0.15, 1.25, 1.45, 0.04);
-    addBox(g, makePaint(0x88a9c4, 0.12, 0.2), corrMidX, 2.05, ez - Math.sign(ez) * 0.14, 1.15, 1.35, 0.02);
-  }
-
-  // Corridor outer columns aligned with structural piers (z = -4.6 & +4.6) so
-  // opening the front or back door yields a wide, unobstructed view of the Qingyang courtyard!
-  const colZs = [-12, -8.3, -4.6, -0.6, 4.6, 8.3, 12];
-  for (const cz of colZs) {
-    // Column
-    addBox(g, exteriorWallMat, corrOuterX, height * 0.5, cz, 0.34, height, 0.34);
-    // Cross beam overhead
-    addBox(g, ceilingMat, corrMidX, height - 0.18, cz, corridorWidth, 0.34, 0.26);
-    // Corridor ceiling light fixture
-    if (cz > -12 && cz < 12) {
-      addBox(g, fixtureBodyMat, corrMidX, height - 0.05, cz + 2, 0.24, 0.06, 0.72);
-    }
-  }
-
-  // Continuous corridor parapet curb + vertical balusters + stainless top handrail
-  const curbH = 0.28;
-  addBox(g, exteriorWallMat, corrOuterX, curbH * 0.5 - 0.015, 0, 0.18, curbH, corrTotalL);
-  addSlab(g, sillMat, corrOuterX, curbH - 0.01, 0, 0.22, 0.035, corrTotalL, 0.006);
-  // Top & bottom rail bars
-  addBox(g, railSteelMat, corrOuterX, corridorRailingH, 0, 0.06, 0.045, corrTotalL);
-  addBox(g, railBarMat, corrOuterX, corridorRailingH - 0.14, 0, 0.032, 0.026, corrTotalL);
-  addBox(g, railBarMat, corrOuterX, curbH + 0.08, 0, 0.032, 0.026, corrTotalL);
-  // Vertical railing pickets every 0.15m between columns
-  for (let i = 0; i < colZs.length - 1; i++) {
-    const zStart = colZs[i] + 0.22;
-    const zEnd = colZs[i + 1] - 0.22;
-    for (let pz = zStart; pz <= zEnd; pz += 0.16) {
-      addBox(g, railBarMat, corrOuterX, (curbH + 0.08 + corridorRailingH - 0.14) * 0.5, pz, 0.018, corridorRailingH - curbH - 0.22, 0.018);
-    }
-  }
-
-  // Upper stories (2F, 3F, 4F) above OUR teaching building so looking up from corridor feels real!
-  for (let floor = 1; floor <= 3; floor++) {
-    const fy = floor * 3.85;
-    addBox(g, exteriorWallMat, -0.2, fy + 1.9, 0, ROOM.width + 0.6, 3.85, corrTotalL);
-    // Corridor floor slab + railing on upper floors
-    addBox(g, exteriorWallMat, corrMidX, fy + 0.1, 0, corridorWidth + 0.3, 0.22, corrTotalL);
-    addBox(g, exteriorWallMat, corrOuterX, fy + 0.65, 0, 0.16, 1.05, corrTotalL);
-    for (const cz of colZs) {
-      addBox(g, exteriorWallMat, corrOuterX, fy + 1.9, cz, 0.34, 3.85, 0.34);
-    }
-  }
-  // Roof parapet with dark blue-grey coping (matching Qingyang aerial 07!)
-  addBox(g, makePaint(0x465260, 0.72, 0.12), 1.0, 4 * 3.85 + 0.35, 0, ROOM.width + corridorWidth + 0.8, 0.65, corrTotalL + 0.4);
-
   // --- 6. Static Wall Colliders (exact doorway gaps preserved!) ---
   // Front wall
   addObstacle(0, -halfL - wallThick * 0.5, ROOM.width + wallThick * 2, wallThick, 'front-wall');
@@ -495,14 +375,6 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   }
   // Corridor high window wall section between doors
   addObstacle(xCorrCenter, cwMid, wallThick, cwLen, 'corridor-window-wall');
-  // Corridor outer railing & end stops
-  addObstacle(corrOuterX + 0.06, 0, 0.26, corrTotalL, 'corridor-railing');
-  addObstacle(corrMidX, -11.4, corridorWidth + 0.5, 0.4, 'corridor-end-front');
-  addObstacle(corrMidX, 11.4, corridorWidth + 0.5, 0.4, 'corridor-end-back');
-  // Adjacent wing inner wall along corridor
-  addObstacle(corrInnerX - 0.12, -8.5, 0.24, 7.8, 'wing-front');
-  addObstacle(corrInnerX - 0.12, 8.5, 0.24, 7.8, 'wing-back');
-
   return {
     staticGroup: g,
     materials: {

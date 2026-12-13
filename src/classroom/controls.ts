@@ -3,6 +3,7 @@ import type { ClassroomAudio } from './audio';
 import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles } from './parts';
+import { shoreLimit, siteLevel } from './site';
 
 const { clamp, damp } = T.MathUtils;
 
@@ -50,10 +51,9 @@ function pushCircleOutOfSegment(
 
 function constrainPosition(pos: T.Vector2, doors: DoorController[]): void {
   const r = PLAYER_SEAT.radius;
-  const minX = -ROOM.halfW + r;
-  const maxX = ROOM.halfW + ROOM.wallThick + ROOM.corridorWidth - r - 0.1;
-  pos.x = clamp(pos.x, minX, maxX);
-  pos.y = clamp(pos.y, -ROOM.corridorHalfL + 1.1, ROOM.corridorHalfL - 1.1);
+  pos.x = clamp(pos.x, -71, 58);
+  pos.y = clamp(pos.y, -86, 143);
+  const boundaries = shoreLimit(pos);
 
   // Two solver iterations prevent corner tunneling when sliding along desk + wall simultaneously
   for (let iter = 0; iter < 2; iter++) {
@@ -81,6 +81,9 @@ function constrainPosition(pos: T.Vector2, doors: DoorController[]): void {
       pos.y += dz * push;
     }
 
+    for (const [[ax, az], [bx, bz]] of boundaries) {
+      pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.095);
+    }
     // Live dynamic door leaf collision (driven by exact same door.angle as 3D hinge!)
     for (const door of doors) {
       const [ax, az, bx, bz] = door.getLeafSegment();
@@ -139,10 +142,7 @@ export function createClassroomControls(
   const screenCenter = new T.Vector2(0, 0);
   const tmpV = new T.Vector3();
 
-  type ActiveTarget =
-    | { kind: 'door'; door: DoorController }
-    | { kind: 'seat' }
-    | null;
+  type ActiveTarget = { kind: 'door'; door: DoorController } | { kind: 'seat' } | null;
   let currentTarget: ActiveTarget = null;
 
   const isLocked = () => document.pointerLockElement === canvas;
@@ -550,7 +550,8 @@ export function createClassroomControls(
 
         const forward = isDown('KeyW') - isDown('KeyS') + (joyActive ? joyY : 0);
         const strafe = isDown('KeyD') - isDown('KeyA') + (joyActive ? joyX : 0);
-        const pace = isDown('ShiftLeft') || isDown('ShiftRight') ? 2.85 : 1.72;
+        const outdoors = siteLevel(pos.x, pos.y) < -0.1;
+        const pace = isDown('ShiftLeft') || isDown('ShiftRight') ? (outdoors ? 6.25 : 2.85) : 1.72;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
 
@@ -560,9 +561,10 @@ export function createClassroomControls(
 
         velocity.lerp(desiredVel, 1 - Math.exp(-dt * (desiredVel.lengthSq() > 0.01 ? 10 : 14)));
         prevPos.copy(pos);
-        pos.addScaledVector(velocity, dt);
-        if (seatTransition > 0.62) {
-          constrainPosition(pos, doors);
+        const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
+        for (let i = 0; i < steps; i++) {
+          pos.addScaledVector(velocity, dt / steps);
+          if (seatTransition > 0.62) constrainPosition(pos, doors);
         }
 
         const moved = pos.distanceTo(prevPos);
@@ -580,11 +582,17 @@ export function createClassroomControls(
         const sway = walkWeight * 0.032 * shift + 0.0018 * Math.sin(time * 1.3);
         const breath = 0.0036 * Math.sin(time * 1.7);
         const targetEyeY =
+          siteLevel(pos.x, pos.y) +
           T.MathUtils.lerp(PLAYER_SEAT.seatEyeY, PLAYER_SEAT.standEyeY, seatTransition) +
           walkWeight * (bob * 0.024 + Math.sin(walkCycle * 4) * 0.0035) +
           breath;
         eyeY = damp(eyeY, targetEyeY, 24, dt);
-        roll = damp(roll, clamp((yaw - targetYaw) * 0.075, -0.042, 0.042) - 0.011 * strafe - 0.012 * walkWeight * shift, 11, dt);
+        roll = damp(
+          roll,
+          clamp((yaw - targetYaw) * 0.075, -0.042, 0.042) - 0.011 * strafe - 0.012 * walkWeight * shift,
+          11,
+          dt,
+        );
 
         camera.position.set(pos.x + cosY * sway, eyeY, pos.y - sinY * sway);
         camera.rotation.set(
@@ -595,7 +603,7 @@ export function createClassroomControls(
         );
       }
 
-      const fov = damp(camera.fov, seated ? PLAYER_SEAT.fov : REAR_VIEW.fov, 9, dt);
+      const fov = damp(camera.fov, seated ? PLAYER_SEAT.fov : siteLevel(pos.x, pos.y) < -0.1 ? 68 : REAR_VIEW.fov, 9, dt);
       if (Math.abs(camera.fov - fov) > 0.001) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
@@ -619,7 +627,7 @@ export function createClassroomControls(
       pitch = targetPitch = newPitch;
       roll = 0;
       walkWeight = 0;
-      eyeY = isSeat ? PLAYER_SEAT.seatEyeY : PLAYER_SEAT.standEyeY;
+      eyeY = isSeat ? PLAYER_SEAT.seatEyeY : PLAYER_SEAT.standEyeY + siteLevel(x, z);
       camera.position.set(pos.x, eyeY, pos.y);
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
       syncPostureButton();
