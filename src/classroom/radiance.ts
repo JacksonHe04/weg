@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { flightRun, grade, landingX, stairCentre, stairFront, stairWidth, wall } from './site';
 import { CEILING_FANS, DESK_LAYOUT, PROBE_GRID } from './constants';
 
 export interface RadianceUniforms {
@@ -98,6 +99,23 @@ const PROBE_FIELD_GLSL = /* glsl */ `
 
     // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
     vec3 exterior = mix(vec3(0.42, 0.44, 0.38), vec3(0.78, 0.94, 1.18), n.y * 0.5 + 0.5);
+    // The daylight field ends at 602. In the recessed stairwell the sky
+    // is visible through two low openings, with a much darker wedge under
+    // the west flight. Use the same coordinates as the tread geometry.
+    float west = p.z - (${stairCentre.toFixed(3)});
+    if (abs(west) < ${(stairWidth * 0.5).toFixed(3)} && p.y < 3.65 &&
+        p.x > ${(stairFront - 0.35).toFixed(3)} && p.x < ${wall.toFixed(3)}) {
+      float north = 1.0-smoothstep(${(stairFront - 0.35).toFixed(3)},.43,p.x);
+      float south = smoothstep(-.33,${wall.toFixed(3)},p.x);
+      float side = ${(stairWidth / 2).toFixed(3)}-abs(west);
+      float along = clamp((${landingX.toFixed(3)}-p.x)/${flightRun.toFixed(3)},0.,1.);
+      float under = smoothstep(-.38,.41,west)*(1.-smoothstep(-.15,.14,p.y-2.06*along));
+      float light = .13+.85*north*(.83-.17*n.x)+south*(.28+.09*n.x);
+      light *= 1.-.60*under;
+      light *= .52+.48*smoothstep(.0,.49,side+abs(n.z)*.41);
+      light *= .54+.46*smoothstep(.0,.57,p.y-(${grade.toFixed(3)})+max(n.y,0.)*.58);
+      exterior *= mix(vec3(.91,.93,.97),vec3(1.,.83,.68),south*uDusk)*light;
+    }
     float arcade=step(3.79,p.x)*step(p.x,10.82)*step(abs(p.z+32.),45.)*step(p.y,18.9);
     exterior*=mix(vec3(.65,.68,.71),vec3(.41,.39,.42),uDusk)*(1.-.62*arcade);
     float nearWindow=1.-smoothstep(-3.55,1.33,p.x);
@@ -284,7 +302,13 @@ export function injectClassroomRadiance(
           roughnessFactor=clamp(roughnessFactor+.16,.27,.77);`;
         if (finish === 'paint')
           patinaCode = `
-          if(vPaintBRDF.x>.785&&vPaintBRDF.y<.02){
+          if(abs(vWorldPos.z-(${stairCentre.toFixed(3)}))<${(stairWidth / 2).toFixed(3)} &&
+             vWorldPos.x>${stairFront.toFixed(3)} && vWorldPos.x<${wall.toFixed(3)} && vPaintBRDF.x>.72) {
+            vec2 stairUV=vec2(vWorldPos.x+vWorldPos.y*.68,vWorldPos.z);
+            vec2 grit=texture2D(uPatina,stairUV*1.19).rg;
+            float stain=texture2D(uWear,stairUV*.34).r;
+            diffuseColor.rgb*=.59+.24*grit.r+.12*grit.g+.27*stain;
+          } else if(vPaintBRDF.x>.785&&vPaintBRDF.y<.02){
             vec2 weaveUV=vec2(vWorldPos.x+vWorldPos.z*.65,vWorldPos.y);
             vec2 fibre=texture2D(uPatina,weaveUV*5.).rg;
             diffuseColor.rgb*=.833+.29*fibre.x+.082*fibre.y;

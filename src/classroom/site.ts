@@ -19,10 +19,13 @@ export const centre = (wingWest + wingEast) / 2;
 export const parapet = wall + ROOM.corridorWidth;
 export const stairCentre = wingEast + stairWidth / 2;
 // North from 601: the left (west) flight climbs, the right (east) bay
-// steps down twice. Both first risers coincide with the gallery edge.
+// steps down twice. One level approach serves both flights.
 export const entranceZ = stairCentre - stairWidth / 4;
 export const climbZ = stairCentre + stairWidth / 4;
-export const landingX = wall;
+export const approach = 1.68;
+export const landingX = wall - approach;
+export const flightRun = 3.6;
+export const stairFront = landingX - flightRun - 1.32;
 export const entranceLevel = (x: number) =>
   x >= landingX ? galleryY : x >= landingX - tread ? (galleryY + grade) * 0.5 : grade;
 export function locate([e, v]: SitePoint): SitePoint {
@@ -113,7 +116,7 @@ export const tread = 0.4,
 export const stepLevel = (distance: number) => galleryY - rise * Math.min(3, Math.max(0, Math.ceil(distance / tread)));
 export function siteLevel(x: number, z: number) {
   if (z >= wingEast && z < wingEast + stairWidth && x <= wall) {
-    return z < stairCentre ? entranceLevel(x) : grade;
+    return x >= landingX || z < stairCentre ? entranceLevel(x) : grade;
   }
   if (x < -wall) {
     for (const link of links) if (x >= link.x0 - 1 && x <= link.x1 + 2.4 && z > link.z0 && z < link.z1) return galleryY;

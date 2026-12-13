@@ -13,7 +13,7 @@ import {
   locate,
   stairCentre,
   stairWidth,
-  wall,
+  stairFront,
   type Outline,
   type SitePoint,
 } from './site';
@@ -225,7 +225,7 @@ export function campus(tex: ClassroomTextures) {
   );
   path(
     [
-      [-wall + 0.01, stairCentre],
+      [stairFront + 0.01, stairCentre],
       [-10, stairCentre],
     ],
     stairWidth + 0.03,
