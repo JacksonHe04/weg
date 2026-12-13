@@ -9,6 +9,15 @@ All base PBR photographs below are sourced from [Poly Haven](https://polyhaven.c
 | `wood_table_worn` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/wood_table_worn | CC0 1.0 |
 | `painted_plaster_wall` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/painted_plaster_wall | CC0 1.0 |
 | `beige_wall_001` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/beige_wall_001 | CC0 1.0 |
+| `white_plaster_rough_02` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/white_plaster_rough_02 | CC0 1.0 |
+| `dirty_concrete` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/dirty_concrete | CC0 1.0 |
+| `floor_tiles_08` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/floor_tiles_08 | CC0 1.0 |
+| `blue_metal_plate` | Diffuse, Normal (GL), Roughness | https://polyhaven.com/a/blue_metal_plate | CC0 1.0 |
+| `silver_iron_podium` | Derived Diffuse, Normal (GL), Roughness (from `blue_metal_plate`) | https://polyhaven.com/a/blue_metal_plate | CC0 1.0 |
+
+## Character Models (CC0 1.0 Public Domain)
+
+Seated East Asian high school student GLB models (`public/classroom/characters/student_*.glb`) were authored locally with Blender + [MPFB2 / MakeHuman](https://static.makehumancommunity.org/mpfb.html) system and community CC0 1.0 asset packs.
 
 Additional CC0 source photographs and sky panoramas are converted from locally cached Poly Haven originals. The sky panoramas are reduced to 1536 pixels wide.
 

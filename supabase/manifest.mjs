@@ -57,11 +57,38 @@ export const ASSETS = Object.freeze([
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
   {
+    "key": "worlds/school/textures/blue_metal_plate_diff.webp",
+    "objectPath": "worlds/school/textures/blue_metal_plate_diff.webp",
+    "contentType": "image/webp",
+    "bytes": 22020,
+    "sha256": "203e45569ee5291029da5660640a5699421ab987e694760471acfe252f5f0c55",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/blue_metal_plate_nor.webp",
+    "objectPath": "worlds/school/textures/blue_metal_plate_nor.webp",
+    "contentType": "image/webp",
+    "bytes": 12454,
+    "sha256": "68b9bc9f5592486d0d0b9a447a884e36fd9d1e60ed7b30e5eb735bbd9cdca0b7",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/blue_metal_plate_rough.webp",
+    "objectPath": "worlds/school/textures/blue_metal_plate_rough.webp",
+    "contentType": "image/webp",
+    "bytes": 31748,
+    "sha256": "a38afd124e56a2d3bc6018a18055fd361c3f736d2b55ffe881db5eb3af27fbc5",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
     "key": "worlds/school/textures/concrete_floor_worn_001_diff.webp",
     "objectPath": "worlds/school/textures/concrete_floor_worn_001_diff.webp",
     "contentType": "image/webp",
-    "bytes": 53958,
-    "sha256": "057eaeb0be9d1937fda3f982a70cf3ab1a5a90a714be925434243782cbc74f95",
+    "bytes": 42114,
+    "sha256": "8325fdf5bd10c5b42bd936787f89239cd19ae1293c6b88420df9417e12965c4e",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -69,8 +96,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/concrete_floor_worn_001_nor.webp",
     "objectPath": "worlds/school/textures/concrete_floor_worn_001_nor.webp",
     "contentType": "image/webp",
-    "bytes": 44608,
-    "sha256": "1be4af514f65596ba435c0d9861ccdb162a06f7480f9f34408296ddb74892365",
+    "bytes": 68154,
+    "sha256": "f0723f4e97ee430658def9cef9b248062c46a6b9476c8d14569008c870a2bacf",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -78,8 +105,62 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/concrete_floor_worn_001_rough.webp",
     "objectPath": "worlds/school/textures/concrete_floor_worn_001_rough.webp",
     "contentType": "image/webp",
-    "bytes": 125588,
-    "sha256": "00d8a4a24606e9c809f933f50b710f8b589163ced8e0b841e25777a70ed060a8",
+    "bytes": 105320,
+    "sha256": "0693284c51f480f44228fcf31e011fe1313df0a699851e4731752b0a97cb666b",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/dirty_concrete_diff.webp",
+    "objectPath": "worlds/school/textures/dirty_concrete_diff.webp",
+    "contentType": "image/webp",
+    "bytes": 272148,
+    "sha256": "729288c8ac4e9b7877f63f676faaf3e24e248b0ee6d763bd7c00b8e3267c8313",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/dirty_concrete_nor.webp",
+    "objectPath": "worlds/school/textures/dirty_concrete_nor.webp",
+    "contentType": "image/webp",
+    "bytes": 387586,
+    "sha256": "bf29915c30a628209316b2fcbe538899fcb95e8b3a170cf524592253faa857f9",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/dirty_concrete_rough.webp",
+    "objectPath": "worlds/school/textures/dirty_concrete_rough.webp",
+    "contentType": "image/webp",
+    "bytes": 64706,
+    "sha256": "bf133125cec15a4679353a5d3ddbda7527f790ad4b7ed58423316e3aba56a0a5",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/floor_tiles_08_diff.webp",
+    "objectPath": "worlds/school/textures/floor_tiles_08_diff.webp",
+    "contentType": "image/webp",
+    "bytes": 94442,
+    "sha256": "7a2d25cf2a7e29aff8a402e932f61c7322773fb1158bdad607909cbc03ffca2c",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/floor_tiles_08_nor.webp",
+    "objectPath": "worlds/school/textures/floor_tiles_08_nor.webp",
+    "contentType": "image/webp",
+    "bytes": 36140,
+    "sha256": "d0ed6a52b45e4e44c961c6f694c1b1076213df2fc4fed2eec6cb0ee12ee70cdd",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/floor_tiles_08_rough.webp",
+    "objectPath": "worlds/school/textures/floor_tiles_08_rough.webp",
+    "contentType": "image/webp",
+    "bytes": 19762,
+    "sha256": "19239d5c58938226bbac52ceb049c80c3a45c32ac28b26e583a6e82945b67626",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -96,8 +177,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/painted_plaster_wall_diff.webp",
     "objectPath": "worlds/school/textures/painted_plaster_wall_diff.webp",
     "contentType": "image/webp",
-    "bytes": 142696,
-    "sha256": "4d8e190656c93f51cfffdb5454e286b281395f1f100c03b10698864102d1df71",
+    "bytes": 142092,
+    "sha256": "b0fbc6b89d613d4dad46169258aafba359dad1560fb7ccd566f2bd856a9b8da1",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -105,8 +186,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/painted_plaster_wall_nor.webp",
     "objectPath": "worlds/school/textures/painted_plaster_wall_nor.webp",
     "contentType": "image/webp",
-    "bytes": 201514,
-    "sha256": "719e04a920271470910b1398943c9a2ecce9c936a07463f5c80ec2808e884be7",
+    "bytes": 266100,
+    "sha256": "3e7b0a69f6f1e78d66b510728b8e4a9511324d17dbf6e5976fe79b56af2f7c96",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -114,8 +195,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/painted_plaster_wall_rough.webp",
     "objectPath": "worlds/school/textures/painted_plaster_wall_rough.webp",
     "contentType": "image/webp",
-    "bytes": 1072,
-    "sha256": "b4e4dcd7cece05071bb751d6205b8d1284f9d10d15575c707b6572328bd7c427",
+    "bytes": 4792,
+    "sha256": "7ebbd559f4fde575a2e4b0d77f24c87584f1afcde56b9f4e9a99427da83f38db",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -156,6 +237,33 @@ export const ASSETS = Object.freeze([
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
   {
+    "key": "worlds/school/textures/silver_iron_podium_diff.webp",
+    "objectPath": "worlds/school/textures/silver_iron_podium_diff.webp",
+    "contentType": "image/webp",
+    "bytes": 14910,
+    "sha256": "9faa5c27831495bd13192a7aaa1fbddc6f41f4a47002a63906e7a120c4f810ac",
+    "scope": "world:school",
+    "credit": "Derived from Poly Haven blue_metal_plate CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/silver_iron_podium_nor.webp",
+    "objectPath": "worlds/school/textures/silver_iron_podium_nor.webp",
+    "contentType": "image/webp",
+    "bytes": 12454,
+    "sha256": "68b9bc9f5592486d0d0b9a447a884e36fd9d1e60ed7b30e5eb735bbd9cdca0b7",
+    "scope": "world:school",
+    "credit": "Derived from Poly Haven blue_metal_plate CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/silver_iron_podium_rough.webp",
+    "objectPath": "worlds/school/textures/silver_iron_podium_rough.webp",
+    "contentType": "image/webp",
+    "bytes": 24704,
+    "sha256": "93baeead172bebee1dac9d7a4fe6a1e8c3603818911c85f5cf9b4a4720236cf4",
+    "scope": "world:school",
+    "credit": "Derived from Poly Haven blue_metal_plate CC0 1.0 (downsampled WebP)"
+  },
+  {
     "key": "worlds/school/textures/soil.webp",
     "objectPath": "worlds/school/textures/soil.webp",
     "contentType": "image/webp",
@@ -168,8 +276,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/terrazzo_tiles_diff.webp",
     "objectPath": "worlds/school/textures/terrazzo_tiles_diff.webp",
     "contentType": "image/webp",
-    "bytes": 360202,
-    "sha256": "14915b9e4809ab7e01e9be1a0ad8bdf2373ae7a7ce1c1c9d123821a61ac9ca97",
+    "bytes": 357658,
+    "sha256": "cf62687a75afd723033b8962002762191b3cf0929069ff3c8f43fc3c63b029db",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -177,8 +285,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/terrazzo_tiles_nor.webp",
     "objectPath": "worlds/school/textures/terrazzo_tiles_nor.webp",
     "contentType": "image/webp",
-    "bytes": 2682,
-    "sha256": "63014369c941ac33aedc3271565818e3fffef30ee4877b69f31b8f6d410a4e50",
+    "bytes": 2864,
+    "sha256": "447eb46e7c0dad26fdd5de8426434aa2196615a1451971c9e3350aecda0e8c99",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -186,8 +294,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/terrazzo_tiles_rough.webp",
     "objectPath": "worlds/school/textures/terrazzo_tiles_rough.webp",
     "contentType": "image/webp",
-    "bytes": 2902,
-    "sha256": "f525ac33ba240d0d2888b3aa34e3102f960ad1d14c439e1e1249ec78e6de042c",
+    "bytes": 19074,
+    "sha256": "e702ec76cdd730d6c689642674ba580191307742a64198d9d70dd10bf812ae5d",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -201,11 +309,38 @@ export const ASSETS = Object.freeze([
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
   {
+    "key": "worlds/school/textures/white_plaster_rough_02_diff.webp",
+    "objectPath": "worlds/school/textures/white_plaster_rough_02_diff.webp",
+    "contentType": "image/webp",
+    "bytes": 310712,
+    "sha256": "45ecdd813245f9651a4e84008a93ec8067b1a853ef2fb4cbacf79aea83d87103",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/white_plaster_rough_02_nor.webp",
+    "objectPath": "worlds/school/textures/white_plaster_rough_02_nor.webp",
+    "contentType": "image/webp",
+    "bytes": 136044,
+    "sha256": "8c79aa88a293cdb47850627f7d9d7203945e7158cf4023f2b5370c997a500ee9",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/textures/white_plaster_rough_02_rough.webp",
+    "objectPath": "worlds/school/textures/white_plaster_rough_02_rough.webp",
+    "contentType": "image/webp",
+    "bytes": 317010,
+    "sha256": "8563720f46e85f9eb4d42d56828bcc344c1486c4f24a08e001a7ef34a176494c",
+    "scope": "world:school",
+    "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
     "key": "worlds/school/textures/wood_table_worn_diff.webp",
     "objectPath": "worlds/school/textures/wood_table_worn_diff.webp",
     "contentType": "image/webp",
-    "bytes": 123732,
-    "sha256": "9f66fe388eccb8fc7572976b9db31445ce50c9bae565359e9ae44483170ce99b",
+    "bytes": 122790,
+    "sha256": "11eab7b029f0d6776342c8c430a1dfaca338a745d0ecb1c0bfdb4df75a3d7a5d",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -213,8 +348,8 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/wood_table_worn_nor.webp",
     "objectPath": "worlds/school/textures/wood_table_worn_nor.webp",
     "contentType": "image/webp",
-    "bytes": 107124,
-    "sha256": "26b2de2fb7e870f4d3d215439c0f78e7af1ca8065fd0c96fb453cc09e9e89402",
+    "bytes": 145314,
+    "sha256": "eca4d53ca352920300cefaa3e0850479d889a7e8ea3b10dd3f03b136a6bd9b51",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
   },
@@ -222,10 +357,64 @@ export const ASSETS = Object.freeze([
     "key": "worlds/school/textures/wood_table_worn_rough.webp",
     "objectPath": "worlds/school/textures/wood_table_worn_rough.webp",
     "contentType": "image/webp",
-    "bytes": 23930,
-    "sha256": "d4449f8172eb9fa742d6e371f1b84e61aa5b4c2c13aca4313d764a883c42cd05",
+    "bytes": 144366,
+    "sha256": "58d90319e19e386a70877b20e31cf86df81e902217f9951530b0c8320bac8f52",
     "scope": "world:school",
     "credit": "Poly Haven CC0 1.0 (downsampled WebP)"
+  },
+  {
+    "key": "worlds/school/characters/student_boy_crew_dark.glb",
+    "objectPath": "worlds/school/characters/student_boy_crew_dark.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 237216,
+    "sha256": "cd6588d9e9ec6f911dedf87658a7f484482064b6e50fa24b97db96b2f6842c5b",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_boy_medium_sage.glb",
+    "objectPath": "worlds/school/characters/student_boy_medium_sage.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 327296,
+    "sha256": "99ed1aada5977edb6ec304f50f4a854eece8b4e1a3583f072bc90d617be58d69",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_boy_short_polo.glb",
+    "objectPath": "worlds/school/characters/student_boy_short_polo.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 242240,
+    "sha256": "045f4af491ff2792574739b1a941df4d0932c7d6eaf87417eee4601e4e6d0806",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_girl_bob_glasses.glb",
+    "objectPath": "worlds/school/characters/student_girl_bob_glasses.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 270556,
+    "sha256": "a481316c4f87f03e4ab9a811982a52f00bce01e2f318201e2a3ed70e880e39e4",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_girl_long_dark.glb",
+    "objectPath": "worlds/school/characters/student_girl_long_dark.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 231396,
+    "sha256": "227274f74655a1d9acba9f8a58c9cdac5040446a9ef374d2e7e3e5f519744bef",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
+  },
+  {
+    "key": "worlds/school/characters/student_girl_ponytail_uniform.glb",
+    "objectPath": "worlds/school/characters/student_girl_ponytail_uniform.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 290048,
+    "sha256": "d451ac2c5993749724e50ea449c74380b3523b8381d0c0ce86b0d06477bc89ac",
+    "scope": "world:school",
+    "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
   {
     "key": "worlds/school/daylight-probes.bin",

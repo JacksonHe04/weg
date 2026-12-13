@@ -1,8 +1,9 @@
 import * as T from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { PROBE_GRID } from '../../classroom/constants'
 import { loadClassroomTextures as build } from '../../classroom/textures'
 import { resource, type ResourceKey } from '../../platform/storage'
-import { textures, shared, dusk, daylight } from './keys'
+import { textures, characters, shared, dusk, daylight } from './keys'
 export { injectClassroomRadiance } from '../../classroom/radiance'
 
 function paint(file: string) {
@@ -17,6 +18,9 @@ function paint(file: string) {
     : file.endsWith('_rough.webp') ? '#bcbcbc'
     : /cloudy|sunrise/.test(file) ? sky
     : /wood/.test(file) ? '#b98855'
+    : /silver_iron/.test(file) ? '#cfd5dc'
+    : /blue_metal/.test(file) ? '#5a7896'
+    : /dirty_concrete/.test(file) ? '#a6a298'
     : /asphalt|soil/.test(file) ? '#656569'
     : /weathering/.test(file) ? '#878787' : '#dcdad3'
   ctx.fillRect(0, 0, 64, 64)
@@ -86,3 +90,33 @@ export async function probes(key?: ResourceKey, night = false, signal?: AbortSig
 }
 
 export const loadOfflineProbes = (time = 'daylight') => probes(time === 'dusk' ? dusk : daylight)
+
+export async function loadCharacterPrototypes(
+  signal?: AbortSignal,
+  settled?: () => void,
+): Promise<Map<string, T.Group>> {
+  const result = new Map<string, T.Group>()
+  const gltfLoader = new GLTFLoader()
+  await Promise.all(
+    characters.map(async file => {
+      const id = file.slice('characters/'.length, -'.glb'.length)
+      try {
+        const blob = await resource(shared(file), signal)
+        signal?.throwIfAborted()
+        if (blob) {
+          const buf = await blob.arrayBuffer()
+          signal?.throwIfAborted()
+          const parsed = await gltfLoader.parseAsync(buf, '')
+          result.set(id, parsed.scene)
+        }
+      } catch (err) {
+        if (signal?.aborted) throw err
+        // Missing or offline character asset gracefully falls back.
+      } finally {
+        settled?.()
+      }
+    }),
+  )
+  document.body.dataset.loadedCharacters = String(result.size)
+  return result
+}

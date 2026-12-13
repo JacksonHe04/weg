@@ -4,13 +4,17 @@ import { resolve, relative } from 'node:path'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'
 import { blocked, distributable } from './tools/privacy.mjs'
-import { textures, daylight, dusk, shared } from './src/worlds/school/keys.ts'
+import { textures, characters, daylight, dusk, shared } from './src/worlds/school/keys.ts'
 import { endpoint } from './src/platform/storage.ts'
 
 const root = import.meta.dirname
 const path = file => resolve(root, file)
-const localFiles = new Map([...textures.map(name => [shared(name), name]),
-  [daylight, 'daylight-probes.bin'], [dusk, 'dusk-probes.bin']])
+const localFiles = new Map([
+  ...textures.map(name => [shared(name), name]),
+  ...characters.map(name => [shared(name), name]),
+  [daylight, 'daylight-probes.bin'],
+  [dusk, 'dusk-probes.bin'],
+])
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const local = command === 'serve' && !isPreview && mode === 'local-assets'
@@ -76,7 +80,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
             try {
               const source = path('public/classroom/' + file)
               if (await realpath(source) !== source) return deny()
-              res.setHeader('Content-Type', file.endsWith('.bin') ? 'application/octet-stream' : 'image/webp')
+              res.setHeader(
+                'Content-Type',
+                file.endsWith('.bin') ? 'application/octet-stream'
+                  : file.endsWith('.glb') ? 'model/gltf-binary' : 'image/webp',
+              )
               res.setHeader('Cache-Control', 'private, no-store')
               res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
               res.end(await readFile(source))
