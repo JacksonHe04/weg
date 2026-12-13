@@ -2,6 +2,7 @@ import * as T from 'three';
 import { SPORTS_COMPLEX } from './campusPlan';
 import { rosterByRole } from './characterRoster';
 import { seededRandom } from './parts';
+import { plan } from './plan';
 import { links, locate, siteLevel, type SitePoint } from './site';
 
 export interface CampusCrowdBuild {
@@ -178,24 +179,20 @@ function buildCampusRoutes(): RouteDef[] {
       standingYaw: -2.2,
       agents: [{ role: 'student', speed: 0, startT: 0 }],
     },
-    // 7. Pond East Shoreline Promenade (safely on east walk beside Z-jetty)
+    // 7. Pond Z-Jetty Concrete Boardwalk (follows exact plan.jetty centerline over the lake!)
     {
-      route: planWaypoints([
-        [263.8, 401.0],
-        [264.6, 386.0],
-        [265.2, 368.0],
-      ]),
+      route: planWaypoints([...plan.jetty].reverse() as SitePoint[]),
       agents: [
-        { role: 'student', speed: 1.08, nightActive: false, startT: 0.2 },
-        { role: 'teacher', speed: 0.98, nightActive: false, startT: 0.65 },
+        { role: 'student', speed: 1.04, nightActive: false, startT: 0.28 },
+        { role: 'teacher', speed: 0.96, nightActive: false, startT: 0.72 },
       ],
     },
-    // 8. Pond West Overlook Path
+    // 8. Pond West Dry Bank & Avenue Edge (strictly west of lake shore e < 207)
     {
       route: planWaypoints([
-        [226.0, 398.0],
-        [224.0, 376.0],
-        [225.0, 358.0],
+        [205.5, 404.0],
+        [205.5, 376.0],
+        [205.5, 352.0],
       ]),
       agents: [
         { role: 'student', speed: 1.14, nightActive: false, startT: 0.3 },
@@ -323,14 +320,14 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   }
 
   const N = agents.length;
-  const headGeo = new T.SphereGeometry(0.092, 12, 10);
-  const hairGeo = new T.SphereGeometry(0.099, 12, 10);
-  const torsoGeo = new T.CylinderGeometry(0.165, 0.145, 0.5, 12);
-  const pelvisGeo = new T.CylinderGeometry(0.145, 0.14, 0.16, 10);
-  const legGeo = new T.CylinderGeometry(0.058, 0.044, 0.78, 8);
-  const shoeGeo = new T.BoxGeometry(0.088, 0.065, 0.21);
-  const armGeo = new T.CylinderGeometry(0.042, 0.032, 0.58, 8);
-  const bagGeo = new T.BoxGeometry(0.24, 0.34, 0.12);
+  const headGeo = new T.SphereGeometry(0.09, 12, 10);
+  const hairGeo = new T.SphereGeometry(0.097, 12, 10);
+  const torsoGeo = new T.CapsuleGeometry(0.138, 0.26, 6, 12);
+  const pelvisGeo = new T.CylinderGeometry(0.132, 0.128, 0.16, 10);
+  const legGeo = new T.CylinderGeometry(0.056, 0.042, 0.78, 8);
+  const shoeGeo = new T.BoxGeometry(0.086, 0.062, 0.21);
+  const armGeo = new T.CapsuleGeometry(0.036, 0.44, 4, 8);
+  const bagGeo = new T.BoxGeometry(0.2, 0.28, 0.095);
 
   const matte = (roughness: number) => new T.MeshStandardMaterial({ color: 0xffffff, roughness, metalness: 0.0 });
   const headMesh = new T.InstancedMesh(headGeo, matte(0.68), N);
@@ -423,17 +420,17 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         inst.setMatrixAt(idx, dummy.matrix);
       };
 
-      const shoulderW = a.gender === 'male' ? 1.08 : 0.94;
+      const shoulderW = a.gender === 'male' ? 1.06 : 0.93;
       place(headMesh, i, 0, 1.56, 0.01, 0.96, 1.12, 1.0);
-      place(hairMesh, i, 0, 1.59, -0.015, 1.0, a.gender === 'female' ? 1.26 : 1.0, 1.04);
-      place(torsoMesh, i, 0, 1.18, 0, 1.15 * shoulderW, 1.0, 0.72);
-      place(pelvisMesh, i, 0, 0.87, 0, 1.05, 1.0, 0.76);
+      place(hairMesh, i, 0, 1.59, -0.015, 1.0, a.gender === 'female' ? 1.24 : 1.0, 1.04);
+      place(torsoMesh, i, 0, 1.18, 0, 1.12 * shoulderW, 1.0, 0.74);
+      place(pelvisMesh, i, 0, 0.87, 0, 1.04, 1.0, 0.76);
 
       // Students wear backpack on back (-Z); teachers carry a flat lesson folder under arm (+X)
       if (a.role === 'student') {
-        place(bagMesh, i, 0, 1.19, -0.155, 1.0, 1.0, 1.0);
+        place(bagMesh, i, 0, 1.19, -0.14, 1.0, 1.0, 1.0);
       } else {
-        place(bagMesh, i, 0.21, 1.02, 0.05, 0.28, 0.85, 1.65, 0.15);
+        place(bagMesh, i, 0.185, 1.02, 0.05, 0.26, 0.85, 1.65, 0.15);
       }
 
       for (let s = 0; s < 2; s++) {
@@ -444,15 +441,15 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         // Leg pivoting roughly around hip y = 0.82
         const legOffZ = Math.sin(legAngle) * 0.18;
         const legOffY = 0.43 + (1 - Math.cos(legAngle)) * 0.04;
-        place(legMesh, i * 2 + s, side * 0.088, legOffY, legOffZ, 1, 1, 1, -legAngle);
+        place(legMesh, i * 2 + s, side * 0.084, legOffY, legOffZ, 1, 1, 1, -legAngle);
 
         const footZ = Math.sin(legAngle) * 0.36 + 0.03;
         const footY = 0.036 + Math.max(0, Math.sin(a.stridePhase + (s ? Math.PI : 0))) * 0.045;
-        place(shoeMesh, i * 2 + s, side * 0.088, footY, footZ, 1, 1, 1, -legAngle * 0.35);
+        place(shoeMesh, i * 2 + s, side * 0.084, footY, footZ, 1, 1, 1, -legAngle * 0.35);
 
-        // Arm pivoting roughly around shoulder y = 1.38
+        // Arm tucked naturally against rounded shoulders (y = 1.38)
         const armZ = Math.sin(armAngle) * 0.14;
-        place(armMesh, i * 2 + s, side * 0.21 * shoulderW, 1.12, armZ, 1, 1, 1, -armAngle);
+        place(armMesh, i * 2 + s, side * 0.178 * shoulderW, 1.13, armZ, 1, 1, 1, -armAngle);
       }
     }
 
@@ -473,21 +470,23 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
       for (const a of agents) {
         if (a.standing || a.route.length < 2) continue;
+        if (!a.loop) {
+          if (a.segment <= 0 && a.direction < 0) a.direction = 1;
+          else if (a.segment >= a.route.length - 1 && a.direction > 0) a.direction = -1;
+        }
         const v = a.speed * paceMul;
         const cur = a.route[a.segment];
         const nextIdx = a.loop
           ? (a.segment + (a.direction > 0 ? 1 : a.route.length - 1)) % a.route.length
-          : a.segment + a.direction;
+          : T.MathUtils.clamp(a.segment + a.direction, 0, a.route.length - 1);
         const nxt = a.route[nextIdx];
         const segLen = Math.max(0.1, Math.hypot(nxt.x - cur.x, nxt.z - cur.z));
 
         a.progress += (v * dt) / segLen;
         if (a.progress >= 1) {
           a.progress -= 1;
-          if (a.loop) {
-            a.segment = nextIdx;
-          } else {
-            a.segment = nextIdx;
+          a.segment = nextIdx;
+          if (!a.loop) {
             if (a.segment >= a.route.length - 1) {
               a.segment = a.route.length - 1;
               a.direction = -1;

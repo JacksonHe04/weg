@@ -285,6 +285,8 @@ async function boot(): Promise<void> {
         }
       }
     }
+    const inside602 = Math.abs(px) < 4.1 && Math.abs(pz) < 5.0;
+    const pointScale = inside602 ? 0.08 : 1.0;
     for (let k = 0; k < 4; k++) {
       const idx = bestIdx[k];
       if (idx < 0 || strength <= 0.02) {
@@ -296,7 +298,7 @@ async function boot(): Promise<void> {
       const [lx, lz] = pts[idx];
       const ly = grade + 5.35;
       streetLights[k].position.set(lx, ly, lz);
-      streetLights[k].intensity = strength * (k < 2 ? 24.0 : 16.0);
+      streetLights[k].intensity = strength * pointScale * (k < 2 ? 26.0 : 18.0);
       nearestLampPositions[k].set(lx, ly, lz);
       radianceUniforms.uLampPos.value[k].set(lx, ly, lz);
     }
@@ -329,7 +331,9 @@ async function boot(): Promise<void> {
     radianceUniforms.uProbeField.value = lightState.probeChoice === 'dusk' && duskField ? duskField : probeField;
     for (const [mat, base] of indoorEmissive) {
       const isDisplay = mat.map === textures.broadcast;
-      const scale = lightState.nightWeight > 0.7 ? 0 : isDisplay ? 1 : Math.max(0.08, lightState.indoorLight);
+      const outageNow = lightState.nightWeight > 0.7;
+      if (isDisplay) mat.color.setHex(outageNow ? 0x101318 : 0xffffff);
+      const scale = outageNow ? 0 : isDisplay ? 1 : Math.max(0.06, lightState.indoorLight);
       mat.emissiveIntensity = base * scale;
     }
     for (const em of emergencyLights) {
@@ -416,6 +420,10 @@ async function boot(): Promise<void> {
     outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
     frameShadow(p.x, p.z);
     applyContinuousTime(true);
+    stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
+    campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight);
+    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
+    optics.render(elapsed);
     return true;
   };
   const mapUI =
@@ -450,6 +458,7 @@ async function boot(): Promise<void> {
         PLAYER_SEAT.initialPitch,
         true,
       );
+    optics.render(elapsed);
   };
   view.onclick = rear;
   window.addEventListener('keydown', (e) => {
@@ -510,7 +519,7 @@ async function boot(): Promise<void> {
     );
 
     for (const move of furn.motions) move(elapsed);
-    people.update(elapsed, lightState.nightWeight, false);
+    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
     campusCrowd.update(dt, elapsed, lightState.nightWeight, lightState.stormWeight);
 
     // Live wall clock hands synced with 60x world time
@@ -536,8 +545,8 @@ async function boot(): Promise<void> {
         maxDoorOpen = Math.max(maxDoorOpen, door.angle / door.maxAngle);
     }
 
-    // Update on every door movement, and sample moving indoor shadows at up to 6 Hz.
-    lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= (outdoor ? 0.55 : 0.17));
+    // Update on every door movement, and sample moving indoor shadows at ~3.5 Hz.
+    lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= (outdoor ? 0.65 : 0.28));
     if (lastFrameHadShadow) {
       renderer.shadowMap.needsUpdate = true;
       shadowAge = 0;
@@ -577,6 +586,10 @@ async function boot(): Promise<void> {
     setWorldTime: (minutes) => {
       worldClock.setMinutes(minutes);
       applyContinuousTime(true);
+      stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
+      people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
+      campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight);
+      optics.render(elapsed);
     },
     teleportTo,
     getStats() {

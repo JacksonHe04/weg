@@ -530,7 +530,7 @@ export function buildClassroomPeople(
       const items = buckets[p];
       if (!items.length) continue;
 
-      const mountInstanced = (slot: MergedSlot | null, colorPicker?: (idx: number) => number) => {
+      const mountInstanced = (slot: MergedSlot | null, castShadow: boolean, colorPicker?: (idx: number) => number) => {
         if (!slot) return;
         const inst = new T.InstancedMesh(slot.geo, slot.mat, items.length);
         for (let i = 0; i < items.length; i++) {
@@ -540,7 +540,7 @@ export function buildClassroomPeople(
             inst.setColorAt(i, tmpColor);
           }
         }
-        inst.castShadow = true;
+        inst.castShadow = castShadow;
         inst.receiveShadow = true;
         inst.instanceMatrix.needsUpdate = true;
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
@@ -549,10 +549,10 @@ export function buildClassroomPeople(
         studentDrawCalls++;
       };
 
-      mountInstanced(proto.bodySlot);
-      mountInstanced(proto.hairSlot);
-      mountInstanced(proto.shirtSlot, (i) => items[i].shirtHex);
-      mountInstanced(proto.pantsSlot, (i) => items[i].pantsHex);
+      mountInstanced(proto.bodySlot, true);
+      mountInstanced(proto.hairSlot, false); // skip expensive alphaTest shadow-map pass for smooth FPS
+      mountInstanced(proto.shirtSlot, true, (i) => items[i].shirtHex);
+      mountInstanced(proto.pantsSlot, true, (i) => items[i].pantsHex);
     }
   } else {
     studentDrawCalls = buildFallbackSeatedClassmates(seats, group);

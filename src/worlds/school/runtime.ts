@@ -131,17 +131,34 @@ async function create(): Promise<School> {
 
   const lighting = injectClassroomRadiance(scene, sunField, materials.patinaNoise, materials.weathering, materials.sky[0])
   const stormWeather = createStormWeather(scene)
-  // Lightweight interior/sky PMREM reflection probe for silver-iron lectern, glazed tiles & wet ground
+  // Ultra-fast procedural studio/sky PMREM reflection probe (<2ms, zero startup stall!)
   const pmrem = new T.PMREMGenerator(renderer)
-  pmrem.compileCubemapShader()
-  const cubeRT = new T.WebGLCubeRenderTarget(128, {
-    type: T.HalfFloatType,
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  })
-  const cubeCam = new T.CubeCamera(0.15, 120, cubeRT)
-  cubeCam.position.set(-0.35, 1.65, 0.2)
-  let envCaptured = false
+  const envScene = new T.Scene()
+  const skyPanel = new T.Mesh(
+    new T.BoxGeometry(20, 20, 20),
+    new T.MeshBasicMaterial({ color: 0x8ea9c4, side: T.BackSide }),
+  )
+  const sunWindow = new T.Mesh(
+    new T.PlaneGeometry(10, 6),
+    new T.MeshBasicMaterial({ color: 0xfff5e0 }),
+  )
+  sunWindow.position.set(-9.5, 2.5, 0)
+  sunWindow.rotation.y = Math.PI * 0.5
+  const warmFloor = new T.Mesh(
+    new T.PlaneGeometry(20, 20),
+    new T.MeshBasicMaterial({ color: 0x5c5850 }),
+  )
+  warmFloor.position.y = -9.5
+  warmFloor.rotation.x = -Math.PI * 0.5
+  envScene.add(skyPanel, sunWindow, warmFloor)
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture
+  skyPanel.geometry.dispose()
+  ;(skyPanel.material as T.Material).dispose()
+  sunWindow.geometry.dispose()
+  ;(sunWindow.material as T.Material).dispose()
+  warmFloor.geometry.dispose()
+  ;(warmFloor.material as T.Material).dispose()
+  pmrem.dispose()
   const lesson = document.createElement('canvas')
   lesson.width = 768
   lesson.height = 432
@@ -252,6 +269,8 @@ async function create(): Promise<School> {
         }
       }
     }
+    const inside602 = Math.abs(px) < 4.1 && Math.abs(pz) < 5.0
+    const pointScale = inside602 ? 0.08 : 1.0
     for (let k = 0; k < 4; k++) {
       const idx = bestIdx[k]
       if (idx < 0 || strength <= 0.02) {
@@ -263,7 +282,7 @@ async function create(): Promise<School> {
       const [lx, lz] = positions[idx]
       const ly = grade + 5.35
       streetLights[k].position.set(lx, ly, lz)
-      streetLights[k].intensity = strength * (k < 2 ? 24.0 : 16.0)
+      streetLights[k].intensity = strength * pointScale * (k < 2 ? 26.0 : 18.0)
       nearestLampPositions[k].set(lx, ly, lz)
       lighting.uLampPos.value[k].set(lx, ly, lz)
     }
@@ -481,17 +500,6 @@ async function create(): Promise<School> {
       frameShadow(x, z)
     }
     applyWorldLighting(false)
-    if (!envCaptured) {
-      envCaptured = true
-      const lakeWasVis = lake.visible
-      lake.visible = false
-      scene.environment = null
-      cubeCam.update(renderer, scene)
-      scene.environment = pmrem.fromCubemap(cubeRT.texture).texture
-      lake.visible = lakeWasVis
-      cubeRT.dispose()
-      pmrem.dispose()
-    }
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
     campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength)

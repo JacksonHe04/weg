@@ -54,23 +54,23 @@ const RAIN_VERT = /* glsl */ `
   vec3 sodiumBackscatter(vec3 c, vec3 viewDir, vec3 lp) {
     vec3 f = c - lp;
     float d2 = dot(f, f);
-    if (d2 > 360.0) return vec3(0.0);
+    if (d2 > 420.0) return vec3(0.0);
     float downCone = smoothstep(-0.22, 0.38, -f.y * inversesqrt(d2 + 0.04));
     float back = max(0.0, dot(normalize(-f), viewDir));
-    return vec3(1.0, 0.48, 0.14) * downCone * (0.9 + 2.8 * back * back) * 9.5 / (0.65 + d2);
+    return vec3(1.0, 0.56, 0.2) * downCone * (1.2 + 3.4 * back * back) * 24.0 / (0.65 + d2);
   }
 
   void main() {
     vUv = uv * 2.0 - 1.0;
-    float speed = mix(11.5, 17.5, aSeed.w);
-    float gust = 2.6 + 0.85 * sin(uTime * 1.4 + aSeed.z * 11.0) + 0.55 * sin(uTime * 0.63);
-    vec3 vel = vec3(gust, -speed, -1.65 + 0.45 * cos(uTime * 0.9 + aSeed.x * 9.0));
+    float speed = mix(12.5, 18.5, aSeed.w);
+    float gust = 3.2 + 0.95 * sin(uTime * 1.4 + aSeed.z * 11.0) + 0.65 * sin(uTime * 0.63);
+    vec3 vel = vec3(gust, -speed, -2.1 + 0.55 * cos(uTime * 0.9 + aSeed.x * 9.0));
 
     float heightSpan = 15.5;
     float fall = uTime * speed + aSeed.y * heightSpan;
     vec3 c;
     c.y = ${grade.toFixed(2)} + heightSpan - mod(fall, heightSpan);
-    vec2 box = vec2(32.0, 32.0);
+    vec2 box = vec2(30.0, 30.0);
     vec2 drift = vec2(vel.x * uTime * 0.42, vel.z * uTime * 0.42);
     c.xz = uCamPos.xz + mod(vec2(aSeed.x, aSeed.z) * box + drift - uCamPos.xz, box) - 0.5 * box;
 
@@ -79,18 +79,18 @@ const RAIN_VERT = /* glsl */ `
     float d = length(rel);
     vec3 viewDir = rel / max(d, 0.001);
 
-    float streakTime = mix(0.022, 0.036, aSeed.w);
+    float streakTime = mix(0.024, 0.04, aSeed.w);
     vec3 streakVec = vel * streakTime;
     vec3 side = normalize(cross(streakVec, rel));
-    float thickness = max(d * 0.0018, mix(0.0028, 0.0055, aSeed.w));
+    float thickness = max(d * 0.00115, mix(0.002, 0.0044, aSeed.w));
 
     vec3 worldPos = c + streakVec * (vUv.y * 0.5) + side * (vUv.x * thickness);
 
-    float distFade = smoothstep(0.55, 2.1, d) * (1.0 - smoothstep(11.5, 16.0, d));
+    float distFade = smoothstep(0.9, 2.6, d) * (1.0 - smoothstep(13.0, 18.5, d));
     float groundFade = smoothstep(${grade.toFixed(2)}, ${(grade + 0.35).toFixed(2)}, c.y);
     float fade = (1.0 - sheltered) * distFade * groundFade * uRain;
 
-    vec3 col = vec3(0.24, 0.38, 0.62) * (0.28 + 0.58 * aSeed.w);
+    vec3 col = vec3(0.42, 0.58, 0.84) * (0.24 + 0.38 * aSeed.w);
     if (uLampStrength > 0.02) {
       vec3 lampGlow =
         sodiumBackscatter(c, viewDir, uLamp0) +
@@ -100,7 +100,7 @@ const RAIN_VERT = /* glsl */ `
       col += lampGlow * uLampStrength;
     }
 
-    vCol = col * fade * (0.28 + 0.55 * aSeed.w * aSeed.w);
+    vCol = col * fade * (0.34 + 0.44 * aSeed.w);
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
   }
 `;
@@ -145,17 +145,17 @@ const SPLASH_VERT = /* glsl */ `
     vec3 rel = c - uCamPos;
     float d = length(rel);
     vec3 right = normalize(cross(rel, vec3(0.0, 1.0, 0.0)));
-    float rad = mix(0.018, 0.042, phase) * (0.7 + 0.6 * aSeed.w);
-    vec3 worldPos = c + right * vUv.x * rad + vec3(0.0, vUv.y * rad * 0.65, 0.0);
+    float rad = mix(0.011, 0.024, phase) * (0.7 + 0.5 * aSeed.w);
+    vec3 worldPos = c + right * vUv.x * rad + vec3(0.0, vUv.y * rad * 0.75, 0.0);
 
-    float fade = (1.0 - sheltered) * uRain * (1.0 - smoothstep(0.0, 0.9, phase)) * smoothstep(0.7, 2.4, d) * (1.0 - smoothstep(9.0, 13.5, d));
-    vec3 col = vec3(0.28, 0.44, 0.66) * 0.45;
+    float fade = (1.0 - sheltered) * uRain * (1.0 - smoothstep(0.0, 0.85, phase)) * smoothstep(0.7, 2.4, d) * (1.0 - smoothstep(8.5, 13.0, d));
+    vec3 col = vec3(0.28, 0.44, 0.66) * 0.34;
     if (uLampStrength > 0.02) {
       vec3 f0 = c - uLamp0;
       vec3 f1 = c - uLamp1;
-      col += vec3(1.0, 0.48, 0.14) * uLampStrength * (7.5 / (1.2 + dot(f0, f0)) + 7.5 / (1.2 + dot(f1, f1)));
+      col += vec3(1.0, 0.5, 0.16) * uLampStrength * (7.5 / (1.2 + dot(f0, f0)) + 7.5 / (1.2 + dot(f1, f1)));
     }
-    vCol = col * fade * 0.72;
+    vCol = col * fade * 0.56;
     gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
   }
 `;
@@ -206,11 +206,12 @@ export function createStormWeather(scene: T.Scene): StormWeatherSystem {
     uLampStrength: { value: 0 },
   };
 
-  const rainGeo = makeInstancedQuad(28000, 20260901);
+  const rainGeo = makeInstancedQuad(18000, 20260901);
   const rainMat = new T.ShaderMaterial({
     vertexShader: RAIN_VERT,
     fragmentShader: RAIN_FRAG,
     uniforms,
+    side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -219,11 +220,12 @@ export function createStormWeather(scene: T.Scene): StormWeatherSystem {
   rainMesh.frustumCulled = false;
   rainMesh.renderOrder = 18;
 
-  const splashGeo = makeInstancedQuad(2600, 20260902);
+  const splashGeo = makeInstancedQuad(2200, 20260902);
   const splashMat = new T.ShaderMaterial({
     vertexShader: SPLASH_VERT,
     fragmentShader: SPLASH_FRAG,
     uniforms,
+    side: T.DoubleSide,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,

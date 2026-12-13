@@ -120,7 +120,7 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float outZ = max(smoothstep(0.0, 0.85, uGridMin.z - p.z), smoothstep(0.0, 0.85, p.z - gridMax.z));
     float outdoors = clamp(outX + outY + outZ, 0.0, 1.0);
 
-    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.78,.82,.87),vec3(.68,.54,.46),uDusk) * (1.0 - 0.88 * uNight);
+    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.92,.95,.98),vec3(.78,.58,.44),uDusk) * (1.0 - 0.94 * uNight);
     // Nearest fluorescent bank lights the upper plaster and the desks below (modulated by power & time of day).
     vec2 d = p.xz - clamp(round((p.xz-vec2(0.0,.1))/vec2(2.46,2.95)), -1.0,1.0)
       * vec2(2.46,2.95) - vec2(0.0,.1);
@@ -130,9 +130,9 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     indoor += uIndoorLight * tubeTint * (.52+.48*n.y) / (.52+falloff);
     indoor += uIndoorLight * vec3(.105,.10,.095) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
     // Cool storm skylight + faint warm distant streetlamp leak near north windows during night outage
-    float winProximity = 1.0 - smoothstep(-3.6, 2.2, p.x);
-    indoor += uNight * vec3(.014,.026,.052) * (0.35 + 0.65 * (n.y * 0.5 + 0.5)) * (0.45 + 0.85 * winProximity);
-    indoor += uNight * uLampStrength * vec3(.048,.025,.009) * winProximity * (0.55 - 0.45 * n.x);
+    float winProximity = 1.0 - smoothstep(-3.6, 1.8, p.x);
+    indoor += uNight * vec3(.011,.021,.045) * (0.3 + 0.7 * (n.y * 0.5 + 0.5)) * (0.35 + 0.95 * winProximity);
+    indoor += uNight * uLampStrength * vec3(.038,.019,.006) * winProximity * (0.55 - 0.45 * n.x);
 
     // Subtle upward-bounce shadow modulation on the white ceiling above the 4 spinning fans
     if (n.y < -0.5 && p.y > 3.1 && outdoors < 0.5) {
@@ -145,8 +145,8 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     }
 
     // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
-    vec3 dayExterior = mix(vec3(0.36, 0.38, 0.34), vec3(0.72, 0.88, 1.12), n.y * 0.5 + 0.5);
-    vec3 nightExterior = mix(vec3(0.022, 0.036, 0.068), vec3(0.062, 0.112, 0.215), n.y * 0.5 + 0.5);
+    vec3 dayExterior = mix(vec3(0.36, 0.38, 0.34), vec3(0.74, 0.9, 1.15), n.y * 0.5 + 0.5);
+    vec3 nightExterior = mix(vec3(0.012, 0.022, 0.044), vec3(0.036, 0.068, 0.135), n.y * 0.5 + 0.5);
     vec3 exterior = mix(dayExterior, nightExterior, uNight);
     // The daylight field ends at 602. In the recessed stairwell the sky
     // is visible through two low openings, with a much darker wedge under
@@ -351,14 +351,18 @@ export function injectClassroomRadiance(
         if (finish === 'facade')
           patinaCode = `
           vec3 wn=abs(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
-          vec2 uvWall=vec2(wn.x>.6?vWorldPos.z:vWorldPos.x,vWorldPos.y);
+          vec2 uvWall=wn.y>.65?vWorldPos.xz:vec2(wn.x>.6?vWorldPos.z:vWorldPos.x,vWorldPos.y);
+          #ifdef USE_MAP
+            diffuseColor.rgb = texture2D(map, uvWall * 0.24).rgb * diffuse;
+          #endif
           float y=mod(vWorldPos.y+.02,3.78);
           float streak=texture2D(uPatina,uvWall*vec2(.39,.041)).r;
-          float stain=texture2D(uWear,uvWall*.19).r;
+          float stain=texture2D(uWear,uvWall*.22).r;
           float nearSlab=smoothstep(2.61,3.79,y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.675,.665,.61),.33);
-          diffuseColor.rgb*=.75+.23*streak+.34*stain;
-          diffuseColor.rgb*=1.-nearSlab*.28-.19*(1.-smoothstep(.0,.77,vWorldPos.y));`;
+          float risingDamp = 1.0 - smoothstep(-0.45, 0.95, vWorldPos.y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.675,.665,.61),.24);
+          diffuseColor.rgb*=.78+.22*streak+.28*stain;
+          diffuseColor.rgb*=1.-nearSlab*.24-risingDamp*.34;`;
         if (finish === 'wood')
           patinaCode = `
           diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(.001)),vec3(.69)) * vec3(1.23,1.07,.95);
@@ -405,21 +409,25 @@ export function injectClassroomRadiance(
           roughnessFactor = .92;`;
         if (finish === 'ground')
           patinaCode = `
+          #ifdef USE_MAP
+            diffuseColor.rgb = texture2D(map, vWorldPos.xz * 0.24).rgb * diffuse;
+          #endif
           float grain = texture2D(uPatina, vWorldPos.xz * 0.11).r;
-          float macroPuddle = texture2D(uPatina, vWorldPos.xz * 0.042 + vec2(0.17, 0.63)).r;
-          vec3 stain = texture2D(uWear, vWorldPos.xz * 0.133).rgb;
-          diffuseColor.rgb *= 0.72 + 0.42 * grain + 0.36 * stain;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.2);
-          float puddle = smoothstep(0.34, 0.72, 0.58 * macroPuddle + 0.42 * grain) * uWetness;
+          float macroPuddle = texture2D(uPatina, vWorldPos.xz * 0.048 + vec2(0.17, 0.63)).r;
+          vec3 stain = texture2D(uWear, vWorldPos.xz * 0.14).rgb;
+          diffuseColor.rgb *= 0.74 + 0.36 * grain + 0.32 * stain;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), 0.18);
+          float puddle = smoothstep(0.36, 0.66, 0.60 * macroPuddle + 0.40 * grain) * uWetness;
           float damp = uWetness;
-          diffuseColor.rgb *= 1.0 - 0.30 * damp - 0.22 * puddle;
-          roughnessFactor = mix(mix(roughnessFactor, 0.34, smoothstep(0.55, 0.89, grain)), mix(0.24, 0.055, puddle), damp);
+          // Deep Fruit Blade rain-soaked concrete & asphalt darkening
+          diffuseColor.rgb *= 1.0 - 0.56 * damp - 0.26 * puddle;
+          roughnessFactor = mix(mix(roughnessFactor, 0.34, smoothstep(0.55, 0.89, grain)), mix(0.22, 0.045, puddle), damp);
           if (uWetness > 0.04) {
             vec3 Vw = normalize(cameraPosition - vWorldPos);
-            float rip = uRain > 0.05 ? (rainRipple(vWorldPos.xz * 1.9, uTime * 2.1) + rainRipple(vWorldPos.xz * 3.1 + 7.4, uTime * 2.7)) * 0.022 * puddle * uRain : 0.0;
-            vec3 Nw = normalize(vec3((grain - 0.5) * 0.08 * (1.0 - puddle) + rip, 1.0, (stain.r - 0.5) * 0.08 * (1.0 - puddle) - rip));
-            float wetRough = mix(0.26, 0.058, puddle);
-            // Fruit Blade-grade elongated sodium streetlight reflections dancing on rain-slicked concrete & puddles
+            float rip = uRain > 0.05 ? (rainRipple(vWorldPos.xz * 1.9, uTime * 2.1) + rainRipple(vWorldPos.xz * 3.2 + 7.4, uTime * 2.7)) * 0.026 * puddle * uRain : 0.0;
+            vec3 Nw = normalize(vec3((grain - 0.5) * 0.07 * (1.0 - puddle) + rip, 1.0, (stain.r - 0.5) * 0.07 * (1.0 - puddle) - rip));
+            float wetRough = mix(0.22, 0.048, puddle);
+            // Fruit Blade-grade elongated sodium streetlight mirror reflections dancing on rain-slicked concrete & puddles
             if (uLampStrength > 0.02) {
               vec3 wetSpec = vec3(0.0);
               vec3 along = normalize(vec3(Vw.x, 0.0, Vw.z) + vec3(0.0001, 0.0, 0.0));
@@ -427,20 +435,20 @@ export function injectClassroomRadiance(
               for (int li = 0; li < 4; li++) {
                 vec3 toL = uLampPos[li] - vWorldPos;
                 float d2 = dot(toL, toL);
-                if (d2 > 1800.0) continue;
+                if (d2 > 2600.0) continue;
                 vec3 Lw = toL * inversesqrt(d2 + 0.01);
-                float cone = smoothstep(-0.1, 0.45, Lw.y);
+                float cone = smoothstep(-0.08, 0.42, Lw.y);
                 float hi = wetGGX(Nw, Vw, Lw, wetRough);
                 vec3 Hw = normalize(Lw + Vw);
-                float tail = 0.52 * exp(-pow(dot(Hw - Nw, across) / mix(0.09, 0.042, puddle), 2.0) - pow(dot(Hw - Nw, along) / mix(0.36, 0.24, puddle), 2.0));
-                float atten = 28.0 / (d2 + 2.5);
-                wetSpec += vec3(1.0, 0.44, 0.11) * cone * atten * (min(hi, 48.0) * 1.35 + tail * 1.65) * mix(0.28, 1.0, puddle);
+                float tail = 0.78 * exp(-pow(dot(Hw - Nw, across) / mix(0.095, 0.045, puddle), 2.0) - pow(dot(Hw - Nw, along) / mix(0.42, 0.28, puddle), 2.0));
+                float atten = 54.0 / (d2 + 2.8);
+                wetSpec += vec3(1.0, 0.48, 0.13) * cone * atten * (min(hi, 65.0) * 1.6 + tail * 2.4) * mix(0.38, 1.0, puddle);
               }
               totalEmissiveRadiance += wetSpec * uLampStrength * damp;
             }
-            // Cool storm-sky grazing Fresnel reflection across standing water puddles
-            float skyFres = pow(1.0 - max(dot(Nw, Vw), 0.0), 4.0);
-            totalEmissiveRadiance += vec3(0.075, 0.135, 0.255) * skyFres * mix(0.18, 0.95, puddle) * uNight * damp;
+            // Restrained cool stormy-indigo grazing Fresnel reflection on standing puddles
+            float skyFres = pow(1.0 - max(dot(Nw, Vw), 0.0), 4.5);
+            totalEmissiveRadiance += vec3(0.032, 0.068, 0.145) * skyFres * mix(0.12, 0.85, puddle) * uNight * damp;
           }`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
