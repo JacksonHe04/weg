@@ -18,16 +18,11 @@ import {
   type SitePoint,
 } from './site';
 import { plan } from './plan';
-import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
 import type { SkyAtmosphereUniforms } from './sky';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
+import { getCampusWeatheredPalette, type CampusWeatheredPalette } from './weathering';
 
-const bronze = makePaint(0x525453, 0.49, 0.42);
-const coping = makePaint(0xd0cec5, 0.63, 0.08);
-const slate = makePaint(0x575959, 0.47, 0.19);
-const glass = makePaint(0x365368, 0.16, 0.42, { finish: 'pane' });
-const pale = makePaint(0xb3b7ab, 0.69, 0.13);
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
 
 function strip(
@@ -163,26 +158,83 @@ export function lakeSurface(
   return lake;
 }
 
-function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Material) {
-  const wall = facadeMaterial(tex);
-  const dampBase = baseConcreteMaterial(tex);
-  const stone = new T.MeshStandardMaterial({
-    color: 0xd4d0c7,
-    map: tex.exteriorBaseConcrete.map,
-    normalMap: tex.exteriorBaseConcrete.normalMap,
-    normalScale: new T.Vector2(0.48, 0.48),
-    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
-    roughness: 0.88,
-  });
+function addGentleLawnMound(
+  g: T.Group,
+  mat: T.Material,
+  x: number,
+  z: number,
+  rx: number,
+  rz: number,
+  height: number,
+  rotY = 0,
+) {
+  const segR = 14;
+  const segH = 4;
+  const geo = new T.BufferGeometry();
+  const verts: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  // Center apex
+  verts.push(0, height, 0);
+  uvs.push(0, 0);
+  for (let ring = 1; ring <= segH; ring++) {
+    const t = ring / segH;
+    // Smooth cosine bell curve that meets ground tangentially with zero seam step
+    const y = height * 0.5 * (1 + Math.cos(t * Math.PI)) - 0.03 * t;
+    for (let s = 0; s < segR; s++) {
+      const a = (s / segR) * Math.PI * 2;
+      const vx = Math.cos(a) * rx * t;
+      const vz = Math.sin(a) * rz * t;
+      verts.push(vx, y, vz);
+      uvs.push(vx / 6, vz / 6);
+    }
+  }
+  for (let s = 0; s < segR; s++) {
+    const next = (s + 1) % segR;
+    idx.push(0, 1 + next, 1 + s);
+  }
+  for (let ring = 1; ring < segH; ring++) {
+    const base0 = 1 + (ring - 1) * segR;
+    const base1 = 1 + ring * segR;
+    for (let s = 0; s < segR; s++) {
+      const next = (s + 1) % segR;
+      idx.push(base0 + s, base0 + next, base1 + next);
+      idx.push(base0 + s, base1 + next, base1 + s);
+    }
+  }
+  geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const m = new T.Mesh(geo, mat);
+  m.position.set(x, grade - 0.036, z);
+  m.rotation.y = rotY;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  g.add(m);
+  return m;
+}
+
+function architecture(g: T.Group, tex: ClassroomTextures, pal: CampusWeatheredPalette, nightWindow?: T.Material) {
+  const { wallStucco: wall, wallDampBase: dampBase, rock: stone, coping, bronze, glass, pale, slate } = pal;
   function volume(paths: Outline, height: number, round: boolean, art = false) {
     patch(g, coping, paths, height, 3);
     for (const [i, [a, b]] of edges(paths).entries()) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const slices = Math.max(1, Math.ceil(len / 3.85));
       strip(g, wall, a, b, 0.36, (height + grade) / 2, height - grade, 0.14);
+      // Rising-damp concrete skirt + projecting stone water-table cap ledge
       strip(g, dampBase, a, b, 0.52, grade + 0.52, 1.04, 0.14);
+      strip(g, stone, a, b, 0.58, grade + 1.06, 0.09, 0.14);
+      // Deep stepped parapet coping + weathered metal drip flashing
       strip(g, coping, a, b, 0.96, height - 0.185, 0.38, 0.12);
+      strip(g, slate, a, b, 0.68, height - 0.42, 0.1, 0.12);
       strip(g, bronze, a, b, 1.02, height + 0.032, 0.075, 0.12);
+      // Vertical corner/bay pilaster relief breaks up smooth facade massing
+      if (!round || i % 2 === 0) {
+        addBox(g, pale, a[0], (height + grade) * 0.5, a[1], 0.44, height - grade, 0.44);
+        addBox(g, dampBase, a[0], grade + 0.55, a[1], 0.52, 1.1, 0.52);
+      }
       const floors = Math.floor(height / 3.58);
       for (let f = 0; f < floors; f++) {
         const y = f * 3.58;
@@ -196,11 +248,13 @@ function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Materi
             end = at((j + 0.925) / slices);
           const litMat = nightWindow && (i + f + j) % 3 === 0 ? nightWindow : glass;
           strip(g, litMat, start, end, 0.423, y + 1.81, 1.912);
-          strip(g, pale, start, end, 0.534, y + 0.806, 0.132, 0.14);
+          // Projecting weathered window sill & upper drip eyebrow
+          strip(g, pale, start, end, 0.56, y + 0.806, 0.132, 0.14);
+          strip(g, coping, start, end, 0.52, y + 2.8, 0.085, 0.12);
           strip(g, bronze, start, end, 0.452, y + 2.188, 0.052);
           strip(g, bronze, at((j + 0.49) / slices), at((j + 0.51) / slices), 0.465, y + 1.81, 1.913);
         }
-        strip(g, coping, a, b, 0.53, y + 3.255, 0.166, 0.12);
+        strip(g, coping, a, b, 0.56, y + 3.255, 0.166, 0.12);
         if (round && art) addBox(g, coping, a[0], y + 1.57, a[1], 0.46, 3.58, 0.46);
       }
     }
@@ -226,9 +280,28 @@ function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Materi
   for (let i = -4; i <= 4; i++) addBox(portal, bronze, 0.334, 1.64, i * 0.886, 0.115, 4.166, 0.067);
   addBox(portal, bronze, 1.389, 3.835, 0, 3.9, 0.37, 10.76);
   addBox(portal, coping, 1.437, 4.22, 0, 3.95, 0.541, 10.92);
-  addBox(portal, new T.MeshStandardMaterial({ map: tex.campusSigns[1] }), 3.44, 4.097, 0, 0.07, 1.251, 3.34);
+  addBox(portal, slate, 1.45, 4.52, 0, 4.08, 0.09, 11.1);
+  addBox(
+    portal,
+    new T.MeshStandardMaterial({
+      map: tex.campusSigns[1],
+      bumpMap: tex.campusSigns[1],
+      bumpScale: 0.015,
+      roughness: 0.76,
+      metalness: 0.06,
+    }),
+    3.44,
+    4.097,
+    0,
+    0.07,
+    1.251,
+    3.34,
+  );
   for (const s of [-1, 1]) {
+    // Stone pedestal base + column shaft + capital collar
+    addBox(portal, dampBase, 2.81, grade + 0.36, s * 4.36, 0.72, 0.72, 0.72);
     addCylinder(portal, stone, 2.81, 1.619, s * 4.36, 0.226, 0.266, 4.144, 16);
+    addBox(portal, coping, 2.81, 3.62, s * 4.36, 0.64, 0.18, 0.64);
     addObstacle(x - 13.4, z + s * 4.36, 0.51, 0.51, 'art-column');
   }
   addObstacle(x - 10.59, z, 0.58, 7.71, 'art-entrance');
@@ -237,37 +310,8 @@ function architecture(g: T.Group, tex: ClassroomTextures, nightWindow?: T.Materi
 
 export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: CampusNightLights } {
   const g = new T.Group();
-  const lawn = new T.MeshStandardMaterial({ map: tex.lawnTex, roughness: 0.9 });
-  // Real Poly Haven CC0 worn concrete floor replacing fake procedural paving across all campus grounds & plazas!
-  const paving = new T.MeshStandardMaterial({
-    color: 0xdcd9d2,
-    map: tex.worn.map,
-    normalMap: tex.worn.normalMap,
-    normalScale: new T.Vector2(0.48, 0.48),
-    roughnessMap: tex.worn.roughnessMap,
-    roughness: 0.84,
-    metalness: 0.02,
-  });
-  const asphalt = new T.MeshStandardMaterial({
-    color: 0xd4d4d8,
-    map: tex.asphalt.map,
-    normalMap: tex.asphalt.normalMap,
-    normalScale: new T.Vector2(0.38, 0.38),
-    roughnessMap: tex.asphalt.roughnessMap,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  const gravel = new T.MeshStandardMaterial({ map: tex.soil, color: 0x867e60, roughness: 0.96 });
-  const rock = new T.MeshStandardMaterial({
-    color: 0xd4d0c7,
-    map: tex.exteriorBaseConcrete.map,
-    normalMap: tex.exteriorBaseConcrete.normalMap,
-    normalScale: new T.Vector2(0.5, 0.5),
-    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
-    roughness: 0.88,
-  });
-  lawn.userData.finish = 'meadow';
-  for (const m of [paving, asphalt]) m.userData.finish = 'ground';
+  const pal = getCampusWeatheredPalette(tex);
+  const { lawn, paving, sidewalk, asphalt, gravel, rock, coping, slate, bronze, pale, woodDeck, wallDampBase, lineWhite } = pal;
   patch(
     g,
     lawn,
@@ -288,8 +332,40 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
       if (kerb) for (let k = 0; k <= 2; k += 2) strip(g, rock, p[k], p[k + 1], 0.18, y + 0.016, 0.092);
     }
   }
-  path(plan.avenue.map(locate), 12, grade + 0.003, asphalt);
-  path(plan.south.map(locate), 8, grade, asphalt);
+  path(plan.avenue.map(locate), 12, grade + 0.003, asphalt, true);
+  // Sidewalks flanking central avenue + worn dashed center stripe
+  {
+    const avePts = plan.avenue.map(locate);
+    for (const [a, b] of edges(avePts, false)) {
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = -dz / len;
+      const nz = dx / len;
+      for (const s of [-1, 1]) {
+        const sa: SitePoint = [a[0] + nx * s * 7.2, a[1] + nz * s * 7.2];
+        const sb: SitePoint = [b[0] + nx * s * 7.2, b[1] + nz * s * 7.2];
+        patch(g, sidewalk, ribbon(sa, sb, 2.2), grade + 0.015, 2.4);
+      }
+      // Dashed centerline along avenue
+      const dashes = Math.floor(len / 7.5);
+      for (let d = 0; d < dashes; d++) {
+        const t0 = (d * 7.5 + 1.0) / len;
+        const t1 = Math.min(1, (d * 7.5 + 4.4) / len);
+        if (t1 <= t0) continue;
+        strip(
+          g,
+          lineWhite,
+          [a[0] + dx * t0, a[1] + dz * t0],
+          [a[0] + dx * t1, a[1] + dz * t1],
+          0.16,
+          grade + 0.011,
+          0.008,
+        );
+      }
+    }
+  }
+  path(plan.south.map(locate), 8, grade, asphalt, true);
   // Service paths skirt the north stair exit and the south gallery.
   path(
     [
@@ -425,10 +501,24 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
   sedge.setAttribute('color', new T.Float32BufferAttribute(shade, 3));
   sedge.computeVertexNormals();
   g.add(new T.Mesh(sedge, makePaint(0x94a250, 0.91, 0, { side: T.DoubleSide })));
+  // Weathered timber boardwalk jetty over the pond with stone footings, edge curbs & corner bollards
   for (const [a, b] of jetty) {
-    strip(g, rock, a, b, 2.4, grade - 0.125, 0.334, 2.4);
-    for (const [p, q] of edges(ribbon(a, b, 2.31)).filter((_, i) => i % 2 === 0)) {
-      strip(g, coping, p, q, 0.124, grade + 0.073, 0.126);
+    strip(g, wallDampBase, a, b, 2.48, grade - 0.16, 0.28, 2.44);
+    strip(g, woodDeck, a, b, 2.28, grade + 0.005, 0.09, 2.28);
+    for (const [p, q] of edges(ribbon(a, b, 2.34)).filter((_, i) => i % 2 === 0)) {
+      strip(g, coping, p, q, 0.13, grade + 0.072, 0.13);
+    }
+    // Corner low timber/bronze bollard posts along walkway edge
+    const [ax, az] = a;
+    const [bx, bz] = b;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len;
+    const nz = dx / len;
+    for (const s of [-1, 1]) {
+      addBox(g, bronze, ax + nx * s * 1.12, grade + 0.28, az + nz * s * 1.12, 0.11, 0.46, 0.11);
+      addBox(g, bronze, bx + nx * s * 1.12, grade + 0.28, bz + nz * s * 1.12, 0.11, 0.46, 0.11);
     }
   }
   const plaza = plan.plaza.map(locate);
@@ -436,10 +526,11 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
     for (const s of [408, 420, 433]) {
       const [x, z] = locate([e, s]);
       for (const d of [-0.58, 0.58]) {
-        addBox(g, rock, x + d, grade + 0.218, z, 0.14, 0.42, 0.52);
+        addBox(g, wallDampBase, x + d, grade + 0.04, z, 0.2, 0.08, 0.58);
+        addBox(g, rock, x + d, grade + 0.23, z, 0.14, 0.4, 0.52);
       }
       for (let i = -2; i <= 2; i++)
-        addBox(g, makePaint(0x825c42, 0.65, 0.06), x, grade + 0.459, z + i * 0.098, 1.73, 0.063, 0.087);
+        addBox(g, woodDeck, x, grade + 0.459, z + i * 0.098, 1.73, 0.063, 0.087);
       addObstacle(x, z, 1.73, 0.53, 'granite-bench');
     }
   }
@@ -455,7 +546,7 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
   const screen = new T.Group();
   screen.position.set(mx, grade + 0.03, mz);
   screen.rotation.y = Math.PI + (plan.t1[2] * Math.PI) / 180;
-  addBox(screen, rock, 0, 0.157, 0, 2.6, 0.31, 22);
+  addBox(screen, wallDampBase, 0, 0.157, 0, 2.6, 0.31, 22);
   addBox(screen, slate, 0, 0.514, 0, 1.43, 0.476, 21.12);
   addBox(screen, rock, 0, 1.898, 0, 0.91, 2.56, 20.56);
   addBox(screen, slate, 0, 3.18, 0, 1.29, 0.237, 21.17);
@@ -466,8 +557,10 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
     new T.MeshStandardMaterial({
       map: tex.campusSigns[2],
       bumpMap: tex.campusSigns[2],
-      bumpScale: 0.04,
-      roughness: 0.62,
+      bumpScale: 0.055,
+      roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.02,
     }),
     -0.545,
     1.928,
@@ -478,19 +571,35 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
   );
   for (const s of [-1, 1]) {
     addBox(screen, pale, 0, 1.983, s * 10.283, 1.24, 3.317, 0.61);
+    addBox(screen, wallDampBase, 0, 0.42, s * 10.283, 1.38, 0.84, 0.74);
     addBox(screen, slate, 0, 3.598, s * 10.283, 1.443, 0.22, 0.82);
   }
   g.add(screen);
-  const nightLights = buildFullCampusLandmarks(g, tex, {
-    asphalt,
-    paving,
-    rock,
-    coping,
-    slate,
-    bronze,
-    pale,
-    glass,
-  });
+  // Subtle organic earth/grass micro-undulations strictly in open greenbelts (clear of roads, pond, courts & buildings)
+  const lawnMounds: readonly [number, number, number, number, number, number][] = [
+    // Pond surrounding green embankments
+    [204, 376, 6.5, 9.5, 0.28, 0.2],
+    [297, 362, 5.8, 7.2, 0.24, -0.3],
+    [289, 412, 7.0, 6.2, 0.22, 0.4],
+    [214, 412, 5.2, 6.4, 0.2, -0.2],
+    // Open lawns west of Arts building & south of T1
+    [102, 438, 12.0, 5.5, 0.26, 0.15],
+    [166, 434, 7.5, 4.8, 0.19, -0.25],
+    // Outer greenbelts between perimeter wall & outer roads (Hanlin, Furong, Lincheng, East lane)
+    [125, 495, 22.0, 7.5, 0.34, 0.08],
+    [325, 498, 20.0, 7.2, 0.32, -0.1],
+    [37.5, 165, 6.5, 24.0, 0.35, 0.04],
+    [38.5, 345, 6.5, 26.0, 0.32, -0.05],
+    [135, 40.5, 24.0, 5.8, 0.3, 0.05],
+    [285, 39.5, 18.0, 5.5, 0.28, -0.06],
+    [358, 130, 6.0, 18.0, 0.3, 0.18],
+    [386, 310, 6.5, 16.0, 0.28, 0.2],
+  ];
+  for (const [pe, pv, rx, rz, h, rot] of lawnMounds) {
+    const [wx, wz] = locate([pe, pv]);
+    addGentleLawnMound(g, lawn, wx, wz, rx, rz, h, rot);
+  }
+  const nightLights = buildFullCampusLandmarks(g, tex, pal);
   const rand = seededRandom(4437);
   for (const e of [188.6, 202.74])
     for (let s = 353; s < 435; s += 16) {
@@ -503,7 +612,7 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
     }
   // The first wooded foothills run out into the plain. Further ridges climb
   // behind them, with a different profile so the saddles overlap in perspective.
-  const ridge = makePaint(0x435952, 0.93, 0, { side: T.DoubleSide, finish: 'hills' });
+  const ridge = makePaint(0x435952, 0.96, 0, { side: T.DoubleSide, finish: 'hills' });
   const v: number[] = [],
     idx: number[] = [];
   for (const [radius, height, depth] of [
@@ -539,6 +648,6 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
   terrain.setIndex(idx);
   terrain.computeVertexNormals();
   g.add(new T.Mesh(terrain, ridge));
-  architecture(g, tex, nightLights.windows);
+  architecture(g, tex, pal, nightLights.windows);
   return { group: g, nightLights };
 }
