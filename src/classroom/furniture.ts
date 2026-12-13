@@ -170,9 +170,12 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     addCylinder(g, cm, cx, trayY + 0.015, bbZ + 0.058, 0.006, 0.006, 0.065, 8, 0, rng() * 0.4, Math.PI * 0.5);
   }
 
-  const clockX = 2.89;
-  const clockY = 2.36;
-  const clockZ = frontZ + 0.032;
+  const clockX = 0;
+  const clockY = 2.66;
+  const clockZ = -halfL + 0.036;
+  const bezel = new T.Group();
+  bezel.rotation.y = Math.PI;
+  g.add(bezel);
   const clockBezelMat = makePaint(0x3a3e44, 0.34, 0.52);
   const clockFaceMat = new T.MeshStandardMaterial({ map: tex.clockFace, roughness: 0.45, metalness: 0.02 });
   const clockGlassMat = new T.MeshPhysicalMaterial({
@@ -183,14 +186,15 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     clearcoat: 1.0,
     depthWrite: false,
   });
-  addCylinder(g, clockBezelMat, clockX, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
-  addCylinder(g, clockFaceMat, clockX, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
-  const cGlass = addCylinder(g, clockGlassMat, clockX, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
+  addCylinder(bezel, clockBezelMat, clockX, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
+  addCylinder(bezel, clockFaceMat, clockX, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
+  const cGlass = addCylinder(bezel, clockGlassMat, clockX, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
   cGlass.castShadow = false;
 
   // Dynamic rotating clock hands (in dyn group!)
   const clockCenter = new T.Group();
-  clockCenter.position.set(clockX, clockY, clockZ + 0.027);
+  clockCenter.position.set(clockX, clockY, -clockZ - 0.027);
+  clockCenter.rotation.y = Math.PI;
   const handDarkMat = makePaint(0x1b1d20, 0.4, 0.4);
   const handRedMat = makePaint(0xc2332c, 0.4, 0.2);
 
@@ -208,7 +212,11 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
   for (const [i, x] of [-1.25, 1.25].entries()) {
     addBox(g, printed(tex.plaques[i]), x, 2.71, frontZ+0.031, 1.77, 0.441, 0.022);
   }
-  addBox(g, printed(tex.plaques[2]), -0.15, 2.62, halfL-0.036, 4.28, 0.347, 0.024);
+  // Looking east at the rear board, +X reads left. The clock separates the two clauses.
+  tex.plaques.slice(2).forEach((map, i) => {
+    const x = i < 7 ? 0.445 + (6-i)*0.392 : -0.445 - (i-7)*0.392;
+    addBox(g,printed(map), x,clockY,halfL-0.018,0.357,0.357,0.024);
+  });
 
   const notices = tex.notices.map(printed);
   for (const side of [-1, 1]) {

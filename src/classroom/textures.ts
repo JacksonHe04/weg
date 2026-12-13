@@ -411,24 +411,19 @@ function createClockFaceTex(): T.CanvasTexture {
   });
 }
 
-function createMottoPlaqueTex(text: string, cells = false): T.CanvasTexture {
-  return makeCanvasTex(2048, cells ? 510 : 166, (c, w, h) => {
+function createMottoPlaqueTex(text: string): T.CanvasTexture {
+  return makeCanvasTex(512 * text.length, 512, (c, w, h) => {
     c.fillStyle = '#fffdf8';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = c.fillStyle = '#a41128';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.lineWidth = cells ? 23 : 6;
-    c.font = 'bold ' + (cells ? 380 : 112) + 'px "Kaiti SC","STKaiti","Songti SC",serif';
-    if (cells) {
-      [...text].forEach((ch,i) => {
-        c.strokeRect(i*512+14,14,484,482);
-        c.fillText(ch,i*512+256,264);
-      });
-    } else {
-      c.strokeRect(4,4,w-8,h-8);
-      c.fillText(text,w/2,h/2+3);
-    }
+    c.lineWidth = 21;
+    c.font = 'bold 380px "Kaiti SC","STKaiti","Songti SC",serif';
+    [...text].forEach((ch,i) => {
+      c.strokeRect(i*512+14,14,484,484);
+      c.fillText(ch,i*512+256,264);
+    });
   });
 }
 
@@ -470,23 +465,38 @@ function createBroadcast() {
       c.fillStyle=color;
       c.beginPath(); c.ellipse(x,y,a,b,0,0,Math.PI*2); c.fill();
     };
-    oval(506,180,73,92,'#24202a');
-    oval(506,205,55,66,'#ecb69a');
-    oval(506,393,143,122,'#16438a');
-    oval(506,278,36,21,'#efb298');
-    for (const side of [-1,1]) {
-      oval(506+side*25,206,5,3,'#453238');
-      oval(506+side*138,354,12,8,'#252735');
-      c.fillStyle='#343032'; c.fillRect(504+side*138,354,4,135);
+    // A generic figure in a flight suit, drawn for the TV panel.
+    const shape = (fill:string, path:string) => {
+      c.fillStyle=fill;
+      c.fill(new Path2D(path));
+    };
+    shape('#28252c','M439 209 Q418 120 478 99 Q574 69 578 202 L553 242 L463 242Z');
+    shape('#ecba99','M453 164 Q489 148 510 122 Q521 149 562 163 L555 219 L528 250 L485 250 L455 211Z');
+    shape('#14326d','M330 464 L366 330 Q378 301 467 273 L544 273 Q625 298 644 324 L682 457Z');
+    shape('#1e529c','M403 439 L387 319 L452 288 L504 339 L561 284 L624 317 L612 436Z');
+    shape('#cb9174','M483 240 L483 275 L506 307 L535 270 L534 236Z');
+    shape('#f4f2e5','M463 270 L506 298 L549 266 L530 299 L504 331Z');
+    shape('#6495bb','M444 285 L467 266 L506 317 L545 265 L578 284 L514 337 L514 442 L498 442 L498 335Z');
+    for(const side of [-1,1]){
+      oval(506+side*24,180,10,3,'#422e29');
+      oval(506+side*24,169,14,2,'#51362d');
+      oval(506+side*112,337,12,10,'#23252d');
+      c.fillStyle='#c5c5ce'; c.fillRect(504+side*112,344,5,99);
     }
-    c.fillStyle='#fff'; c.font='bold 30px sans-serif';
-    c.fillText('校园电视台',50,66);
-    c.fillStyle='#983135'; c.fillRect(0,482,w,94);
-    c.fillStyle='#f5ede6'; c.fillRect(83,454,856,78);
-    c.fillStyle='#214986'; c.fillRect(83,454,154,78);
-    c.fillStyle='#fff'; c.fillText('六月',129,505);
-    c.fillStyle='#33364b'; c.font='bold 36px sans-serif';
-    c.fillText('高考考前动员会  ·  青阳中学',292,506);
+    oval(506,218,13,3,'#af5b54');
+    oval(460,376,22,22,'#f6ede0');
+    oval(460,376,17,17,'#2358b5');
+    c.fillStyle='#bf1e28'; c.fillRect(537,342,49,31);
+    c.fillStyle='#ffe583'; c.fillRect(543,347,7,7);
+    c.fillStyle='#fff'; c.font='italic 900 38px sans-serif';
+    c.fillText('CCTV-13',48,70);
+    c.font='bold 22px sans-serif'; c.fillText('新  闻',87,99);
+    c.fillStyle='#133978'; c.fillRect(45,457,936,76);
+    c.fillStyle='#b21c2d'; c.fillRect(45,528,936,7);
+    c.fillStyle='#fff'; c.fillRect(160,443,821,80);
+    c.font='bold 27px sans-serif'; c.fillText('新闻',72,503);
+    c.fillStyle='#1c2537'; c.font='bold 44px "PingFang SC",sans-serif';
+    c.fillText('航天员刘洋十年之后再次出征太空',192,499,758);
   });
 }
 
@@ -733,8 +743,7 @@ export async function loadClassroomTextures(): Promise<ClassroomTextures> {
     rearBlackboard: createRearBlackboardTex(),
     examPaper: createExamPaperTex(),
     clockFace: createClockFaceTex(),
-    plaques: [createMottoPlaqueTex('欲戴王冠',true), createMottoPlaqueTex('必承其重',true),
-      createMottoPlaqueTex('层楼终究误少年，自由早晚乱余生。')],
+    plaques: ['欲戴王冠','必承其重',...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g,'')].map(createMottoPlaqueTex),
     notices: [createNotice('通知栏',false),createNotice('高考加油',true),createNotice('考场安排',false)],
     banners: ['真抓实干  奋力突破','直面问题  精学细研','静心备考  全力以赴'].map(createBanner),
     broadcast: createBroadcast(),
