@@ -3,6 +3,12 @@ import type { ClassroomAudio } from './audio';
 import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
+import {
+  queryBuildingInteraction,
+  triggerBuildingInteraction,
+  updateBuildingInteractions,
+  type BuildingInteractionHit,
+} from './buildingInteractions';
 import { resolveCharacterCollision } from './characterCollision';
 import { clampToOuterRoadBoundary, grade, shoreLimit, siteLevel, unlocate } from './site';
 import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
@@ -216,6 +222,20 @@ export function createClassroomControls(
         elapsed: number;
       }
     | null = null;
+  let windowVault:
+    | {
+        fromX: number;
+        fromFootY: number;
+        fromZ: number;
+        fromYaw: number;
+        toX: number;
+        toFootY: number;
+        toZ: number;
+        toYaw: number;
+        elapsed: number;
+        duration: number;
+      }
+    | null = null;
   let seatTransition = 0; // 0 = seated, 1 = standing
   let yaw: number = PLAYER_SEAT.initialYaw;
   let pitch: number = PLAYER_SEAT.initialPitch;
@@ -298,7 +318,11 @@ export function createClassroomControls(
   const screenCenter = new T.Vector2(0, 0);
   const tmpV = new T.Vector3();
 
-  type ActiveTarget = { kind: 'door'; door: DoorController } | { kind: 'seat' } | null;
+  type ActiveTarget =
+    | { kind: 'door'; door: DoorController; distance: number }
+    | { kind: 'building'; hit: BuildingInteractionHit }
+    | { kind: 'seat'; distance: number }
+    | null;
   let currentTarget: ActiveTarget = null;
 
   const isLocked = () => document.pointerLockElement === canvas;
@@ -580,12 +604,52 @@ export function createClassroomControls(
 
   const toggleTarget = (): string | null => {
     markInteracted();
+    if (!currentTarget) {
+      updateInteractionTarget();
+    }
     if (currentTarget?.kind === 'door') {
       const res = currentTarget.door.toggle(pos.x, pos.y);
       if (res === 'opened' || res === 'closed') {
         audio.playDoorToggle(res === 'opened');
       }
       return `${currentTarget.door.id}:${res}`;
+    }
+    if (currentTarget?.kind === 'building') {
+      const hit = currentTarget.hit;
+      const res = triggerBuildingInteraction(hit.id, { x: pos.x, y: eyeY, z: pos.y });
+      if (!res) return null;
+      if (res.sound === 'unlock') {
+        audio.playDoorToggle(true);
+      } else if (res.sound === 'curtain') {
+        audio.playStep(1.4, false);
+      } else if (res.sound === 'climb') {
+        audio.playStep(3.4, true);
+      }
+      if (res.teleport) {
+        const tp = res.teleport;
+        const targetYawVal = typeof tp.yaw === 'number' && Number.isFinite(tp.yaw) ? tp.yaw : yaw;
+        let deltaYaw = (targetYawVal - yaw + Math.PI) % (Math.PI * 2);
+        if (deltaYaw < 0) deltaYaw += Math.PI * 2;
+        deltaYaw -= Math.PI;
+        windowVault = {
+          fromX: pos.x,
+          fromFootY: footY,
+          fromZ: pos.y,
+          fromYaw: yaw,
+          toX: tp.x,
+          toFootY: tp.y,
+          toZ: tp.z,
+          toYaw: yaw + deltaYaw,
+          elapsed: 0,
+          duration: 0.42,
+        };
+        velocity.set(0, 0);
+        flyVelocity.set(0, 0, 0);
+        verticalVel = 0;
+        grounded = false;
+      }
+      updateInteractionTarget();
+      return `${hit.id}:${hit.kind}`;
     }
     if (currentTarget?.kind === 'seat') {
       sitDown();
@@ -847,59 +911,74 @@ export function createClassroomControls(
   const allInteractMeshes = [...allDoorMeshes, ...seatMeshes];
 
   const updateInteractionTarget = () => {
-    if (flyMode || Math.abs(footY) > 1.8) {
+    if (flyMode || activeArc || windowVault) {
       currentTarget = null;
       document.body.classList.remove('has-target');
       if (promptBtn) promptBtn.hidden = true;
       return;
     }
-    raycaster.setFromCamera(screenCenter, camera);
-    raycaster.far = 2.6;
-    const hits = raycaster.intersectObjects(allInteractMeshes, false);
 
     let next: ActiveTarget = null;
-    if (hits.length > 0) {
-      const obj = hits[0].object;
-      const doorId = obj.userData.doorId as string | undefined;
-      if (doorId) {
-        const door = doors.find((d) => d.id === doorId);
-        if (door && hits[0].distance < 2.35) {
-          next = { kind: 'door', door };
+    let bestDist = Infinity;
+
+    // 1. 602 1F doors & seat (only active near 1F floor height)
+    if (Math.abs(footY) <= 1.8) {
+      raycaster.setFromCamera(screenCenter, camera);
+      raycaster.far = 2.6;
+      const hits = raycaster.intersectObjects(allInteractMeshes, false);
+
+      if (hits.length > 0) {
+        const obj = hits[0].object;
+        const doorId = obj.userData.doorId as string | undefined;
+        if (doorId) {
+          const door = doors.find((d) => d.id === doorId);
+          if (door && hits[0].distance < 2.35) {
+            next = { kind: 'door', door, distance: hits[0].distance };
+            bestDist = hits[0].distance;
+          }
+        } else if (obj.userData.interactSeat && !seated && hits[0].distance < 2.2) {
+          next = { kind: 'seat', distance: hits[0].distance };
+          bestDist = hits[0].distance;
         }
-      } else if (obj.userData.interactSeat && !seated && hits[0].distance < 2.2) {
-        next = { kind: 'seat' };
+      }
+
+      // Gentle proximity fallback when standing right near a closed or open 602 doorway facing it
+      if (!next && !seated) {
+        const lookDir = tmpV.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+        for (const door of doors) {
+          const dc = door.centerWorld(new T.Vector3());
+          const threshX = ROOM.halfW + ROOM.wallThick * 0.5;
+          const threshZ = door.hingeZ + (door.swingDir === 1 ? door.width * 0.5 : -door.width * 0.5);
+          const candidates: [number, number][] = [
+            [dc.x, dc.z],
+            [threshX, threshZ],
+          ];
+          let matchedDist = Infinity;
+          for (const [tx, tz] of candidates) {
+            const dx = tx - pos.x;
+            const dz = tz - pos.y;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 2.25) {
+              const dot = (dx * lookDir.x + dz * lookDir.z) / Math.max(dist, 0.001);
+              if (dot > 0.45 && dist < matchedDist) {
+                matchedDist = dist;
+              }
+            }
+          }
+          if (matchedDist < bestDist) {
+            next = { kind: 'door', door, distance: matchedDist };
+            bestDist = matchedDist;
+          }
+        }
       }
     }
 
-    // Gentle proximity fallback when standing right near a closed or open doorway facing it
-    if (!next && !seated) {
-      const lookDir = tmpV.set(-Math.sin(yaw), 0, -Math.cos(yaw));
-      for (const door of doors) {
-        const dc = door.centerWorld(new T.Vector3());
-        // Check both the current door leaf center and the doorway threshold center
-        const threshX = ROOM.halfW + ROOM.wallThick * 0.5;
-        const threshZ = door.hingeZ + (door.swingDir === 1 ? door.width * 0.5 : -door.width * 0.5);
-        const candidates: [number, number][] = [
-          [dc.x, dc.z],
-          [threshX, threshZ],
-        ];
-        let matched = false;
-        for (const [tx, tz] of candidates) {
-          const dx = tx - pos.x;
-          const dz = tz - pos.y;
-          const dist = Math.hypot(dx, dz);
-          if (dist < 2.25) {
-            const dot = (dx * lookDir.x + dz * lookDir.z) / Math.max(dist, 0.001);
-            if (dot > 0.45) {
-              matched = true;
-              break;
-            }
-          }
-        }
-        if (matched) {
-          next = { kind: 'door', door };
-          break;
-        }
+    // 2. All-floor teaching building interactions (restroom curtains, 2F terrace window, 4F->5F stairwell lock)
+    if (!seated) {
+      const bldgHit = queryBuildingInteraction({ x: pos.x, y: eyeY, z: pos.y }, yaw);
+      if (bldgHit && (!next || bldgHit.distance < bestDist)) {
+        next = { kind: 'building', hit: bldgHit };
+        bestDist = bldgHit.distance;
       }
     }
 
@@ -912,6 +991,10 @@ export function createClassroomControls(
         promptBtn.hidden = false;
         promptKey.textContent = 'E';
         promptLabel.textContent = next.door.isOpen ? `关${next.door.label}` : `开${next.door.label}`;
+      } else if (next.kind === 'building') {
+        promptBtn.hidden = false;
+        promptKey.textContent = 'E';
+        promptLabel.textContent = next.hit.prompt;
       } else {
         promptBtn.hidden = false;
         promptKey.textContent = 'F';
@@ -948,11 +1031,41 @@ export function createClassroomControls(
 
   return {
     update(dt: number, time: number) {
+      updateBuildingInteractions(dt);
       if (paused) {
         keys.clear();
         dragging = false;
         velocity.set(0, 0);
         flyVelocity.set(0, 0, 0);
+        return;
+      }
+
+      if (windowVault) {
+        windowVault.elapsed += dt;
+        const u = clamp(windowVault.elapsed / windowVault.duration, 0, 1);
+        const s = u * u * (3 - 2 * u);
+        const hop = Math.sin(u * Math.PI) * 0.42;
+        pos.x = T.MathUtils.lerp(windowVault.fromX, windowVault.toX, s);
+        pos.y = T.MathUtils.lerp(windowVault.fromZ, windowVault.toZ, s);
+        footY = T.MathUtils.lerp(windowVault.fromFootY, windowVault.toFootY, s) + hop;
+        eyeY = footY + PLAYER_SEAT.standEyeY;
+        yaw = targetYaw = T.MathUtils.lerp(windowVault.fromYaw, windowVault.toYaw, s);
+        pitch = damp(pitch, clamp(targetPitch, -0.45, 0.35), 14, dt);
+        roll = damp(roll, 0, 12, dt);
+        camera.position.set(pos.x, eyeY, pos.y);
+        camera.rotation.set(pitch, yaw, roll, 'YXZ');
+        if (u >= 1) {
+          const endFoot = windowVault.toFootY;
+          windowVault = null;
+          footY = resolveGroundBelow(pos.x, pos.y, endFoot, true);
+          constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+          footY = resolveGroundBelow(pos.x, pos.y, footY, true);
+          eyeY = footY + PLAYER_SEAT.standEyeY;
+          grounded = true;
+          verticalVel = 0;
+          audio.playStep(2.6, true);
+        }
+        updateInteractionTarget();
         return;
       }
 
@@ -1275,6 +1388,7 @@ export function createClassroomControls(
       explicitFly?: boolean,
     ) {
       activeArc = null;
+      windowVault = null;
       overviewReturnPose = null;
       overviewAnchor = null;
       seated = isSeat;

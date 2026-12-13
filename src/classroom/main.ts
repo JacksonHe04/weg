@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { buildArchitecture } from './architecture';
 import { ClassroomAudio } from './audio';
+import { getBuildingInteractionStats } from './buildingInteractions';
 import { loadCharacterPrototypes } from './characterRoster';
 import { buildClassroomPeople } from './classmates';
 import { buildCampusCrowd } from './crowd';
@@ -70,6 +71,8 @@ declare global {
       getMovementModes: () => MovementModes;
       onMovementModeChange: (cb: (state: MovementModes) => void) => () => void;
       getCameraState: () => CameraStateSnapshot;
+      triggerLookedTarget: () => string | null;
+      getBuildingInteractionStats: () => ReturnType<typeof getBuildingInteractionStats>;
       testWalkCollision: (
         fromX: number,
         fromZ: number,
@@ -669,6 +672,8 @@ async function boot(): Promise<void> {
     getMovementModes: () => controls.getMovementModes(),
     onMovementModeChange: (cb) => controls.onMovementModeChange(cb),
     getCameraState: () => controls.getCameraState(),
+    triggerLookedTarget: () => controls.triggerLookedTarget(),
+    getBuildingInteractionStats: () => getBuildingInteractionStats(),
     testWalkCollision(fromX, fromZ, toX, toZ) {
       controls.setPose(fromX, fromZ, 0, 0, false);
       const steps = Math.max(40, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.12));
