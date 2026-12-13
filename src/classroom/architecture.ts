@@ -2,6 +2,7 @@ import * as T from 'three';
 import { CORRIDOR_WINDOW, DOOR_SPECS, ROOM, NORTH_WINDOWS } from './constants';
 import { addBox, addObstacle as worldObstacle, addSlab, makePaint } from './parts';
 import type { ClassroomTextures } from './textures';
+import { getCampusWeatheredPalette } from './weathering';
 
 export interface ArchitectureBuild {
   staticGroup: T.Group;
@@ -71,20 +72,12 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWi
   });
   tileMat.userData.finish = 'tile';
 
-  const exteriorWallMat = new T.MeshStandardMaterial({
-    color: 0xece7dc,
-    map: tex.exteriorPlaster.map,
-    normalMap: tex.exteriorPlaster.normalMap,
-    normalScale: new T.Vector2(0.55, 0.55),
-    roughnessMap: tex.exteriorPlaster.roughnessMap,
-    roughness: 0.92,
-    metalness: 0.0,
-  });
-  exteriorWallMat.userData.finish = 'facade';
+  const pal = getCampusWeatheredPalette(tex);
+  const exteriorWallMat = pal.wallStucco;
 
-  const baseboardMat = makePaint(0x6d6961, 0.52, 0.06);
-  const tileCapMat = makePaint(0xe8e4da, 0.25, 0.06);
-  const sillMat = makePaint(0xd8d3c8, 0.36, 0.05);
+  const baseboardMat = makePaint(0x6d6961, 0.68, 0.04);
+  const tileCapMat = makePaint(0xe8e4da, 0.28, 0.06);
+  const sillMat = makePaint(0xd8d3c8, 0.64, 0.03);
   const aluminumMat = makePaint(0xdadbd7, 0.35, 0.47);
   const darkFrameMat = makePaint(0xdadede, 0.32, 0.37);
   const fixtureBodyMat = makePaint(0xe8e7e2, 0.42, 0.18);

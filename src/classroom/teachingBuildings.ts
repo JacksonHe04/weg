@@ -21,8 +21,8 @@ import {
   tread,
   wall,
 } from './site';
-import { baseConcreteMaterial, facadeMaterial } from './teaching';
 import type { ClassroomTextures } from './textures';
+import { getCampusWeatheredPalette } from './weathering';
 
 export const BUILDING_STOREY_H = 3.78;
 export const BUILDING_FLOORS = 5;
@@ -710,7 +710,7 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     const ft = 0.048;
     const fd = 0.07;
     // Stone sill + exterior drip hood
-    trimBoxes.push({ x: -halfW - 0.05, y: ROOM.windowSill - 0.018, z: zMid, w: wallThick + 0.14, h: 0.038, d: bw + 0.08, color: 0xd8d3c8, roughness: 0.36, metalness: 0.05 });
+    trimBoxes.push({ x: -halfW - 0.05, y: ROOM.windowSill - 0.018, z: zMid, w: wallThick + 0.14, h: 0.038, d: bw + 0.08, color: 0xd8d3c8, roughness: 0.64, metalness: 0.03 });
     trimBoxes.push({ x: -halfW - wallThick - 0.13, y: ROOM.windowTop + 0.06, z: zMid, w: 0.28, h: 0.08, d: bw + 0.12, color: 0xe5dfd3, roughness: 0.88, metalness: 0.0 });
     // Outer aluminum frame + transom + mullions
     trimBoxes.push({ x: fx, y: ROOM.windowSill + ft * 0.5, z: zMid, w: fd, h: ft, d: bw, color: 0xdadbd7, roughness: 0.35, metalness: 0.47 });
@@ -784,7 +784,7 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     trimBoxes.push({ x: tx + sgn * 0.004, y: wainscotH + 0.016, z: cwMid, w: 0.022, h: 0.032, d: cwLen, color: 0xe8e4da, roughness: 0.25, metalness: 0.06 });
     trimBoxes.push({ x: tx + sgn * 0.005, y: 0.055, z: cwMid, w: 0.018, h: 0.11, d: cwLen, color: 0x6d6961, roughness: 0.52, metalness: 0.06 });
   }
-  trimBoxes.push({ x: xCorr, y: CORRIDOR_WINDOW.y0 - 0.016, z: cwMid, w: wallThick + 0.06, h: 0.034, d: cwLen + 0.04, color: 0xd8d3c8, roughness: 0.36, metalness: 0.05 });
+  trimBoxes.push({ x: xCorr, y: CORRIDOR_WINDOW.y0 - 0.016, z: cwMid, w: wallThick + 0.06, h: 0.034, d: cwLen + 0.04, color: 0xd8d3c8, roughness: 0.64, metalness: 0.03 });
   const cwTopH = height - CORRIDOR_WINDOW.y1;
   plasterBoxes.push({ x: xCorr, y: CORRIDOR_WINDOW.y1 + cwTopH * 0.5, z: cwMid, w: wallThick, h: cwTopH, d: cwLen });
   const cwH = CORRIDOR_WINDOW.y1 - CORRIDOR_WINDOW.y0;
@@ -1235,7 +1235,7 @@ function buildStairwell(
   addBox(g, mats.facade, front + 0.094, (STOREY + STAIR_MID_H) * 0.5, sc, 0.188, STOREY - STAIR_MID_H, stairWidth);
   addBox(g, mats.stone, front - 0.196, STAIR_MID_H + 0.112, sc, 0.733, 0.166, stairWidth + 0.21);
   if (signTex) {
-    const signMat = new T.MeshStandardMaterial({ map: signTex, metalness: 0.15, roughness: 0.46 });
+    const signMat = new T.MeshStandardMaterial({ map: signTex, bumpMap: signTex, bumpScale: 0.014, metalness: 0.08, roughness: 0.74 });
     const signMesh = addBox(g, signMat, front - 0.045, STAIR_MID_H + 0.947, sc, 0.096, 0.741, 2.293);
     signMesh.userData.noBatch = true;
   }
@@ -1558,26 +1558,10 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   });
   corridorFloor.userData.finish = 'floor';
 
-  const skywalkFloor = new T.MeshStandardMaterial({
-    color: 0xdcd9d2,
-    map: tex.worn.map,
-    normalMap: tex.worn.normalMap,
-    normalScale: new T.Vector2(0.46, 0.46),
-    roughnessMap: tex.worn.roughnessMap,
-    roughness: 0.84,
-    metalness: 0.02,
-  });
-  skywalkFloor.userData.finish = 'ground';
+  const pal = getCampusWeatheredPalette(tex);
+  const skywalkFloor = pal.skywalkFloor;
 
-  const officeFloor = new T.MeshStandardMaterial({
-    color: 0xe8e3d9,
-    map: tex.officeTile.map,
-    normalMap: tex.officeTile.normalMap,
-    normalScale: new T.Vector2(0.45, 0.45),
-    roughnessMap: tex.officeTile.roughnessMap,
-    roughness: 0.58,
-    metalness: 0.03,
-  });
+  const officeFloor = pal.officeFloorTile;
 
   const officeDeskWood = new T.MeshStandardMaterial({
     color: 0xc8b298,
@@ -1585,31 +1569,37 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     normalMap: tex.doorWood.normalMap,
     normalScale: new T.Vector2(0.45, 0.45),
     roughnessMap: tex.doorWood.roughnessMap,
-    roughness: 0.66,
+    roughness: 0.72,
     metalness: 0.02,
   });
   officeDeskWood.userData.finish = 'wood';
 
   const sharedMats: SharedMats = {
-    facade: facadeMaterial(tex),
-    dampBase: baseConcreteMaterial(tex),
+    facade: pal.wallStucco,
+    dampBase: pal.wallDampBase,
     corridorFloor,
     skywalkFloor,
-    cement: makePaint(0xd1cec4, 0.87, 0.01),
-    cementEdge: makePaint(0xaba89e, 0.78, 0.02),
-    stone: makePaint(0x615e59, 0.73, 0.1),
-    trim: makePaint(0xdadbd6, 0.37, 0.38),
-    mullion: makePaint(0x737879, 0.28, 0.46),
-    roof: makePaint(0x52687e, 0.51, 0.28),
-    darkGlass: makePaint(0x203341, 0.25, 0.32, { finish: 'pane' }),
-    whiteTile: new T.MeshStandardMaterial({ map: tex.whiteTile.map, roughness: 0.49 }),
+    cement: pal.cement,
+    cementEdge: pal.cementEdge,
+    stone: pal.stone,
+    trim: pal.trim,
+    mullion: pal.mullion,
+    roof: pal.steelRoof,
+    darkGlass: pal.glass,
+    whiteTile: new T.MeshStandardMaterial({
+      map: tex.whiteTile.map,
+      normalMap: tex.whiteTile.normalMap,
+      normalScale: new T.Vector2(0.45, 0.45),
+      roughnessMap: tex.whiteTile.roughnessMap,
+      roughness: 0.85,
+    }),
     officeFloor,
     officeDeskWood,
-    frameBlue: makePaint(jambBlue, 0.54, 0.04),
+    frameBlue: pal.frameBlue,
     enamelBlue,
     lampGlow: makePaint(0xfff6df, 0.4, 0, { emissiveIntensity: 1.87 }),
-    officeSign: new T.MeshStandardMaterial({ map: tex.wingSigns[0], metalness: 0.15, roughness: 0.46 }),
-    wcSign: new T.MeshStandardMaterial({ map: tex.wingSigns[1], metalness: 0.15, roughness: 0.46 }),
+    officeSign: new T.MeshStandardMaterial({ map: tex.wingSigns[0], metalness: 0.1, roughness: 0.62 }),
+    wcSign: new T.MeshStandardMaterial({ map: tex.wingSigns[1], metalness: 0.1, roughness: 0.62 }),
   };
 
   // --- Tier 1: GPU-Instanced Real Classrooms (124 rooms = T1 1F×4 + T1 2F–5F×20 + T2–T5×100; 602 stays untouched!) ---

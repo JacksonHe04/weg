@@ -7,6 +7,7 @@ import { CAMPUS_PLAN_TREES } from './campusPlan';
 import { addObstacle, addCylinder, addRod, seededRandom } from './parts';
 import { createSkyDomeMesh } from './sky';
 import type { ClassroomTextures } from './textures';
+import { getCampusWeatheredPalette } from './weathering';
 
 export interface ExteriorBuild {
   staticGroup: T.Group;
@@ -29,7 +30,25 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
 
   const { group: site, nightLights } = campus(tex);
   g.add(buildTeachingBuildings(tex));
-  const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0x72685c, roughness: 0.91 });
+  const pal = getCampusWeatheredPalette(tex);
+  const trunkMat = new T.MeshStandardMaterial({
+    map: tex.soil,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.88, 0.88),
+    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+    color: 0x6f6457,
+    roughness: 0.95,
+    metalness: 0.0,
+  });
+  const mulchMat = new T.MeshStandardMaterial({
+    map: tex.soil,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.75, 0.75),
+    roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+    color: 0x5c5140,
+    roughness: 0.97,
+    metalness: 0.0,
+  });
 
   // Leaf cluster material with gentle wind sway (amplified during storm!) & alpha cutout
   const foliageUniforms = { time: { value: 0 }, wind: { value: 1 } };
@@ -70,10 +89,23 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   const cardGeo = new T.PlaneGeometry(1.54, 1.42);
   const shadowMatrices: T.Matrix4[] = [];
   const fillMatrices: T.Matrix4[] = [];
+  const treePitMatrices: T.Matrix4[] = [];
+  const treeMulchMatrices: T.Matrix4[] = [];
   const dummyObj = new T.Object3D();
 
   const addTree = (tx: number, tz: number, heightScale: number, castShadow = true) => {
     addObstacle(tx, tz, 0.28 * heightScale, 0.28 * heightScale, 'tree');
+    // Record instanced stone tree-pit kerb + organic soil/leaf mulch bed around tree base
+    const pitScale = T.MathUtils.clamp(0.85 + heightScale * 0.2, 0.9, 1.25);
+    dummyObj.position.set(tx, groundY + 0.045, tz);
+    dummyObj.rotation.set(0, ((tx * 0.37 + tz * 0.23) % 1) * Math.PI * 0.5, 0);
+    dummyObj.scale.set(pitScale, 1, pitScale);
+    dummyObj.updateMatrix();
+    treePitMatrices.push(dummyObj.matrix.clone());
+    dummyObj.position.set(tx, groundY + 0.015, tz);
+    dummyObj.scale.set(pitScale * 1.15, 1, pitScale * 1.15);
+    dummyObj.updateMatrix();
+    treeMulchMatrices.push(dummyObj.matrix.clone());
     const tGroup = new T.Group();
     const close = castShadow || Math.hypot(tx, tz) < 14;
     const layers = close ? 35 : 23;
@@ -235,6 +267,30 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     cells.get(k)!.push(m);
   }
   for (const group of cells.values()) buildFoliageInstanced(group, false);
+
+  // Two single-draw-call InstancedMeshes for all campus stone tree-pit kerbs & fallen-leaf/soil mulch beds
+  if (treePitMatrices.length > 0) {
+    // Low chamfered hollow-ring stone tree pit curb (4 side bars merged into 1 small BufferGeometry)
+    const pitRing = new T.TorusGeometry(0.76, 0.095, 5, 8);
+    pitRing.rotateX(Math.PI * 0.5);
+    pitRing.scale(1, 0.72, 1);
+    const pitInst = new T.InstancedMesh(pitRing, pal.rock, treePitMatrices.length);
+    treePitMatrices.forEach((m, idx) => pitInst.setMatrixAt(idx, m));
+    pitInst.instanceMatrix.needsUpdate = true;
+    pitInst.castShadow = false;
+    pitInst.receiveShadow = true;
+    pitInst.computeBoundingSphere();
+    site.add(pitInst);
+
+    const mulchGeo = new T.CylinderGeometry(0.68, 0.88, 0.07, 10);
+    const mulchInst = new T.InstancedMesh(mulchGeo, mulchMat, treeMulchMatrices.length);
+    treeMulchMatrices.forEach((m, idx) => mulchInst.setMatrixAt(idx, m));
+    mulchInst.instanceMatrix.needsUpdate = true;
+    mulchInst.castShadow = false;
+    mulchInst.receiveShadow = true;
+    mulchInst.computeBoundingSphere();
+    site.add(mulchInst);
+  }
 
   return { staticGroup: g, site, skyMesh: createSkyDome(tex), foliageUniforms, nightLights };
 }
