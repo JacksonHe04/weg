@@ -1,0 +1,236 @@
+import * as T from 'three';
+import { DOOR_SPECS, ROOM } from './constants';
+import { addBox, addCylinder, addSlab, makePaint } from './parts';
+import type { ClassroomTextures } from './textures';
+
+export interface DoorController {
+  id: string;
+  label: string;
+  isOpen: boolean;
+  angle: number;
+  maxAngle: number;
+  hingeX: number;
+  hingeZ: number;
+  swingDir: 1 | -1;
+  width: number;
+  pivot: T.Group;
+  handleGroup: T.Group;
+  interactMeshes: T.Object3D[];
+  centerWorld: (out: T.Vector3) => T.Vector3;
+  toggle: (playerX: number, playerZ: number) => 'opened' | 'closed' | 'blocked';
+  update: (dt: number) => number; // returns angular speed for audio
+  /** Returns current world-space segment endpoints [ax, az, bx, bz] of the door leaf for exact collision */
+  getLeafSegment: () => [number, number, number, number];
+}
+
+export interface DoorsBuild {
+  group: T.Group;
+  doors: DoorController[];
+}
+
+export function buildDoors(tex: ClassroomTextures): DoorsBuild {
+  const root = new T.Group();
+  root.name = 'doors';
+
+  const frameMat = makePaint(0xaa825b, 0.52, 0.04);
+  const doorWoodMat = new T.MeshPhysicalMaterial({
+    color: 0xf4d6ac,
+    map: tex.deskWood.map,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.38, 0.38),
+    roughnessMap: tex.deskWood.roughnessMap,
+    roughness: 0.48,
+    metalness: 0.02,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.34,
+  });
+  doorWoodMat.userData.finish = 'wood';
+
+  const panelTrimMat = makePaint(0xc2986d, 0.48, 0.05);
+  const kickPlateMat = makePaint(0xa9b0b6, 0.3, 0.85);
+  const handleSteelMat = makePaint(0xd0d6dc, 0.2, 0.9);
+  const thresholdMat = makePaint(0x969ca2, 0.38, 0.72);
+  const doorGlassMat = new T.MeshPhysicalMaterial({
+    color: 0xe3f1fa,
+    roughness: 0.07,
+    metalness: 0.06,
+    transparent: true,
+    opacity: 0.24,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+
+  const corrInnerX = ROOM.halfW + ROOM.wallThick;
+  const doors: DoorController[] = [];
+
+  for (const spec of DOOR_SPECS) {
+    const dw = spec.z1 - spec.z0;
+    const dzMid = (spec.z0 + spec.z1) * 0.5;
+    const dh = ROOM.doorHeight;
+
+    // Static door casing & jambs inside the wall opening
+    const frameGroup = new T.Group();
+    const jambW = 0.042;
+    const jambDepth = ROOM.wallThick + 0.035;
+    addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh * 0.5, spec.z0 + jambW * 0.5, jambDepth, dh, jambW);
+    addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh * 0.5, spec.z1 - jambW * 0.5, jambDepth, dh, jambW);
+    addBox(frameGroup, frameMat, ROOM.halfW + ROOM.wallThick * 0.5, dh - jambW * 0.5, dzMid, jambDepth, jambW, dw);
+    // Low aluminum threshold strip
+    const thresh = addBox(frameGroup, thresholdMat, ROOM.halfW + ROOM.wallThick * 0.5, 0.006, dzMid, ROOM.wallThick, 0.012, dw - jambW * 2);
+    thresh.castShadow = false;
+    root.add(frameGroup);
+
+    // Door leaf pivot at exact corridor-side hinge corner
+    const leafW = dw - jambW * 2 - 0.008;
+    const leafH = dh - jambW - 0.012;
+    const leafThick = 0.046;
+    const hingeX = corrInnerX - 0.018;
+    const hingeZ = spec.hingeZ === spec.z0 ? spec.z0 + jambW + 0.004 : spec.z1 - jambW - 0.004;
+    const leafDirZ = spec.hingeZ === spec.z0 ? 1 : -1;
+
+    const pivot = new T.Group();
+    pivot.position.set(hingeX, 0.012, hingeZ);
+    pivot.name = spec.id;
+
+    // Build leaf geometry extending from local z = 0 to z = leafDirZ * leafW
+    const cz = leafDirZ * (leafW * 0.5);
+    const interactMeshes: T.Object3D[] = [];
+
+    // Left & right vertical stiles
+    const stileW = 0.14;
+    const m1 = addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (stileW * 0.5), leafThick, leafH, stileW);
+    const m2 = addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (leafW - stileW * 0.5), leafThick, leafH, stileW);
+    // Bottom solid section (y = 0 to 1.24)
+    const lowerH = 1.24;
+    const m3 = addBox(pivot, doorWoodMat, 0, lowerH * 0.5, cz, leafThick, lowerH, leafW - stileW * 2);
+    // Top rail above viewing glass (y = 1.88 to leafH)
+    const winTop = 1.88;
+    const topRailH = leafH - winTop;
+    const m4 = addBox(pivot, doorWoodMat, 0, winTop + topRailH * 0.5, cz, leafThick, topRailH, leafW - stileW * 2);
+
+    // Recessed molded panel on lower half (both sides)
+    addBox(pivot, panelTrimMat, leafThick * 0.5 + 0.005, 0.64, cz, 0.01, 0.86, leafW - 0.34);
+    addBox(pivot, panelTrimMat, -leafThick * 0.5 - 0.005, 0.64, cz, 0.01, 0.86, leafW - 0.34);
+    // Brushed stainless kick plate at bottom
+    addBox(pivot, kickPlateMat, leafThick * 0.5 + 0.004, 0.11, cz, 0.006, 0.2, leafW - 0.06);
+    addBox(pivot, kickPlateMat, -leafThick * 0.5 - 0.004, 0.11, cz, 0.006, 0.2, leafW - 0.06);
+
+    // Upper viewing glass + trim bezel + vertical mullion
+    const winH = winTop - lowerH;
+    const winY = (lowerH + winTop) * 0.5;
+    const winW = leafW - stileW * 2;
+    addBox(pivot, panelTrimMat, 0, lowerH + 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
+    addBox(pivot, panelTrimMat, 0, winTop - 0.015, cz, leafThick + 0.012, 0.03, winW + 0.02);
+    addBox(pivot, panelTrimMat, 0, winY, cz, 0.026, winH, 0.022);
+    const glass = addBox(pivot, doorGlassMat, 0, winY, cz, 0.008, winH - 0.04, winW - 0.02);
+    glass.castShadow = false;
+    glass.receiveShadow = false;
+
+    // Stainless hinges (3 along pivot edge)
+    for (const hy of [0.28, 1.08, 1.86]) {
+      addCylinder(pivot, handleSteelMat, 0.022, hy, leafDirZ * 0.006, 0.01, 0.01, 0.11, 10);
+    }
+
+    // Lever handle assembly on both classroom & corridor sides
+    const handleZ = leafDirZ * (leafW - 0.095);
+    const handleY = 0.98;
+    // Escutcheon backplates
+    addSlab(pivot, handleSteelMat, leafThick * 0.5 + 0.006, handleY, handleZ, 0.01, 0.18, 0.046, 0.004);
+    addSlab(pivot, handleSteelMat, -leafThick * 0.5 - 0.006, handleY, handleZ, 0.01, 0.18, 0.046, 0.004);
+
+    const handleGroup = new T.Group();
+    handleGroup.position.set(0, handleY + 0.025, handleZ);
+    // Spindle + two lever handles pointing toward hinge
+    addCylinder(handleGroup, handleSteelMat, 0, 0, 0, 0.01, 0.01, leafThick + 0.11, 10, 0, 0, Math.PI * 0.5);
+    addSlab(handleGroup, handleSteelMat, leafThick * 0.5 + 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
+    addSlab(handleGroup, handleSteelMat, -leafThick * 0.5 - 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
+    pivot.add(handleGroup);
+
+    interactMeshes.push(m1, m2, m3, m4, glass);
+    for (const im of interactMeshes) {
+      im.userData.doorId = spec.id;
+    }
+
+    root.add(pivot);
+
+    // Closure state
+    let isOpen = false;
+    let angle = 0;
+    let handleTilt = 0;
+
+    // Rotation convention:
+    // Front door: leaf extends +Z from hinge (leafDirZ = +1).
+    // Rotating around Y by +theta maps (0, 0, +L) -> (+L*sin(theta), 0, +L*cos(theta)) -> swings OUTWARD into +X corridor!
+    // Back door: leaf extends -Z from hinge (leafDirZ = -1).
+    // Rotating around Y by -theta maps (0, 0, -L) -> (+L*sin(theta), 0, -L*cos(theta)) -> swings OUTWARD into +X corridor!
+    const rotSign = leafDirZ;
+
+    const getLeafSegment = (): [number, number, number, number] => {
+      const a = angle * rotSign;
+      const dx = Math.sin(a) * leafDirZ * leafW;
+      const dz = Math.cos(a) * leafDirZ * leafW;
+      return [hingeX, hingeZ, hingeX + dx, hingeZ + dz];
+    };
+
+    const controller: DoorController = {
+      id: spec.id,
+      label: spec.label,
+      get isOpen() {
+        return isOpen;
+      },
+      set isOpen(v: boolean) {
+        isOpen = v;
+      },
+      get angle() {
+        return angle;
+      },
+      maxAngle: spec.maxAngle,
+      hingeX,
+      hingeZ,
+      swingDir: spec.swingDir,
+      width: leafW,
+      pivot,
+      handleGroup,
+      interactMeshes,
+      centerWorld(out: T.Vector3) {
+        const [ax, az, bx, bz] = getLeafSegment();
+        return out.set((ax + bx) * 0.5, 1.15, (az + bz) * 0.5);
+      },
+      toggle(playerX: number, playerZ: number) {
+        if (isOpen) {
+          // Anti-pinch: prevent slamming the door directly through the player standing in the threshold
+          const inDoorX = playerX > ROOM.halfW - 0.24 && playerX < corrInnerX + 0.36;
+          const inDoorZ = playerZ > spec.z0 - 0.08 && playerZ < spec.z1 + 0.08;
+          if (inDoorX && inDoorZ) {
+            return 'blocked';
+          }
+          isOpen = false;
+          handleTilt = 0.42;
+          return 'closed';
+        } else {
+          isOpen = true;
+          handleTilt = 0.42;
+          return 'opened';
+        }
+      },
+      update(dt: number) {
+        const target = isOpen ? spec.maxAngle : 0;
+        const prev = angle;
+        angle = T.MathUtils.damp(angle, target, 5.4, dt);
+        if (Math.abs(angle - target) < 0.001) angle = target;
+        pivot.rotation.y = angle * rotSign;
+
+        handleTilt = T.MathUtils.damp(handleTilt, 0, 12, dt);
+        handleGroup.rotation.x = handleTilt * leafDirZ;
+        return Math.abs(angle - prev) / Math.max(dt, 0.001);
+      },
+      getLeafSegment,
+    };
+
+    doors.push(controller);
+  }
+
+  return { group: root, doors };
+}
