@@ -25,6 +25,7 @@ export interface MovementModes {
   boost: boolean
   seated: boolean
   muted: boolean
+  airborne: boolean
 }
 
 export interface ClockMeta {
@@ -39,6 +40,8 @@ export interface Stage {
   dispose(): void
   returnToPresent?(): void
   onTimelineChange?(cb: (timeline: TimelineMode, reason?: TimelineExitReason) => void): () => void
+  landToGround?(): void
+  enterOverview?(): void
   setFlyMode?(on: boolean): void
   getFlyMode?(): boolean
   setBoostMode?(on: boolean): void

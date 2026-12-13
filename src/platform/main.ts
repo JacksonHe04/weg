@@ -2,7 +2,18 @@ import css from './style.css?inline'
 import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
 import { find, first, inWorld, isLocal, liked, publish, toggle } from '../moments'
-import { Bird, ChevronUp, CornerUpRight, Ellipsis, Volume2, VolumeX, Zap, renderIcon } from './icons'
+import {
+  ArrowDownToLine,
+  Bird,
+  ChevronUp,
+  CornerUpRight,
+  Ellipsis,
+  ScanEye,
+  Volume2,
+  VolumeX,
+  Zap,
+  renderIcon,
+} from './icons'
 import { navigation, type Move } from './input'
 import type {
   ClockMeta,
@@ -27,7 +38,7 @@ const modalMount = el('#hud-modal')
 const hudToolbar = el('#hud-toolbar')
 const returnPresentBtn = el<HTMLButtonElement>('#btn-return-present')
 const returnPresentIcon = returnPresentBtn.querySelector<HTMLElement>('.hud-btn-icon')!
-const postureBtn = el<HTMLButtonElement>('#btn-posture')
+const elevationBtn = el<HTMLButtonElement>('#btn-elevation')
 const flyBtn = el<HTMLButtonElement>('#btn-fly')
 const boostBtn = el<HTMLButtonElement>('#btn-boost')
 const muteBtn = el<HTMLButtonElement>('#btn-mute')
@@ -68,9 +79,10 @@ let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
-let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false }
+let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false }
 
 renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
+renderIcon(elevationBtn, ScanEye, 18, 1.85)
 renderIcon(flyBtn, Bird, 18, 1.85)
 renderIcon(boostBtn, Zap, 18, 1.85)
 renderIcon(muteBtn, Volume2, 18, 1.85)
@@ -103,14 +115,20 @@ function applyTimelineUI(nextTimeline: TimelineMode, fastForwarding = nextTimeli
 
 function applyMovementModes(next: MovementModes) {
   const prevMuted = modes.muted
-  modes = { ...next }
-  postureBtn.textContent = modes.seated ? '起身' : '回座'
-  postureBtn.title = modes.seated ? '起身自由走动（WASD / F）' : '回到 602 座位（F）'
-  postureBtn.setAttribute('aria-label', modes.seated ? '起身' : '回到座位')
-  postureBtn.setAttribute('aria-pressed', String(!modes.seated))
+  const prevAirborne = modes.airborne
+  const airborne = Boolean(next.airborne ?? next.fly)
+  modes = { ...next, airborne }
+
+  elevationBtn.dataset.mode = airborne ? 'land' : 'overview'
+  elevationBtn.title = airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'
+  elevationBtn.setAttribute('aria-label', airborne ? '回到地面' : '俯瞰视角')
+  elevationBtn.setAttribute('aria-pressed', String(airborne))
+  if (prevAirborne !== airborne) {
+    renderIcon(elevationBtn, airborne ? ArrowDownToLine : ScanEye, 18, 1.85)
+  }
 
   flyBtn.setAttribute('aria-pressed', String(modes.fly))
-  flyBtn.title = modes.fly ? '关闭飞行模式' : '飞行模式（自由升降取景）'
+  flyBtn.title = modes.fly ? '关闭飞行模式（V）' : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）'
   flyBtn.setAttribute('aria-label', modes.fly ? '飞行模式已开启，点击关闭' : '开启飞行模式')
 
   boostBtn.setAttribute('aria-pressed', String(modes.boost))
@@ -180,10 +198,15 @@ worldClock.onclick = () => {
 
 returnPresentBtn.onclick = () => requestReturnToPresent()
 
-postureBtn.onclick = () => {
+elevationBtn.onclick = () => {
   if (!stage) return
-  if (modes.seated) stage.standUp?.()
-  else stage.sitDown?.()
+  if (modes.airborne) {
+    stage.landToGround?.()
+    notice('正在降落至地面')
+  } else {
+    stage.enterOverview?.()
+    notice('俯瞰校园视角')
+  }
   const updated = stage.getMovementModes?.()
   if (updated) applyMovementModes(updated)
 }
@@ -193,8 +216,8 @@ flyBtn.onclick = () => {
   const next = !modes.fly
   stage.setFlyMode(next)
   const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, fly: next })
-  notice(next ? '飞行模式 · Space/E 上升 · Q/C 下降' : '已关闭飞行模式')
+  applyMovementModes(updated ?? { ...modes, fly: next, airborne: next || modes.airborne })
+  notice(next ? '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）' : '已关闭飞行模式')
 }
 
 boostBtn.onclick = () => {
@@ -369,7 +392,7 @@ function leave(preservePreload = false) {
   hud.setHasMinimap(false)
   hud.setControlsReady?.(false)
   hud.setMapModalOpen(false)
-  applyMovementModes({ fly: false, boost: false, seated: true, muted: false })
+  applyMovementModes({ fly: false, boost: false, seated: true, muted: false, airborne: false })
   minimapMount.replaceChildren()
   modalMount.replaceChildren()
   if (!preservePreload) root.replaceChildren()

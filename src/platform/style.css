@@ -185,6 +185,12 @@ header span { letter-spacing: .08em; font-weight: 400 }
   border-color: rgba(255, 226, 154, 0.5);
 }
 
+#btn-elevation[data-mode="land"] {
+  background: rgba(154, 214, 184, 0.22);
+  border-color: rgba(168, 232, 198, 0.78);
+  color: #cef7df;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24), 0 0 14px rgba(154, 214, 184, 0.26);
+}
 #btn-fly[aria-pressed="true"] {
   background: rgba(112, 198, 255, 0.24);
   border-color: rgba(154, 222, 255, 0.8);

@@ -1,8 +1,10 @@
 import {
+  ArrowDownToLine,
   Bird,
   ChevronUp,
   CornerUpRight,
   Ellipsis,
+  ScanEye,
   Volume2,
   VolumeX,
   Zap,
@@ -10,7 +12,7 @@ import {
   type IconNode,
 } from 'lucide'
 
-export { Bird, ChevronUp, CornerUpRight, Ellipsis, Volume2, VolumeX, Zap }
+export { ArrowDownToLine, Bird, ChevronUp, CornerUpRight, Ellipsis, ScanEye, Volume2, VolumeX, Zap }
 
 export function renderIcon(
   target: HTMLElement,

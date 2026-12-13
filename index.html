@@ -76,8 +76,8 @@
         <span class="hud-btn-icon" aria-hidden="true"></span>
         <span>回到现在</span>
       </button>
-      <button id="btn-posture" class="hud-pill" type="button" title="起身自由走动（WASD / F）" aria-label="起身或回座">起身</button>
-      <button id="btn-fly" class="hud-icon-btn" type="button" title="飞行模式（自由升降取景）" aria-label="飞行模式" aria-pressed="false"></button>
+      <button id="btn-elevation" class="hud-icon-btn" type="button" data-mode="overview" title="俯瞰校园视角（最高点朝向校园中心）" aria-label="俯瞰视角" aria-pressed="false"></button>
+      <button id="btn-fly" class="hud-icon-btn" type="button" title="飞行模式（V 切换 · Space 上升 · Shift+Space 下降）" aria-label="飞行模式" aria-pressed="false"></button>
       <button id="btn-boost" class="hud-icon-btn" type="button" title="加速模式（高速移动）" aria-label="加速模式" aria-pressed="false"></button>
       <button id="btn-mute" class="hud-icon-btn" type="button" title="静音（M）" aria-label="声音开关" aria-pressed="false"></button>
     </div>
@@ -172,7 +172,7 @@
     <div id="library">
       <h2>此刻</h2>
       <div id="list"></div>
-      <p>拖动画面环顾，WASD 或左侧摇杆移动。靠近物件后点击提示或按 E，按 Esc 退出鼠标锁定。点左右箭头或按左右方向键在过去此刻与现实世界间穿行。</p>
+      <p>拖动画面环顾，WASD 或左侧摇杆移动，Space 跳跃，V 切换飞行（飞行中 Space 匀速上升，Shift+Space 匀速下降）。靠近物件后点击提示或按 E，按 Esc 退出鼠标锁定。点左右箭头或按左右方向键在过去此刻与现实世界间穿行。</p>
       <button id="share">复制此刻链接</button>
       <button id="add">＋ 发布到已有世界</button>
       <p>体验原型 · 收藏与发布只存于本机浏览器。</p>
