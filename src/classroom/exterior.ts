@@ -78,7 +78,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   g.add(teachingBlock(tex));
   site.add(teachingBlock(tex, true));
   skywalk(site);
-  const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0xa69c8e, roughness: 0.91 });
+  const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0x72685c, roughness: 0.91 });
 
   // Leaf cluster material with gentle wind sway & alpha cutout (instanced across all trees = 1 draw call!)
   const foliageUniforms = { time: { value: 0 } };
@@ -130,21 +130,22 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     const trunk = addCylinder(tGroup, trunkMat, 0, trunkH * 0.5, 0, 0.08 * heightScale, 0.17 * heightScale, trunkH, 9);
     trunk.rotation.z = 0.052 * Math.sin(tx + tz);
     trunk.castShadow = true;
-    const baseY = close ? 0.014 : -0.026;
-    const root = addCylinder(tGroup, trunkMat, 0, baseY, 0, 0.33 * heightScale, 0.51 * heightScale, 0.109, 9);
-    root.rotation.y = tx + tz;
+    const foot = Math.sin(trunk.rotation.z) * trunkH * 0.5;
+    const collar = addCylinder(tGroup, trunkMat, foot, 0.063, 0, 0.136 * heightScale, 0.27 * heightScale, 0.234, 8);
+    collar.rotation.y = tx + tz;
     for (let i = 0; i < 5; i++) {
       const a = i * 1.257 + tx;
+      const run = (0.36 + 0.13 * Math.sin(a * 4 + tz)) * heightScale;
       addRod(
         tGroup,
         trunkMat,
-        0.13 * Math.sin(a),
-        0.18,
-        0.13 * Math.cos(a),
-        0.4 * Math.sin(a),
-        baseY + 0.015,
-        0.4 * Math.cos(a),
-        0.041,
+        foot + 0.09 * Math.sin(a),
+        0.14 * heightScale,
+        0.09 * Math.cos(a),
+        foot + run * Math.sin(a),
+        -0.09,
+        run * Math.cos(a),
+        0.052 * heightScale,
         5,
       );
     }

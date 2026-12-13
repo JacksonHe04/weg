@@ -13,7 +13,16 @@ const glass = makePaint(0x365368, 0.16, 0.42, { finish: 'pane' });
 const pale = makePaint(0xb3b7ab, 0.69, 0.13);
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
 
-function strip(g: T.Group, mat: T.Material, a: SitePoint, b: SitePoint, width: number, y: number, h: number, extend = 0) {
+function strip(
+  g: T.Group,
+  mat: T.Material,
+  a: SitePoint,
+  b: SitePoint,
+  width: number,
+  y: number,
+  h: number,
+  extend = 0,
+) {
   const [x, z] = a,
     dx = b[0] - x,
     dz = b[1] - z;
@@ -370,29 +379,44 @@ export function campus(tex: ClassroomTextures) {
       addBox(g, pale, x, grade + 5.678, z + (e < 190 ? 1 : -1) * 1.28, 0.32, 0.13, 0.75);
       addObstacle(x, z, 0.27, 0.27, 'lamp');
     }
-  // Two broken skylines behind the trees. Both stay outside the walkable bounds.
-  for (const [r, tint] of [
-    [164, 0x465a58],
-    [198, 0x5c726d],
+  // The first wooded foothills run out into the plain. Further ridges climb
+  // behind them, with a different profile so the saddles overlap in perspective.
+  const ridge = makePaint(0x435952, 0.93, 0, { side: T.DoubleSide, finish: 'hills' });
+  const v: number[] = [],
+    idx: number[] = [];
+  for (const [radius, height, depth] of [
+    [141, 7, 18],
+    [168, 13, 33],
+    [208, 22, 48],
   ]) {
-    const v: number[] = [],
-      idx: number[] = [];
-    for (let i = 0; i <= 471; i++) {
-      const theta = (i / 471) * Math.PI * 2;
-      const y = 18 + 7 * Math.sin(theta * 7 + r) + 5 * Math.sin(theta * 13) + 3 * Math.cos(theta * 31) + rand() * 2;
-      for (let j = 0; j <= 2; j++) {
-        const radius = r - (2 - j) * 10 + rand() * 1.33;
-        v.push(Math.cos(theta) * radius, j === 0 ? -4 : y * j * 0.5, 33 + Math.sin(theta) * radius);
-        const k = i * 3 + j;
-        if (i && j) idx.push(k - 4, k - 1, k, k - 4, k, k - 3);
+    const sections = 7;
+    const stride = sections + 1;
+    for (let i = 0; i <= 896; i++) {
+      const angle = ((i % 896) * Math.PI) / 448;
+      const fold = 4 * Math.sin(angle * 8 + radius) + 1.92 * Math.cos(angle * 23);
+      for (let j = 0; j <= sections; j++) {
+        const s = j / sections;
+        const t = angle + (1 - s) * (0.061 * Math.cos(10 * angle) + 0.036);
+        const r = radius + fold - depth * (1 - s);
+        const contour =
+          1 +
+          0.26 * Math.cos(t * 6 + radius) +
+          0.19 * Math.sin(t * 14 - radius) +
+          0.11 * Math.cos(t * 33 + radius) +
+          0.044 * Math.sin(t * 57) +
+          0.025 * Math.cos(t * 118);
+        const y = -1.77 + s * (height * contour + rand() * 1.13) + 0.76 * Math.sin(j + 20 * t);
+        const k = v.length / 3;
+        v.push(Math.cos(angle) * r, y, 33 + Math.sin(angle) * r);
+        if (i && j) idx.push(k - stride - 1, k - 1, k, k - stride - 1, k, k - stride);
       }
     }
-    const terrain = new T.BufferGeometry();
-    terrain.setAttribute('position', new T.Float32BufferAttribute(v, 3));
-    terrain.setIndex(idx);
-    terrain.computeVertexNormals();
-    g.add(new T.Mesh(terrain, makePaint(tint, 0.93, 0, { side: T.DoubleSide })));
   }
+  const terrain = new T.BufferGeometry();
+  terrain.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  terrain.setIndex(idx);
+  terrain.computeVertexNormals();
+  g.add(new T.Mesh(terrain, ridge));
   architecture(g, tex);
   return g;
 }

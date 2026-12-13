@@ -74,10 +74,7 @@ async function boot(): Promise<void> {
 
   // 1. Load real Poly Haven CC0 PBR textures & offline 3-bounce path-traced irradiance probes in parallel
   setProgress(28);
-  const [textures, probeField] = await Promise.all([
-    loadClassroomTextures(),
-    loadOfflineProbes(),
-  ]);
+  const [textures, probeField] = await Promise.all([loadClassroomTextures(), loadOfflineProbes()]);
   setProgress(54);
 
   // 2. Build classroom architecture, furniture, doors & Qingyang campus exterior
@@ -90,21 +87,31 @@ async function boot(): Promise<void> {
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
   const staticWorld = new T.Group();
   staticWorld.add(furn.staticGroup);
-  const shell=batchStaticGroup(arch.staticGroup);
+  const shell = batchStaticGroup(arch.staticGroup);
   const teaching = batchStaticGroup(ext.staticGroup);
   const grounds = batchStaticGroup(ext.site);
-  const lake = lakeSurface(textures, ext.foliageUniforms.time, ext.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 });
+  const lake = lakeSurface(
+    textures,
+    ext.foliageUniforms.time,
+    ext.skyMesh.material.uniforms.uSunDir as { value: T.Vector3 },
+  );
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
-  scene.add(shell,batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
+  scene.add(shell, batchedWorld, furn.dynamicGroup, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
   setProgress(70);
 
   // 3. Inject offline 3-bounce 6-lobe indirect radiance + world-space wear/patina into every surface
-  const radianceUniforms = injectClassroomRadiance(scene, probeField, textures.patinaNoise, textures.weathering);
+  const radianceUniforms = injectClassroomRadiance(
+    scene,
+    probeField,
+    textures.patinaNoise,
+    textures.weathering,
+    textures.sky[0],
+  );
 
   // 4. Primary afternoon directional sun light with live high-resolution PCF shadow map
-  //    A shared fixed light-space frustum lets us reuse the map across camera poses.
+  //    Keep texels stable indoors and re-centre a wider frustum around walkers outside.
   const sun = new T.DirectionalLight(DAYTIME_PRESET.sunColor, DAYTIME_PRESET.sunIntensity);
   sun.position.copy(DAYTIME_PRESET.sunDir).multiplyScalar(28);
   sun.target.position.set(0.0, 1.0, 0.0);
@@ -190,17 +197,21 @@ async function boot(): Promise<void> {
   });
 
   const timeButton = document.querySelector<HTMLButtonElement>('#btn-time')!;
-  let duskField:T.Data3DTexture|undefined;
-  const setTime = async(dusk: boolean) => {
-    if(dusk&&!duskField){
-      timeButton.disabled=true;
-      try{duskField=await loadOfflineProbes('dusk');}
-      finally{timeButton.disabled=false;}
+  let duskField: T.Data3DTexture | undefined;
+  const setTime = async (dusk: boolean) => {
+    if (dusk && !duskField) {
+      timeButton.disabled = true;
+      try {
+        duskField = await loadOfflineProbes('dusk');
+      } finally {
+        timeButton.disabled = false;
+      }
     }
     moment = dusk ? DUSK_PRESET : DAYTIME_PRESET;
     const sky = ext.skyMesh.material.uniforms;
     sky.panorama.value = textures.sky[Number(dusk)];
     sky.dusk.value = Number(dusk);
+    radianceUniforms.uSky.value = sky.panorama.value;
     sky.uSunDir.value.copy(moment.sunDir);
     sky.uSkyTop.value.copy(moment.skyTop);
     sky.uSkyHorizon.value.copy(moment.skyHorizon);
@@ -232,11 +243,18 @@ async function boot(): Promise<void> {
     scene.environment = environments.get(moment.id)!;
     scene.environmentIntensity = dusk ? 1.09 : 0.72;
     frameShadow(camera.position.x, camera.position.z);
+    document.title = '无限月读 · ' + (dusk ? '傍晚' : '白天') + '的教室（青阳中学 602）';
+    canvas.setAttribute('aria-label', (dusk ? '傍晚' : '白天') + '的教室与校园 3D 场景');
     timeButton.textContent = dusk ? '白天' : '傍晚';
     timeButton.setAttribute('aria-pressed', String(dusk));
     document.querySelector('#place-tag span:last-child')!.textContent = '青阳中学 602 · ' + (dusk ? '傍晚' : '白天');
   };
-  timeButton.onclick = () => setTime(moment.id !== 'dusk');
+  timeButton.onclick = () => {
+    setTime(moment.id !== 'dusk').catch((error) => {
+      console.error('[classroom] Could not change lighting', error);
+      timeButton.textContent = '重试傍晚';
+    });
+  };
   await setTime(new URLSearchParams(location.search).get('time') === 'dusk');
 
   const view = document.getElementById('btn-view')!;
@@ -245,7 +263,14 @@ async function boot(): Promise<void> {
   };
   const switchView = () => {
     if (controls.isSeated()) rear();
-    else controls.setPose(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ, PLAYER_SEAT.initialYaw, PLAYER_SEAT.initialPitch, true);
+    else
+      controls.setPose(
+        PLAYER_SEAT.seatEyeX,
+        PLAYER_SEAT.seatEyeZ,
+        PLAYER_SEAT.initialYaw,
+        PLAYER_SEAT.initialPitch,
+        true,
+      );
   };
   view.onclick = rear;
   window.addEventListener('keydown', (e) => {
@@ -326,7 +351,7 @@ async function boot(): Promise<void> {
       maxDoorOpen = Math.max(maxDoorOpen, door.angle / door.maxAngle);
     }
 
-    // Update on every door movement, and sample fan/head shadows at up to 12 Hz.
+    // Update on every door movement, and sample moving indoor shadows at up to 6 Hz.
     lastFrameHadShadow = swinging || (!lastFrameHadShadow && shadowAge >= (outdoor ? 0.55 : 0.17));
     if (lastFrameHadShadow) {
       renderer.shadowMap.needsUpdate = true;

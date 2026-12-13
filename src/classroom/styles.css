@@ -221,7 +221,7 @@ body.ready.show-hints .hints {
   opacity: 1;
 }
 
-/* Minimal top-right controls (Posture + Mute) */
+/* Lighting, viewpoint, posture and audio */
 .controls-corner {
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
@@ -258,7 +258,7 @@ body.ready .controls-corner {
   color: #fff;
 }
 
-.corner-btn[aria-pressed="true"] {
+#btn-mute[aria-pressed="true"] {
   color: rgba(248, 244, 236, 0.45);
   border-color: rgba(255, 250, 240, 0.1);
 }

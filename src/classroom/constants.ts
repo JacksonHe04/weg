@@ -29,7 +29,7 @@ export const ROOM = {
  * Three wide south window bays along x = -3.60.
  */
 export const SOUTH_WINDOWS = [
-  { z0: -4.22, z1: -1.60 },
+  { z0: -4.22, z1: -1.6 },
   { z0: -0.97, z1: 1.5 },
   { z0: 1.95, z1: 4.25 },
 ] as const;
@@ -94,17 +94,18 @@ export const DESK_LAYOUT = {
   playerRowIdx: 3,
 } as const;
 
-export const REAR_VIEW = { x: 1.57, z: 4.025, yaw: 0.555, pitch: 0.009, fov: 85 };
+export const REAR_VIEW = { x: 1.84, z: 4.32, yaw: 0.594, pitch: 0.001, fov: 85 };
 
 const deskX = DESK_LAYOUT.pairCentersX[0] + (DESK_LAYOUT.deskW + DESK_LAYOUT.pairGap) / 2;
 const deskZ = DESK_LAYOUT.rowCentersZ[DESK_LAYOUT.playerRowIdx];
 export const PLAYER_SEAT = {
-  deskX, deskZ,
+  deskX,
+  deskZ,
   fov: 64,
   seatEyeX: deskX,
   seatEyeY: 1.205,
   seatEyeZ: deskZ + 0.51,
-  initialYaw: -0.20,
+  initialYaw: -0.2,
   initialPitch: -0.195,
   standX: -1.66,
   standZ: deskZ + 0.44,
@@ -145,13 +146,18 @@ export const DAYTIME_PRESET: MomentPreset = {
   shaftStrength: 1.67,
 };
 
-export const DUSK_PRESET:MomentPreset={
-  id:'dusk',label:'青阳中学 602 · 傍晚',
-  sunDir:new T.Vector3(-.916,.201,.423).normalize(),
-  sunColor:new T.Color(1,.516,.195),sunIntensity:10.14,
-  skyTop:new T.Color(.161,.288,.559),skyHorizon:new T.Color(.92,.441,.235),
-  fogColor:new T.Color(.82,.59,.427),fogDensity:.0051,
-  exposure:1.064,shaftStrength:3.46,
+export const DUSK_PRESET: MomentPreset = {
+  id: 'dusk',
+  label: '青阳中学 602 · 傍晚',
+  sunDir: new T.Vector3(-0.916, 0.201, 0.423).normalize(),
+  sunColor: new T.Color(1, 0.516, 0.195),
+  sunIntensity: 10.14,
+  skyTop: new T.Color(0.161, 0.288, 0.559),
+  skyHorizon: new T.Color(0.92, 0.441, 0.235),
+  fogColor: new T.Color(0.82, 0.59, 0.427),
+  fogDensity: 0.0051,
+  exposure: 1.064,
+  shaftStrength: 3.46,
 };
 
 /**

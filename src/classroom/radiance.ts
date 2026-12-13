@@ -8,11 +8,12 @@ export interface RadianceUniforms {
   uGridSpacing: { value: T.Vector3 };
   uPatina: { value: T.Texture };
   uFanAngles: { value: T.Vector4 };
-  uDusk:{value:number};
-  uWear:{value:T.Texture};
+  uDusk: { value: number };
+  uSky: { value: T.Texture };
+  uWear: { value: T.Texture };
 }
 
-export async function loadOfflineProbes(moment="daylight"): Promise<T.Data3DTexture> {
+export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTexture> {
   const { cells } = PROBE_GRID;
   const expected = cells.x * cells.y * cells.z * 24;
   const url = `${import.meta.env.BASE_URL}classroom/${moment}-probes.bin`;
@@ -42,6 +43,7 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform sampler2D uPatina;
   uniform sampler2D uWear;
   uniform float uDusk;
+  uniform sampler2D uSky;
   uniform vec4 uFanAngles;
 
   vec3 sampleProbeLobe(vec3 uv, float face) {
@@ -109,8 +111,8 @@ const PROBE_FIELD_GLSL = /* glsl */ `
 const FLOOR_PATINA_GLSL = /* glsl */ `
   vec2 fst = vWorldPos.xz;
   // Soft contact from the rows, including chair shadows hidden from screen AO.
-  vec2 pitch = vec2(${DESK_LAYOUT.pairCentersX[1]-DESK_LAYOUT.pairCentersX[0]},
-                    ${DESK_LAYOUT.rowCentersZ[1]-DESK_LAYOUT.rowCentersZ[0]});
+  vec2 pitch = vec2(${DESK_LAYOUT.pairCentersX[1] - DESK_LAYOUT.pairCentersX[0]},
+                    ${DESK_LAYOUT.rowCentersZ[1] - DESK_LAYOUT.rowCentersZ[0]});
   vec2 offset = fst - vec2(${DESK_LAYOUT.pairCentersX[0]},${DESK_LAYOUT.rowCentersZ[0]}+.18);
   vec2 row = clamp(round(offset/pitch),vec2(0.),vec2(3.,6.));
   vec2 delta = abs(offset-row*pitch);
@@ -185,7 +187,8 @@ export function injectClassroomRadiance(
   root: T.Object3D,
   probeField: T.Data3DTexture,
   patinaNoise: T.Texture,
-  wear:T.Texture,
+  wear: T.Texture,
+  sky: T.Texture,
 ): RadianceUniforms {
   const uniforms: RadianceUniforms = {
     uProbeField: { value: probeField },
@@ -193,7 +196,9 @@ export function injectClassroomRadiance(
     uGridSize: { value: PROBE_GRID.cells.clone() },
     uGridSpacing: { value: PROBE_GRID.spacing.clone() },
     uPatina: { value: patinaNoise },
-    uWear:{value:wear},uDusk:{value:0},
+    uWear: { value: wear },
+    uDusk: { value: 0 },
+    uSky: { value: sky },
     uFanAngles: { value: new T.Vector4(0, 0, 0, 0) },
   };
 
@@ -250,7 +255,20 @@ export function injectClassroomRadiance(
         else if (finish === 'plaster' || finish === 'ceiling') patinaCode = PLASTER_PATINA_GLSL;
         else if (finish === 'tile') patinaCode = TILE_PATINA_GLSL;
 
-        if (finish === 'facade') patinaCode = `
+        if (finish === 'pane')
+          patinaCode = `
+          vec3 paneN=normalize(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
+          vec3 V=normalize(cameraPosition-vWorldPos);
+          vec3 R=reflect(-V,paneN);
+          float fresnel=.21+pow(1.-max(0.,dot(paneN,V)),3.);
+          vec2 envUV=vec2(.5+atan(R.z,R.x)*.159155,.5+asin(clamp(R.y,0.,1.))*.31831);
+          vec3 reflected=texture2D(uSky,envUV).rgb;
+          float veil=smoothstep(-.05,.43,R.y);
+          float dust=texture2D(uWear,vec2(vWorldPos.x+vWorldPos.z,vWorldPos.y)*.29).r;
+          diffuseColor.rgb*=.31+.44*dust;
+          totalEmissiveRadiance+=reflected*vec3(.42,.51,.62)*(.04+veil*fresnel)*(.85+.38*dust);`;
+        if (finish === 'facade')
+          patinaCode = `
           vec3 wn=abs(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
           vec2 uvWall=vec2(wn.x>.6?vWorldPos.z:vWorldPos.x,vWorldPos.y);
           float y=mod(vWorldPos.y+.02,3.78);
@@ -260,26 +278,39 @@ export function injectClassroomRadiance(
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.675,.665,.61),.33);
           diffuseColor.rgb*=.75+.23*streak+.34*stain;
           diffuseColor.rgb*=1.-nearSlab*.28-.19*(1.-smoothstep(.0,.77,vWorldPos.y));`;
-        if(finish==='wood')patinaCode=`
+        if (finish === 'wood')
+          patinaCode = `
           diffuseColor.rgb=pow(max(diffuseColor.rgb,vec3(.001)),vec3(.69)) * vec3(1.23,1.07,.95);
           roughnessFactor=clamp(roughnessFactor+.16,.27,.77);`;
-        if(finish==='paint') patinaCode=`
+        if (finish === 'paint')
+          patinaCode = `
           if(vPaintBRDF.x>.785&&vPaintBRDF.y<.02){
             vec2 weaveUV=vec2(vWorldPos.x+vWorldPos.z*.65,vWorldPos.y);
             vec2 fibre=texture2D(uPatina,weaveUV*5.).rg;
             diffuseColor.rgb*=.833+.29*fibre.x+.082*fibre.y;
             roughnessFactor=clamp(roughnessFactor+fibre.g*.082,.53,.97);
           }`;
-        if(finish==='meadow')patinaCode=`
+        if (finish === 'hills')
+          patinaCode = `
+          vec2 slope=vWorldPos.xz+vWorldPos.yy*.54;
+          float crown=texture2D(uPatina,slope*.085).x;
+          float gully=texture2D(uWear,slope*.012).r;
+          diffuseColor.rgb*=.42+.6*crown+.82*gully;
+          diffuseColor.rgb+=vec3(.034,.046,.053)*smoothstep(120.,210.,length(vWorldPos.xz-vec2(0.,33.)));`;
+        if (finish === 'meadow')
+          patinaCode = `
           vec3 earth=texture2D(uWear,vWorldPos.xz*.123).rgb;
           vec2 patchiness=texture2D(uPatina,vWorldPos.xz*.037).rg;
           diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.68,.61,.46),earth*vec3(.617,.664,.35),.21+.5*patchiness.x);
-          diffuseColor.rgb*=.36+.93*patchiness.y;`;
-        if (finish === 'canopy') patinaCode = `
+          float tuft=texture2D(uWear,vWorldPos.xz*.54).r;
+          diffuseColor.rgb*= (.68+.42*patchiness.y)*(.49+1.65*tuft);`;
+        if (finish === 'canopy')
+          patinaCode = `
           float crown = smoothstep(.36,4.1,vWorldPos.y);
           diffuseColor.rgb *= mix(vec3(.43,.48,.51),vec3(1.04,1.04,.85),crown);
           roughnessFactor = .92;`;
-        if (finish === 'ground') patinaCode = `
+        if (finish === 'ground')
+          patinaCode = `
           float grain=texture2D(uPatina,vWorldPos.xz*.11).r;
           vec3 stain=texture2D(uWear,vWorldPos.xz*.133).rgb;
           diffuseColor.rgb*=.68+.46*grain+.44*stain;

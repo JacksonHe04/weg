@@ -228,7 +228,7 @@ const FILM_FRAG = /* glsl */ `
 `;
 
 export interface OpticsPipeline {
-  light:(moment: typeof DAYTIME_PRESET)=>void;
+  light: (moment: typeof DAYTIME_PRESET) => void;
   resize: (cssW: number, cssH: number) => void;
   render: (time: number) => void;
   getSceneRenderInfo: () => { calls: number; triangles: number };
@@ -283,7 +283,7 @@ export function createOpticsPipeline(
   const shadowTexUniform = { value: sun.shadow.map ? sun.shadow.map.depthTexture : null };
   const worldToSunUniform = { value: sun.shadow.matrix };
 
-  const strength={value:DAYTIME_PRESET.shaftStrength};
+  const strength = { value: DAYTIME_PRESET.shaftStrength };
   const shaftsQuad = makeQuad(SHAFTS_FRAG, {
     ...commonUniforms,
     uShadowTex: shadowTexUniform,
@@ -298,10 +298,10 @@ export function createOpticsPipeline(
   };
   const downQuad = makeQuad(DOWNSAMPLE_FRAG, downUniforms);
 
-  const sunScreen=new T.Vector3();
+  const sunScreen = new T.Vector3();
   const filmUniforms = {
-    uSunScreen:{value:sunScreen},
-    uDusk:{value:0},
+    uSunScreen: { value: sunScreen },
+    uDusk: { value: 0 },
     ...commonUniforms,
     uPx: { value: px },
     uSceneHDR: { value: hdrTarget.texture },
@@ -316,15 +316,16 @@ export function createOpticsPipeline(
   };
   const filmQuad = makeQuad(FILM_FRAG, filmUniforms);
 
+  let outdoorExposure = DAYTIME_PRESET.exposure;
   let lastSceneCalls = 0;
   let lastSceneTriangles = 0;
 
   return {
-    light(moment:typeof DAYTIME_PRESET){
-      filmUniforms.uDusk.value=moment.id==='dusk'?1:0;
-      filmUniforms.uExposure.value=moment.exposure;
+    light(moment: typeof DAYTIME_PRESET) {
+      filmUniforms.uDusk.value = moment.id === 'dusk' ? 1 : 0;
+      outdoorExposure = moment.exposure;
       commonUniforms.uSunDir.value.copy(moment.sunDir);
-      strength.value=moment.shaftStrength;
+      strength.value = moment.shaftStrength;
     },
     resize(cssW: number, cssH: number) {
       const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1382400 / Math.max(1, cssW * cssH)));
@@ -340,14 +341,20 @@ export function createOpticsPipeline(
     },
     render(time: number) {
       filmUniforms.uTime.value = time;
+      // Compensate for the lower light level under the roof, fading out across
+      // the gallery so sunlit paving keeps its contrast as we leave the room.
+      const { x, z } = camera.position;
+      const distance = Math.max(Math.abs(x) - ROOM.halfW, Math.abs(z) - ROOM.halfL);
+      const inside = 1 - T.MathUtils.smoothstep(distance, 0, ROOM.corridorWidth + 1);
+      filmUniforms.uExposure.value = outdoorExposure * (1 + inside * (0.255 - 0.12 * filmUniforms.uDusk.value));
 
       // 1. Main HDR scene pass (updates dynamic shadow map for ceiling fans & doors)
       renderer.setRenderTarget(hdrTarget);
       renderer.render(scene, camera);
       sunScreen.copy(commonUniforms.uSunDir.value).transformDirection(camera.matrixWorldInverse);
-      const facing=-sunScreen.z;
-      sunScreen.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5);
-      sunScreen.z=facing;
+      const facing = -sunScreen.z;
+      sunScreen.applyMatrix4(camera.projectionMatrix).multiplyScalar(0.5).addScalar(0.5);
+      sunScreen.z = facing;
       lastSceneCalls = renderer.info.render.calls;
       lastSceneTriangles = renderer.info.render.triangles;
 
@@ -466,7 +473,7 @@ export function createSunlitDust(scene: T.Scene, sun: T.DirectionalLight): (t: n
 
   return (t: number) => {
     timeUniform.value = t;
-    mat.uniforms.uSunDir.value.subVectors(sun.position,sun.target.position).normalize();
+    mat.uniforms.uSunDir.value.subVectors(sun.position, sun.target.position).normalize();
     if (sun.shadow.map?.depthTexture && sunDepthUniform.value !== sun.shadow.map.depthTexture) {
       sunDepthUniform.value = sun.shadow.map.depthTexture;
     }
