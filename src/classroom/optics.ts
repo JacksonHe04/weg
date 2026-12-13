@@ -149,8 +149,10 @@ const FILM_FRAG = /* glsl */ `
   uniform float uExposure;
   uniform vec3 uSunScreen;
   uniform float uDusk;
+  uniform float uNight;
   // Estimate visible area of the sun through muntins, moving blades and leaves.
   vec3 veilingGlare(){
+    if(uNight > 0.85) return vec3(0.);
     vec2 centre=uSunScreen.xy;
     if(uSunScreen.z<.1||max(abs(centre.x-.5),abs(centre.y-.5))>.501)return vec3(0.);
     vec2 delta=(vUv-centre)*vec2(uPx.y/uPx.x,1.);
@@ -165,7 +167,7 @@ const FILM_FRAG = /* glsl */ `
     float halo=.011/(.004+d2)+.17*exp(-1.52*d2);
     float flare=.17*exp(-220.*dot(ghost,ghost));
     float streak=exp(-abs(delta.y)*215.-abs(delta.x)*7.);
-    return open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
+    return (1.0 - smoothstep(0.25, 0.85, uNight)) * open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
   }
 
   vec3 filmicShoulder(vec3 x) {
@@ -227,8 +229,17 @@ const FILM_FRAG = /* glsl */ `
   }
 `;
 
+export interface OpticsLightInput {
+  id?: 'daytime' | 'dusk';
+  sunDir: T.Vector3;
+  exposure: number;
+  shaftStrength: number;
+  duskWeight?: number;
+  nightWeight?: number;
+}
+
 export interface OpticsPipeline {
-  light: (moment: typeof DAYTIME_PRESET) => void;
+  light: (moment: OpticsLightInput) => void;
   resize: (cssW: number, cssH: number) => void;
   render: (time: number) => void;
   getSceneRenderInfo: () => { calls: number; triangles: number };
@@ -302,6 +313,7 @@ export function createOpticsPipeline(
   const filmUniforms = {
     uSunScreen: { value: sunScreen },
     uDusk: { value: 0 },
+    uNight: { value: 0 },
     ...commonUniforms,
     uPx: { value: px },
     uSceneHDR: { value: hdrTarget.texture },
@@ -321,8 +333,9 @@ export function createOpticsPipeline(
   let lastSceneTriangles = 0;
 
   return {
-    light(moment: typeof DAYTIME_PRESET) {
-      filmUniforms.uDusk.value = moment.id === 'dusk' ? 1 : 0;
+    light(moment: OpticsLightInput) {
+      filmUniforms.uDusk.value = moment.duskWeight ?? (moment.id === 'dusk' ? 1 : 0);
+      filmUniforms.uNight.value = moment.nightWeight ?? 0;
       outdoorExposure = moment.exposure;
       commonUniforms.uSunDir.value.copy(moment.sunDir);
       strength.value = moment.shaftStrength;

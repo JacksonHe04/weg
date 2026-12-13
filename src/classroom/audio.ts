@@ -141,7 +141,13 @@ export class ClassroomAudio {
     void this.ctx?.close().catch(() => {});
   }
 
-  updateSpatial(playerX: number, playerZ: number, primaryFanAngle: number, doorOpenAmount: number): void {
+  updateSpatial(
+    playerX: number,
+    playerZ: number,
+    primaryFanAngle: number,
+    doorOpenAmount: number,
+    nightFactor = 0,
+  ): void {
     if (!this.ctx || this.ctx.state !== 'running' || this.muted) return;
     const now = this.ctx.currentTime;
 
@@ -162,15 +168,43 @@ export class ClassroomAudio {
     this.fanWhooshGain?.gain.setTargetAtTime(0.065 + 0.055 * bladePulse, now, 0.03);
     this.fanFilter?.frequency.setTargetAtTime(165 + 48 * bladePulse, now, 0.03);
 
-    // Breeze gets brighter near north windows or out on the open corridor
+    // Breeze gets brighter near north windows or out on the open corridor, calmer at night
     const nearNorthWin = Math.max(0, 1 - Math.abs(playerX + ROOM.halfW) / 4.0);
-    const breezeVol = outside ? 0.92 : 0.34 + 0.36 * nearNorthWin + 0.18 * doorOpenAmount;
+    const breezeBase = outside ? 0.92 : 0.34 + 0.36 * nearNorthWin + 0.18 * doorOpenAmount;
+    const breezeVol = breezeBase * (1 - 0.25 * nightFactor);
     this.breezeBus?.gain.setTargetAtTime(breezeVol, now, 0.12);
 
-    // Occasional gentle campus birdsong outside
+    // Occasional gentle campus birdsong by day, soft evening crickets at night
     if (now >= this.nextBirdAt) {
-      this.playBirdChirp(outside ? 0.022 : 0.011 + 0.007 * nearNorthWin);
-      this.nextBirdAt = now + 4.8 + Math.random() * 8.5;
+      if (nightFactor > 0.55) {
+        this.playCricketChirp(outside ? 0.014 : 0.006);
+        this.nextBirdAt = now + 2.8 + Math.random() * 5.2;
+      } else {
+        this.playBirdChirp(outside ? 0.022 : 0.011 + 0.007 * nearNorthWin);
+        this.nextBirdAt = now + 4.8 + Math.random() * 8.5;
+      }
+    }
+  }
+
+  private playCricketChirp(vol: number): void {
+    if (!this.ctx || !this.breezeBus) return;
+    const now = this.ctx.currentTime;
+    const freq = 4100 + Math.random() * 550;
+    const pan = this.ctx.createStereoPanner();
+    pan.pan.value = Math.random() * 1.4 - 0.7;
+    pan.connect(this.breezeBus);
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.072;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.052);
+      osc.connect(g).connect(pan);
+      osc.start(t);
+      osc.stop(t + 0.056);
     }
   }
 

@@ -10,6 +10,9 @@ export interface RadianceUniforms {
   uPatina: { value: T.Texture };
   uFanAngles: { value: T.Vector4 };
   uDusk: { value: number };
+  uNight: { value: number };
+  uIndoorLight: { value: number };
+  uWetness: { value: number };
   uSky: { value: T.Texture };
   uWear: { value: T.Texture };
 }
@@ -44,6 +47,9 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform sampler2D uPatina;
   uniform sampler2D uWear;
   uniform float uDusk;
+  uniform float uNight;
+  uniform float uIndoorLight;
+  uniform float uWetness;
   uniform sampler2D uSky;
   uniform vec4 uFanAngles;
 
@@ -78,14 +84,17 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float outZ = max(smoothstep(0.0, 0.85, uGridMin.z - p.z), smoothstep(0.0, 0.85, p.z - gridMax.z));
     float outdoors = clamp(outX + outY + outZ, 0.0, 1.0);
 
-    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.84,.87,.90),vec3(.67,.55,.49),uDusk);
-    // Nearest fluorescent bank lights the upper plaster and the desks below.
+    vec3 indoor = sampleIrradiance(p, n) * mix(vec3(.84,.87,.90),vec3(.67,.55,.49),uDusk) * (1.0 - 0.82 * uNight);
+    // Nearest fluorescent bank lights the upper plaster and the desks below (modulated by power & night).
     vec2 d = p.xz - clamp(round((p.xz-vec2(0.0,.1))/vec2(2.46,2.95)), -1.0,1.0)
       * vec2(2.46,2.95) - vec2(0.0,.1);
     d.y = max(0.0, abs(d.y)-0.49);
     float falloff = dot(d,d) + pow(abs(3.41-p.y), 2.0);
-    indoor += vec3(.26,.26,.27) * (.52+.48*n.y) / (.52+falloff);
-    indoor += vec3(.115,.11,.105) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
+    vec3 tubeTint = mix(vec3(.26,.26,.27), vec3(.24,.21,.17), uNight);
+    indoor += uIndoorLight * tubeTint * (.52+.48*n.y) / (.52+falloff);
+    indoor += uIndoorLight * vec3(.115,.11,.105) * smoothstep(2.9,3.58,p.y) / (.37+dot(d,d));
+    // Subtle cool moonlight / emergency ambient floor indoors during night outage
+    indoor += uNight * vec3(.018,.028,.048) * (0.4 + 0.6 * (n.y * 0.5 + 0.5));
 
     // Subtle upward-bounce shadow modulation on the white ceiling above the 4 spinning fans
     if (n.y < -0.5 && p.y > 3.1 && outdoors < 0.5) {
@@ -98,7 +107,9 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     }
 
     // Physical outdoor hemisphere fallback beyond probe bounds (trees, opposite teaching building)
-    vec3 exterior = mix(vec3(0.42, 0.44, 0.38), vec3(0.78, 0.94, 1.18), n.y * 0.5 + 0.5);
+    vec3 dayExterior = mix(vec3(0.42, 0.44, 0.38), vec3(0.78, 0.94, 1.18), n.y * 0.5 + 0.5);
+    vec3 nightExterior = mix(vec3(0.035, 0.052, 0.088), vec3(0.085, 0.145, 0.255), n.y * 0.5 + 0.5);
+    vec3 exterior = mix(dayExterior, nightExterior, uNight);
     // The daylight field ends at 602. In the recessed stairwell the sky
     // is visible through two low openings, with a much darker wedge under
     // the west flight. Use the same coordinates as the tread geometry.
@@ -119,9 +130,9 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     float arcade=step(3.79,p.x)*step(p.x,10.82)*step(abs(p.z+32.),45.)*step(p.y,18.9);
     exterior*=mix(vec3(.65,.68,.71),vec3(.41,.39,.42),uDusk)*(1.-.62*arcade);
     float nearWindow=1.-smoothstep(-3.55,1.33,p.x);
-    indoor+=vec3(.081,.086,.089)*nearWindow*(.66-.34*n.x);
+    indoor+=vec3(.081,.086,.089)*nearWindow*(.66-.34*n.x)*(1.0 - 0.85 * uNight);
     indoor*=1.-.21*uDusk;
-    indoor+=uDusk*vec3(.055,.027,.009)*(.75-.25*n.x);
+    indoor+=uDusk*vec3(.055,.027,.009)*(.75-.25*n.x)*(1.0 - 0.8 * uNight);
     return 3.14159265 * mix(indoor, exterior, outdoors);
   }
 `;
@@ -216,6 +227,9 @@ export function injectClassroomRadiance(
     uPatina: { value: patinaNoise },
     uWear: { value: wear },
     uDusk: { value: 0 },
+    uNight: { value: 0 },
+    uIndoorLight: { value: 1 },
+    uWetness: { value: 0 },
     uSky: { value: sky },
     uFanAngles: { value: new T.Vector4(0, 0, 0, 0) },
   };
@@ -284,7 +298,7 @@ export function injectClassroomRadiance(
           float veil=smoothstep(-.05,.43,R.y);
           float dust=texture2D(uWear,vec2(vWorldPos.x+vWorldPos.z,vWorldPos.y)*.29).r;
           diffuseColor.rgb*=.31+.44*dust;
-          totalEmissiveRadiance+=reflected*vec3(.42,.51,.62)*(.04+veil*fresnel)*(.85+.38*dust);`;
+          totalEmissiveRadiance+=reflected*vec3(.42,.51,.62)*(.04+veil*fresnel)*(.85+.38*dust)*(1.0 - 0.86 * uNight);`;
         if (finish === 'facade')
           patinaCode = `
           vec3 wn=abs(transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix));
@@ -339,7 +353,9 @@ export function injectClassroomRadiance(
           vec3 stain=texture2D(uWear,vWorldPos.xz*.133).rgb;
           diffuseColor.rgb*=.68+.46*grain+.44*stain;
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),.225);
-          roughnessFactor=mix(roughnessFactor,.28,smoothstep(.55,.89,grain));`;
+          float puddle = smoothstep(0.35, 0.78, grain) * uWetness;
+          diffuseColor.rgb *= 1.0 - 0.34 * puddle;
+          roughnessFactor = mix(mix(roughnessFactor,.28,smoothstep(.55,.89,grain)), 0.08, puddle);`;
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +
