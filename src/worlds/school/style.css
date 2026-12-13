@@ -1,0 +1,11 @@
+.controls-corner { top: calc(21px + env(safe-area-inset-top)); right: calc(clamp(20px, 3.5vw, 64px) + 54px) }
+#lamp[hidden] { display: none }
+#line { position: fixed; width: 100%; bottom: 23%; text-align: center; color: white; font-size: 16px; letter-spacing: .12em; text-shadow: 0 2px 4px #101519, 0 0 12px #101519; pointer-events: none }
+#touch-knob { pointer-events: none }
+@media (max-width: 680px) {
+  .touch-pad { display: grid; place-items: center }
+  .controls-corner { top: auto; bottom: calc(27px + env(safe-area-inset-bottom)); right: 15px; gap: 4px }
+  .corner-btn { font-size: 12px; padding: 8px 11px }
+  #line { bottom: 35%; font-size: 13px }
+  .action-prompt { left: 62%; bottom: 82px }
+}
