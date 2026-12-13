@@ -1,66 +1,101 @@
-# WEG · 世界末日女朋友
+# WEG · 无限月读（青阳中学）
 
-**无限月读**是一个可以走进他人作品的互动世界平台。首页直接打开实时场景，拖动画面环顾，用 WASD 或左下角摇杆走动。上下换世界，左右换此刻。点击屏幕四边或按方向键切换，也可从边缘箭头处滑动。点爱心可收藏或取消。右上角的更多菜单提供作品列表、本机发布和 About。
+**WEG（World's End Girlfriend · 无限月读）** 是一个运行在浏览器里的 3D 互动世界平台。打开即进入安徽省青阳中学（新校区）实时校园，在 **1:1 实时演进的现实世界** 与 **不可篡改的过去此刻** 之间穿行。
 
-- `/?world=school&moment=after-pe` 进入青阳中学，开门到走廊仍在同一个此刻。
-- `/?world=school&moment=next-question` 和 `/?world=school&moment=lights-out` 共用同一校园。五道口和北欧小镇是轻量原型。
-- `/about/` 包含项目介绍和原世界模型导览。`/classroom/` 保留独立场景入口。
-- 平台与输入在 `src/platform/`。适配器在 `src/worlds/`。作品及发布校验在 `src/moments/`。本机创作只能选已注册的入口和行为，链接仅在保存作品的浏览器与站点可用。
+- 线上体验：**https://weg.inon.space/**
+- 原世界模型导览：**https://weg.inon.space/about/**
 
-使用 Node 24 和 pnpm 安装依赖。运行 `pnpm dev`，或运行 `pnpm build` 后执行 `pnpm preview`。默认构建使用 `vite.config.js`，输出至 `dist-platform/`，可在没有外部素材时运行。运行 `pnpm audit:source` 检查已跟踪文件，`pnpm audit:build` 检查普通产物。[本机静态演示与资源说明](storage/README.md)涵盖可选的成品打包流程。
+## 核心特性
 
-## 原世界模型导览的项目记录
+- **现实世界 1:1 与过去此刻 60× 双时间态**：现实世界按本地系统时间精确至 `HH:MM:SS` 实时流转并持久化位姿；过去此刻（`evening-wake` 傍晚醒来、`noon-field` 午后操场、`lights-out` 晚自习停电）以 60× 流速运行且不可篡改，走出隐藏的三维空间边界或停留满时间窗口后，自动触发 3.2 秒昼夜快进回到现实世界。
+- **青阳中学新校区全校园与 T1–T5 可进出教学楼**：按 `435m × 550m` 米制坐标系还原 14 个校园地标、五栋五层教学楼（6/5/4 年级 18 班退台排布）与 4 段共线连廊；支持推开教室门、按 `E` 掀开男女厕所门帘（还原 5 坑位南北向流动冲水沟）、2F 西端翻窗上室外露台，以及 4F→5F 楼梯铁栅门开锁。
+- **1:1 PUBG 矢量小地图 + GTA 全图传送**：左上角纯 SVG 实时局部雷达（`138m × 138m`），点击展开全校地图弹窗，支持 14 个地标一键传送。
+- **时间 × 天气 × 天空解耦引擎**：晴朗、晴间多云、阴天、小雨、暴雨 5 种全时段天气与约 6% 低频稀有天象（奶油火烧云 / 清晰银河）；物理瑞利+米氏大气、实拍 sRGB 云层、动态 `Sky-PMREM` 环境反射、暴雨湿面与高压钠灯反光全部同源联动。
+- **自由运动与统一弧线运镜**：支持地面行走、单次物理跳跃（无空中二段跳）、水平飞行、`V` 键切回重力自由落体与加速模式；首次开场、高空俯瞰与降落共用同一套三次贝塞尔弧线运镜引擎。
+- **18 套 CC0 写实师生与全校脏旧 PBR**：基于 Blender + MPFB2 离线生成的东亚师生 GLB（602 教室 54 席 + 讲台教师 + 28 名校园漫步师生），配合统一圆柱体实心碰撞防穿脑与 NPC 主动避让；外围马路空气墙内全校建筑与道路均覆盖 Poly Haven CC0 脏旧 PBR 与反塑料着色。
 
-以下保留早期定位和技术记录。当前入口与构建命令见上方。
+## 操作与按键速查
 
-> 面向中文读者的**世界模型社区与数据库**。
+| 按键 / 控件 | 功能 |
+| --- | --- |
+| `W` `A` `S` `D` / 左下角摇杆 | 前后左右移动（飞行模式下沿纯水平面推进；坐姿按键自动起身） |
+| 拖动画面 | 环顾视角 |
+| `Space` | 接地时单次物理跳跃；飞行模式下上升 |
+| `Shift` / `Shift + Space` | 地面奔跑加速；飞行模式下 `Shift + Space` 下降 |
+| `V` | 切换飞行模式与真实重力自由落体 |
+| `E` | 情景交互（掀开/放下厕所门帘、2F 翻窗进出露台、4F→5F 铁门开锁、开关教室门） |
+| `F` | 602 教室课桌旁坐下 / 起身 |
+| `←` `→` / `↑` `↓` / 屏幕边缘切换 | 切换此刻 / 切换世界 |
+| `M` | 静音 / 取消静音 |
+| 点击右上角时钟 / `T` | 切换时段预设 |
+| 左上角小地图 | 打开全校地图弹窗，点击 14 个地标瞬移 |
+| 右上角纯图标栏 | 俯瞰校园 / 回到地面、飞行、加速、静音、更多菜单（作品列表 / 本机发布 / About） |
 
-把世界模型的格局、路线、公司（大厂 / 初创 / 海外 / 学术）、模型、产品、论文、研究者整理清楚，让感兴趣的人一次看懂。
+## 本地开发与构建
 
-- **中文名**：世界末日女朋友
-- **英文全称**：World's End Girlfriend
-- **缩写**：WEG
-- **线上**：https://weg.inon.space
-
----
-
-## 这是什么
-
-世界模型（World Model）是当下 AI 最热也最含混的赛道之一——至少四拨人（AGI 认知派、具身训练派、科学模拟派、可交互内容生成派）在共用同一个名字，彼此的技术路线、评估方式、目标产品都不一样。
-
-WEG 要做的是**把这件事讲清楚**：
-
-1. **数据库** —— 机构 / 人物 / 模型·产品 / 论文 / 概念·路线 / 基准·榜单，每条都带出处和可信度标记
-2. **文章** —— 对领域的判断、分类法、取舍，署名且主观
-3. **动态** —— 按时间倒序，复用实体表，不单独维护
-
-**多平台**：公众号（长文）、小红书（长文，零导流动作）、推特（中文短意见）。网站是家，平台是入口。
-
----
-
-## 设计原则
-
-| 原则 | 含义 |
-|---|---|
-| **可溯源优先于「全」** | AI 时代「全」不是差异化，**每条都有出处、标可信度**才是 |
-| **分类法是视图，不是表结构** | 底层只存客观事实，分类法叠在上面——改分类不用迁数据 |
-| **多种划法并列展示** | 不自己划一刀排除谁；把「这个领域有几种分法」本身作为内容 |
-| **文章是引擎，数据库是副产品** | 先写文章，让数据库从文章里长出来，而不是先建空库 |
-| **少开表、多用字段** | 模型与产品同表用 `kind` 区分；文章/播客/视频同表用 `kind` 区分 |
-| **前期不做社区** | 无登录、无评论、无投稿 |
-
----
-
-## 技术栈
-
-- **Vite 8 + TypeScript 5.9**，纯静态单页，无运行时框架
-- 手写 CSS 设计系统（暖白纸面 / 墨黑衬线 / 朱砂红）与原生 Canvas 交互
-- 构建产物 `dist/`，由 **Qoder Sites** 托管
-- Node 24（见 `.nvmrc`），包管理：**pnpm 12.6**
+环境要求：Node `24.x`（见 `.nvmrc`，最低 `>=22.12`）与 `pnpm 12.6`。
 
 ```bash
 pnpm install
-pnpm dev      # http://localhost:5173
-pnpm build    # 输出到 dist/
+
+# 开发模式（默认不加载本机媒体，使用程序材质与光照）
+pnpm dev
+
+# 回环地址开发模式（允许 127.0.0.1 读取白名单内 60 项 CC0 成品）
+pnpm dev:local
+
+# 普通构建（输出 dist-platform/，零外部二进制，可独立运行）
+pnpm build
 pnpm preview
+
+# 完整静态演示与生产构建（打包 60 项经 SHA-256 核验的 CC0 成品至 dist-demo/）
+pnpm build:demo
+python3 -m http.server 4209 --bind 127.0.0.1 --directory dist-demo
 ```
+
+### 提交前与发布前白名单审计
+
+仓库使用 `tools/audit.mjs` 与 `supabase/manifest.mjs` 强制核验 60 项 CC0 静态资产哈希及隐私边界，提交与发布前应确保 5 项全绿：
+
+```bash
+pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm audit:demo
+```
+
+## 文档导航
+
+长期技术、空间与资产规范统一维护在 `docs/` 目录：
+
+- [docs/README.md](docs/README.md) — 文档中心与阅读路线
+- [docs/architecture.md](docs/architecture.md) — 系统架构、双时间模型、运镜与 Vercel 部署
+- [docs/campus-layout.md](docs/campus-layout.md) — 青阳中学米制坐标系、14 地标与 T1–T5 教学楼布局
+- [docs/weather-and-visuals.md](docs/weather-and-visuals.md) — 天气解耦引擎、物理大气、动态反射与脏旧 PBR
+- [docs/assets-and-3d-pipeline.md](docs/assets-and-3d-pipeline.md) — 60 项 CC0 资产、Sculta / MPFB2 双轨建模与许可排雷
+- [storage/README.md](storage/README.md) — 静态演示与可选远程对象存储说明
+- [public/classroom/CREDITS.md](public/classroom/CREDITS.md) — CC0 1.0 资产逐项署名清单
+
+## 仓库结构
+
+```text
+.
+├── docs/                  # 公开长期技术与空间参考文档
+├── src/
+│   ├── platform/          # 平台外壳、输入导航、Lucide HUD 图标、本地存储与 About
+│   ├── moments/           # 内置此刻目录与本机声明式创作校验
+│   ├── worlds/school/     # 青阳中学世界适配器、统一弧线运镜与运行时装配
+│   └── classroom/         # 校园平面、教学楼、交互机关、天空/天气、脏旧 PBR、小地图与人群碰撞
+├── public/classroom/      # 60 项经 SHA-256 审核的 CC0 1.0 贴图、人物 GLB 与探针（附 CREDITS.md）
+├── supabase/manifest.mjs  # 60 项可分发资产白名单与校验哈希
+├── storage/               # 可选私有对象存储读取契约示例
+├── tools/                 # 源码与构建产物隐私/白名单审计脚本
+├── about/                 # /about/ 世界模型导览入口
+├── school/ & classroom/   # 独立校园与教室兼容入口
+└── vite.config.js         # 主构建与隐私边界插件配置
+```
+
+## 开源与 CC0 1.0 致谢
+
+- PBR 贴图与天空全景：[Poly Haven](https://polyhaven.com/license)（CC0 1.0 Public Domain）
+- 写实师生 3D 模型：Blender + [MPFB2 / MakeHuman](https://static.makehumancommunity.org/mpfb.html)（CC0 1.0 Public Domain）
+- 渲染、图标与硬表面工具：[Three.js](https://threejs.org/)、[Lucide](https://lucide.dev/)、[Sculta](https://github.com/wrong-nebula/sculta)
+
+> `/about/` 保留了 WEG 早期的「世界末日女朋友 · 世界模型社区与数据库」导览页面（基于可溯源实体与视图分层原则构建）。
