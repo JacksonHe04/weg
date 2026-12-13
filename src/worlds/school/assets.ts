@@ -24,36 +24,48 @@ function paint(file: string) {
     ctx.fillStyle = '#452b1922'
     for (let n = 0; n < 180; n++) ctx.fillRect(n * 23 % 64, n * n % 63, file.includes('wood') ? 22 : 1, 1)
   }
-  return canvas.toDataURL()
+  return new T.CanvasTexture(canvas)
 }
 
-export async function loadClassroomTextures(signal?: AbortSignal) {
-  const urls = new Map<string, string>()
-  const owned: string[] = []
-  try {
-    await Promise.all(textures.map(async file => {
-      const data = await resource(shared(file), signal)
-      let source: string | undefined
-      if (data) {
-        const image = new Image()
-        image.src = URL.createObjectURL(data)
-        owned.push(image.src)
-        try {
-          await image.decode()
-          if (image.width <= 4096 && image.height <= 4096) source = image.src
-        } catch { /* Damaged texture */ }
+async function decode(data: Blob) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(data, { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
+      if (bitmap.width > 4096 || bitmap.height > 4096) {
+        bitmap.close()
+        return
       }
-      urls.set('/classroom/' + file, source ?? paint(file))
-    }))
-    signal?.throwIfAborted()
-    document.body.dataset.loadedTextures = String([...urls.values()].filter(url => url.startsWith('blob:')).length)
-    // TextureLoader belongs to the isolated school document, including the legacy entry.
-    T.DefaultLoadingManager.setURLModifier(url => urls.get(url) ?? url)
-    return await build()
-  } finally {
-    T.DefaultLoadingManager.setURLModifier(url => url)
-    owned.forEach(url => URL.revokeObjectURL(url))
+      const texture = new T.Texture(bitmap)
+      texture.flipY = false
+      return texture
+    } catch { /* Retry through the HTML image decoder. */ }
   }
+  const image = new Image()
+  const url = URL.createObjectURL(data)
+  try {
+    image.src = url
+    await image.decode()
+    if (image.width <= 4096 && image.height <= 4096) return new T.Texture(image)
+  } catch { /* Use the procedural surface if both decoders fail. */ }
+  finally { URL.revokeObjectURL(url) }
+}
+
+export async function loadClassroomTextures(signal?: AbortSignal, settled?: () => void) {
+  let distributed = 0
+  const allowed = new Set<string>(textures)
+  const result = await build(async url => {
+    const file = url.slice((import.meta.env.BASE_URL + 'classroom/').length)
+    if (!allowed.has(file)) throw Error('Unexpected school texture')
+    const data = await resource(shared(file), signal)
+    signal?.throwIfAborted()
+    const texture = data && await decode(data)
+    if (texture) distributed++
+    signal?.throwIfAborted()
+    settled?.()
+    return texture ?? paint(file)
+  })
+  document.body.dataset.loadedTextures = String(distributed)
+  return result
 }
 
 export async function probes(key?: ResourceKey, night = false, signal?: AbortSignal) {

@@ -38,6 +38,7 @@ export interface ClassroomTextures {
 }
 
 const loader = new T.TextureLoader();
+type LoadTexture = (url: string) => Promise<T.Texture>;
 
 function configureTex(tex: T.Texture, repeatX: number, repeatY: number, isColor: boolean): T.Texture {
   tex.wrapS = T.RepeatWrapping;
@@ -50,6 +51,7 @@ function configureTex(tex: T.Texture, repeatX: number, repeatY: number, isColor:
 }
 
 async function loadPBR(
+  load: LoadTexture,
   name: string,
   repeatX: number,
   repeatY: number,
@@ -58,9 +60,9 @@ async function loadPBR(
 ): Promise<PBRSet> {
   const base = `${import.meta.env.BASE_URL}classroom/textures/${name}`;
   const [map, normalMap, roughnessMap] = await Promise.all([
-    loader.loadAsync(`${base}_diff.webp`),
-    hasNormal ? loader.loadAsync(`${base}_nor.webp`) : Promise.resolve(undefined),
-    hasRough ? loader.loadAsync(`${base}_rough.webp`) : Promise.resolve(undefined),
+    load(`${base}_diff.webp`),
+    hasNormal ? load(`${base}_nor.webp`) : Promise.resolve(undefined),
+    hasRough ? load(`${base}_rough.webp`) : Promise.resolve(undefined),
   ]);
   configureTex(map, repeatX, repeatY, true);
   if (normalMap) configureTex(normalMap, repeatX, repeatY, false);
@@ -754,18 +756,18 @@ function createPatinaNoise(): T.DataTexture {
   return tex;
 }
 
-export async function loadClassroomTextures(): Promise<ClassroomTextures> {
+export async function loadClassroomTextures(load: LoadTexture = url => loader.loadAsync(url)): Promise<ClassroomTextures> {
   const surface = async (name: string) =>
-    configureTex(await loader.loadAsync(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`), 1, 1, true);
+    configureTex(await load(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`), 1, 1, true);
   const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster, worn, asphalt, sky, weathering, soil] =
     await Promise.all([
-      loadPBR('terrazzo_tiles', 6.5, 8.2),
-      loadPBR('plywood', 1.2, 1.0),
-      loadPBR('wood_table_worn', 1.0, 2.0),
-      loadPBR('painted_plaster_wall', 4.0, 2.2),
-      loadPBR('beige_wall_001', 6.0, 3.0),
-      loadPBR('concrete_floor_worn_001', 1, 1),
-      loadPBR('asphalt_02', 1, 1),
+      loadPBR(load, 'terrazzo_tiles', 6.5, 8.2),
+      loadPBR(load, 'plywood', 1.2, 1.0),
+      loadPBR(load, 'wood_table_worn', 1.0, 2.0),
+      loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
+      loadPBR(load, 'beige_wall_001', 6.0, 3.0),
+      loadPBR(load, 'concrete_floor_worn_001', 1, 1),
+      loadPBR(load, 'asphalt_02', 1, 1),
       Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
       surface('weathering'),
       surface('soil'),

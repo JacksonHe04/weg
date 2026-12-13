@@ -8,31 +8,62 @@
   <title>无限月读 · WEG</title>
   <style>
     body { margin: 0; background: #13191d }
-    body:not([data-mounted]) > :not(#loading) { visibility: hidden }
+    body:not([data-mounted]) > :not(#loading, #stage) { visibility: hidden }
+    #stage, #stage iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0 }
     #loading {
-      position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center;
-      gap: 16px; padding: 24px; text-align: center; pointer-events: none;
-      background: radial-gradient(ellipse at 50% 43%, #253237, #13191d 68%);
-      color: #fffdf5; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; letter-spacing: .12em;
+      position: fixed; inset: 0; z-index: 5; display: grid; align-items: center; overflow: hidden;
+      padding: max(24px, env(safe-area-inset-top)) clamp(30px, 13vw, 220px); pointer-events: none;
+      background: #29332f; color: #fff5db; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif;
     }
     #loading[hidden], #loading [hidden] { display: none }
-    #loading-ring {
-      box-sizing: border-box; width: 32px; height: 32px; border: 2px solid #d0dedd35;
-      border-top-color: #f4d08a; border-right-color: #f4d08a; border-radius: 50%;
-      animation: loading-turn .85s linear infinite;
+    .loading-window {
+      position: absolute; inset: -12% -12% -12% 26%;
+      background:
+        repeating-linear-gradient(90deg, transparent 0 21%, #30382e 21.7% 22.6%, transparent 23.3% 26%),
+        linear-gradient(180deg, transparent 0 50%, #343f2f 50.8% 52%, transparent 53% 84%, #30382e 85%),
+        radial-gradient(ellipse at 68% 62%, #51684d 0 12%, transparent 23%),
+        radial-gradient(ellipse at 89% 81%, #344838 0 16%, transparent 30%),
+        radial-gradient(ellipse at 64% 30%, #fff3c6 0 7%, #ddd9a5 19%, transparent 42%),
+        linear-gradient(155deg, #99a8a0 23%, #c9c6a3 46%, #74865a 72%, #28362f 100%);
+      transform: perspective(800px) rotateY(-9deg) rotateZ(-5deg) scale(1.08);
+      filter: blur(7px); animation: loading-drift 5s ease-in-out infinite alternate;
     }
-    #loading[data-state="error"] #loading-ring { display: none }
-    #retry {
-      pointer-events: auto; padding: 7px 16px; border: 1px solid #ffffff55; border-radius: 6px;
-      background: #ffffff16; color: inherit; font: inherit; cursor: pointer;
+    #loading::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(90deg, #202b26 4%, #202b26e8 31%, #202b264f 72%, #202b2620),
+        linear-gradient(0deg, #202b2680, transparent 31%);
     }
-    @keyframes loading-turn { to { transform: rotate(1turn) } }
-    @media (prefers-reduced-motion: reduce) { #loading-ring { animation: none } }
+    .loading-copy { position: relative; z-index: 1; width: min(100%, 355px) }
+    #loading-moment { margin: 0 0 7px; color: #eadab0; letter-spacing: .12em }
+    #loading-label { margin: 0 0 32px; font: 500 clamp(24px, 4vw, 43px)/1.2 "Songti SC", STSong, serif }
+    .loading-progress { display: grid; gap: 13px }
+    .loading-progress label { display: grid; grid-template-columns: 4.2em 1fr; align-items: center; gap: 10px; margin: 0 }
+    .loading-progress progress { width: 100%; height: 4px; accent-color: #f0cf80 }
+    .loading-progress progress[value] { appearance: none; border: 0; background: #bcbdab55; border-radius: 2px }
+    .loading-progress progress[value]::-webkit-progress-bar { background: #bcbdab55; border-radius: 2px }
+    .loading-progress progress[value]::-webkit-progress-value { background: #f0cf80; border-radius: 2px }
+    .loading-progress progress[value]::-moz-progress-bar { background: #f0cf80; border-radius: 2px }
+    .loading-actions { min-height: 60px }
+    #loading[data-state="boot"] #loading-picture,
+    #loading[data-state="loading"][data-picture="waiting"] #loading-picture { opacity: .57 }
+    #loading[data-state="error"] :is(.loading-progress, #loading-audio, #loading-moment) { display: none }
+    #loading :is(#retry, #loading-audio) {
+      pointer-events: auto; margin-top: 24px; padding: 6px 12px; border: 1px solid #f6e5b270;
+      border-radius: 5px; background: #26332a8c; color: inherit; font: inherit; cursor: pointer;
+    }
+    @keyframes loading-drift { to { transform: perspective(800px) rotateY(-5deg) rotateZ(-3deg) scale(1.12) translateX(-2%) } }
+    @media (max-width: 620px) {
+      #loading { align-items: end; padding-bottom: max(20vh, calc(60px + env(safe-area-inset-bottom))) }
+      .loading-window { inset: -10% -19% 13% -12% }
+      #loading::after { background: linear-gradient(0deg, #202b26 22%, #202b26de 43%, #202b2630 82%) }
+      #loading-label { margin-bottom: 23px }
+    }
+    @media (prefers-reduced-motion: reduce) { .loading-window { animation: none } }
   </style>
   <script type="module" src="/src/platform/main.ts"></script>
 </head>
 <body>
-  <main id="stage"></main>
+  <main id="stage" inert></main>
   <div class="shade"></div>
   <header>
     <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M17 2a14 14 0 0 0 0 28A12 15 0 0 1 17 2Z" fill="currentColor"/></svg>
@@ -53,10 +84,20 @@
     <button data-axis="moment" data-step="1" aria-label="下个此刻"></button>
     <button data-axis="world" data-step="1" aria-label="下个世界"></button>
   </nav>
-  <div id="loading" data-state="boot">
-    <span id="loading-ring" aria-hidden="true"></span>
-    <span id="loading-label" role="status">正在进入 602 教室</span>
-    <button id="retry" type="button" hidden>重新加载</button>
+  <div id="loading" data-state="boot" data-picture="waiting">
+    <div class="loading-window" aria-hidden="true"></div>
+    <div class="loading-copy">
+      <p id="loading-moment">青阳中学 · 体育课后</p>
+      <p id="loading-label" role="status">正在进入 602 教室</p>
+      <div class="loading-progress">
+        <label>场景素材 <progress id="loading-scene" max="1" aria-label="场景素材"></progress></label>
+        <label>首帧画面 <progress id="loading-picture" max="1" value="0" aria-label="首帧画面"></progress></label>
+      </div>
+      <div class="loading-actions">
+        <button id="loading-audio" type="button" aria-pressed="false" hidden>开启入场声音</button>
+        <button id="retry" type="button" hidden>重新加载</button>
+      </div>
+    </div>
   </div>
   <script>
     {
@@ -65,15 +106,28 @@
       const retry = document.getElementById('retry');
       const params = new URLSearchParams(location.search);
       const moment = params.get('moment');
-      if ((moment && !['after-pe', 'next-question', 'lights-out'].includes(moment)) ||
+      const school = moment ? ['after-pe', 'next-question', 'lights-out'].includes(moment) :
+        !params.has('world') || params.get('world') === 'school';
+      if (school) {
+        const frame = document.createElement('iframe');
+        frame.title = '青阳中学 · 602';
+        frame.src = '/school/';
+        frame.setAttribute('data-preload', '');
+        document.getElementById('stage').append(frame);
+      }
+      if (moment === 'next-question' || moment === 'lights-out') {
+        document.getElementById('loading-moment').textContent = moment === 'lights-out' ? '青阳中学 · 晚自习' : '青阳中学 · 课堂上';
+      } else if ((moment && moment !== 'after-pe') ||
           (!moment && params.has('world') && params.get('world') !== 'school')) {
         label.textContent = '正在加载场景';
+        document.getElementById('loading-moment').hidden = true;
       }
       const fail = () => {
         if (loading.dataset.state !== 'boot') return;
         loading.dataset.state = 'error';
         label.textContent = '页面加载失败，请重试';
         retry.hidden = false;
+        document.querySelector('#stage iframe[data-preload]')?.remove();
       };
       window.addEventListener('error', event => {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') fail();

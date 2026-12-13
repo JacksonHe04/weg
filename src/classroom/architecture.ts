@@ -5,6 +5,7 @@ import type { ClassroomTextures } from './textures';
 
 export interface ArchitectureBuild {
   staticGroup: T.Group;
+  corridorSash?: T.Group;
   materials: {
     floorMat: T.MeshStandardMaterial;
     plasterMat: T.MeshStandardMaterial;
@@ -15,7 +16,7 @@ export interface ArchitectureBuild {
   };
 }
 
-export function buildArchitecture(tex: ClassroomTextures, zOffset = 0): ArchitectureBuild {
+export function buildArchitecture(tex: ClassroomTextures, zOffset = 0, slidingWindow = false): ArchitectureBuild {
   function addObstacle(x: number, z: number, w: number, d: number, tag: string) {
     worldObstacle(x, z + zOffset, w, d, tag);
   }
@@ -368,9 +369,26 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0): Architec
     const mz = CORRIDOR_WINDOW.z0 + (cwLen * i) / 4;
     addBox(g, aluminumMat, xCorrCenter, cwMidY, mz, 0.052, cwH, 0.036);
   }
-  const cwGlass = addBox(g, glassMat, xCorrCenter, cwMidY, cwMid, 0.008, cwH - 0.05, cwLen - 0.05);
-  cwGlass.castShadow = false;
-  cwGlass.receiveShadow = false;
+  const glass = (group: T.Group, y0: number, y1: number, z0: number, z1: number, offset = 0) => {
+    const pane = addBox(group, glassMat, xCorrCenter + offset, (y0 + y1) / 2, (z0 + z1) / 2, 0.008, y1 - y0, z1 - z0);
+    pane.castShadow = pane.receiveShadow = false;
+  };
+  const sill = CORRIDOR_WINDOW.y0 + 0.025;
+  const head = CORRIDOR_WINDOW.y1 - 0.025;
+  const left = CORRIDOR_WINDOW.z0 + 0.025;
+  const right = CORRIDOR_WINDOW.z1 - 0.025;
+  const corridorSash = slidingWindow ? new T.Group() : undefined;
+  if (corridorSash) {
+    const transom = cwMidY + 0.25;
+    const edge = cwMid + cwLen / 4;
+    glass(g, transom, head, left, right);
+    glass(g, sill, transom, left, cwMid);
+    glass(g, sill, transom, edge, right);
+    glass(corridorSash, sill, transom, cwMid, edge, 0.019);
+    addBox(corridorSash, aluminumMat, xCorrCenter + 0.021, (sill + transom) / 2, cwMid + 0.024, 0.035, transom - sill, 0.025);
+  } else {
+    glass(g, sill, head, left, right);
+  }
 
   // --- 6. Static Wall Colliders (exact doorway gaps preserved!) ---
   // Front wall
@@ -387,6 +405,7 @@ export function buildArchitecture(tex: ClassroomTextures, zOffset = 0): Architec
   addObstacle(xCorrCenter, cwMid, wallThick, cwLen, 'corridor-window-wall');
   return {
     staticGroup: g,
+    corridorSash,
     materials: {
       floorMat,
       plasterMat,

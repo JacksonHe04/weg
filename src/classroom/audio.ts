@@ -3,7 +3,7 @@ import { seededRandom } from './parts';
 
 /**
  * Pure Web Audio procedural afternoon classroom soundscape.
- * Starts strictly after the first user gesture, supports instant mute/unmute,
+ * Follows the browser's audio activation policy, supports instant mute/unmute,
  * and spatially balances indoor fan hum vs outdoor corridor breeze.
  */
 export class ClassroomAudio {
@@ -22,18 +22,22 @@ export class ClassroomAudio {
     return this.muted;
   }
 
-  start(): void {
+  get isPlaying(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
+  start(context?: AudioContext): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+        void this.ctx.resume().catch(() => {});
       }
       return;
     }
     const AudioCtx =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!context && !AudioCtx) return;
 
-    const ctx = (this.ctx = new AudioCtx());
+    const ctx = (this.ctx = context ?? new AudioCtx());
     this.started = true;
 
     const master = (this.master = ctx.createGain());
@@ -124,13 +128,17 @@ export class ClassroomAudio {
   }
 
   pause(): void {
-    void this.ctx?.suspend();
+    void this.ctx?.suspend().catch(() => {});
   }
 
   resume(): void {
     if (this.started && this.ctx?.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
+  }
+
+  dispose(): void {
+    void this.ctx?.close().catch(() => {});
   }
 
   updateSpatial(playerX: number, playerZ: number, primaryFanAngle: number, doorOpenAmount: number): void {

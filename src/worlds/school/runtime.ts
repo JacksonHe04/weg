@@ -8,13 +8,19 @@ import { ClassroomAudio } from '../../classroom/audio'
 import { createClassroomControls } from '../../classroom/controls'
 import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
 import { createOpticsPipeline, createSunlitDust } from '../../classroom/optics'
-import { DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
+import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
 import { injectClassroomRadiance, loadClassroomTextures, probes } from './assets'
-import { blackout, daylight } from './keys'
+import { blackout, daylight, textures } from './keys'
 import type { School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
-import { enterRoomAt, frameOpening, openDoorAt, openingDuration, openingSeatPitch } from './opening'
+import { frameOpening, openingDuration, openingSeatPitch, windowOpening } from './opening'
+import type { LoadProgress } from '../../platform/world'
+
+function reportProgress(scene: number, picture: LoadProgress['picture']) {
+  window.schoolProgress = { scene, picture }
+  window.dispatchEvent(new Event('school-progress'))
+}
 
 function fail() {
   document.body.dataset.failed = 'true'
@@ -23,7 +29,7 @@ function fail() {
 
 class SchoolAudio extends ClassroomAudio {
   power = true
-  override start() { if (this.power) super.start() }
+  override start(context?: AudioContext) { if (this.power) super.start(context) }
   override resume() { if (this.power) super.resume() }
 }
 
@@ -35,12 +41,23 @@ window.addEventListener('pagehide', () => {
 
 async function create(): Promise<School> {
   const { signal } = lifetime
+  let assetsReady = 0
+  const assetCount = textures.length + 1
+  const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
+  reportProgress(0, 'waiting')
   const [materials, sunField, moonField] = await Promise.all([
-    loadClassroomTextures(signal), probes(daylight, false, signal), probes(undefined, true),
+    loadClassroomTextures(signal, assetReady),
+    probes(daylight, false, signal).then(field => { assetReady(); return field }),
+    probes(undefined, true),
   ])
+  reportProgress(1, 'drawing')
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   signal.throwIfAborted()
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  const context = renderer.getContext()
+  if (!(context instanceof WebGL2RenderingContext)) throw Error('WebGL 2 unavailable')
+  const gl = context
   canvas.addEventListener('webglcontextlost', fail, { signal })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
@@ -62,7 +79,7 @@ async function create(): Promise<School> {
   scene.add(camera, sun, sun.target, fill)
 
   resetObstacles()
-  const room = buildArchitecture(materials)
+  const room = buildArchitecture(materials, 0, true)
   const desks = buildFurniture(materials)
   const { doors, group } = buildDoors(materials)
   const campus = buildExterior(materials)
@@ -71,6 +88,9 @@ async function create(): Promise<School> {
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
     interior, desks.dynamicGroup, group, campus.skyMesh, lake)
+  const sash = room.corridorSash!
+  const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
+  scene.add(sash)
 
   const lighting = injectClassroomRadiance(scene, sunField, materials.patinaNoise, materials.weathering, materials.sky[0])
   const lesson = document.createElement('canvas')
@@ -114,15 +134,18 @@ async function create(): Promise<School> {
   resize()
   window.addEventListener('resize', resize, { signal })
   const audio = new SchoolAudio()
-  const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio)
+  const hint = document.querySelector<HTMLElement>('#move-hint')!
+  const hideHint = () => hint.classList.remove('visible')
+  const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio, hideHint)
   const lamp = document.querySelector<HTMLButtonElement>('#lamp')!
   const line = document.querySelector<HTMLElement>('#line')!
   const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
+  const sound = document.querySelector<HTMLButtonElement>('#opening-audio')!
+  const mute = document.querySelector<HTMLButtonElement>('#btn-mute')!
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const frontDoor = doors[0]
   const placeAtDoor = () => controls.setPose(2.45, 3.45, -Math.PI / 2, -.22)
   const seatPlayer = () => controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, openingSeatPitch, true)
-  document.getElementById('door')!.onclick = placeAtDoor
+  document.getElementById('door')!.onclick = () => { hideHint(); placeAtDoor() }
   let current = first
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
   let waking = false, cut = false, savedLamp = false
@@ -133,28 +156,41 @@ async function create(): Promise<School> {
   let queuedPaint = 0
   let hasDrawn = false
   let started = false
+  let firstFrame: WebGLSync | null = null
 
   function stopOpening() {
     if (!opening) return
-    if (opening.time < enterRoomAt && opening.time >= openDoorAt) frontDoor.isOpen = false
     opening = undefined
+    sash.position.z = 0
     skip.hidden = true
+    sound.hidden = true
   }
   function takeOver(focus = false) {
     if (!opening) return
     stopOpening()
     seatPlayer()
     document.body.classList.add('ready')
+    hint.classList.add('visible')
     if (focus) canvas.focus({ preventScroll: true })
   }
   skip.onclick = () => takeOver(true)
+  const toggleOpeningSound = () => {
+    if (audio.isPlaying) {
+      const muted = audio.toggleMute()
+      mute.textContent = muted ? '静音' : '声音'
+      mute.setAttribute('aria-pressed', String(muted))
+    } else audio.start()
+  }
+  sound.onclick = toggleOpeningSound
+  canvas.addEventListener('pointerup', () => { if (opening?.playing) audio.start() }, { signal })
   motion.addEventListener('change', () => { if (motion.matches && opening?.playing) takeOver() }, { signal })
   document.addEventListener('visibilitychange', () => { if (document.hidden && opening?.playing) takeOver() }, { signal })
   window.addEventListener('keydown', event => {
-    if (!opening?.playing || event.repeat || !['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF'].includes(event.code)) return
+    if (!opening?.playing || event.repeat || !['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyM'].includes(event.code)) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    takeOver(true)
+    if (event.code === 'KeyM') toggleOpeningSound()
+    else takeOver(true)
   }, { capture: true, signal })
 
   function light(on: boolean) {
@@ -194,6 +230,17 @@ async function create(): Promise<School> {
   }
 
   function animate(now: number) {
+    if (firstFrame) {
+      const status = gl.clientWaitSync(firstFrame, 0, 0)
+      if (status === gl.TIMEOUT_EXPIRED) return
+      gl.deleteSync(firstFrame)
+      firstFrame = null
+      if (status === gl.WAIT_FAILED || gl.isContextLost()) return fail()
+      hasDrawn = true
+      reportProgress(1, 'done')
+      queuePaint()
+      return
+    }
     const step = (now - (previous || now)) / 1000
     const dt = Math.min(.06, step)
     previous = now
@@ -227,7 +274,9 @@ async function create(): Promise<School> {
     const cameraStep = Math.min(.25, step)
     if (opening?.playing) {
       opening.time += cameraStep
-      if (opening.time >= openDoorAt) frontDoor.isOpen = true
+      sash.position.z = sashTravel * windowOpening(opening.time)
+      const soundLabel = audio.isPlaying && !audio.isMuted ? '静音' : '开启声音'
+      if (sound.textContent !== soundLabel) sound.textContent = soundLabel
       if (opening.time >= openingDuration) takeOver()
     }
     let open = 0
@@ -238,7 +287,7 @@ async function create(): Promise<School> {
     if (opening) frameOpening(camera, opening.time)
     else controls.update(dt, elapsed)
     const { x, z } = camera.position
-    interior.visible = desks.dynamicGroup.visible = !!opening || Math.abs(x) < 20 && Math.abs(z) < 15
+    interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
     lake.visible = z < -20 || x < -9 || !!opening && x > 14
     if (elapsed - lastShadow > .22) {
       lastShadow = elapsed
@@ -248,11 +297,13 @@ async function create(): Promise<School> {
     dust(elapsed)
     optics.render(elapsed)
     if (!hasDrawn) {
-      const gl = renderer.getContext()
-      gl.finish()
       if (gl.isContextLost() || !optics.getSceneRenderInfo().calls) return fail()
-      hasDrawn = true
-    }
+      firstFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      if (!firstFrame) return fail()
+      gl.flush()
+    } else queuePaint()
+  }
+  function queuePaint() {
     if (painted) {
       const report = painted
       painted = undefined
@@ -264,7 +315,10 @@ async function create(): Promise<School> {
   return {
     enter(item, options) {
       cancelAnimationFrame(queuedPaint)
+      if (firstFrame) gl.deleteSync(firstFrame)
+      firstFrame = null
       stopOpening()
+      hideHint()
       current = item
       painted = options?.painted
       age = 0
@@ -284,6 +338,7 @@ async function create(): Promise<School> {
       power(item.behavior === 'outage', false)
       if (!started) {
         started = true
+        resize()
         renderer.setAnimationLoop(now => {
           try { animate(now) } catch { fail() }
         })
@@ -297,17 +352,19 @@ async function create(): Promise<School> {
         })
       }
     },
-    playOpening() {
-      if (!opening) return
+    playOpening(context) {
+      audio.start(context)
+      if (!opening) { hint.classList.add('visible'); return }
       if (motion.matches || document.hidden) return takeOver()
       skip.hidden = false
+      sound.hidden = !window.AudioContext
       opening.playing = true
       previous = 0
     },
     snapshot() {
       const { x, z } = controls.getPosition()
       const { yaw, pitch } = controls.getAngles()
-      const open = doors.filter(door => door.isOpen && (!opening || opening.time >= enterRoomAt || door !== frontDoor))
+      const open = doors.filter(door => door.isOpen)
       return { pose: [x, z, yaw, pitch, controls.isSeated()], doors: open.map(door => door.id), lamp: savedLamp }
     },
     restore(state) {
@@ -326,8 +383,9 @@ async function create(): Promise<School> {
       lifetime.abort()
       pending?.abort()
       cancelAnimationFrame(queuedPaint)
+      if (firstFrame) gl.deleteSync(firstFrame)
       renderer.setAnimationLoop(null)
-      audio.pause()
+      audio.dispose()
       optics.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

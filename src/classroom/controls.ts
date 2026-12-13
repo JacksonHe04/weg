@@ -98,6 +98,7 @@ export function createClassroomControls(
   doors: DoorController[],
   seatMeshes: T.Object3D[],
   audio: ClassroomAudio,
+  onStand?: () => void,
 ): ControlsAPI {
   const pos = new T.Vector2(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeZ);
   const velocity = new T.Vector2();
@@ -167,6 +168,7 @@ export function createClassroomControls(
     if (!seated) return;
     markInteracted();
     seated = false;
+    onStand?.();
     audio.playChairScrape();
     syncPostureButton();
   };

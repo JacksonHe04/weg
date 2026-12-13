@@ -13,7 +13,8 @@ export async function resource(key: ResourceKey, signal?: AbortSignal) {
   try {
     const response = await fetch(endpoint + key, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      mode: 'same-origin', credentials: 'same-origin',
+      cache: __WEG_ASSETS__ === 'demo' ? 'default' : 'no-store', redirect: 'error',
     })
     const type = key.endsWith('.bin') ? 'application/octet-stream' : 'image/webp'
     if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== type) return

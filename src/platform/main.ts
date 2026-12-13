@@ -10,6 +10,10 @@ const dialog = el<HTMLDialogElement>('dialog')
 const heart = el('#heart')
 const loading = el('#loading')
 const loadingLabel = el('#loading-label')
+const loadingMoment = el('#loading-moment')
+const sceneProgress = el<HTMLProgressElement>('#loading-scene')
+const pictureProgress = el<HTMLProgressElement>('#loading-picture')
+const loadingAudio = el<HTMLButtonElement>('#loading-audio')
 const retry = el<HTMLButtonElement>('#retry')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const arrows = document.querySelectorAll<HTMLButtonElement>('nav [data-axis]')
@@ -23,6 +27,27 @@ let session: AbortController | undefined
 let fade: Animation | undefined
 let deadline = 0
 let timer = 0
+let pendingAudio: AudioContext | undefined
+
+function releaseLoadingAudio() {
+  void pendingAudio?.close().catch(() => {})
+  pendingAudio = undefined
+}
+
+loadingAudio.onclick = () => {
+  if (pendingAudio) {
+    releaseLoadingAudio()
+    loadingAudio.setAttribute('aria-pressed', 'false')
+    loadingAudio.textContent = '开启入场声音'
+    return
+  }
+  try {
+    pendingAudio = new AudioContext()
+    void pendingAudio.resume().catch(() => {})
+    loadingAudio.setAttribute('aria-pressed', 'true')
+    loadingAudio.textContent = '入场声音已开启'
+  } catch { loadingAudio.hidden = true }
+}
 
 const style = document.createElement('style')
 style.textContent = css
@@ -57,24 +82,31 @@ for (const arrow of arrows) {
   arrow.onclick = () => move(axis as Parameters<Move>[0], Number(step))
 }
 
-function leave() {
+function leave(preservePreload = false) {
   session?.abort()
   session = undefined
   clearTimeout(deadline)
   fade?.cancel()
   fade = undefined
+  releaseLoadingAudio()
   stage?.dispose()
   stage = undefined
-  root.replaceChildren()
+  if (!preservePreload) root.replaceChildren()
 }
 async function start() {
-  leave()
-  const { signal } = session = new AbortController()
   const target = world
+  leave(!session && target.id === 'school' && !!root.querySelector('[data-preload]'))
+  const { signal } = session = new AbortController()
   root.inert = true
   loading.hidden = false
   loading.dataset.state = 'loading'
+  loading.dataset.picture = 'waiting'
   loadingLabel.textContent = target.id === 'school' ? '正在进入 602 教室' : '正在进入' + target.name
+  sceneProgress.removeAttribute('value')
+  pictureProgress.value = 0
+  loadingAudio.hidden = !opening || !window.AudioContext
+  loadingAudio.textContent = '开启入场声音'
+  loadingAudio.setAttribute('aria-pressed', 'false')
   retry.hidden = true
   function fail(message: string) {
     if (signal.aborted) return
@@ -90,11 +122,24 @@ async function start() {
     if (signal.aborted) return
     stage = adapter.mount({
       root, signal, notice, opening, fail,
+      takeOpeningAudio() {
+        const context = pendingAudio
+        pendingAudio = undefined
+        return context
+      },
+      progress({ scene, picture }) {
+        if (signal.aborted || loading.hidden) return
+        sceneProgress.value = scene
+        loading.dataset.picture = picture
+        if (picture === 'drawing') pictureProgress.removeAttribute('value')
+        else pictureProgress.value = picture === 'done' ? 1 : 0
+      },
       async ready(revealed) {
         if (signal.aborted || loading.dataset.state !== 'loading') return
         clearTimeout(deadline)
         opening = false
         loading.dataset.state = 'revealing'
+        sceneProgress.value = pictureProgress.value = 1
         if (!reducedMotion.matches) {
           fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' })
           try { await fade.finished } catch { return }
@@ -105,6 +150,7 @@ async function start() {
         fade = undefined
         root.inert = false
         revealed?.()
+        releaseLoadingAudio()
       },
       bindInput: target => bind(target, signal),
     })
@@ -132,6 +178,9 @@ function show(item: Moment, push = true) {
   el<HTMLAnchorElement>('#about').href = '/about/?moment=' + item.id
   document.title = item.title + ' · ' + world.name + ' · 无限月读'
   el('#world').textContent = world.name
+  loadingMoment.hidden = false
+  loadingMoment.textContent = world.name + ' · ' + (item === first ? '体育课后' : item.title)
+  if (item !== first) loadingAudio.hidden = true
   const items = inWorld(item.world)
   el('#meta').textContent = (world.prototype ? '轻量原型 · ' : '') +
     (isLocal(item) ? '本机作品 · ' : '') + item.creator + '　/　' + (items.indexOf(item) + 1) + ' of ' + items.length

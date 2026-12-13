@@ -1,28 +1,24 @@
 import { MathUtils, type PerspectiveCamera } from 'three'
-import { DOOR_SPECS, PLAYER_SEAT as seat } from '../../classroom/constants'
+import { PLAYER_SEAT as seat } from '../../classroom/constants'
 
-const front = DOOR_SPECS[0]
-const doorway = (front.z0 + front.z1) / 2
-const aisle = seat.standX
 export const openingSeatPitch = .055
-export const openDoorAt = 6.5
-export const enterRoomAt = 9.7
+export function windowOpening(seconds: number) {
+  return MathUtils.smoothstep(seconds, 5.7, 7.1) * (1 - MathUtils.smoothstep(seconds, 8.2, 9.6))
+}
 
-// Seconds, XYZ, yaw, pitch and vertical FOV. Cross the arcade above its railing
-// between the columns, then use the front door and the window-side aisle.
+// Seconds, XYZ, yaw, pitch and vertical FOV. Slip through the lower sash of the
+// corridor window, above the heads, then turn toward the board as the eye settles.
 const shots = [
   [0,    47, 31, 45,     0.57, -.31, 57],
-  [2.8,  34, 20, 22,     0.68, -.28, 57],
-  [4.8,  18,  7,  6,     1.19, -.24, 62],
-  [6.2,  10,  2, -1.5,   1.38, -.045, 67],
-  [7.3, 5.8,  1.65, -2.5, 1.65, -.035, 74],
-  [8.5, 4.8,  1.57, doorway, 1.57, -.015, 77],
-  [enterRoomAt, 2.8, 1.57, doorway, 1.43, -.045, 77],
-  [10.9, .9,  1.67, -3.47, 2.1, -.13, 76],
-  [12.0, aisle, 1.67, -3.05, 3.04, -.08, 75],
-  [13.8, aisle, 1.65, -.78, 3.50, -.06, 73],
-  [15.0, aisle, 1.58, seat.seatEyeZ, 4.72, -.12, 69],
-  [16.5, seat.seatEyeX, seat.seatEyeY, seat.seatEyeZ, 2 * Math.PI + seat.initialYaw, openingSeatPitch, seat.fov],
+  [2.4, 34, 20, 22,      0.68, -.28, 57],
+  [4.2, 18,  7,  6,      1.19, -.24, 62],
+  [5.7,  9,  2.03, 1.5,  1.43, -.065, 66],
+  [6.7, 5.7, 1.93, .79,  1.58, -.04, 69],
+  [7.6, 3.7, 1.93, seat.seatEyeZ, 1.56, -.04, 70],
+  [8.5, 1.7, 1.92, seat.seatEyeZ, 1.24, -.08, 71],
+  [9.3, -.45, 1.91, seat.seatEyeZ, .75, -.11, 70],
+  [10.1, -1.71, 1.85, seat.seatEyeZ, .12, -.065, 67],
+  [11, seat.seatEyeX, seat.seatEyeY, seat.seatEyeZ, seat.initialYaw, openingSeatPitch, seat.fov],
 ] as const
 
 export const openingDuration = shots[shots.length - 1][0]
@@ -51,6 +47,6 @@ export function frameOpening(camera: PerspectiveCamera, seconds: number) {
   camera.position.set(sample(1), sample(2), sample(3))
   camera.rotation.set(sample(5), sample(4), 0, 'YXZ')
   const portrait = 1 - MathUtils.smoothstep(camera.aspect, .45, 1.15)
-  camera.fov = sample(6) + portrait * 29 * (1 - MathUtils.smoothstep(seconds, 5, 12))
+  camera.fov = sample(6) + portrait * 29 * (1 - MathUtils.smoothstep(seconds, 4.5, 9))
   camera.updateProjectionMatrix()
 }

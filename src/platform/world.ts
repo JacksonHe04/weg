@@ -12,10 +12,17 @@ export interface Stage {
   dispose(): void
 }
 
+export interface LoadProgress {
+  scene: number
+  picture: 'waiting' | 'drawing' | 'done'
+}
+
 export interface Host {
   root: HTMLElement
   signal: AbortSignal
   opening: boolean
+  takeOpeningAudio(): AudioContext | undefined
+  progress(progress: LoadProgress): void
   bindInput(target: Window): void
   ready(revealed?: () => void): void
   fail(message: string): void
