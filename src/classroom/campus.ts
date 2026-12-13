@@ -1,0 +1,346 @@
+import * as T from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from './parts';
+import { annex, arts, artsWing, bank, edges, grade, hall, jetty, locate, type Outline, type SitePoint } from './site';
+import { plan } from './plan';
+import { facadeMaterial } from './teaching';
+import type { ClassroomTextures } from './textures';
+
+const bronze = makePaint(0x525453, 0.49, 0.42);
+const coping = makePaint(0xd0cec5, 0.63, 0.08);
+const slate = makePaint(0x575959, 0.47, 0.19);
+const glass = makePaint(0x365368, 0.16, 0.42);
+const pale = makePaint(0xb3b7ab, 0.69, 0.13);
+const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
+
+function strip(g: T.Group, mat: T.Material, a: SitePoint, b: SitePoint, width: number, y: number, h: number, extend = 0) {
+  const [x, z] = a,
+    dx = b[0] - x,
+    dz = b[1] - z;
+  return addBox(g, mat, x + dx * 0.5, y, z + dz * 0.5, width, h, Math.hypot(dx, dz) + extend, 0, Math.atan2(dx, dz));
+}
+function patch(g: T.Group, mat: T.Material, outline: Outline, y: number, scale: number, hole?: Outline) {
+  const shape = groundShape(outline);
+  if (hole) shape.holes.push(groundShape(hole));
+  const geo = new T.ShapeGeometry(shape);
+  const { uv } = geo.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / scale, uv.getY(i) / scale);
+  const m = new T.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  m.receiveShadow = true;
+  g.add(m);
+  return m;
+}
+function ribbon(a: SitePoint, b: SitePoint, width: number) {
+  const k = (width * 0.5) / Math.hypot(b[1] - a[1], b[0] - a[0]);
+  const shift = ([x, z]: SitePoint, s: number): SitePoint => [x + (b[1] - a[1]) * k * s, z - (b[0] - a[0]) * k * s];
+  return [shift(a, -1), shift(b, -1), shift(b, 1), shift(a, 1)];
+}
+
+// The projected reflection is sampled at wind-displaced coordinates.
+// The actual shoreline, towers and trees appear on the water from either bank.
+export function lakeSurface(tex: ClassroomTextures, time: { value: number }, sun: { value: T.Vector3 }) {
+  const lake = new Reflector(new T.ShapeGeometry(groundShape(bank)), {
+    textureWidth: 640,
+    textureHeight: 360,
+    multisample: 0,
+    clipBias: 0.0004,
+  });
+  lake.rotation.x = -Math.PI / 2;
+  lake.position.y = grade - 0.21;
+  const mat = lake.material as T.ShaderMaterial;
+  Object.assign(mat.uniforms, { noiseMap: { value: tex.patinaNoise }, seconds: time, lightDir: sun });
+  mat.vertexShader = `
+    uniform mat4 textureMatrix;
+    varying vec4 projected;
+    varying vec3 point;
+    void main(){
+      vec4 p=vec4(position,1.);
+      projected=textureMatrix*p;
+      point=(modelMatrix*p).xyz;
+      gl_Position=projectionMatrix*modelViewMatrix*p;
+    }`;
+  mat.fragmentShader = `
+    uniform sampler2D tDiffuse,noiseMap;
+    uniform float seconds;
+    uniform vec3 lightDir;
+    varying vec4 projected;
+    varying vec3 point;
+    void main(){
+      vec2 p=point.xz;
+      vec2 u=p*vec2(.32,.074);
+      vec2 w=texture2D(noiseMap,u+vec2(.029,.013)*seconds).rg-.5;
+      w+=texture2D(noiseMap,p.yx*vec2(.112,.51)-.017*seconds).gr-.5;
+      vec3 ray=normalize(cameraPosition-point);
+      vec3 n=normalize(vec3(w.x*.21,1.,w.y*.21));
+      vec2 uv=projected.xy/projected.w;
+      vec3 mirrored=texture2D(tDiffuse,uv+w*vec2(.013,.035)).rgb;
+      float facing=clamp(dot(ray,n),0.,1.);
+      float fresnel=.17+.61*pow(1.-facing,3.);
+      float sparkle=pow(max(dot(reflect(-ray,n),lightDir),0.),190.);
+      vec3 water=mix(vec3(.039,.102,.082),min(mirrored,vec3(2.6))*vec3(.74,.86,.73),fresnel);
+      gl_FragColor=vec4(water+vec3(2.3,1.9,1.4)*sparkle,1.);
+    }`;
+  return lake;
+}
+
+function architecture(g: T.Group, tex: ClassroomTextures) {
+  const wall = facadeMaterial(tex);
+  const stone = new T.MeshStandardMaterial({ map: tex.worn.map, roughness: 0.71 });
+  function volume(paths: Outline, height: number, round: boolean, art = false) {
+    patch(g, coping, paths, height, 3);
+    for (const [i, [a, b]] of edges(paths).entries()) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const slices = Math.max(1, Math.ceil(len / 3.85));
+      strip(g, wall, a, b, 0.36, (height + grade) / 2, height - grade, 0.14);
+      strip(g, slate, a, b, 0.51, grade + 0.48, 0.96, 0.13);
+      strip(g, coping, a, b, 0.96, height - 0.185, 0.38, 0.12);
+      strip(g, bronze, a, b, 1.02, height + 0.032, 0.075, 0.12);
+      const floors = Math.floor(height / 3.58);
+      for (let f = 0; f < floors; f++) {
+        const y = f * 3.58;
+        if (round && !art) {
+          if (i % 3 === f % 3) strip(g, bronze, a, b, 0.39, y + 2.242, 0.24, -len * 0.56);
+          if (i < 16 || i > 41) continue;
+        }
+        const at = (t: number): SitePoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        for (let j = 0; j < slices; j++) {
+          const start = at((j + 0.075) / slices),
+            end = at((j + 0.925) / slices);
+          strip(g, glass, start, end, 0.423, y + 1.81, 1.912);
+          strip(g, pale, start, end, 0.534, y + 0.806, 0.132, 0.14);
+          strip(g, bronze, start, end, 0.452, y + 2.188, 0.052);
+          strip(g, bronze, at((j + 0.49) / slices), at((j + 0.51) / slices), 0.465, y + 1.81, 1.913);
+        }
+        strip(g, coping, a, b, 0.53, y + 3.255, 0.166, 0.12);
+        if (round && art) addBox(g, coping, a[0], y + 1.57, a[1], 0.46, 3.58, 0.46);
+      }
+    }
+  }
+  volume(arts, 11.28, true, true);
+  volume(artsWing, 14.67, false);
+  volume(hall, 18.43, true);
+  volume(annex, 12.16, false);
+  const [x, z] = locate([plan.art[0], plan.art[1]]);
+  for (const [h, r, d] of [
+    [11.44, 1, 0.29],
+    [11.76, 0.929, 0.41],
+    [12.07, 0.81, 0.24],
+  ]) {
+    const roof = addCylinder(g, h > 12 ? glass : coping, x, h, z, r, r, d, 48);
+    roof.scale.set(plan.art[4], 1, plan.art[3]);
+    roof.rotation.y = -0.21;
+  }
+  const portal = new T.Group();
+  portal.position.set(x + 10.59, 0, z);
+  addBox(portal, glass, 0, 1.642, 0, 0.57, 4.172, 7.7);
+  for (let i = -4; i <= 4; i++) addBox(portal, bronze, 0.334, 1.64, i * 0.886, 0.115, 4.166, 0.067);
+  addBox(portal, bronze, 1.389, 3.835, 0, 3.9, 0.37, 10.76);
+  addBox(portal, coping, 1.437, 4.22, 0, 3.95, 0.541, 10.92);
+  addBox(portal, new T.MeshStandardMaterial({ map: tex.campusSigns[1] }), 3.44, 4.097, 0, 0.07, 1.251, 3.34);
+  for (const s of [-1, 1]) {
+    addCylinder(portal, stone, 2.81, 1.619, s * 4.36, 0.226, 0.266, 4.144, 16);
+    addObstacle(x + 13.4, z + s * 4.36, 0.51, 0.51, 'art-column');
+  }
+  addObstacle(x + 10.59, z, 0.58, 7.71, 'art-entrance');
+  g.add(portal);
+}
+
+export function campus(tex: ClassroomTextures) {
+  const g = new T.Group();
+  const lawn = new T.MeshStandardMaterial({ map: tex.lawnTex, roughness: 0.9 });
+  const paving = new T.MeshStandardMaterial({
+    map: tex.pavingTex,
+    normalMap: tex.worn.normalMap,
+    normalScale: new T.Vector2(0.19, 0.19),
+    roughness: 0.68,
+  });
+  const asphalt = new T.MeshStandardMaterial({
+    map: tex.asphalt.map,
+    normalMap: tex.asphalt.normalMap,
+    normalScale: new T.Vector2(0.28, 0.28),
+    roughness: 0.76,
+  });
+  const gravel = new T.MeshStandardMaterial({ map: tex.soil, color: 0x867e60, roughness: 0.96 });
+  const rock = new T.MeshStandardMaterial({ map: tex.worn.map, normalMap: tex.worn.normalMap, roughness: 0.75 });
+  lawn.userData.finish='meadow';
+  for (const m of [paving, asphalt]) m.userData.finish = 'ground';
+  patch(
+    g,
+    lawn,
+    [
+      [-240, -240],
+      [240, -240],
+      [240, 340],
+      [-240, 340],
+    ],
+    grade - 0.036,
+    6,
+    bank,
+  );
+  function path(outline: Outline, width: number, y: number, mat: T.Material, kerb = false) {
+    for (const [a, b] of edges(outline, false)) {
+      const p = ribbon(a, b, width);
+      patch(g, mat, p, y, mat === asphalt ? 4 : 2.66);
+      if (kerb) for (let k = 0; k <= 2; k += 2) strip(g, rock, p[k], p[k + 1], 0.18, y + 0.016, 0.092);
+    }
+  }
+  path(plan.avenue.map(locate), 12, grade + 0.003, asphalt);
+  path(plan.south.map(locate), 8, grade, asphalt);
+  path(
+    [
+      [4.95, -83],
+      [4.95, 37],
+    ],
+    8.9,
+    grade + 0.012,
+    paving,
+  );
+  path(
+    [
+      [-18, 17],
+      [32, 17],
+    ],
+    5.2,
+    grade + 0.017,
+    paving,
+  );
+  path(
+    [
+      [-11, -84],
+      [-11, 17],
+    ],
+    3.2,
+    grade + 0.01,
+    paving,
+    true,
+  );
+  path(
+    [
+      [-6, -78],
+      [-6, 13],
+    ],
+    2.28,
+    grade,
+    gravel,
+  );
+  path(
+    [
+      [14, -80],
+      [14, 17],
+    ],
+    4.42,
+    grade,
+    paving,
+  );
+  path(
+    [
+      [-22, 1],
+      [-8, 1],
+    ],
+    5.13,
+    grade + 0.014,
+    paving,
+  );
+  path(
+    [
+      [4.94, 37],
+      [4.94, 72],
+    ],
+    4.27,
+    grade + 0.014,
+    paving,
+  );
+  path(
+    [
+      [5, 56],
+      [-22, 56],
+    ],
+    3.61,
+    grade + 0.012,
+    paving,
+  );
+  path(
+    [
+      [-16, 36],
+      [-16, 68],
+    ],
+    4.82,
+    grade + 0.02,
+    paving,
+  );
+  for (const [a, b] of edges(bank)) {
+    strip(g, slate, a, b, 0.33, grade - 0.32, 0.54, 0.07);
+    strip(g, coping, a, b, 0.425, grade - 0.028, 0.131, 0.08);
+  }
+  for (const [a, b] of jetty) {
+    strip(g, rock, a, b, 2.4, grade - 0.125, 0.334, 2.4);
+    for (const [p, q] of edges(ribbon(a, b, 2.31)).filter((_, i) => i % 2 === 0)) {
+      strip(g, coping, p, q, 0.124, grade + 0.073, 0.126);
+    }
+  }
+  const plaza = plan.plaza.map(locate);
+  patch(g, paving, plaza, grade + 0.021, 3.64);
+  const mapLine = (a: SitePoint, b: SitePoint, w: number) => strip(g, slate, locate(a), locate(b), w, grade + 0.024, 0.012);
+  for (const e of [220.65, 229.89, 245.21, 260.55, 269.71]) mapLine([e, 402.75], [e, 439.61], 0.14);
+  for (const s of [403.2, 412.53, 426.4, 439.17]) {
+    for (const d of [0, 0.48]) mapLine([220.62, s + d], [269.72, s + d], 0.22);
+  }
+  // Monument proportions and engraving are inferred. Its base follows the plan exactly.
+  const [mx, mz] = locate([245.21, 414.89]);
+  const screen = new T.Group();
+  screen.position.set(mx, grade + 0.03, mz);
+  screen.rotation.y = (plan.t1[2] * Math.PI) / 180;
+  addBox(screen, rock, 0, 0.157, 0, 2.6, 0.31, 22);
+  addBox(screen, slate, 0, 0.514, 0, 1.43, 0.476, 21.12);
+  addBox(screen, rock, 0, 1.898, 0, 0.91, 2.56, 20.56);
+  addBox(screen, slate, 0, 3.18, 0, 1.29, 0.237, 21.17);
+  addBox(screen, pale, 0, 3.349, 0, 1.48, 0.129, 21.45);
+  for (let k = -5; k <= 5; k++) addBox(screen, slate, 0, 1.92, k * 2.03, 1.026, 2.34, 0.066);
+  addBox(
+    screen,
+    new T.MeshStandardMaterial({ map: tex.campusSigns[2], bumpMap: tex.campusSigns[2], bumpScale: 0.04, roughness: 0.62 }),
+    -0.545,
+    1.928,
+    0,
+    0.12,
+    2.21,
+    13.42,
+  );
+  for (const s of [-1, 1]) {
+    addBox(screen, pale, 0, 1.983, s * 10.283, 1.24, 3.317, 0.61);
+    addBox(screen, slate, 0, 3.598, s * 10.283, 1.443, 0.22, 0.82);
+  }
+  g.add(screen);
+  const rand = seededRandom(4437);
+  for (const e of [188.6, 202.74])
+    for (let s = 353; s < 435; s += 16) {
+      const [x, z] = locate([e, s]);
+      addCylinder(g, bronze, x, grade + 2.8, z, 0.054, 0.097, 5.6, 9);
+      addCylinder(g, slate, x, grade + 0.296, z, 0.135, 0.153, 0.603, 9);
+      addRod(g, bronze, x, grade + 5.26, z, x, grade + 5.68, z + (e < 190 ? 1 : -1) * 1.17, 0.048, 7);
+      addBox(g, pale, x, grade + 5.678, z + (e < 190 ? 1 : -1) * 1.28, 0.32, 0.13, 0.75);
+      addObstacle(x, z, 0.27, 0.27, 'lamp');
+    }
+  // Two broken skylines behind the trees. Both stay outside the walkable bounds.
+  for(const [r,tint] of [[164,0x465a58],[198,0x5c726d]]){
+    const v:number[]=[],idx:number[]=[];
+    for(let i=0;i<=471;i++){
+      const theta=i/471*Math.PI*2;
+      const y=18+7*Math.sin(theta*7+r)+5*Math.sin(theta*13)+3*Math.cos(theta*31)+rand()*2;
+      for(let j=0;j<=2;j++){
+        const radius=r-(2-j)*10+rand()*1.33;
+        v.push(Math.cos(theta)*radius,j===0?-4:y*j*.5,33+Math.sin(theta)*radius);
+        const k=i*3+j;
+        if(i&&j)idx.push(k-4,k-1,k,k-4,k,k-3);
+      }
+    }
+    const terrain=new T.BufferGeometry();
+    terrain.setAttribute('position',new T.Float32BufferAttribute(v,3));
+    terrain.setIndex(idx);terrain.computeVertexNormals();
+    g.add(new T.Mesh(terrain,makePaint(tint,.93,0,{side:T.DoubleSide})));
+  }
+  architecture(g, tex);
+  return g;
+}
