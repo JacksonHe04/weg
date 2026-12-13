@@ -11,6 +11,11 @@ export interface ClassroomTextures {
   terrazzo: PBRSet;
   deskWood: PBRSet;
   doorWood: PBRSet;
+  worn: PBRSet;
+  asphalt: PBRSet;
+  sky: T.Texture[];
+  weathering:T.Texture;
+  soil:T.Texture;
   plaster: PBRSet;
   exteriorPlaster: PBRSet;
   whiteTile: PBRSet;
@@ -28,6 +33,7 @@ export interface ClassroomTextures {
   lawnTex: T.CanvasTexture;
   pavingTex: T.CanvasTexture;
   patinaNoise: T.DataTexture;
+  campusSigns: T.Texture[];
 }
 
 const loader = new T.TextureLoader();
@@ -640,7 +646,7 @@ function createLawnTex(): T.CanvasTexture {
     },
     true,
   );
-  tex.repeat.set(22, 22);
+  tex.repeat.set(1,1);
   return tex;
 }
 
@@ -672,7 +678,7 @@ function createPavingTex(): T.CanvasTexture {
     },
     true,
   );
-  tex.repeat.set(4, 24);
+  tex.repeat.set(1,1);
   return tex;
 }
 
@@ -724,12 +730,16 @@ function createPatinaNoise(): T.DataTexture {
 }
 
 export async function loadClassroomTextures(): Promise<ClassroomTextures> {
-  const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster] = await Promise.all([
+  const surface=async(name:string)=>configureTex(await loader.loadAsync(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`),1,1,true);
+  const [terrazzo, deskWood, doorWood, plaster, exteriorPlaster,worn,asphalt,sky,weathering,soil] = await Promise.all([
     loadPBR('terrazzo_tiles', 6.5, 8.2),
     loadPBR('plywood', 1.2, 1.0),
     loadPBR('wood_table_worn', 1.0, 2.0),
     loadPBR('painted_plaster_wall', 4.0, 2.2),
     loadPBR('beige_wall_001', 6.0, 3.0),
+    loadPBR('concrete_floor_worn_001',1,1),loadPBR('asphalt_02',1,1),
+    Promise.all(['kloofendal_48d_partly_cloudy','qwantani_sunrise'].map(surface)),
+    surface('weathering'),surface('soil'),
   ]);
 
   return {
@@ -737,12 +747,37 @@ export async function loadClassroomTextures(): Promise<ClassroomTextures> {
     deskWood,
     doorWood,
     plaster,
-    exteriorPlaster,
+    exteriorPlaster,worn,asphalt,sky,weathering,soil,
     whiteTile: createWhiteTileSet(),
     blackboard: createBlackboardTex(),
     rearBlackboard: createRearBlackboardTex(),
     examPaper: createExamPaperTex(),
     clockFace: createClockFaceTex(),
+    campusSigns:['格物楼','艺术楼','安徽省青阳中学'].map((name,i)=>
+      makeCanvasTex(i===2?2048:1024,384,(c,w,h)=>{
+        const random=seededRandom(307+i);
+        const relief=i===2;
+        c.fillStyle=relief?'#777672':'#414953';c.fillRect(0,0,w,h);
+        for(let k=0;k<44000;k++){
+          c.fillStyle=random()>.5?'#e0d5b033':'#26252326';
+          c.fillRect(random()*w,random()*h,random()*4,random()*3);
+        }
+        if(relief){
+          for(let i=0;i<74;i++){
+            c.strokeStyle=i%2?'#aca69e':'#494740';
+            c.beginPath();
+            for(let u=0;u<=w;u+=4){
+              const v=385-i*2.4-72*Math.cos(.011*u+i*.008)-13*Math.sin(.057*u+i*.06)-13*random();
+              c.lineTo(u,v+167*Math.sin(u/w*Math.PI));
+            }
+            c.stroke();
+          }
+        }
+        c.font='bold 233px "Kaiti SC","Songti SC",serif';
+        c.textAlign='center';c.textBaseline='middle';
+        c.shadowBlur=4;c.shadowOffsetY=6;c.shadowColor='#191c1f';
+        c.fillStyle=relief?'#e8d0a2':'#eee7d5';c.fillText(name,w/2,h*.52,w*.85);
+      })),
     plaques: ['欲戴王冠','必承其重',...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g,'')].map(createMottoPlaqueTex),
     notices: [createNotice('通知栏',false),createNotice('高考加油',true),createNotice('考场安排',false)],
     banners: ['真抓实干  奋力突破','直面问题  精学细研','静心备考  全力以赴'].map(createBanner),
