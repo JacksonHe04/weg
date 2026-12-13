@@ -1,0 +1,93 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.5 -apple-system, "PingFang SC", sans-serif;
+  color: #fffdf5;
+  background: #13191d;
+  --gap: clamp(20px, 3.5vw, 64px);
+  --top: calc(18px + env(safe-area-inset-top));
+  --glass: #15191e59;
+}
+* { box-sizing: border-box }
+body { margin: 0; overscroll-behavior: none; overflow: hidden; user-select: none }
+main, iframe, canvas, .shade { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; touch-action: none }
+.shade {
+  background: linear-gradient(#090d154d, transparent 18%, transparent 65%, #080d195c);
+  pointer-events: none;
+}
+button, select, input { font: inherit; color: inherit }
+button {
+  cursor: pointer; border: 0; background: transparent; padding: 0;
+  transition: background .2s, transform .2s;
+}
+button:hover { background: #ffffff1a }
+button:active { transform: scale(.94) }
+button:focus-visible, a:focus-visible { outline: 2px solid #ffe3a9 }
+svg { display: block; width: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+header, #caption { position: fixed; left: var(--gap); text-shadow: 0 1px 8px #0d141dcc; pointer-events: none }
+header { display: flex; align-items: center; gap: 12px; top: var(--top); height: 42px; letter-spacing: .18em }
+header svg { width: 26px; stroke-width: 1.2 }
+header i { width: 1px; height: 13px; background: #ffffff78 }
+header span { letter-spacing: .08em; font-weight: 400 }
+#menu, nav, output, #loading, .interact {
+  position: fixed; background: var(--glass); backdrop-filter: blur(14px);
+  border: 1px solid #ffffff35; border-radius: 30px;
+}
+#menu { right: var(--gap); top: var(--top); width: 42px; height: 42px; letter-spacing: .15em }
+#caption { bottom: calc(6vh + env(safe-area-inset-bottom)); max-width: min(74vw, 720px) }
+#meta { letter-spacing: .15em; font-weight: 500 }
+h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-spacing: .08em; margin: 9px 0 18px; overflow-wrap: anywhere }
+#dots { display: flex; gap: 5px; overflow: hidden }
+#dots i { background: #ffffff66; width: 10px; height: 3px; border-radius: 2px }
+#dots i.current { background: #fffdf5; width: 30px }
+nav {
+  top: 50%; right: var(--gap); transform: translateY(-50%); display: grid;
+  grid-template-columns: 42px 48px 42px; grid-template-rows: 42px 48px 42px;
+  border-radius: 50%; touch-action: none; text-shadow: 0 1px 3px #111;
+  -webkit-touch-callout: none;
+}
+nav button { display: grid; place-items: center; border-radius: 50%; touch-action: none }
+nav button > * { pointer-events: none }
+nav button[aria-disabled=true] { opacity: .32 }
+nav button:first-child { grid-column: 2 }
+nav button:nth-child(2) { grid-column: 1 }
+nav button:nth-child(2) svg { rotate: -90deg }
+nav button:nth-child(4) svg { rotate: 90deg }
+nav button:nth-child(5) { grid-column: 2 }
+nav button:nth-child(5) svg { rotate: 180deg }
+nav small { position: absolute; top: 108%; width: 100%; text-align: center; letter-spacing: .07em; pointer-events: none }
+#heart { background: #ffffff21 }
+#heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }
+output, #loading { top: 17%; left: 50%; transform: translateX(-50%); padding: 9px 17px; pointer-events: none; text-align: center; width: max-content; max-width: 86vw }
+#loading { top: 48% }
+output:empty, #loading:empty { display: none }
+dialog { width: min(410px, 92vw); border: 1px solid #ffffff29; background: #171f23ee; border-radius: 25px; padding: 26px; backdrop-filter: blur(22px); max-height: 86dvh }
+dialog::backdrop { background: #0e161c54 }
+h2 { margin: 0 0 16px; font: 24px "Songti SC", serif }
+dialog button, select, input { display: block; width: 100%; padding: 10px 14px; border-radius: 12px; background: #ffffff10; border: none; margin-top: 6px; overflow-wrap: anywhere }
+label { display: block; margin: 12px 0; color: #ddd }
+input, select { user-select: text; color: white }
+#list { max-height: 31dvh; overflow: auto }
+#list button { text-align: left; font-size: 13px }
+#list [aria-current=true], a { color: #ffda99 }
+dialog p { font-size: 13px; color: #c3caca; line-height: 1.8 }
+dialog a { font-size: 13px; text-decoration: none }
+#close { position: absolute; right: 20px; top: 10px; font-size: 22px; width: 40px; height: 40px; padding: 0 }
+#add, [type=submit] { background: #ffe1a6; color: #27231c }
+#share { user-select: text }
+.interact { bottom: 16%; left: 50%; translate: -50% 0; padding: 11px 18px }
+.stick { display: none; position: fixed; width: 94px; height: 94px; border: 1px solid #ffffff66; border-radius: 50%; bottom: 25px; left: 22px; background: #0003; touch-action: none }
+.stick::after { content: ""; width: 42px; height: 42px; background: #fff7; border-radius: 50%; translate: var(--x,0) var(--y,0) }
+@media (pointer: coarse), (max-width: 680px) {
+  .stick { display: grid; place-items: center }
+  #caption { bottom: calc(140px + env(safe-area-inset-bottom)); max-width: 70vw }
+  header { font-size: 12px; gap: 8px }
+  nav { right: 14px; top: 45%; scale: .9; transform-origin: right top }
+  nav small { font-size: 11px }
+  .interact { bottom: 45px; left: 62% }
+}
+@media (max-height: 540px) {
+  #caption { left: 140px; bottom: 12px; max-width: 45vw }
+  h1 { font-size: 17px; margin: 2px 0 }
+  nav { scale: .82; transform-origin: right top }
+  .interact { bottom: 22% }
+}
