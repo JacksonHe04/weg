@@ -1,0 +1,25 @@
+export const endpoint = '/api/weg-assets/'
+export type ResourceKey = `worlds/${string}/${string}` | `moments/${string}/${string}`
+export const worldKey = (id: string, file: string): ResourceKey => `worlds/${id}/${file}`
+export const momentKey = (id: string, file: string): ResourceKey => `moments/${id}/${file}`
+
+declare const __WEG_ASSETS__: 'local' | 'demo' | 'supabase' | 'off'
+
+// Same-origin, access-controlled bytes only. No provider credentials or signed links in the page.
+export const remoteEnabled = () => __WEG_ASSETS__ === 'supabase'
+export async function resource(key: ResourceKey, signal?: AbortSignal) {
+  if (__WEG_ASSETS__ === 'off' || !/^(worlds|moments)\/[a-z0-9-]+\/[a-z0-9_/-]+\.(webp|bin)$/.test(key)) return
+  const timeout = AbortSignal.timeout(4500)
+  try {
+    const response = await fetch(endpoint + key, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    })
+    const type = key.endsWith('.bin') ? 'application/octet-stream' : 'image/webp'
+    if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== type) return
+    const limit = 8 * 1024 * 1024
+    if (Number(response.headers.get('content-length')) > limit) return
+    const data = await response.blob()
+    if (data.size && data.size <= limit) return data
+  } catch { /* Missing, denied, cancelled, or offline. The world supplies its own fallback. */ }
+}
