@@ -3,6 +3,7 @@ import type { ClassroomAudio } from './audio';
 import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
+import { resolveCharacterCollision } from './characterCollision';
 import { clampToOuterRoadBoundary, grade, shoreLimit, siteLevel, unlocate } from './site';
 import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
 import {
@@ -134,6 +135,7 @@ function pushCircleOutOfObstacle(pos: T.Vector2, r: number, obs: StaticObstacle)
 function constrainPosition(
   pos: T.Vector2,
   currentFootY: number,
+  currentEyeY: number,
   doors: DoorController[],
   floorNav: FloorNavProvider | null,
 ): void {
@@ -144,7 +146,7 @@ function constrainPosition(
   const applyGroundObstacles = currentFootY < 2.6;
   const applyFirstFloorDoors = currentFootY < 2.4;
 
-  // Two solver iterations prevent corner tunneling when sliding along desk + wall simultaneously
+  // Two solver iterations prevent corner tunneling when sliding along desk + wall + human figures simultaneously
   for (let iter = 0; iter < 2; iter++) {
     if (applyGroundObstacles) {
       for (const obs of staticObstacles) {
@@ -166,6 +168,11 @@ function constrainPosition(
         const [ax, az, bx, bz] = door.getLeafSegment();
         pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.045);
       }
+    }
+    const charRes = resolveCharacterCollision(pos.x, pos.y, currentFootY, currentEyeY, r);
+    if (charRes.hit) {
+      pos.x = charRes.x;
+      pos.y = charRes.z;
     }
     clampToOuterRoadBoundary(pos, r);
   }
@@ -355,7 +362,7 @@ export function createClassroomControls(
         footY = groundBelow;
         grounded = true;
         verticalVel = 0;
-        constrainPosition(pos, footY, doors, floorNav);
+        constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
       } else {
         grounded = false;
         verticalVel = 0;
@@ -397,7 +404,7 @@ export function createClassroomControls(
       const landPos = new T.Vector2(pos.x, pos.y);
       clampToOuterRoadBoundary(landPos, PLAYER_SEAT.radius);
       let targetFootY = resolveGroundBelow(landPos.x, landPos.y, Math.max(grade, eyeY - PLAYER_SEAT.standEyeY), false);
-      constrainPosition(landPos, targetFootY, doors, floorNav);
+      constrainPosition(landPos, targetFootY, targetFootY + PLAYER_SEAT.standEyeY, doors, floorNav);
       targetFootY = resolveGroundBelow(landPos.x, landPos.y, targetFootY, false);
       const targetEyeY = targetFootY + PLAYER_SEAT.standEyeY;
       const targetFov =
@@ -1059,6 +1066,11 @@ export function createClassroomControls(
         for (let i = 0; i < steps; i++) {
           pos.x += (flyVelocity.x * dt) / steps;
           pos.y += (flyVelocity.z * dt) / steps;
+          const charFly = resolveCharacterCollision(pos.x, pos.y, footY, eyeY, PLAYER_SEAT.radius, { flying: true });
+          if (charFly.hit) {
+            pos.x = charFly.x;
+            pos.y = charFly.z;
+          }
           clampToOuterRoadBoundary(pos, PLAYER_SEAT.radius);
         }
 
@@ -1120,7 +1132,7 @@ export function createClassroomControls(
         const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
         for (let i = 0; i < steps; i++) {
           pos.addScaledVector(velocity, dt / steps);
-          if (seatTransition > 0.62) constrainPosition(pos, footY, doors, floorNav);
+          if (seatTransition > 0.62) constrainPosition(pos, footY, eyeY, doors, floorNav);
           if (grounded) {
             const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
             if (nextFloor < footY - 0.55) {
@@ -1164,7 +1176,7 @@ export function createClassroomControls(
               footY = catchFloor;
               verticalVel = 0;
               grounded = true;
-              constrainPosition(pos, footY, doors, floorNav);
+              constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
               if (impact > 2.2) {
                 audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
               }
@@ -1284,7 +1296,7 @@ export function createClassroomControls(
           : 0;
       footY = isSeat ? 0 : flyMode ? refFoot : resolveGroundBelow(pos.x, pos.y, refFoot, true);
       if (!isSeat && !flyMode) {
-        constrainPosition(pos, footY, doors, floorNav);
+        constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
         footY = resolveGroundBelow(pos.x, pos.y, footY, true);
       }
       grounded = !flyMode;

@@ -22,7 +22,6 @@ import {
   getLivePresentEpochMs,
   initialDateTimeForMoment,
   nextPresetMinutes,
-  reanchorPresentClock,
   WORLD_TIME_SCALE,
   WorldClock,
 } from '../../classroom/worldTime'
@@ -288,6 +287,7 @@ async function create(): Promise<School> {
 
   let current = first
   let currentTimeline: TimelineMode = 'present'
+  let presentManualOffsetMs = 0
   let hasEntered = false
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
   let momentElapsedMinutes = 0
@@ -578,8 +578,11 @@ async function create(): Promise<School> {
   window.addEventListener('keydown', event => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.code === 'KeyL' && cut) lamp.click()
-    if (event.code === 'KeyT' && document.body.classList.contains('ready')) {
+    if (event.code === 'KeyT' && document.body.classList.contains('ready') && !fastForward) {
       worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
+      if (currentTimeline === 'present') {
+        presentManualOffsetMs = worldClock.epochMs - getLivePresentEpochMs()
+      }
       applyWorldLighting(true)
     }
   }, { signal })
@@ -633,14 +636,17 @@ async function create(): Promise<School> {
         const finishedReason = fastForward.reason
         fastForward = undefined
         currentTimeline = 'present'
+        presentManualOffsetMs = 0
         worldClock.setEpochMs(getLivePresentEpochMs())
         applyWorldLighting(true)
         savePresentState(true)
         emitTimelineChange('present', finishedReason)
       }
     } else if (currentTimeline === 'present') {
-      worldClock.setEpochMs(getLivePresentEpochMs())
+      // Present World strictly advances 1:1 with real system time
+      worldClock.setEpochMs(getLivePresentEpochMs() + presentManualOffsetMs)
     } else {
+      // Inside a past Moment, time advances at 60x (1 real second = 1 virtual minute)
       worldClock.advance(dt)
     }
 
@@ -714,7 +720,14 @@ async function create(): Promise<School> {
     applyWorldLighting(Boolean(fastForward))
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
-    campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength, camera.position)
+    campusCrowd.update(
+      dt,
+      elapsed,
+      Math.max(lightState.nightWeight, cut ? 0.96 : 0),
+      rainStrength,
+      camera.position,
+      opening ? null : controls.getPosition(),
+    )
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 26 && Math.abs(z) < 20 && y < 18
     lake.visible = Math.hypot(x + 34, z + 100) < 260 && (z < -20 || x < -9 || y > 10 || !!opening)
@@ -769,6 +782,7 @@ async function create(): Promise<School> {
         }
         savedLamp = saved?.lamp ?? false
         waking = false
+        presentManualOffsetMs = 0
         worldClock.setEpochMs(getLivePresentEpochMs())
         controls.setBoostMode(saved?.boost ?? false)
         if (saved) {
@@ -911,14 +925,18 @@ async function create(): Promise<School> {
     setWorldTime(minutes: number) {
       if (fastForward) return
       worldClock.setMinutes(minutes)
-      if (currentTimeline === 'present') reanchorPresentClock(worldClock.epochMs)
+      if (currentTimeline === 'present') {
+        presentManualOffsetMs = worldClock.epochMs - getLivePresentEpochMs()
+      }
       applyWorldLighting(true)
       savePresentState(true)
     },
     cycleWorldTime() {
       if (fastForward) return worldClock.snapshot()
       worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
-      if (currentTimeline === 'present') reanchorPresentClock(worldClock.epochMs)
+      if (currentTimeline === 'present') {
+        presentManualOffsetMs = worldClock.epochMs - getLivePresentEpochMs()
+      }
       applyWorldLighting(true)
       savePresentState(true)
       return worldClock.snapshot()

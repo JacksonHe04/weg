@@ -86,68 +86,34 @@ export function todayEpochMs(minutesOfDay = 14 * 60): number {
   return makeCalendarEpochMs(now.getFullYear(), now.getMonth() + 1, now.getDate(), minutesOfDay);
 }
 
-const PRESENT_CLOCK_ANCHOR_KEY = 'weg.school.presentClock.v1';
+const LEGACY_PRESENT_CLOCK_ANCHOR_KEY = 'weg.school.presentClock.v1';
+let legacyAnchorCleared = false;
 
-interface PresentClockAnchor {
-  anchorRealMs: number;
-  anchorWorldMs: number;
-}
-
-function loadPresentClockAnchor(): PresentClockAnchor | null {
-  try {
-    const raw = localStorage.getItem(PRESENT_CLOCK_ANCHOR_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PresentClockAnchor>;
-    if (
-      parsed &&
-      typeof parsed.anchorRealMs === 'number' &&
-      Number.isFinite(parsed.anchorRealMs) &&
-      typeof parsed.anchorWorldMs === 'number' &&
-      Number.isFinite(parsed.anchorWorldMs)
-    ) {
-      return { anchorRealMs: parsed.anchorRealMs, anchorWorldMs: parsed.anchorWorldMs };
-    }
-  } catch {
-    /* ignore storage restrictions */
-  }
-  return null;
-}
-
-export function reanchorPresentClock(worldEpochMs: number): void {
-  if (!Number.isFinite(worldEpochMs)) return;
-  try {
-    const anchor: PresentClockAnchor = {
-      anchorRealMs: Date.now(),
-      anchorWorldMs: worldEpochMs,
-    };
-    localStorage.setItem(PRESENT_CLOCK_ANCHOR_KEY, JSON.stringify(anchor));
-  } catch {
-    /* ignore storage restrictions */
-  }
+/**
+ * Returns the real-world local system date & time encoded in WorldClock's calendar epoch (1:1 real time).
+ * Matches the user's actual local wall-clock year, month, day, hour, minute, and second exactly.
+ */
+export function getRealLocalEpochMs(): number {
+  const now = new Date();
+  const localMinutes =
+    now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + now.getMilliseconds() / 60_000;
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0) + localMinutes * MS_PER_MINUTE;
 }
 
 /**
- * Returns the always-advancing, always-latest Present World virtual timestamp.
- * Advances at WORLD_TIME_SCALE (60x) relative to real wall-clock elapsed time since anchor,
- * so even while exploring past moments or across browser sessions the present world never stalls.
+ * Present World strictly tracks real-world wall-clock time at 1:1 speed.
+ * Clears any legacy 60x present-clock localStorage anchor once.
  */
 export function getLivePresentEpochMs(): number {
-  const nowReal = Date.now();
-  const minPresentFloor = todayEpochMs(0);
-  const anchor = loadPresentClockAnchor();
-  if (!anchor) {
-    const initial = todayEpochMs(14 * 60);
-    reanchorPresentClock(initial);
-    return initial;
+  if (!legacyAnchorCleared) {
+    legacyAnchorCleared = true;
+    try {
+      localStorage.removeItem(LEGACY_PRESENT_CLOCK_ANCHOR_KEY);
+    } catch {
+      /* ignore storage restrictions */
+    }
   }
-  const elapsedReal = Math.max(0, nowReal - anchor.anchorRealMs);
-  const live = anchor.anchorWorldMs + elapsedReal * WORLD_TIME_SCALE;
-  if (live < minPresentFloor) {
-    const refreshed = todayEpochMs(14 * 60);
-    reanchorPresentClock(refreshed);
-    return refreshed;
-  }
-  return live;
+  return getRealLocalEpochMs();
 }
 
 export function formatWorldDate(epochMs: number): { date: string; shortDate: string } {
