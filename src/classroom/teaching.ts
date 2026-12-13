@@ -16,7 +16,7 @@ const stone = makePaint(0x615e59, 0.73, 0.1);
 const trim = makePaint(0xdadbd6, 0.37, 0.38);
 const mullion = makePaint(0x878f94, 0.28, 0.46);
 const roof = makePaint(0x52687e, 0.51, 0.28);
-const dark = makePaint(0x203341, 0.25, 0.32);
+const dark = makePaint(0x203341, 0.25, 0.32, { finish: 'pane' });
 const jamb = makePaint(0x624937, 0.7, 0.02);
 
 export function facadeMaterial(tex: ClassroomTextures) {
@@ -39,9 +39,15 @@ export function teachingBlock(tex: ClassroomTextures, neighbor = false) {
   const stucco = facadeMaterial(tex);
   const frame = new T.MeshStandardMaterial({ map: tex.doorWood.map, color: 0xdbbb93, roughness: 0.54 });
   const tile = new T.MeshStandardMaterial({ map: tex.whiteTile.map, roughness: 0.45 });
-  const terrazzo = new T.MeshStandardMaterial({ map: tex.terrazzo.map, normalMap: tex.terrazzo.normalMap, roughness: 0.72 });
+  const terrazzo = new T.MeshStandardMaterial({
+    map: tex.terrazzo.map,
+    normalMap: tex.terrazzo.normalMap,
+    roughness: 0.72,
+  });
   terrazzo.userData.finish = 'floor';
-  const glass = [0x3e5059, 0x344954, 0x485a5e, 0x2b383e, 0x637477].map((n) => makePaint(n, 0.18, 0.35));
+  const glass = [0x3e5059, 0x344954, 0x485a5e, 0x2b383e, 0x637477].map((n) =>
+    makePaint(n, 0.18, 0.35, { finish: 'pane' }),
+  );
   // Classroom bays face south, with a deep open gallery on the north.
   function glazing(x: number, y: number, z: number, w: number, side: number, detail: boolean) {
     const h = 1.71;
@@ -79,8 +85,18 @@ export function teachingBlock(tex: ClassroomTextures, neighbor = false) {
     }
   }
   addBox(g, stucco, 0, 3 * storey, middle, -southWall * 2, storey * 4, length);
-  addBox(g, stone, 0, grade / 2, middle, -southWall * 2, -grade, length);
-  addBox(g, terrazzo, (northEdge - southWall) / 2, grade / 2 - 0.0075, middle, northEdge + southWall, -grade - 0.015, length);
+  // Stop the continuous plinth below 602's terrazzo slab.
+  addBox(g, stone, 0, grade / 2 - 0.011, middle, -southWall * 2, -grade - 0.022, length);
+  addBox(
+    g,
+    terrazzo,
+    (northEdge - southWall) / 2,
+    grade / 2 - 0.0075,
+    middle,
+    northEdge + southWall,
+    -grade - 0.015,
+    length,
+  );
   for (const s of [-1, 1]) {
     const end = s > 0 ? wingEast : wingWest;
     for (let i = 0; i < 3; i++) {
@@ -158,12 +174,18 @@ export function teachingBlock(tex: ClassroomTextures, neighbor = false) {
     }
     for (const end of [wingWest, wingEast]) {
       const sign = end > 0 ? 1 : -1;
+      if (i > 0) {
+        addBox(g, stucco, 7.18, y + 0.446, end, 6.74, 0.907, 0.201);
+        addBox(g, mullion, 7.18, y + 1.11, end, 6.77, 0.063, 0.078);
+        for (const x of [4.23, 6.3, 8.39, 10.2]) addBox(g, mullion, x, y + 0.991, end, 0.052, 0.249, 0.048);
+      }
       addBox(g, stucco, centre, y + storey - 0.27, end, 0.32 + 14.5, 0.55, 0.33);
       addBox(g, stucco, 1.43, y + 1.896, end + sign * 0.036, 4.32, 3.78, 0.16);
       for (const x of [-0.51, 3.36]) addBox(g, cement, x, y + 1.9, end + sign * 0.17, 0.23, 3.79, 0.36);
       if (i < 4) {
         addBox(g, dark, 1.43, y + 1.885, end + sign * 0.163, 2.52, 3.769, 0.13);
-        for (let k = -1; k <= 1; k++) addBox(g, mullion, 1.43 + k * 0.64, y + 1.89, end + sign * 0.242, 0.041, 3.78, 0.038);
+        for (let k = -1; k <= 1; k++)
+          addBox(g, mullion, 1.43 + k * 0.64, y + 1.89, end + sign * 0.242, 0.041, 3.78, 0.038);
         for (const h of [0.24, 1.81, 3.36]) addBox(g, mullion, 1.43, y + h, end + sign * 0.241, 2.55, 0.041, 0.041);
       } else {
         addBox(g, stone, 1.43, y + 1.91, end + sign * 0.177, 1.41, 1.41, 0.17, 0, 0, Math.PI / 4);

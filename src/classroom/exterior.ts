@@ -78,7 +78,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   g.add(teachingBlock(tex));
   site.add(teachingBlock(tex, true));
   skywalk(site);
-  const trunkMat = new T.MeshStandardMaterial({map:tex.soil,color:0xa69c8e,roughness:.91});
+  const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0xa69c8e, roughness: 0.91 });
 
   // Leaf cluster material with gentle wind sway & alpha cutout (instanced across all trees = 1 draw call!)
   const foliageUniforms = { time: { value: 0 } };
@@ -113,7 +113,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   };
 
   const groundY = grade;
-  // --- 2. Helper: Lush Multi-Layered Sunlit Courtyard Trees (Instanced Foliage = 2 draw calls!) ---
+  // Layered, wind-driven leaves on the courtyard trees.
   const cardGeo = new T.PlaneGeometry(1.54, 1.42);
   const shadowMatrices: T.Matrix4[] = [];
   const fillMatrices: T.Matrix4[] = [];
@@ -126,10 +126,28 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     const layers = close ? 35 : 23;
     tGroup.position.set(tx, groundY, tz);
 
-    const trunkH = (2.38+.31*Math.sin(tx*3-tz*7))*heightScale;
+    const trunkH = (2.38 + 0.31 * Math.sin(tx * 3 - tz * 7)) * heightScale;
     const trunk = addCylinder(tGroup, trunkMat, 0, trunkH * 0.5, 0, 0.08 * heightScale, 0.17 * heightScale, trunkH, 9);
-    trunk.rotation.z=.052*Math.sin(tx+tz);
+    trunk.rotation.z = 0.052 * Math.sin(tx + tz);
     trunk.castShadow = true;
+    const baseY = close ? 0.014 : -0.026;
+    const root = addCylinder(tGroup, trunkMat, 0, baseY, 0, 0.33 * heightScale, 0.51 * heightScale, 0.109, 9);
+    root.rotation.y = tx + tz;
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + tx;
+      addRod(
+        tGroup,
+        trunkMat,
+        0.13 * Math.sin(a),
+        0.18,
+        0.13 * Math.cos(a),
+        0.4 * Math.sin(a),
+        baseY + 0.015,
+        0.4 * Math.cos(a),
+        0.041,
+        5,
+      );
+    }
 
     for (let b = 0; b < (close ? 7 : 4); b++) {
       const a = b * 2.4 + rng() * 0.4;
@@ -168,7 +186,11 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
           Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.5)) * (0.85 + rng() * 0.52)) *
         heightScale;
       const s = (0.57 + rng() * 0.64) * heightScale * (close ? 1 : 1.32);
-      dummyObj.position.set(tx + Math.cos(golden) * rad, crownBaseY + elev * 1.48 * heightScale, tz + Math.sin(golden) * rad);
+      dummyObj.position.set(
+        tx + Math.cos(golden) * rad,
+        crownBaseY + elev * 1.48 * heightScale,
+        tz + Math.sin(golden) * rad,
+      );
       dummyObj.rotation.set((rng() - 0.5) * 1.48, rng() * Math.PI, rng() * Math.PI * 2);
       dummyObj.scale.set(s, s, s);
       dummyObj.updateMatrix();
@@ -182,7 +204,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   for (const [x, z, h] of [
     [-6.8, -7.4, 1.26],
     [-6.24, -3.53, 0.95],
-    [-6.9, -.039, 1.08],
+    [-6.9, -0.039, 1.08],
     [-6.38, 7.21, 1.23],
   ]) {
     addTree(x, z, h, true);
@@ -228,7 +250,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     const a = j * 0.131;
     addTree(Math.cos(a) * 86, 33 + Math.sin(a) * 129, 1.18 + rng() * 1.28, false);
   }
-  // Build 2 instanced meshes for all leaf sprays (shadow-casting south trees + non-shadow courtyard trees)
+  // Canopies are separate from trunk and bark meshes to animate in one pass per cell.
   const buildFoliageInstanced = (mats: T.Matrix4[], castShadow: boolean) => {
     const inst = new T.InstancedMesh(cardGeo, leafMat, mats.length);
     mats.forEach((m, idx) => inst.setMatrixAt(idx, m));
@@ -237,7 +259,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
       inst.setColorAt(idx, new T.Color(light, light, 0.88 * light));
     });
     inst.instanceMatrix.needsUpdate = true;
-    inst.castShadow=true;
+    inst.castShadow = true;
     inst.renderOrder = 2;
     inst.receiveShadow = true;
     inst.computeBoundingSphere();
@@ -245,13 +267,13 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   };
   buildFoliageInstanced(shadowMatrices, true);
   // Spatial batches keep unseen crowns out of both the view and shadow pass.
-  const cells=new Map<string,T.Matrix4[]>();
-  for(const m of fillMatrices){
-    const k=Math.floor(m.elements[12]/29)+"/"+Math.floor(m.elements[14]/29);
-    if(!cells.has(k))cells.set(k,[]);
+  const cells = new Map<string, T.Matrix4[]>();
+  for (const m of fillMatrices) {
+    const k = Math.floor(m.elements[12] / 29) + '/' + Math.floor(m.elements[14] / 29);
+    if (!cells.has(k)) cells.set(k, []);
     cells.get(k)!.push(m);
   }
-  for(const group of cells.values())buildFoliageInstanced(group,false);
+  for (const group of cells.values()) buildFoliageInstanced(group, false);
 
   return { staticGroup: g, site, skyMesh: createSkyDome(tex), foliageUniforms };
 }

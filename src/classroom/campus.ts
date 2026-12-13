@@ -9,7 +9,7 @@ import type { ClassroomTextures } from './textures';
 const bronze = makePaint(0x525453, 0.49, 0.42);
 const coping = makePaint(0xd0cec5, 0.63, 0.08);
 const slate = makePaint(0x575959, 0.47, 0.19);
-const glass = makePaint(0x365368, 0.16, 0.42);
+const glass = makePaint(0x365368, 0.16, 0.42, { finish: 'pane' });
 const pale = makePaint(0xb3b7ab, 0.69, 0.13);
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
 
@@ -164,7 +164,7 @@ export function campus(tex: ClassroomTextures) {
   });
   const gravel = new T.MeshStandardMaterial({ map: tex.soil, color: 0x867e60, roughness: 0.96 });
   const rock = new T.MeshStandardMaterial({ map: tex.worn.map, normalMap: tex.worn.normalMap, roughness: 0.75 });
-  lawn.userData.finish='meadow';
+  lawn.userData.finish = 'meadow';
   for (const m of [paving, asphalt]) m.userData.finish = 'ground';
   patch(
     g,
@@ -270,10 +270,40 @@ export function campus(tex: ClassroomTextures) {
     grade + 0.02,
     paving,
   );
+  // Sedge clusters and low slivers of rock break up the waterline.
+  const shoreSeed = seededRandom(56374);
+  const blades: number[] = [],
+    shade: number[] = [];
   for (const [a, b] of edges(bank)) {
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      length = Math.hypot(dx, dz);
+    const nx = -dz / length,
+      nz = dx / length;
+    if (shoreSeed() < 0.61 && a[1] < 105) {
+      for (let j = 0; j < 72; j++) {
+        const d = 0.24 + shoreSeed() * 0.67,
+          t = shoreSeed();
+        const x = a[0] + t * dx + nx * d,
+          z = a[1] + t * dz + nz * d;
+        const h = 0.09 + shoreSeed() * 0.308;
+        const lean = 0.158 * shoreSeed() - 0.079;
+        const w = 0.008 + shoreSeed() * 0.019;
+        const y = grade - 0.045;
+        blades.push(x - w, y, z + w, x + w, y, z - w, x + lean, y + h, z + lean * 1.76);
+        const v = 0.24 + shoreSeed() * 0.5;
+        shade.push(0.2, 0.26, 0.2, 0.18, 0.22, 0.14, v * 1.47, v * 1.5, v * 0.72);
+        if (j % 24 === 0) addCylinder(g, rock, x, y + 0.034, z, 0.085, 0.16, 0.143, 7, 0.12, lean * 20, 0.27);
+      }
+    }
     strip(g, slate, a, b, 0.33, grade - 0.32, 0.54, 0.07);
     strip(g, coping, a, b, 0.425, grade - 0.028, 0.131, 0.08);
   }
+  const sedge = new T.BufferGeometry();
+  sedge.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
+  sedge.setAttribute('color', new T.Float32BufferAttribute(shade, 3));
+  sedge.computeVertexNormals();
+  g.add(new T.Mesh(sedge, makePaint(0x94a250, 0.91, 0, { side: T.DoubleSide })));
   for (const [a, b] of jetty) {
     strip(g, rock, a, b, 2.4, grade - 0.125, 0.334, 2.4);
     for (const [p, q] of edges(ribbon(a, b, 2.31)).filter((_, i) => i % 2 === 0)) {
@@ -281,8 +311,20 @@ export function campus(tex: ClassroomTextures) {
     }
   }
   const plaza = plan.plaza.map(locate);
+  for (const e of [223.37, 266.51]) {
+    for (const s of [408, 420, 433]) {
+      const [x, z] = locate([e, s]);
+      for (const d of [-0.58, 0.58]) {
+        addBox(g, rock, x + d, grade + 0.218, z, 0.14, 0.42, 0.52);
+      }
+      for (let i = -2; i <= 2; i++)
+        addBox(g, makePaint(0x825c42, 0.65, 0.06), x, grade + 0.459, z + i * 0.098, 1.73, 0.063, 0.087);
+      addObstacle(x, z, 1.73, 0.53, 'granite-bench');
+    }
+  }
   patch(g, paving, plaza, grade + 0.021, 3.64);
-  const mapLine = (a: SitePoint, b: SitePoint, w: number) => strip(g, slate, locate(a), locate(b), w, grade + 0.024, 0.012);
+  const mapLine = (a: SitePoint, b: SitePoint, w: number) =>
+    strip(g, slate, locate(a), locate(b), w, grade + 0.024, 0.012);
   for (const e of [220.65, 229.89, 245.21, 260.55, 269.71]) mapLine([e, 402.75], [e, 439.61], 0.14);
   for (const s of [403.2, 412.53, 426.4, 439.17]) {
     for (const d of [0, 0.48]) mapLine([220.62, s + d], [269.72, s + d], 0.22);
@@ -300,7 +342,12 @@ export function campus(tex: ClassroomTextures) {
   for (let k = -5; k <= 5; k++) addBox(screen, slate, 0, 1.92, k * 2.03, 1.026, 2.34, 0.066);
   addBox(
     screen,
-    new T.MeshStandardMaterial({ map: tex.campusSigns[2], bumpMap: tex.campusSigns[2], bumpScale: 0.04, roughness: 0.62 }),
+    new T.MeshStandardMaterial({
+      map: tex.campusSigns[2],
+      bumpMap: tex.campusSigns[2],
+      bumpScale: 0.04,
+      roughness: 0.62,
+    }),
     -0.545,
     1.928,
     0,
@@ -324,22 +371,27 @@ export function campus(tex: ClassroomTextures) {
       addObstacle(x, z, 0.27, 0.27, 'lamp');
     }
   // Two broken skylines behind the trees. Both stay outside the walkable bounds.
-  for(const [r,tint] of [[164,0x465a58],[198,0x5c726d]]){
-    const v:number[]=[],idx:number[]=[];
-    for(let i=0;i<=471;i++){
-      const theta=i/471*Math.PI*2;
-      const y=18+7*Math.sin(theta*7+r)+5*Math.sin(theta*13)+3*Math.cos(theta*31)+rand()*2;
-      for(let j=0;j<=2;j++){
-        const radius=r-(2-j)*10+rand()*1.33;
-        v.push(Math.cos(theta)*radius,j===0?-4:y*j*.5,33+Math.sin(theta)*radius);
-        const k=i*3+j;
-        if(i&&j)idx.push(k-4,k-1,k,k-4,k,k-3);
+  for (const [r, tint] of [
+    [164, 0x465a58],
+    [198, 0x5c726d],
+  ]) {
+    const v: number[] = [],
+      idx: number[] = [];
+    for (let i = 0; i <= 471; i++) {
+      const theta = (i / 471) * Math.PI * 2;
+      const y = 18 + 7 * Math.sin(theta * 7 + r) + 5 * Math.sin(theta * 13) + 3 * Math.cos(theta * 31) + rand() * 2;
+      for (let j = 0; j <= 2; j++) {
+        const radius = r - (2 - j) * 10 + rand() * 1.33;
+        v.push(Math.cos(theta) * radius, j === 0 ? -4 : y * j * 0.5, 33 + Math.sin(theta) * radius);
+        const k = i * 3 + j;
+        if (i && j) idx.push(k - 4, k - 1, k, k - 4, k, k - 3);
       }
     }
-    const terrain=new T.BufferGeometry();
-    terrain.setAttribute('position',new T.Float32BufferAttribute(v,3));
-    terrain.setIndex(idx);terrain.computeVertexNormals();
-    g.add(new T.Mesh(terrain,makePaint(tint,.93,0,{side:T.DoubleSide})));
+    const terrain = new T.BufferGeometry();
+    terrain.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+    terrain.setIndex(idx);
+    terrain.computeVertexNormals();
+    g.add(new T.Mesh(terrain, makePaint(tint, 0.93, 0, { side: T.DoubleSide })));
   }
   architecture(g, tex);
   return g;

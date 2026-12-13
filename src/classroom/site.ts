@@ -49,26 +49,36 @@ const walls = [arts, hall, artsWing, annex, plan.stone.map(locate)].flatMap((p) 
 const allEdges = [...walls, ...bankEdges];
 // A narrow deck crosses the bank. Treat its entire width as walkable, but
 // keep a walker who steps sideways off the deck from entering the pond.
-export function shoreLimit(pos:{x:number;y:number}){
-  const x=pos.x,z=pos.y;
+export function shoreLimit(pos: { x: number; y: number }) {
+  const x = pos.x,
+    z = pos.y;
   if (z < 48) return x < -18 ? walls : [];
-  if(x<0||z<99||z>128)return allEdges;
-  let closest=Infinity,cx=x,cz=z;
-  for(const [[ax,az],[bx,bz]] of jetty){
-    const u=bx-ax,v=bz-az;
-    const t=Math.max(0,Math.min(1,((x-ax)*u+(z-az)*v)/(u*u+v*v)));
-    const dx=ax+u*t-x,dz=az+v*t-z;
-    const d=Math.hypot(dx,dz);
-    if(d<closest){closest=d;cx=x+dx;cz=z+dz;}
-  }
-  if(closest<=.96)return walls;
-  if(closest<1.29){
-    let wet=false;
-    for(const [[ax,az],[bx,bz]] of bankEdges){
-      if((az>z)!==(bz>z) && x < ax+(z-az)*(bx-ax)/(bz-az))wet=!wet;
+  if (x < 0 || z < 99 || z > 128) return allEdges;
+  let closest = Infinity,
+    cx = x,
+    cz = z;
+  for (const [[ax, az], [bx, bz]] of jetty) {
+    const u = bx - ax,
+      v = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v)));
+    const dx = ax + u * t - x,
+      dz = az + v * t - z;
+    const d = Math.hypot(dx, dz);
+    if (d < closest) {
+      closest = d;
+      cx = x + dx;
+      cz = z + dz;
     }
-    if(wet){
-      pos.x=cx+(x-cx)*.952/closest;pos.y=cz+(z-cz)*.952/closest;
+  }
+  if (closest <= 0.96) return walls;
+  if (closest < 1.29) {
+    let wet = false;
+    for (const [[ax, az], [bx, bz]] of bankEdges) {
+      if (az > z !== bz > z && x < ax + ((z - az) * (bx - ax)) / (bz - az)) wet = !wet;
+    }
+    if (wet) {
+      pos.x = cx + ((x - cx) * 0.952) / closest;
+      pos.y = cz + ((z - cz) * 0.952) / closest;
       return walls;
     }
   }
@@ -76,7 +86,7 @@ export function shoreLimit(pos:{x:number;y:number}){
 }
 export function siteLevel(x: number, z: number) {
   if (x > southWall && x < -southWall && Math.abs(z) < 4.84) return 0;
-  if(x < southWall || (x < -southWall && (z < wingWest || z > wingEast))) return grade;
+  if (x < southWall || (x < -southWall && (z < wingWest || z > wingEast))) return grade;
   const edge = Math.max(x - northEdge, wingWest - z, z - wingEast);
   if (edge <= 0) return -0.015;
   return grade + (0.435 - Math.min(0.435, 0.145 * Math.ceil(edge / 0.4)));
