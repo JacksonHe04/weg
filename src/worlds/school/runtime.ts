@@ -13,12 +13,13 @@ import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
 import { createOpticsPipeline, createSunlitDust } from '../../classroom/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
 import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeading } from '../../classroom/landmarks'
-import { grade } from '../../classroom/site'
+import { clampToOuterRoadBoundary, grade, siteLevel } from '../../classroom/site'
 import {
   createWorldLightingState,
   evaluateWorldLighting,
-  initialMinutesForMoment,
+  initialDateTimeForMoment,
   nextPresetMinutes,
+  todayEpochMs,
   WorldClock,
 } from '../../classroom/worldTime'
 import { injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
@@ -26,8 +27,70 @@ import { blackout, characters, daylight, dusk as duskKey, textures } from './key
 import type { School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
-import { frameOpening, openingDuration, openingSeatPitch, windowOpening } from './opening'
-import type { LoadProgress } from '../../platform/world'
+import {
+  createOpeningTrajectory,
+  defaultOpeningTarget,
+  frameOpening,
+  openingSeatPitch,
+  windowOpening,
+  type OpeningTarget,
+  type OpeningTrajectory,
+} from './opening'
+import type { LoadProgress, TimelineMode } from '../../platform/world'
+
+const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
+
+interface PresentSavedState {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  pitch: number
+  seated: boolean
+  fly: boolean
+  boost: boolean
+  doors: string[]
+  lamp: boolean
+  epochMs: number
+}
+
+function loadPresentState(): PresentSavedState | null {
+  try {
+    const raw = localStorage.getItem(PRESENT_STORAGE_KEY)
+    if (!raw) return null
+    const data = JSON.parse(raw) as Partial<PresentSavedState>
+    if (
+      !data ||
+      !Number.isFinite(data.x) ||
+      !Number.isFinite(data.y) ||
+      !Number.isFinite(data.z) ||
+      !Number.isFinite(data.yaw) ||
+      !Number.isFinite(data.pitch) ||
+      typeof data.seated !== 'boolean'
+    ) {
+      return null
+    }
+    const p = { x: data.x!, y: data.z! }
+    clampToOuterRoadBoundary(p, seat.radius)
+    const clampedY = T.MathUtils.clamp(data.y!, grade + 0.5, 118)
+    const clampedPitch = T.MathUtils.clamp(data.pitch!, -1.48, 1.48)
+    return {
+      x: p.x,
+      y: clampedY,
+      z: p.y,
+      yaw: data.yaw!,
+      pitch: clampedPitch,
+      seated: data.seated,
+      fly: Boolean(data.fly) && !data.seated,
+      boost: Boolean(data.boost),
+      doors: Array.isArray(data.doors) ? data.doors.filter((d): d is string => typeof d === 'string') : [],
+      lamp: Boolean(data.lamp),
+      epochMs: typeof data.epochMs === 'number' && Number.isFinite(data.epochMs) ? data.epochMs : todayEpochMs(14 * 60),
+    }
+  } catch {
+    return null
+  }
+}
 
 function reportProgress(scene: number, picture: LoadProgress['picture']) {
   window.schoolProgress = { scene, picture }
@@ -213,40 +276,75 @@ async function create(): Promise<School> {
   const line = document.querySelector<HTMLElement>('#line')!
   const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
   const sound = document.querySelector<HTMLButtonElement>('#opening-audio')!
-  const mute = document.querySelector<HTMLButtonElement>('#btn-mute')!
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const placeAtDoor = () => controls.setPose(2.45, 3.45, -Math.PI / 2, -.22)
-  const seatPlayer = () => controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, openingSeatPitch, true)
-  document.getElementById('door')!.onclick = () => { hideHint(); placeAtDoor() }
+  document.getElementById('door')?.remove()
 
-  const worldClock = new WorldClock(initialMinutesForMoment(first.id, first.behavior))
+  const worldClock = new WorldClock(14 * 60, todayEpochMs(14 * 60))
   const lightState = createWorldLightingState()
   const fog = new T.FogExp2(day.fogColor, day.fogDensity)
   scene.fog = fog
 
   let current = first
+  let currentTimeline: TimelineMode = 'present'
+  let hasEntered = false
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
   let waking = false, cut = false, savedLamp = false, outdoor = false
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
-  let opening: { time: number, playing: boolean } | undefined
+  let opening: { time: number; playing: boolean; trajectory: OpeningTrajectory } | undefined
   let painted: (() => void) | undefined
   let queuedPaint = 0
   let hasDrawn = false
   let started = false
   let firstFrame: WebGLSync | null = null
+  let lastSavedAt = 0
+  let lastSavedSig = ''
 
-  function frameShadow(x: number, z: number) {
-    const range = outdoor ? 42 : 10
+  function savePresentState(force = false) {
+    if (currentTimeline !== 'present' || !hasEntered || opening) return
+    const now = performance.now()
+    if (!force && now - lastSavedAt < 500) return
+    const pos = controls.getPosition()
+    const { yaw, pitch } = controls.getAngles()
+    const modes = controls.getMovementModes()
+    const openDoors = doors.filter(d => d.isOpen).map(d => d.id)
+    const epochMs = worldClock.epochMs
+    const sig = `${pos.x.toFixed(2)},${pos.y.toFixed(2)},${pos.z.toFixed(2)},${yaw.toFixed(2)},${pitch.toFixed(2)},${modes.seated ? 1 : 0},${modes.fly ? 1 : 0},${modes.boost ? 1 : 0},${openDoors.join('|')},${savedLamp ? 1 : 0},${Math.floor(epochMs / 60000)}`
+    if (!force && sig === lastSavedSig) return
+    lastSavedAt = now
+    lastSavedSig = sig
+    const payload: PresentSavedState = {
+      x: +pos.x.toFixed(4),
+      y: +pos.y.toFixed(4),
+      z: +pos.z.toFixed(4),
+      yaw: +yaw.toFixed(4),
+      pitch: +pitch.toFixed(4),
+      seated: modes.seated,
+      fly: modes.fly,
+      boost: modes.boost,
+      doors: openDoors,
+      lamp: savedLamp,
+      epochMs,
+    }
+    try {
+      localStorage.setItem(PRESENT_STORAGE_KEY, JSON.stringify(payload))
+    } catch {
+      /* Storage may be restricted in private browsing */
+    }
+  }
+
+  function frameShadow(x: number, z: number, y = 1.5) {
+    const highAerial = y > 16
+    const range = highAerial ? 92 : outdoor ? 42 : 10
     Object.assign(sun.shadow.camera, {
       left: -range, right: range, top: range, bottom: -range,
-      near: 1, far: outdoor ? 195 : 60,
+      near: 1, far: highAerial ? 260 : outdoor ? 195 : 60,
     })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.normalBias = outdoor ? .042 : .008
-    sun.shadow.bias = outdoor ? -.00024 : -.000065
+    sun.shadow.normalBias = highAerial ? .075 : outdoor ? .042 : .008
+    sun.shadow.bias = highAerial ? -.00035 : outdoor ? -.00024 : -.000065
     sun.target.position.set(outdoor ? x : 0, 1, outdoor ? z : 0)
-    sun.position.copy(lightState.sunDir).multiplyScalar(outdoor ? 92 : 29).add(sun.target.position)
+    sun.position.copy(lightState.sunDir).multiplyScalar(highAerial ? 128 : outdoor ? 92 : 29).add(sun.target.position)
     renderer.shadowMap.needsUpdate = true
   }
 
@@ -366,6 +464,10 @@ async function create(): Promise<School> {
     if (forceShadow) renderer.shadowMap.needsUpdate = true
   }
 
+  function applyTargetPose(target: OpeningTarget) {
+    controls.setPose(target.x, target.z, target.yaw, target.pitch, Boolean(target.seated), target.y, Boolean(target.fly))
+  }
+
   function stopOpening() {
     if (!opening) return
     opening = undefined
@@ -375,8 +477,9 @@ async function create(): Promise<School> {
   }
   function takeOver(focus = false) {
     if (!opening) return
+    const target = opening.trajectory.target
     stopOpening()
-    seatPlayer()
+    applyTargetPose(target)
     document.body.classList.add('ready')
     hint.classList.add('visible')
     if (focus) canvas.focus({ preventScroll: true })
@@ -384,17 +487,23 @@ async function create(): Promise<School> {
   skip.onclick = () => takeOver(true)
   const toggleOpeningSound = () => {
     if (audio.isPlaying) {
-      const muted = audio.toggleMute()
-      mute.textContent = muted ? '静音' : '声音'
-      mute.setAttribute('aria-pressed', String(muted))
-    } else audio.start()
+      controls.toggleMute()
+    } else {
+      audio.start()
+    }
   }
   sound.onclick = toggleOpeningSound
   canvas.addEventListener('pointerup', () => { if (opening?.playing) audio.start() }, { signal })
   motion.addEventListener('change', () => { if (motion.matches && opening?.playing) takeOver() }, { signal })
-  document.addEventListener('visibilitychange', () => { if (document.hidden && opening?.playing) takeOver() }, { signal })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (opening?.playing) takeOver()
+      savePresentState(true)
+    }
+  }, { signal })
+  window.addEventListener('pagehide', () => savePresentState(true), { signal })
   window.addEventListener('keydown', event => {
-    if (!opening?.playing || event.repeat || !['Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyM'].includes(event.code)) return
+    if (!opening?.playing || event.repeat || !['Escape', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyM'].includes(event.code)) return
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.code === 'KeyM') toggleOpeningSound()
@@ -450,8 +559,9 @@ async function create(): Promise<School> {
     elapsed += dt
     worldClock.advance(dt)
 
-    const wake = current.behavior === 'wake'
-    if (current.behavior === 'outage' && !cut && age > 1.4) power(true)
+    const isPastMoment = currentTimeline === 'moment'
+    const wake = isPastMoment && current.behavior === 'wake'
+    if (isPastMoment && current.behavior === 'outage' && !cut && age > 1.4) power(true)
     if (waking && age < 2.3) {
       const { x, z } = controls.getPosition()
       const pitch = T.MathUtils.lerp(-1.15, -.08, T.MathUtils.smootherstep(age, .28, 2.3))
@@ -483,29 +593,32 @@ async function create(): Promise<School> {
       sash.position.z = sashTravel * windowOpening(opening.time)
       const soundLabel = audio.isPlaying && !audio.isMuted ? '静音' : '开启声音'
       if (sound.textContent !== soundLabel) sound.textContent = soundLabel
-      if (opening.time >= openingDuration) takeOver()
+      if (opening.time >= opening.trajectory.duration) takeOver()
     }
     let open = 0
     for (const door of doors) {
       if (door.update(opening ? cameraStep : dt) > .02) renderer.shadowMap.needsUpdate = true
       open = Math.max(open, door.angle / door.maxAngle)
     }
-    if (opening) frameOpening(camera, opening.time)
-    else controls.update(dt, elapsed)
+    if (opening) frameOpening(camera, opening.time, opening.trajectory)
+    else {
+      controls.update(dt, elapsed)
+      savePresentState(false)
+    }
 
-    const { x, z } = camera.position
-    const outside = Math.abs(x) > 8.5 || Math.abs(z) > 9.5
+    const { x, y, z } = camera.position
+    const outside = Math.abs(x) > 8.5 || Math.abs(z) > 9.5 || y > 4.2
     if (outdoor !== outside || (outside && Math.hypot(x - sun.target.position.x, z - sun.target.position.z) > 10)) {
       outdoor = outside
-      frameShadow(x, z)
+      frameShadow(x, z, y)
     }
     applyWorldLighting(false)
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
     campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength, camera.position)
 
-    interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 20 && Math.abs(z) < 15
-    lake.visible = Math.hypot(x + 34, z + 100) < 185 && (z < -20 || x < -9 || (!!opening && x > 14))
+    interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 26 && Math.abs(z) < 20 && y < 18
+    lake.visible = Math.hypot(x + 34, z + 100) < 260 && (z < -20 || x < -9 || y > 10 || !!opening)
     if (elapsed - lastShadow > (outdoor ? .36 : .22)) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
@@ -531,31 +644,105 @@ async function create(): Promise<School> {
 
   return {
     enter(item, options) {
+      if (currentTimeline === 'present' && hasEntered && !opening) {
+        savePresentState(true)
+      }
       cancelAnimationFrame(queuedPaint)
       if (firstFrame) gl.deleteSync(firstFrame)
       firstFrame = null
       stopOpening()
       hideHint()
       current = item
+      currentTimeline = options?.timeline ?? 'present'
+      hasEntered = true
       painted = options?.painted
       age = 0
       line.textContent = ''
-      savedLamp = false
-      waking = item.behavior === 'wake' && item.entry === 'desk'
-      worldClock.setMinutes(initialMinutesForMoment(item.id, item.behavior))
-      if (options?.opening) {
-        seatPlayer()
-        if (!motion.matches) {
-          opening = { time: 0, playing: false }
-          frameOpening(camera, 0)
+
+      let target: OpeningTarget
+      if (currentTimeline === 'present') {
+        const saved = loadPresentState()
+        for (const door of doors) {
+          door.isOpen = saved ? saved.doors.includes(door.id) : false
+          door.update(3)
         }
-      } else if (item.entry === 'desk') controls.setPose(seat.seatEyeX, seat.seatEyeZ, seat.initialYaw, waking ? -1.15 : seat.initialPitch, true)
-      else if (item.entry === 'door') placeAtDoor()
-      else controls.setPose(rear.x, rear.z, rear.yaw, rear.pitch)
+        savedLamp = saved?.lamp ?? false
+        waking = false
+        worldClock.setEpochMs(saved ? saved.epochMs : todayEpochMs(14 * 60))
+        controls.setBoostMode(saved?.boost ?? false)
+        if (saved) {
+          target = {
+            x: saved.x,
+            y: saved.y,
+            z: saved.z,
+            yaw: saved.yaw,
+            pitch: saved.pitch,
+            fov: saved.seated ? seat.fov : saved.fly || siteLevel(saved.x, saved.z) < -0.1 ? 68 : rear.fov,
+            seated: saved.seated,
+            fly: saved.fly,
+          }
+        } else {
+          target = defaultOpeningTarget()
+        }
+      } else {
+        // Past Moment: completely immutable preset — never mutates present save or carries over previous changes!
+        for (const door of doors) {
+          door.isOpen = false
+          door.update(3)
+        }
+        savedLamp = false
+        controls.setFlyMode(false)
+        controls.setBoostMode(false)
+        waking = item.behavior === 'wake' && item.entry === 'desk'
+        const dtPreset = initialDateTimeForMoment(item.id, item.behavior)
+        worldClock.setEpochMs(dtPreset.epochMs)
+        if (item.entry === 'desk') {
+          target = {
+            x: seat.seatEyeX,
+            y: seat.seatEyeY,
+            z: seat.seatEyeZ,
+            yaw: seat.initialYaw,
+            pitch: waking ? -1.15 : openingSeatPitch,
+            fov: seat.fov,
+            seated: true,
+            fly: false,
+          }
+        } else if (item.entry === 'door') {
+          target = {
+            x: 2.45,
+            y: seat.standEyeY,
+            z: 3.45,
+            yaw: -Math.PI / 2,
+            pitch: -0.22,
+            fov: rear.fov,
+            seated: false,
+            fly: false,
+          }
+        } else {
+          target = {
+            x: rear.x,
+            y: seat.standEyeY,
+            z: rear.z,
+            yaw: rear.yaw,
+            pitch: rear.pitch,
+            fov: rear.fov,
+            seated: false,
+            fly: false,
+          }
+        }
+      }
+
+      applyTargetPose(target)
+      if (options?.opening && !motion.matches) {
+        const trajectory = createOpeningTrajectory(target)
+        opening = { time: 0, playing: false, trajectory }
+        frameOpening(camera, 0, trajectory)
+      }
       document.body.classList.toggle('ready', !opening)
-      outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5
-      frameShadow(camera.position.x, camera.position.z)
+      outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5 || camera.position.y > 4.2
+      frameShadow(camera.position.x, camera.position.z, camera.position.y)
       power(false)
+      if (currentTimeline === 'present') light(savedLamp)
       if (!started) {
         started = true
         resize()
@@ -564,7 +751,7 @@ async function create(): Promise<School> {
         })
       }
       pending?.abort()
-      if (remoteEnabled() && item.id === 'lights-out' && !special) {
+      if (currentTimeline === 'moment' && remoteEnabled() && item.id === 'lights-out' && !special) {
         const request = pending = new AbortController()
         void probes(blackout, true, request.signal).then(texture => {
           if (request.signal.aborted) return texture.dispose()
@@ -582,43 +769,18 @@ async function create(): Promise<School> {
       opening.playing = true
       previous = 0
     },
-    snapshot() {
-      const { x, z } = controls.getPosition()
-      const { yaw, pitch } = controls.getAngles()
-      const open = doors.filter(door => door.isOpen)
-      return {
-        pose: [x, z, yaw, pitch, controls.isSeated()],
-        doors: open.map(door => door.id),
-        lamp: savedLamp,
-        time: worldClock.minutes,
-      }
-    },
-    restore(state) {
-      waking = false
-      for (const door of doors) {
-        door.isOpen = state.doors.includes(door.id)
-        door.update(3)
-      }
-      if (typeof state.time === 'number' && Number.isFinite(state.time)) {
-        worldClock.setMinutes(state.time)
-      }
-      controls.setPose(...state.pose)
-      outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5
-      frameShadow(camera.position.x, camera.position.z)
-      if (current.behavior === 'outage') power(true)
-      else applyWorldLighting(true)
-      light(state.lamp)
-    },
     getWorldTime() {
       return worldClock.snapshot()
     },
     setWorldTime(minutes: number) {
       worldClock.setMinutes(minutes)
       applyWorldLighting(true)
+      savePresentState(true)
     },
     cycleWorldTime() {
       worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
       applyWorldLighting(true)
+      savePresentState(true)
       return worldClock.snapshot()
     },
     teleportTo(landmarkId: string) {
@@ -631,11 +793,12 @@ async function create(): Promise<School> {
       hideHint()
       waking = false
       const target = resolveLandmarkSpawn(lm)
-      controls.setPose(target.x, target.z, target.yaw, target.pitch, target.seated)
+      controls.setPose(target.x, target.z, target.yaw, target.pitch, target.seated, undefined, false)
       const p = controls.getPosition()
-      outdoor = Math.abs(p.x) > 8.5 || Math.abs(p.z) > 9.5
-      frameShadow(p.x, p.z)
+      outdoor = Math.abs(p.x) > 8.5 || Math.abs(p.z) > 9.5 || p.y > 4.2
+      frameShadow(p.x, p.z, p.y)
       applyWorldLighting(true)
+      savePresentState(true)
       return true
     },
     getPlayerMapPose() {
@@ -649,11 +812,67 @@ async function create(): Promise<School> {
         ready: document.body.classList.contains('ready'),
       }
     },
+    getCameraState() {
+      if (opening) {
+        const [e, v] = worldToPlan(camera.position.x, camera.position.z)
+        const modes = controls.getMovementModes()
+        return {
+          worldPos: {
+            x: +camera.position.x.toFixed(3),
+            y: +camera.position.y.toFixed(3),
+            z: +camera.position.z.toFixed(3),
+          },
+          planPos: { e: +e.toFixed(2), v: +v.toFixed(2) },
+          yaw: +camera.rotation.y.toFixed(4),
+          pitch: +camera.rotation.x.toFixed(4),
+          fov: +camera.fov.toFixed(2),
+          fly: modes.fly,
+          boost: modes.boost,
+          seated: modes.seated,
+        }
+      }
+      return controls.getCameraState()
+    },
+    setFlyMode(on: boolean) {
+      if (opening) takeOver(true)
+      controls.setFlyMode(on)
+      savePresentState(true)
+    },
+    getFlyMode() {
+      return controls.getFlyMode()
+    },
+    setBoostMode(on: boolean) {
+      controls.setBoostMode(on)
+      savePresentState(true)
+    },
+    getBoostMode() {
+      return controls.getBoostMode()
+    },
+    getMovementModes() {
+      return controls.getMovementModes()
+    },
+    onMovementModeChange(cb) {
+      return controls.onMovementModeChange(cb)
+    },
+    sitDown() {
+      if (opening) takeOver(true)
+      controls.sitDown()
+      savePresentState(true)
+    },
+    standUp() {
+      if (opening) takeOver(true)
+      controls.standUp()
+      savePresentState(true)
+    },
+    toggleMute() {
+      return controls.toggleMute()
+    },
     setPaused(paused: boolean) {
       controls.setPaused(paused)
     },
     dispose() {
       if (!window.school) return
+      savePresentState(true)
       window.school = undefined
       lifetime.abort()
       pending?.abort()

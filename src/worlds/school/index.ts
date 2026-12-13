@@ -1,5 +1,6 @@
-import type { Host, LoadProgress, Moment, Stage } from '../../platform/world'
+import type { Host, LoadProgress, Moment, MovementModes, Stage, TimelineMode } from '../../platform/world'
 import { createCampusMapUI, type CampusMapController } from '../../classroom/campusMap'
+import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
 import type { WorldTimeSnapshot } from '../../classroom/worldTime'
 
@@ -11,15 +12,26 @@ export interface SchoolPose {
 }
 
 export interface School extends Stage {
-  enter(moment: Moment, options?: { opening: boolean, painted(): void }): void
+  enter(
+    moment: Moment,
+    options?: { timeline?: TimelineMode; opening?: boolean; painted?: () => void },
+  ): void
   playOpening(context?: AudioContext): void
-  snapshot(): { pose: [number, number, number, number, boolean], doors: string[], lamp: boolean, time?: number }
-  restore(state: ReturnType<School['snapshot']>): void
   getWorldTime(): WorldTimeSnapshot
   setWorldTime(minutes: number): void
   cycleWorldTime(): WorldTimeSnapshot
   teleportTo(landmarkId: string): boolean
   getPlayerMapPose(): SchoolPose
+  getCameraState(): CameraStateSnapshot
+  setFlyMode(on: boolean): void
+  getFlyMode(): boolean
+  setBoostMode(on: boolean): void
+  getBoostMode(): boolean
+  getMovementModes(): MovementModes
+  onMovementModeChange(cb: (state: MovementModes) => void): () => void
+  sitDown(): void
+  standUp(): void
+  toggleMute(): boolean
   setPaused(paused: boolean): void
 }
 
@@ -29,6 +41,16 @@ export interface SchoolHostHandle {
   cycleWorldTime(): WorldTimeSnapshot | undefined
   teleportTo(landmarkId: string): boolean
   getPlayerMapPose(): SchoolPose | undefined
+  getCameraState(): CameraStateSnapshot | undefined
+  setFlyMode(on: boolean): void
+  getFlyMode(): boolean
+  setBoostMode(on: boolean): void
+  getBoostMode(): boolean
+  getMovementModes(): MovementModes | undefined
+  sitDown(): void
+  standUp(): void
+  toggleMute(): boolean
+  getTimeline(): TimelineMode
   openMap(): void
   closeMap(): void
   isMapOpen(): boolean
@@ -43,29 +65,31 @@ declare global {
   }
 }
 
-type Snapshot = ReturnType<School['snapshot']>
-const memory = new Map<string, Snapshot>()
-function recall(id: string) {
-  if (memory.has(id)) return memory.get(id)
-  try {
-    const data: Snapshot = JSON.parse(sessionStorage.getItem('weg.school.' + id) || 'null')
-    if (Array.isArray(data?.pose) && data.pose.length === 5 && data.pose.slice(0, 4).every(Number.isFinite)
-        && typeof data.pose[4] === 'boolean' && Array.isArray(data.doors) && typeof data.lamp === 'boolean') return data
-  } catch { /* Optional tab-local resume */ }
-}
-
 export function mount(host: Host): Stage {
   const preloaded = host.root.querySelector<HTMLIFrameElement>('iframe[data-preload]')
   const frame = preloaded ?? document.createElement('iframe')
   frame.title = '青阳中学 · 602'
   if (!preloaded) frame.src = '/school/'
   frame.removeAttribute('data-preload')
-  let current: Moment
+  let current: Moment | undefined
+  let currentTimeline: TimelineMode = 'present'
   let school: School | undefined
-  let drawn: Moment | undefined
-  let opening = host.opening
+  let initialPageEntry = host.opening || new URLSearchParams(location.search).get('opening') !== '0'
   let listening = false
   let hudRaf = 0
+  let unsubSchoolModes: (() => void) | undefined
+  const modeListeners = new Set<(state: MovementModes) => void>()
+
+  const notifyModeListeners = (state: MovementModes) => {
+    host.hud.setMovementModes?.(state)
+    for (const cb of modeListeners) {
+      try {
+        cb(state)
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
 
   const refocus = () => {
     if (school && !host.root.inert && !document.querySelector('dialog[open]') && !mapUI.isModalOpen()) {
@@ -92,13 +116,18 @@ export function mount(host: Host): Stage {
     },
   })
   host.hud.setHasMinimap(false)
+  host.hud.setControlsReady?.(false)
 
   const handleCycleClock = () => {
     if (!school) return
     const snap = school.cycleWorldTime()
-    host.hud.setClock(snap.formatted, snap.phase, handleCycleClock)
+    host.hud.setClock(snap.formatted, snap.phase, handleCycleClock, {
+      date: snap.date,
+      shortDate: snap.shortDate,
+      timeline: currentTimeline,
+    })
     mapUI.updateClockText(snap.formatted, snap.phase)
-    host.notice(`校园时间 · ${snap.formatted}（${snap.phase}）`)
+    host.notice(`校园时间 · ${snap.date} ${snap.formatted}（${snap.phase}）`)
     refocus()
   }
 
@@ -106,12 +135,43 @@ export function mount(host: Host): Stage {
     hudRaf = requestAnimationFrame(syncHud)
     if (!school) return
     const time = school.getWorldTime()
-    host.hud.setClock(time.formatted, time.phase, handleCycleClock)
+    host.hud.setClock(time.formatted, time.phase, handleCycleClock, {
+      date: time.date,
+      shortDate: time.shortDate,
+      timeline: currentTimeline,
+    })
     mapUI.updateClockText(time.formatted, time.phase)
     const pose = school.getPlayerMapPose()
     host.hud.setHasMinimap(pose.ready)
+    host.hud.setControlsReady?.(pose.ready)
     mapUI.setVisible(pose.ready)
     mapUI.updatePlayer(pose.e, pose.v, pose.heading)
+  }
+
+  const setFlyMode = (on: boolean) => {
+    school?.setFlyMode(on)
+    refocus()
+  }
+  const getFlyMode = () => school?.getFlyMode() ?? false
+  const setBoostMode = (on: boolean) => {
+    school?.setBoostMode(on)
+    refocus()
+  }
+  const getBoostMode = () => school?.getBoostMode() ?? false
+  const getMovementModes = (): MovementModes =>
+    school?.getMovementModes() ?? { fly: false, boost: false, seated: true, muted: false }
+  const sitDown = () => {
+    school?.sitDown()
+    refocus()
+  }
+  const standUp = () => {
+    school?.standUp()
+    refocus()
+  }
+  const toggleMute = () => {
+    const muted = school ? school.toggleMute() : false
+    refocus()
+    return muted
   }
 
   window.__school = {
@@ -120,39 +180,44 @@ export function mount(host: Host): Stage {
     cycleWorldTime: () => school?.cycleWorldTime(),
     teleportTo: id => (school ? school.teleportTo(id) : false),
     getPlayerMapPose: () => school?.getPlayerMapPose(),
+    getCameraState: () => school?.getCameraState(),
+    setFlyMode,
+    getFlyMode,
+    setBoostMode,
+    getBoostMode,
+    getMovementModes: () => school?.getMovementModes(),
+    sitDown,
+    standUp,
+    toggleMute,
+    getTimeline: () => currentTimeline,
     openMap: () => mapUI.openModal(),
     closeMap: () => mapUI.closeModal(),
     isMapOpen: () => mapUI.isModalOpen(),
     landmarks: CAMPUS_LANDMARKS,
   }
 
-  function save() {
-    if (!school || drawn !== current) return
-    const state = school.snapshot()
-    memory.set(current.id, state)
-    try { sessionStorage.setItem('weg.school.' + current.id, JSON.stringify(state)) } catch { /* In memory only */ }
-  }
   function apply() {
-    if (!school) return
+    if (!school || !current) return
     const item = current
-    const state = recall(item.id)
-    const introduce = opening && item.id === 'after-pe' && !state
-    opening = false
-    drawn = undefined
+    const timeline = currentTimeline
+    const disableOpening = new URLSearchParams(location.search).get('opening') === '0'
+    const introduce = initialPageEntry && !disableOpening
+    initialPageEntry = false
     school.enter(item, {
+      timeline,
       opening: introduce,
       painted() {
         if (host.signal.aborted) return
-        drawn = item
         host.ready(() => {
           if (introduce) school?.playOpening(host.takeOpeningAudio())
           refocus()
         })
       },
     })
-    if (state) school.restore(state)
+    notifyModeListeners(getMovementModes())
     refocus()
   }
+
   function listen() {
     const { signal } = host
     const view = frame.contentWindow
@@ -167,6 +232,9 @@ export function mount(host: Host): Stage {
         if (signal.aborted || school) return
         school = view.school
         if (school) {
+          unsubSchoolModes?.()
+          unsubSchoolModes = school.onMovementModeChange(notifyModeListeners)
+          notifyModeListeners(school.getMovementModes())
           if (!hudRaf) hudRaf = requestAnimationFrame(syncHud)
           if (current) apply()
         } else fail()
@@ -183,29 +251,48 @@ export function mount(host: Host): Stage {
   frame.onload = listen
   // Return WASD and E to the scene after using the platform HUD.
   window.addEventListener('click', event => {
-    if ((event.target as Element).closest('nav, dialog')) refocus()
+    if ((event.target as Element).closest('nav, dialog, #hud-toolbar, #world-clock')) refocus()
   }, { signal: host.signal })
   document.querySelector('dialog')?.addEventListener('close', refocus, { signal: host.signal })
   if (preloaded) listen()
   else host.root.append(frame)
+
   return {
-    enter(item) {
-      if (current === item) return
+    enter(item, options) {
+      const nextTimeline: TimelineMode = options?.timeline ?? 'present'
+      if (current === item && currentTimeline === nextTimeline) return
       mapUI.closeModal()
-      save()
-      if (current) opening = false
+      if (current) initialPageEntry = false
       current = item
+      currentTimeline = nextTimeline
       apply()
     },
+    setFlyMode,
+    getFlyMode,
+    setBoostMode,
+    getBoostMode,
+    getMovementModes,
+    onMovementModeChange(cb) {
+      modeListeners.add(cb)
+      return () => {
+        modeListeners.delete(cb)
+      }
+    },
+    sitDown,
+    standUp,
+    toggleMute,
     dispose() {
       cancelAnimationFrame(hudRaf)
       hudRaf = 0
+      unsubSchoolModes?.()
+      unsubSchoolModes = undefined
+      modeListeners.clear()
       mapUI.dispose()
       host.hud.setHasMinimap(false)
+      host.hud.setControlsReady?.(false)
       host.hud.clearClock()
       host.hud.setMapModalOpen(false)
       if (window.__school) window.__school = undefined
-      save()
       frame.onload = null
       school?.dispose()
       frame.remove()
