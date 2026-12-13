@@ -1,5 +1,7 @@
 export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
+export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm'
+export type RarePhenomenonId = 'none' | 'dramatic-sunset' | 'clear-milkyway'
 
 export interface MomentSpaceBounds {
   min: [number, number, number]
@@ -15,6 +17,8 @@ export interface Moment {
   entry: string
   behavior: string
   date?: string
+  weather?: WeatherId
+  rarePhenomenon?: RarePhenomenonId
   spaceBounds?: MomentSpaceBounds
   timeWindowMinutes?: number
   spawnLandmarkId?: string

@@ -1,6 +1,276 @@
 import * as T from 'three';
+import type { RarePhenomenonId, WeatherId } from '../platform/world';
 import { seededRandom } from './parts';
 import { grade, northern, parapet, wall, wingEast, wingWest } from './site';
+
+export type { WeatherId, RarePhenomenonId };
+
+export interface WeatherSetOptions {
+  rare?: RarePhenomenonId;
+  immediate?: boolean;
+}
+
+export interface WeatherSnapshot {
+  id: WeatherId;
+  label: string;
+  rare: RarePhenomenonId;
+  cloudCover: number;
+  overcast: number;
+  rainStrength: number;
+  stormWeight: number;
+  wetness: number;
+  sunAttenuation: number;
+  fogBoost: number;
+  windScale: number;
+  lightningEnabled: boolean;
+  rareSunset: number;
+  rareMilkyWay: number;
+  creamyWeight: number;
+}
+
+interface WeatherPreset {
+  label: string;
+  cloudCover: number;
+  overcast: number;
+  rainStrength: number;
+  stormWeight: number;
+  wetness: number;
+  sunAttenuation: number;
+  fogBoost: number;
+  windScale: number;
+  lightningEnabled: boolean;
+}
+
+const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
+  sunny: {
+    label: '晴朗',
+    cloudCover: 0.11,
+    overcast: 0.0,
+    rainStrength: 0.0,
+    stormWeight: 0.0,
+    wetness: 0.0,
+    sunAttenuation: 1.0,
+    fogBoost: 0.0,
+    windScale: 1.0,
+    lightningEnabled: false,
+  },
+  'partly-cloudy': {
+    label: '晴间多云',
+    cloudCover: 0.34,
+    overcast: 0.08,
+    rainStrength: 0.0,
+    stormWeight: 0.0,
+    wetness: 0.0,
+    sunAttenuation: 0.90,
+    fogBoost: 0.0003,
+    windScale: 1.15,
+    lightningEnabled: false,
+  },
+  overcast: {
+    label: '阴天',
+    cloudCover: 0.84,
+    overcast: 0.92,
+    rainStrength: 0.0,
+    stormWeight: 0.0,
+    wetness: 0.0,
+    sunAttenuation: 0.24,
+    fogBoost: 0.0022,
+    windScale: 1.25,
+    lightningEnabled: false,
+  },
+  rain: {
+    label: '小雨',
+    cloudCover: 0.88,
+    overcast: 0.86,
+    rainStrength: 0.36,
+    stormWeight: 0.28,
+    wetness: 0.62,
+    sunAttenuation: 0.16,
+    fogBoost: 0.0042,
+    windScale: 1.75,
+    lightningEnabled: false,
+  },
+  storm: {
+    label: '暴雨',
+    cloudCover: 0.96,
+    overcast: 1.0,
+    rainStrength: 1.0,
+    stormWeight: 1.0,
+    wetness: 0.95,
+    sunAttenuation: 0.08,
+    fogBoost: 0.0076,
+    windScale: 3.3,
+    lightningEnabled: true,
+  },
+};
+
+const WEATHER_ORDER: readonly WeatherId[] = ['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm'];
+
+// Natural present-world probability distribution: strongly skewed toward bright, dry, pleasant weather
+// (even at night — never hardcoding rain at night!).
+const PRESENT_WEIGHTS: readonly [WeatherId, number][] = [
+  ['sunny', 0.45],
+  ['partly-cloudy', 0.30],
+  ['overcast', 0.12],
+  ['rain', 0.08],
+  ['storm', 0.05],
+];
+
+function rollNaturalWeather(rand: () => number): { id: WeatherId; rare: RarePhenomenonId } {
+  const r = rand();
+  let acc = 0;
+  let id: WeatherId = 'sunny';
+  for (const [candidate, weight] of PRESENT_WEIGHTS) {
+    acc += weight;
+    if (r <= acc) {
+      id = candidate;
+      break;
+    }
+  }
+  const rare = rollRarePhenomenon(id, rand);
+  return { id, rare };
+}
+
+function rollRarePhenomenon(id: WeatherId, rand: () => number): RarePhenomenonId {
+  // Rare phenomena (burning creamy sunset / vivid Milky Way) can only emerge on dry clear/partly-cloudy skies (~6% chance)
+  if (id !== 'sunny' && id !== 'partly-cloudy') return 'none';
+  const p = rand();
+  if (p < 0.032) return 'dramatic-sunset';
+  if (p < 0.064) return 'clear-milkyway';
+  return 'none';
+}
+
+function stepMarkovWeather(current: WeatherId, rand: () => number): WeatherId {
+  const idx = WEATHER_ORDER.indexOf(current);
+  const roll = rand();
+  // Gently drift toward sunny/partly-cloudy more often than deep storm
+  if (roll < 0.48 && idx > 0) return WEATHER_ORDER[idx - 1];
+  if (roll > 0.72 && idx < WEATHER_ORDER.length - 1) return WEATHER_ORDER[idx + 1];
+  return current;
+}
+
+/**
+ * Decoupled Time × Weather × Sky state machine.
+ * Present World rolls a realistic natural weather distribution (45% sunny, 30% partly-cloudy,
+ * 12% overcast, 8% rain, 5% storm) and evolves gently every 15–30 real minutes;
+ * Moments explicitly specify their weather (e.g. noon-field -> sunny, lights-out -> storm).
+ */
+export class WeatherEngine {
+  private presentId: WeatherId;
+  private presentRare: RarePhenomenonId;
+  private activeId: WeatherId;
+  private activeRare: RarePhenomenonId;
+  private mode: 'present' | 'moment' = 'present';
+  private nextShiftAt: number;
+  private readonly rand: () => number;
+
+  private cur: WeatherSnapshot;
+
+  constructor(seed?: number) {
+    // Seed from current real 20-minute window so refreshes feel consistent yet naturally varied across sessions
+    const bucket = seed ?? ((Math.floor(Date.now() / (20 * 60_000)) * 2654435761) >>> 0);
+    this.rand = seededRandom(bucket || 20261214);
+    const initial = rollNaturalWeather(this.rand);
+    this.presentId = initial.id;
+    this.presentRare = initial.rare;
+    this.activeId = initial.id;
+    this.activeRare = initial.rare;
+    this.nextShiftAt = 900 + this.rand() * 900; // 15–30 real minutes
+    this.cur = this.buildTargetSnapshot(this.activeId, this.activeRare);
+  }
+
+  private buildTargetSnapshot(id: WeatherId, rare: RarePhenomenonId): WeatherSnapshot {
+    const p = WEATHER_PRESETS[id];
+    const allowRare = id === 'sunny' || id === 'partly-cloudy';
+    const effRare: RarePhenomenonId = allowRare ? rare : 'none';
+    const rareSunset = effRare === 'dramatic-sunset' ? 1 : 0;
+    const rareMilkyWay = effRare === 'clear-milkyway' ? 1 : 0;
+    const creamyWeight = effRare !== 'none' ? 1 : 0;
+    return {
+      id,
+      label: p.label,
+      rare: effRare,
+      cloudCover: p.cloudCover,
+      overcast: p.overcast,
+      rainStrength: p.rainStrength,
+      stormWeight: p.stormWeight,
+      wetness: p.wetness,
+      sunAttenuation: p.sunAttenuation,
+      fogBoost: p.fogBoost,
+      windScale: p.windScale,
+      lightningEnabled: p.lightningEnabled,
+      rareSunset,
+      rareMilkyWay,
+      creamyWeight,
+    };
+  }
+
+  setMode(mode: 'present' | 'moment', weatherId?: WeatherId, rare: RarePhenomenonId = 'none', immediate = true): void {
+    this.mode = mode;
+    if (mode === 'present') {
+      if (weatherId) {
+        this.presentId = weatherId;
+        this.presentRare = rare;
+      }
+      this.activeId = this.presentId;
+      this.activeRare = this.presentRare;
+    } else {
+      this.activeId = weatherId ?? 'partly-cloudy';
+      this.activeRare = rare;
+    }
+    if (immediate) {
+      this.cur = this.buildTargetSnapshot(this.activeId, this.activeRare);
+    }
+  }
+
+  setWeather(id: WeatherId, options?: WeatherSetOptions): WeatherSnapshot {
+    if (!Object.hasOwn(WEATHER_PRESETS, id)) return this.snapshot();
+    const rare = options?.rare ?? 'none';
+    this.activeId = id;
+    this.activeRare = id === 'sunny' || id === 'partly-cloudy' ? rare : 'none';
+    if (this.mode === 'present') {
+      this.presentId = this.activeId;
+      this.presentRare = this.activeRare;
+    }
+    if (options?.immediate !== false) {
+      this.cur = this.buildTargetSnapshot(this.activeId, this.activeRare);
+    }
+    return this.snapshot();
+  }
+
+  update(dt: number, elapsed: number): WeatherSnapshot {
+    if (this.mode === 'present' && elapsed >= this.nextShiftAt) {
+      this.presentId = stepMarkovWeather(this.presentId, this.rand);
+      this.presentRare = rollRarePhenomenon(this.presentId, this.rand);
+      this.activeId = this.presentId;
+      this.activeRare = this.presentRare;
+      this.nextShiftAt = elapsed + 900 + this.rand() * 900;
+    }
+
+    const target = this.buildTargetSnapshot(this.activeId, this.activeRare);
+    const k = Math.min(1, Math.max(0, dt) * 1.45);
+    this.cur.id = target.id;
+    this.cur.label = target.label;
+    this.cur.rare = target.rare;
+    this.cur.lightningEnabled = target.lightningEnabled;
+    this.cur.cloudCover = T.MathUtils.lerp(this.cur.cloudCover, target.cloudCover, k);
+    this.cur.overcast = T.MathUtils.lerp(this.cur.overcast, target.overcast, k);
+    this.cur.rainStrength = T.MathUtils.lerp(this.cur.rainStrength, target.rainStrength, k);
+    this.cur.stormWeight = T.MathUtils.lerp(this.cur.stormWeight, target.stormWeight, k);
+    this.cur.wetness = T.MathUtils.lerp(this.cur.wetness, target.wetness, k);
+    this.cur.sunAttenuation = T.MathUtils.lerp(this.cur.sunAttenuation, target.sunAttenuation, k);
+    this.cur.fogBoost = T.MathUtils.lerp(this.cur.fogBoost, target.fogBoost, k);
+    this.cur.windScale = T.MathUtils.lerp(this.cur.windScale, target.windScale, k);
+    this.cur.rareSunset = T.MathUtils.lerp(this.cur.rareSunset, target.rareSunset, k);
+    this.cur.rareMilkyWay = T.MathUtils.lerp(this.cur.rareMilkyWay, target.rareMilkyWay, k);
+    this.cur.creamyWeight = T.MathUtils.lerp(this.cur.creamyWeight, target.creamyWeight, k);
+    return this.cur;
+  }
+
+  snapshot(): WeatherSnapshot {
+    return { ...this.cur };
+  }
+}
 
 export interface StormWeatherSystem {
   group: T.Group;
@@ -243,6 +513,10 @@ export function createStormWeather(scene: T.Scene): StormWeatherSystem {
       const active = rainStrength > 0.02;
       group.visible = active;
       if (!active) return;
+
+      // Scale active raindrop & splash instance counts smoothly so light drizzle feels gentle while storm pours!
+      rainGeo.instanceCount = Math.max(2400, Math.round(18000 * Math.min(1, 0.22 + 0.78 * rainStrength)));
+      splashGeo.instanceCount = Math.max(400, Math.round(2200 * Math.min(1, 0.25 + 0.75 * rainStrength)));
 
       uniforms.uTime.value = time;
       uniforms.uRain.value = rainStrength;

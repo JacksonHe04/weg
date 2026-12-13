@@ -1,5 +1,8 @@
 import { worlds } from '../worlds'
-import type { Moment, MomentSpaceBounds } from '../platform/world'
+import type { Moment, MomentSpaceBounds, RarePhenomenonId, WeatherId } from '../platform/world'
+
+const VALID_WEATHERS = new Set<WeatherId>(['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm'])
+const VALID_RARE = new Set<RarePhenomenonId>(['none', 'dramatic-sunset', 'clear-milkyway'])
 
 const ROOM_602_BOUNDS: MomentSpaceBounds = {
   min: [-3.95, -0.35, -4.95],
@@ -22,6 +25,7 @@ const originals: Moment[] = [
     entry: 'desk',
     behavior: 'wake',
     date: '2022.06.04',
+    weather: 'partly-cloudy',
     spaceBounds: ROOM_602_BOUNDS,
     timeWindowMinutes: 45,
   },
@@ -33,6 +37,7 @@ const originals: Moment[] = [
     entry: 'field',
     behavior: 'breeze',
     date: '2022.06.05',
+    weather: 'sunny',
     spawnLandmarkId: 'athletics-field',
     spaceBounds: ATHLETICS_FIELD_BOUNDS,
     timeWindowMinutes: 45,
@@ -45,6 +50,7 @@ const originals: Moment[] = [
     entry: 'desk',
     behavior: 'outage',
     date: '2022.05.28',
+    weather: 'storm',
     spaceBounds: ROOM_602_BOUNDS,
     timeWindowMinutes: 45,
   },
@@ -69,8 +75,20 @@ function parseBounds(value: unknown): MomentSpaceBounds | undefined {
 
 function parse(value: unknown): Moment | undefined {
   if (!value || typeof value !== 'object') return
-  const { id, world, title, creator, entry, behavior, date, spaceBounds, timeWindowMinutes, spawnLandmarkId } =
-    value as Moment
+  const {
+    id,
+    world,
+    title,
+    creator,
+    entry,
+    behavior,
+    date,
+    weather,
+    rarePhenomenon,
+    spaceBounds,
+    timeWindowMinutes,
+    spawnLandmarkId,
+  } = value as Moment
   const spec = worlds.find(w => w.id === world)
   if (!spec || typeof id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(id) || catalog.has(id)) return
   if (typeof title !== 'string' || !title.trim() || title.length > 36 ||
@@ -78,6 +96,11 @@ function parse(value: unknown): Moment | undefined {
       typeof entry !== 'string' || !Object.hasOwn(spec.entries, entry) ||
       typeof behavior !== 'string' || !Object.hasOwn(spec.behaviors, behavior)) return
   const validDate = typeof date === 'string' && /^\d{4}\.\d{2}\.\d{2}$/.test(date) ? date : undefined
+  const validWeather = typeof weather === 'string' && VALID_WEATHERS.has(weather as WeatherId) ? (weather as WeatherId) : undefined
+  const validRare =
+    typeof rarePhenomenon === 'string' && VALID_RARE.has(rarePhenomenon as RarePhenomenonId)
+      ? (rarePhenomenon as RarePhenomenonId)
+      : undefined
   const validBounds = parseBounds(spaceBounds) ?? (entry === 'field' ? ATHLETICS_FIELD_BOUNDS : ROOM_602_BOUNDS)
   const validWindow = typeof timeWindowMinutes === 'number' && Number.isFinite(timeWindowMinutes) && timeWindowMinutes > 0
     ? timeWindowMinutes
@@ -93,6 +116,8 @@ function parse(value: unknown): Moment | undefined {
     entry,
     behavior,
     ...(validDate ? { date: validDate } : {}),
+    ...(validWeather ? { weather: validWeather } : {}),
+    ...(validRare ? { rarePhenomenon: validRare } : {}),
     spaceBounds: validBounds,
     timeWindowMinutes: validWindow,
     ...(validLandmark ? { spawnLandmarkId: validLandmark } : {}),
