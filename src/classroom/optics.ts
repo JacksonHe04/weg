@@ -1,0 +1,434 @@
+import * as T from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { DAYTIME_PRESET, ROOM } from './constants';
+import { seededRandom } from './parts';
+
+const FULLSCREEN_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const RECONSTRUCT_GLSL = /* glsl */ `
+  varying vec2 vUv;
+  uniform highp sampler2D uDepthTex;
+  uniform mat4 uInvProj;
+  uniform mat4 uCamWorld;
+  uniform vec3 uSunDir;
+
+  float hash12(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+  }
+
+  vec3 viewPoint(vec2 uv) {
+    float z = textureLod(uDepthTex, uv, 0.0).r;
+    z = z * 2.0 - 1.0;
+    vec4 h = uInvProj * vec4(uv * 2.0 - 1.0, z, 1.0);
+    return h.xyz / h.w;
+  }
+`;
+
+const CONTACT_AO_GLSL = /* glsl */ `
+  uniform vec2 uPx;
+
+  float horizonAO(vec2 uv, vec3 p) {
+    float distZ = -p.z;
+    if (distZ > 18.0 || distZ < 0.08) return 1.0;
+    vec3 a = viewPoint(uv + vec2(uPx.x, 0.0)) - p;
+    vec3 b = p - viewPoint(uv - vec2(uPx.x, 0.0));
+    vec3 c = viewPoint(uv + vec2(0.0, uPx.y)) - p;
+    vec3 d = p - viewPoint(uv - vec2(0.0, uPx.y));
+    vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));
+
+    float ang = 6.2831853 * hash12(gl_FragCoord.xy);
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float occ = 0.0;
+    float r = min(84.0, 0.34 / (distZ * uPx.y));
+    mat2 turn = mat2(-0.73737, 0.67549, -0.67549, -0.73737);
+
+    for (int j = 0; j < 14; j++) {
+      float t = (float(j) + 0.5) / 14.0;
+      vec2 tap = uv + round(dir * (1.4 + r * t * t)) * uPx;
+      if (tap.x <= 0.001 || tap.x >= 0.999 || tap.y <= 0.001 || tap.y >= 0.999) {
+        dir = turn * dir;
+        continue;
+      }
+      vec3 v = viewPoint(tap) - p;
+      float len = length(v);
+      float h = max(0.0, dot(n, v) / max(len, 0.0001) - 0.085);
+      occ += h * max(0.0, 1.0 - len * len * 3.8);
+      dir = turn * dir;
+    }
+    return clamp(1.0 - occ * 0.145, 0.36, 1.0);
+  }
+`;
+
+const SHAFTS_FRAG = /* glsl */ `
+  ${RECONSTRUCT_GLSL}
+  uniform highp sampler2DShadow uShadowTex;
+  uniform mat4 uWorldToSun;
+  uniform float uShaftStrength;
+
+  void main() {
+    vec3 viewPos = viewPoint(vUv);
+    vec3 rayW = mat3(uCamWorld) * viewPos;
+    float maxDist = min(13.5, length(rayW));
+    vec3 dirW = normalize(rayW);
+    vec3 camPos = uCamWorld[3].xyz;
+
+    vec3 stepW = dirW * (maxDist / 28.0);
+    float jitter = hash12(gl_FragCoord.xy);
+    vec3 sampleW = camPos + stepW * jitter;
+
+    float lit = 0.0;
+    for (int i = 0; i < 28; i++) {
+      // Confine dust-shaft scattering predominantly to the classroom interior volume
+      float inRoom =
+        step(${(-ROOM.halfW - 0.1).toFixed(2)}, sampleW.x) *
+        step(sampleW.x, ${(ROOM.halfW + 0.15).toFixed(2)}) *
+        step(${(-ROOM.halfL - 0.1).toFixed(2)}, sampleW.z) *
+        step(sampleW.z, ${(ROOM.halfL + 0.1).toFixed(2)}) *
+        step(0.05, sampleW.y) *
+        step(sampleW.y, ${(ROOM.height - 0.05).toFixed(2)});
+      if (inRoom > 0.5) {
+        vec4 sCoord = uWorldToSun * vec4(sampleW, 1.0);
+        vec3 suv = sCoord.xyz / sCoord.w;
+        if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0 && suv.z > 0.0 && suv.z < 1.0) {
+          lit += textureLod(uShadowTex, suv, 0.0);
+        }
+      }
+      sampleW += stepW;
+    }
+
+    float mu = max(0.0, dot(dirW, uSunDir));
+    float mie = 0.45 + 1.25 / (0.13 + (1.0 - mu) * (1.0 - mu) * 4.5);
+    float density = (lit / 28.0) * maxDist * 0.0115 * mie * uShaftStrength;
+    vec3 beamCol = vec3(1.0, 0.89, 0.68) * min(density, 0.48);
+    gl_FragColor = vec4(beamCol, 1.0);
+  }
+`;
+
+const DOWNSAMPLE_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  uniform vec2 uTexel;
+  uniform sampler2D uSrc;
+  uniform float uFirst;
+
+  vec3 tap(vec2 offset) {
+    vec3 c = texture2D(uSrc, vUv + offset * uTexel).rgb;
+    if (uFirst > 0.5) {
+      c = max(min(c, vec3(8.0)) - vec3(0.88), vec3(0.0));
+    }
+    return c;
+  }
+
+  void main() {
+    vec3 sum = 4.0 * tap(vec2(0.0));
+    for (int i = 0; i < 4; i++) {
+      vec2 d = vec2(i >= 2 ? -1.0 : 1.0, (i == 0 || i == 2) ? -1.0 : 1.0);
+      sum += 2.0 * tap(d * 0.95) + tap(d * 2.1);
+    }
+    gl_FragColor = vec4(sum / 16.0, 1.0);
+  }
+`;
+
+const FILM_FRAG = /* glsl */ `
+  ${RECONSTRUCT_GLSL}
+  ${CONTACT_AO_GLSL}
+
+  uniform sampler2D uSceneHDR;
+  uniform sampler2D uBeams;
+  uniform sampler2D uBlur0;
+  uniform sampler2D uBlur1;
+  uniform sampler2D uBlur2;
+  uniform sampler2D uBlur3;
+  uniform sampler2D uBlur4;
+  uniform float uTime;
+  uniform float uExposure;
+
+  vec3 filmicShoulder(vec3 x) {
+    x = max(x - vec3(0.003), vec3(0.0));
+    float y = dot(x, vec3(0.24, 0.68, 0.08));
+    x = mix(x, vec3(y), 0.08 * smoothstep(1.1, 4.2, y));
+    vec3 f = (x * (2.48 * x + 0.04)) / (x * (2.43 * x + 0.72) + 0.145);
+    return clamp(f, 0.0, 1.0);
+  }
+
+  void main() {
+    vec2 centered = vUv * 2.0 - 1.0;
+    float r2 = dot(centered, centered);
+    // Very gentle optical CA at screen corners
+    vec2 ca = centered * r2 * 0.00028;
+
+    vec3 col = vec3(
+      texture2D(uSceneHDR, vUv + ca).r,
+      texture2D(uSceneHDR, vUv).g,
+      texture2D(uSceneHDR, vUv - ca).b
+    );
+
+    vec3 vp = viewPoint(vUv);
+    float lumaPre = dot(col, vec3(0.3, 0.6, 0.1));
+    if (lumaPre < 1.8) {
+      float ao = horizonAO(vUv, vp);
+      col *= mix(ao, 1.0, smoothstep(0.55, 1.6, lumaPre));
+    }
+
+    vec3 bloom =
+      0.24 * texture2D(uBlur0, vUv).rgb +
+      0.22 * texture2D(uBlur1, vUv).rgb +
+      0.20 * texture2D(uBlur2, vUv).rgb +
+      0.24 * texture2D(uBlur3, vUv).rgb +
+      0.26 * texture2D(uBlur4, vUv).rgb;
+    vec3 beams = texture2D(uBeams, vUv).rgb;
+
+    col += bloom * 0.095 + beams;
+    // Gentle optical vignette
+    col *= 1.0 - 0.11 * r2;
+
+    vec3 film = filmicShoulder(col * uExposure);
+    float luma = dot(film, vec3(0.23, 0.69, 0.08));
+    // Subtle nostalgic Chinese youth-film split tone: cool-teal shadow air, warm golden afternoon mid/highs
+    film = mix(vec3(luma), film, 0.96);
+    film += vec3(0.001, 0.004, 0.007) * (1.0 - smoothstep(0.0, 0.3, luma));
+    film *= mix(vec3(0.985, 0.995, 1.015), vec3(1.018, 1.004, 0.982), smoothstep(0.18, 0.78, luma));
+
+    gl_FragColor = vec4(max(film, vec3(0.0)), 1.0);
+    #include <colorspace_fragment>
+
+    // Delicate organic 35mm grain
+    float grain = hash12(gl_FragCoord.xy + fract(uTime * 11.0) * 197.0) - 0.5;
+    gl_FragColor.rgb += grain * (0.015 - 0.007 * luma);
+  }
+`;
+
+export interface OpticsPipeline {
+  resize: (cssW: number, cssH: number) => void;
+  render: (time: number) => void;
+  getSceneRenderInfo: () => { calls: number; triangles: number };
+  dispose: () => void;
+}
+
+export function createOpticsPipeline(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  camera: T.PerspectiveCamera,
+  sun: T.DirectionalLight,
+): OpticsPipeline {
+  const hdrTarget = new T.WebGLRenderTarget(1, 1, {
+    depthBuffer: true,
+    samples: 4,
+    format: T.RGBAFormat,
+    type: T.HalfFloatType,
+  });
+  hdrTarget.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
+
+  const makeHalfTarget = () =>
+    new T.WebGLRenderTarget(1, 1, {
+      depthBuffer: false,
+      format: T.RGBAFormat,
+      type: T.HalfFloatType,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+    });
+
+  const beamsTarget = makeHalfTarget();
+  const blurTargets = Array.from({ length: 5 }, () => makeHalfTarget());
+  const px = new T.Vector2(1 / 1280, 1 / 720);
+
+  const commonUniforms = {
+    uDepthTex: { value: hdrTarget.depthTexture },
+    uInvProj: { value: camera.projectionMatrixInverse },
+    uCamWorld: { value: camera.matrixWorld },
+    uSunDir: { value: DAYTIME_PRESET.sunDir.clone() },
+  };
+
+  const makeQuad = (fragmentShader: string, uniforms: Record<string, T.IUniform>) =>
+    new FullScreenQuad(
+      new T.ShaderMaterial({
+        vertexShader: FULLSCREEN_VERT,
+        fragmentShader,
+        uniforms,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+
+  const shadowTexUniform = { value: sun.shadow.map ? sun.shadow.map.depthTexture : null };
+  const worldToSunUniform = { value: sun.shadow.matrix };
+
+  const shaftsQuad = makeQuad(SHAFTS_FRAG, {
+    ...commonUniforms,
+    uShadowTex: shadowTexUniform,
+    uWorldToSun: worldToSunUniform,
+    uShaftStrength: { value: DAYTIME_PRESET.shaftStrength },
+  });
+
+  const downUniforms = {
+    uTexel: { value: new T.Vector2() },
+    uSrc: { value: hdrTarget.texture as T.Texture },
+    uFirst: { value: 1 },
+  };
+  const downQuad = makeQuad(DOWNSAMPLE_FRAG, downUniforms);
+
+  const filmUniforms = {
+    ...commonUniforms,
+    uPx: { value: px },
+    uSceneHDR: { value: hdrTarget.texture },
+    uBeams: { value: beamsTarget.texture },
+    uBlur0: { value: blurTargets[0].texture },
+    uBlur1: { value: blurTargets[1].texture },
+    uBlur2: { value: blurTargets[2].texture },
+    uBlur3: { value: blurTargets[3].texture },
+    uBlur4: { value: blurTargets[4].texture },
+    uTime: { value: 0 },
+    uExposure: { value: DAYTIME_PRESET.exposure },
+  };
+  const filmQuad = makeQuad(FILM_FRAG, filmUniforms);
+
+  let lastSceneCalls = 0;
+  let lastSceneTriangles = 0;
+
+  return {
+    resize(cssW: number, cssH: number) {
+      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(3200000 / Math.max(1, cssW * cssH)));
+      const w = Math.max(2, Math.ceil(cssW * dpr));
+      const h = Math.max(2, Math.ceil(cssH * dpr));
+      renderer.setSize(w, h, false);
+      px.set(1 / w, 1 / h);
+      hdrTarget.setSize(w, h);
+      beamsTarget.setSize(Math.max(2, Math.ceil(w * 0.5)), Math.max(2, Math.ceil(h * 0.5)));
+      blurTargets.forEach((rt, idx) => {
+        rt.setSize(Math.max(1, w >> (idx + 1)), Math.max(1, h >> (idx + 1)));
+      });
+    },
+    render(time: number) {
+      filmUniforms.uTime.value = time;
+
+      // 1. Main HDR scene pass (updates dynamic shadow map for ceiling fans & doors)
+      renderer.setRenderTarget(hdrTarget);
+      renderer.render(scene, camera);
+      lastSceneCalls = renderer.info.render.calls;
+      lastSceneTriangles = renderer.info.render.triangles;
+
+      // Update shadow depth binding (exists right after first shadow pass)
+      if (sun.shadow.map?.depthTexture) {
+        shadowTexUniform.value = sun.shadow.map.depthTexture;
+      }
+
+      // 2. Volumetric sun shafts pass
+      if (shadowTexUniform.value) {
+        renderer.setRenderTarget(beamsTarget);
+        shaftsQuad.render(renderer);
+      }
+
+      // 3. 5-level multi-tap bloom pyramid
+      let src = hdrTarget;
+      for (const rt of blurTargets) {
+        downUniforms.uTexel.value.set(1 / src.width, 1 / src.height);
+        downUniforms.uSrc.value = src.texture;
+        downUniforms.uFirst.value = src === hdrTarget ? 1 : 0;
+        renderer.setRenderTarget(rt);
+        downQuad.render(renderer);
+        src = rt;
+      }
+
+      // 4. Final optical film composite (Contact AO + Bloom + Shafts + Filmic Tone Map + Grain)
+      renderer.setRenderTarget(null);
+      filmQuad.render(renderer);
+    },
+    getSceneRenderInfo() {
+      return { calls: lastSceneCalls, triangles: lastSceneTriangles };
+    },
+    dispose() {
+      hdrTarget.dispose();
+      beamsTarget.dispose();
+      blurTargets.forEach((rt) => rt.dispose());
+      shaftsQuad.dispose();
+      downQuad.dispose();
+      filmQuad.dispose();
+    },
+  };
+}
+
+/**
+ * Floating sunlit chalk/afternoon dust motes inside the classroom.
+ * Samples the live sun shadow map so motes ONLY sparkle inside diagonal window sunbeams.
+ */
+export function createSunlitDust(scene: T.Scene, sun: T.DirectionalLight): (t: number) => void {
+  const rng = seededRandom(433802);
+  const count = 950;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (rng() - 0.5) * (ROOM.width - 0.5);
+    positions[i * 3 + 1] = 0.25 + rng() * (ROOM.height - 0.55);
+    positions[i * 3 + 2] = (rng() - 0.5) * (ROOM.length - 0.6);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+
+  const timeUniform = { value: 0 };
+  const sunDepthUniform = { value: null as T.DepthTexture | null };
+
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: {
+      uTime: timeUniform,
+      uSunDir: { value: DAYTIME_PRESET.sunDir.clone() },
+      uWorldToSun: { value: sun.shadow.matrix },
+      uSunDepth: sunDepthUniform,
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform mat4 uWorldToSun;
+      varying vec3 vShadowUV;
+      varying float vAlpha;
+
+      void main() {
+        float id = float(gl_VertexID);
+        float t = uTime * 0.42 + id * 2.137;
+        vec3 p = position + vec3(
+          0.16 * cos(t * 0.9),
+          0.08 * sin(t * 1.3),
+          0.22 * sin(t * 0.65)
+        );
+        vec3 toP = p - cameraPosition;
+        float dist = length(toP);
+        vec4 sCoord = uWorldToSun * vec4(p, 1.0);
+        vShadowUV = sCoord.xyz / sCoord.w;
+
+        float phase = 0.08 + 0.72 * pow(max(0.0, dot(normalize(toP), uSunDir)), 5.0);
+        vAlpha = phase * (1.0 - smoothstep(2.5, 8.5, dist)) * smoothstep(0.25, 1.0, dist) * (0.65 + 0.35 * sin(t * 4.2));
+        gl_PointSize = clamp(4.2 / max(0.25, dist), 1.4, 5.8);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform highp sampler2DShadow uSunDepth;
+      varying vec3 vShadowUV;
+      varying float vAlpha;
+
+      void main() {
+        if (vShadowUV.x <= 0.0 || vShadowUV.x >= 1.0 || vShadowUV.y <= 0.0 || vShadowUV.y >= 1.0) discard;
+        float glow = 1.0 - smoothstep(0.0, 0.5, length(gl_PointCoord - 0.5));
+        float lit = texture(uSunDepth, vShadowUV);
+        gl_FragColor = vec4(1.0, 0.91, 0.72, glow * vAlpha * lit * 0.65);
+      }
+    `,
+  });
+
+  const points = new T.Points(geo, mat);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  return (t: number) => {
+    timeUniform.value = t;
+    if (sun.shadow.map?.depthTexture && sunDepthUniform.value !== sun.shadow.map.depthTexture) {
+      sunDepthUniform.value = sun.shadow.map.depthTexture;
+    }
+  };
+}
