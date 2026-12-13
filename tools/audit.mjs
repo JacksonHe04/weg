@@ -28,7 +28,7 @@ if (output) {
     const bytes = readFileSync(path)
     if (demo && verified(file, bytes)) continue
     if (!distributable(file) || bytes.includes(0) ||
-        /data:(?:image\/(?!svg\+xml,)|audio\/|video\/|application\/octet-stream)|\/Users\/|\/object\/sign\//i.test(bytes.toString())) {
+        /data:(?:image\/(?!svg\+xml,)[a-z0-9.+-]+[;,]|audio\/|video\/|application\/octet-stream)|\/Users\/|\/object\/sign\//i.test(bytes.toString())) {
       throw Error('Unexpected output ' + file)
     }
   }

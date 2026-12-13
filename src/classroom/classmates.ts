@@ -1,493 +1,577 @@
 import * as T from 'three';
-import { addBall, addRod, batchStaticGroup, makePaint, seededRandom } from './parts';
+import { ROOM } from './constants';
+import { rosterByRole } from './characterRoster';
+import { addBall, addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
 
-type Point = [number, number, number];
-type Section = [y: number, width: number, depth: number, z: number, x?: number];
-type Cloth = T.MeshStandardMaterial;
+export interface SeatAnchor {
+  matrix: T.Matrix4;
+  row: number;
+  col: number;
+}
 
-// Loft horizontal cross sections. Distort the outline slightly at the seams,
-// keeping neighbouring rings aligned so the normals follow the drape.
-function loft(group: T.Group, mat: Cloth, rings: Section[], crease = 0, sides = 16) {
-  const coords: number[] = [];
-  const faces: number[] = [];
-  const colors: number[] = [];
-  const phase = rings[0][3] * 49 + rings[rings.length - 1][0] * 18;
-  rings.forEach(([y, w, d, z, x = 0], i) => {
-    for (let k = 0; k < sides; k++) {
-      const a = (k * Math.PI * 2) / sides;
-      const b = a + 0.16 * Math.sin(3 * a + y * 6 + phase);
-      const ridges = Math.sin(7 * b + y * 6) + 0.68 * Math.sin(11 * b - y * 13 + phase);
-      const tension = Math.sin(y * 68 - 3 * a + Math.sin(5 * a) * 1.5 + phase);
-      const f = crease * (0.74 * ridges + 0.48 * tension);
-      const shade = crease ? 0.86 + 0.11 * ridges + 0.1 * tension : 1;
-      colors.push(shade, shade, shade);
-      coords.push(x + Math.sin(a) * (w + f), y + crease * Math.sin(b * 3 + phase), z + Math.cos(a) * (d + f));
-      if (i) {
-        const p = (i - 1) * sides + k;
-        const q = (i - 1) * sides + ((k + 1) % sides);
-        faces.push(p, q, p + sides, p + sides, q, q + sides);
-      }
+export interface ClassroomPeopleBuild {
+  group: T.Group;
+  teacher: T.Group;
+  update: (t: number, nightWeight: number, outage: boolean) => void;
+  studentDrawCalls: number;
+}
+
+// Realistic Chinese summer high school uniform & casual tops palette (sRGB hex)
+const SHIRT_PALETTE = [
+  0xf2f5f8, // crisp white summer uniform shirt
+  0xeaf1f8, // cool white-blue school polo
+  0xd7e6f5, // classic Qingyang pale sky-blue school uniform
+  0xf5f2e9, // warm off-white cotton tee
+  0xdbe5ef, // mist blue school shirt
+  0xe4ece8, // pale mint-grey uniform tee
+  0xc8d8ea, // soft uniform blue
+  0x30425c, // dark navy polo
+  0x46525e, // charcoal slate tee
+  0x5f746c, // muted sage tee
+];
+
+const PANTS_PALETTE = [
+  0x1f2636, // classic dark navy school uniform trousers
+  0x242a38, // deep ink blue uniform pants
+  0x2b2e35, // charcoal grey slacks
+  0x1c1f26, // near-black athletic trousers
+  0x323b4c, // slate navy school pants
+];
+
+interface MergedSlot {
+  geo: T.BufferGeometry;
+  mat: T.MeshStandardMaterial;
+}
+
+interface AtlasSource {
+  mesh: T.Mesh;
+  mat: T.MeshStandardMaterial;
+  quadrant: [number, number]; // [qx, qy] in [0, 1] grid of size cols x rows
+}
+
+/**
+ * Packs a small set of textured GLB sub-meshes (e.g. Body + Shoes + Eyes + Glasses,
+ * or Hair + Eyebrows) into a single merged BufferGeometry + Canvas2D atlas texture.
+ * Keeps draw calls <= 24 for all 54 realistic GLB students without losing any texture detail.
+ */
+function mergeTexturedParts(
+  parts: AtlasSource[],
+  cols: number,
+  rows: number,
+  atlasSize: number,
+  opts: { roughness: number; alphaTest?: number; doubleSide?: boolean },
+): MergedSlot | null {
+  if (!parts.length) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = atlasSize;
+  canvas.height = atlasSize;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, atlasSize, atlasSize);
+
+  const cellW = atlasSize / cols;
+  const cellH = atlasSize / rows;
+
+  let totalVerts = 0;
+  let totalIdx = 0;
+  for (const p of parts) {
+    const g = p.mesh.geometry;
+    totalVerts += g.attributes.position.count;
+    totalIdx += g.index ? g.index.count : g.attributes.position.count;
+  }
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const colors = new Float32Array(totalVerts * 3);
+  const indices = totalVerts > 65535 ? new Uint32Array(totalIdx) : new Uint16Array(totalIdx);
+
+  const v = new T.Vector3();
+  const n = new T.Vector3();
+  const nm = new T.Matrix3();
+  let vBase = 0;
+  let iOff = 0;
+
+  for (const { mesh, mat, quadrant } of parts) {
+    const [qx, qy] = quadrant;
+    const dx = qx * cellW;
+    const dy = qy * cellH;
+    const img = mat.map?.image as CanvasImageSource | undefined;
+    if (img) {
+      ctx.drawImage(img, dx, dy, cellW, cellH);
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(dx, dy, cellW, cellH);
+    }
+
+    mesh.updateMatrix();
+    const g = mesh.geometry;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    nm.getNormalMatrix(mesh.matrix);
+
+    // GLTF textures have flipY=false (v=0 is top of image), while CanvasTexture defaults to flipY=true (v=1 is top).
+    // Keep flipY=false on our atlas texture so UV v=0 directly maps to canvas y=0!
+    const uScale = 1 / cols;
+    const vScale = 1 / rows;
+    const uOff = qx * uScale;
+    const vOff = qy * vScale;
+    const padU = 1 / atlasSize;
+    const padV = 1 / atlasSize;
+
+    const cr = mat.color.r;
+    const cg = mat.color.g;
+    const cb = mat.color.b;
+
+    for (let i = 0; i < pos.count; i++) {
+      const o3 = (vBase + i) * 3;
+      const o2 = (vBase + i) * 2;
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
+      positions[o3] = v.x;
+      positions[o3 + 1] = v.y;
+      positions[o3 + 2] = v.z;
+
+      n.fromBufferAttribute(norm, i).applyNormalMatrix(nm).normalize();
+      normals[o3] = n.x;
+      normals[o3 + 1] = n.y;
+      normals[o3 + 2] = n.z;
+
+      const rawU = uv ? T.MathUtils.clamp(uv.getX(i), 0, 1) : 0.5;
+      const rawV = uv ? T.MathUtils.clamp(uv.getY(i), 0, 1) : 0.5;
+      uvs[o2] = uOff + padU + rawU * (uScale - padU * 2);
+      uvs[o2 + 1] = vOff + padV + rawV * (vScale - padV * 2);
+
+      colors[o3] = cr;
+      colors[o3 + 1] = cg;
+      colors[o3 + 2] = cb;
+    }
+
+    const len = g.index ? g.index.count : pos.count;
+    for (let i = 0; i < len; i += 3) {
+      indices[iOff++] = vBase + (g.index ? g.index.getX(i) : i);
+      indices[iOff++] = vBase + (g.index ? g.index.getX(i + 1) : i + 1);
+      indices[iOff++] = vBase + (g.index ? g.index.getX(i + 2) : i + 2);
+    }
+    vBase += pos.count;
+  }
+
+  const atlas = new T.CanvasTexture(canvas);
+  atlas.colorSpace = T.SRGBColorSpace;
+  atlas.flipY = false;
+  atlas.anisotropy = 4;
+  atlas.needsUpdate = true;
+
+  const mergedGeo = new T.BufferGeometry();
+  mergedGeo.setIndex(new T.BufferAttribute(indices, 1));
+  mergedGeo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  mergedGeo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  mergedGeo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  mergedGeo.setAttribute('color', new T.BufferAttribute(colors, 3));
+
+  const mat = new T.MeshStandardMaterial({
+    map: atlas,
+    vertexColors: true,
+    roughness: opts.roughness,
+    metalness: 0.0,
+    side: opts.doubleSide ? T.DoubleSide : T.FrontSide,
+    alphaTest: opts.alphaTest ?? 0,
+    transparent: false,
+  });
+
+  return { geo: mergedGeo, mat };
+}
+
+interface PreparedPrototype {
+  id: string;
+  bodySlot: MergedSlot | null;
+  hairSlot: MergedSlot | null;
+  shirtSlot: MergedSlot | null;
+  pantsSlot: MergedSlot | null;
+}
+
+function prepareStudentPrototype(id: string, scene: T.Group): PreparedPrototype {
+  const byName = new Map<string, T.Mesh>();
+  scene.updateMatrixWorld(true);
+  scene.traverse((obj) => {
+    if (obj instanceof T.Mesh && obj.name) {
+      byName.set(obj.name, obj);
     }
   });
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(coords, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  g.setIndex(faces);
-  g.computeVertexNormals();
-  const mesh = new T.Mesh(g, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
 
-// Cross sections run from the proximal joint to the distal one.
-function limb(g: T.Group, mat: Cloth, start: Point, end: Point, r0: number, r1: number, folds = 0) {
-  const v = new T.Vector3(...end).sub(new T.Vector3(...start));
-  const length = v.length();
-  const mesh = loft(
-    g,
-    mat,
-    [
-      [-0.013, 0.006, 0.006, 0],
-      [0, r0, r0, 0],
-      [length * 0.33, r0 * 1.04, r0, 0],
-      [length * 0.78, r1 * 1.08, r1 * 1.08, 0],
-      [length, r1, r1, 0],
-      [length + 0.008, 0.003, 0.003, 0],
-    ],
-    folds,
-    r0 < 0.015 ? 5 : 9,
-  );
-  mesh.position.set(...start);
-  mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), v.normalize());
-}
+  const getMat = (m: T.Mesh): T.MeshStandardMaterial =>
+    (Array.isArray(m.material) ? m.material[0] : m.material) as T.MeshStandardMaterial;
 
-// Hair sections grow from an irregular hairline behind each ear towards a
-// swept crown. Short tapered locks use the same surface as the underlying cap.
-function haircut(head: T.Group, hair: Cloth, style: number, rand: () => number) {
-  const long = style >= 3,
-    swept = rand() > 0.5 ? 1 : -1;
-  const volume = 0.003 + rand() * 0.01 + (style === 2 ? 0.013 : 0);
-  const point = (a: number, t: number, lift = 0): Point => {
-    const side = Math.sin(a),
-      back = Math.cos(a);
-    const brow = T.MathUtils.smoothstep(-back, 0.12, 0.9);
-    const bottom =
-      (long ? -0.023 : 0.003) +
-      0.037 * Math.pow(side, 4) +
-      brow * (long ? 0.135 : 0.091) +
-      0.005 * Math.sin(7 * a) +
-      0.003 * Math.sin(19 * a);
-    const theta = Math.asin(T.MathUtils.clamp((bottom - 0.075) / 0.116, -0.94, 0.88));
-    const p = T.MathUtils.lerp(theta, Math.PI / 2, t);
-    const angle = a + swept * t * (0.38 + 0.26 * brow);
-    const bulge = volume * (0.52 + 0.48 * Math.sin(p)) + 0.002 * Math.cos(14 * a + 3 * t) + lift;
-    const r = Math.cos(p);
-    return [
-      Math.sin(angle) * (0.09 + bulge) * r + swept * t * t * 0.014,
-      0.075 + Math.sin(p) * (0.116 + bulge),
-      Math.cos(angle) * (0.108 + bulge) * r - 0.006 + t * t * 0.014 + 0.014 * back * (1 - t),
-    ];
-  };
-  const positions: number[] = [],
-    colors: number[] = [],
-    indices: number[] = [];
-  const vertex = (a: number, t: number, lift: number, v: number) => {
-    positions.push(...point(a, t, lift));
-    colors.push(v, v, v);
-  };
-  const quad = (u: number, v: number, w: number, x: number) => indices.push(u, v, w, w, v, x);
-  const cols = 29;
-  for (let j = 0; j <= 9; j++)
-    for (let i = 0; i < cols; i++) {
-      const a = (Math.PI * 2 * i) / cols;
-      vertex(a, j / 9, 0, 0.57 + rand() * 0.36 + j * 0.036);
-      const k = j * cols + i,
-        n = j * cols + ((i + 1) % cols);
-      if (j) quad(k - cols, n - cols, k, n);
-    }
-  for (let i = 0; i < 74; i++) {
-    const a = i * 2.39996;
-    const width = 0.016 + rand() * 0.082;
-    const start = i < 43 ? -rand() * (long ? 0.09 : 0.064) : rand() * 0.73;
-    const length = 0.16 + rand() * 0.27;
-    const k = positions.length / 3;
-    const light = 0.7 + rand() * 1.31;
-    for (let j = 0; j <= 3; j++) {
-      const t = start + (length * j) / 3;
-      const d = a + swept * (j - 1) * 0.033;
-      const l = [0.001, 0.005, 0.004, -0.001][j] * (style === 2 ? 1.52 : 1);
-      for (const s of [-1, 1])
-        vertex(d + s * width * (j === 0 ? 0.028 : 0.55), Math.min(0.999, t), l, light * (s < 0 ? 0.65 : 1));
-      if (j) quad(k + j * 2 - 2, k + j * 2 - 1, k + j * 2, k + j * 2 + 1);
-    }
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const cap = new T.Mesh(geo, hair);
-  cap.castShadow = cap.receiveShadow = true;
-  head.add(cap);
-  if (style === 3 || style === 4) {
-    const high = style === 3 ? 0.055 : 0;
-    const swing = (rand() - 0.5) * 0.133;
-    loft(
-      head,
-      hair,
-      [
-        [-0.201 + 2 * high, 0.009, 0.008, 0.171, swing],
-        [-0.166 + 2 * high, 0.029, 0.023, 0.167, swing * 0.9],
-        [-0.114 + 2 * high, 0.039, 0.03, 0.162, swing * 0.5],
-        [-0.059 + high, 0.042, 0.038, 0.153, swing * 0.18],
-        [0.016 + high, 0.034, 0.036, 0.145],
-        [0.054 + high, 0.022, 0.025, 0.116],
-        [0.067 + high, 0.019, 0.016, 0.101],
-      ],
-      0.0036,
-      22,
-    );
-    addBall(head, makePaint(0x373039), 0, 0.048 + high, 0.122, 0.029, 0.023, 0.02);
-  } else if (style === 5) {
-    loft(
-      head,
-      hair,
-      [
-        [-0.134, 0.081, 0.034, 0.056],
-        [-0.107, 0.111, 0.063, 0.048],
-        [-0.032, 0.107, 0.068, 0.046],
-        [0.051, 0.095, 0.082, 0.037],
-        [0.124, 0.076, 0.061, 0.02],
-      ],
-      0.005,
-      27,
-    );
-  }
-}
-function portrait(skin: Cloth, hair: Cloth, style: number, glasses: boolean, rand: () => number) {
-  const head = new T.Group();
-  const face = loft(
-    head,
-    skin,
-    [
-      [-0.038, 0.017, 0.023, -0.065],
-      [-0.034, 0.035, 0.041, -0.054],
-      [-0.026, 0.049, 0.052, -0.044],
-      [-0.015, 0.059, 0.065, -0.035],
-      [0.008, 0.066, 0.078, -0.024],
-      [0.021, 0.071, 0.085, -0.016],
-      [0.036, 0.077, 0.088, -0.013],
-      [0.056, 0.077, 0.09, -0.009],
-      [0.07, 0.078, 0.094, -0.009],
-      [0.095, 0.08, 0.092, -0.009],
-      [0.132, 0.073, 0.083, -0.002],
-      [0.17, 0.046, 0.051, 0],
-    ],
-    0,
-    32,
-  );
-  // Sculpt eye sockets, nose bridge and philtrum into the cheek surface.
-  const { position, color } = face.geometry.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i),
-      x = Math.abs(position.getX(i)),
-      z = position.getZ(i);
-    if (z > -0.03) continue;
-    const bell = (dx: number, dy: number, w: number, h: number) => Math.exp(-((dx / w) ** 2 + (dy / h) ** 2));
-    const eye = bell(x - 0.032, y - 0.054, 0.023, 0.014);
-    const nose = bell(x, y - 0.032, 0.012, 0.022);
-    position.setZ(i, z + eye * 0.006 - 0.022 * nose - 0.004 * bell(x, y - 0.005, 0.027, 0.012));
-    const light = 1 - 0.34 * eye - 0.11 * nose - 0.24 * bell(x, y + 0.044, 0.1, 0.02);
-    color.setXYZ(i, light, light - 0.057, light - 0.051);
-  }
-  face.geometry.computeVertexNormals();
-  const ink = makePaint(0x2d2224, 0.87),
-    lip = makePaint(0x915344, 0.89);
-  for (const s of [-1, 1]) {
-    addBall(head, skin, s * 0.076, 0.043, -0.001, 0.012, 0.026, 0.015);
-    addBall(head, lip, s * 0.085, 0.046, -0.001, 0.003, 0.016, 0.008);
-    addBall(head, skin, s * 0.087, 0.04, -0.005, 0.003, 0.008, 0.006);
-    const sclera = addBall(head, makePaint(0xc6a997, 0.36, 0), s * 0.032, 0.054, -0.087, 0.012, 0.0032, 0.003);
-    sclera.rotation.y = -s * 0.46;
-    const eye = addBall(head, ink, s * 0.032, 0.054, -0.09, 0.0038, 0.0032, 0.002);
-    addRod(head, lip, s * 0.019, 0.057, -0.095, s * 0.044, 0.057, -0.081, 0.0011, 4);
-    eye.rotation.y = -s * 0.46;
-    addRod(head, ink, s * 0.017, 0.069, -0.102, s * 0.04, 0.073, -0.091, 0.0028, 5);
-    addRod(head, ink, s * 0.04, 0.073, -0.091, s * 0.055, 0.068, -0.076, 0.0019, 5);
-    if (glasses) {
-      addRod(head, ink, s * 0.078, 0.061, 0.012, s * 0.066, 0.066, -0.111, 0.0019, 5);
-      for (let k = 0; k < 12; k++) {
-        const p = (a: number): Point => [
-          s * (0.035 + 0.029 * Math.cos(a)),
-          0.055 + 0.019 * Math.sin(a),
-          -0.112 + 0.006 * Math.cos(a),
-        ];
-        addRod(head, ink, ...p((k * Math.PI) / 6), ...p(((k + 1) * Math.PI) / 6), 0.00145, 4);
-      }
-    }
-  }
-  if (glasses) addRod(head, ink, -0.01, 0.059, -0.117, 0.01, 0.059, -0.117, 0.0016, 5);
-  addRod(head, lip, -0.016, 0.003, -0.103, 0, 0.002, -0.106, 0.0016, 6);
-  addRod(head, lip, 0.016, 0.003, -0.103, 0, 0.002, -0.106, 0.0016, 6);
-  haircut(head, hair, style, rand);
-  head.scale.set(0.955 + rand() * 0.12, 0.96 + rand() * 0.08, 0.96 + rand() * 0.1);
-  return batchStaticGroup(head);
-}
-
-const tops = [0xe6e5df, 0xf3efe6, 0xece9e3, 0xd5dbe2, 0x242431, 0x25242a, 0x8cbdc7, 0x537864, 0xd6b4b3, 0x315477];
-const trousers = [0x23242a, 0x232838, 0x3e4147, 0x1b1b20, 0x565664];
-type Motion = (t: number) => void;
-
-export function seatClassmate(chair: T.Group, dynamic: T.Group, motions: Motion[], row: number, col: number) {
-  const rand = seededRandom(63012 + row * 7229 + col * 131);
-  const pick = (colors: number[]) => colors[Math.floor(rand() * colors.length)];
-  const skin = makePaint(pick([0xdda484, 0xcb9473, 0xe3b294, 0xb67c5f]), 0.83, 0);
-  const hair = makePaint(pick([0x292225, 0x201d23, 0x352a28, 0x201c20]), 0.76, 0.01);
-  const pants = makePaint(pick(trousers), 0.94, 0);
-  const jacket = row === 6 ? col === 5 : rand() < 0.09;
-  const backRow = [0xf5f2ea, 0xedebe6, 0x51765b, 0x24232a, 0x588d8b, 0x1e1d24, 0x28282b, 0xe1dfda];
-  const color =
-    row === 6
-      ? backRow[col]
-      : row === 5 && col === 4
-        ? 0x68a9a1
-        : row === 5 && col === 3
-          ? 0xe9d8b8
-          : row < 4 && rand() < 0.8
-            ? tops[col % 4]
-            : pick(tops);
-  const shirt = makePaint(jacket ? 0x35353e : color, 0.91, 0);
-  const trim = makePaint(jacket ? 0xeae6de : pick([0x375181, 0x314267, 0xc9ceda]), 0.85, 0);
-  const style = row === 6 ? [4, 2, 1, 2, 1, 0, 1, 5][col] : Math.floor(rand() * 6);
-  const bent = (row === 6 && (col === 5 || col === 6)) || (row < 6 && rand() < 0.16);
-  const tilt = rand() * 0.126 - 0.063;
-  const lean = bent ? 0.255 + rand() * 0.062 : 0.072 + rand() * 0.091;
-  const shoulder = 0.981 + rand() * 0.109 - (bent ? 0.081 : 0);
-  const w = 0.94 + rand() * 0.22;
-  const torso = new T.Group();
-  chair.add(torso);
-  torso.rotation.y = (col - 3.5) * 0.057 + (rand() - 0.5) * 0.35;
-
-  // A few school bags tucked under the chair on the aisle side.
-  if ((row * 5 + col) % 4 === 3 || (col === 5 && row === 6)) {
-    const bag = new T.Group();
-    bag.position.set(col % 2 === 0 ? -0.225 : 0.225, 0, 0.03);
-    bag.rotation.z = col % 2 === 0 ? -0.065 : 0.065;
-    const fabric = makePaint(col % 3 ? 0x22212d : 0x323947, 0.92);
-    loft(
-      bag,
-      fabric,
-      [
-        [0.002, 0.062, 0.129, 0],
-        [0.061, 0.076, 0.139, 0],
-        [0.28, 0.064, 0.127, 0],
-        [0.345, 0.053, 0.093, 0],
-        [0.36, 0.006, 0.008, 0],
-      ],
-      0.004,
-      12,
-    );
-    addBall(bag, fabric, 0, 0.143, 0.107, 0.062, 0.104, 0.057);
-    addRod(bag, trim, -0.038, 0.18, 0.151, 0.038, 0.18, 0.151, 0.003);
-    addRod(bag, fabric, 0, 0.34, -0.04, 0, 0.395, 0, 0.009);
-    addRod(bag, fabric, 0, 0.395, 0, 0, 0.34, 0.04, 0.009);
-    chair.add(bag);
-  }
-
-  const shoe = makePaint(rand() < 0.5 ? 0xe7e3d8 : 0x2a2c32, 0.7);
-  for (const s of [-1, 1]) {
-    const hip: Point = [s * 0.082, 0.505, 0.01];
-    const knee: Point = [s * (0.097 + rand() * 0.042), 0.488, -0.34];
-    const ankle: Point = [knee[0] + rand() * 0.05 - 0.025, 0.103, -0.22 - rand() * 0.17];
-    limb(chair, pants, hip, knee, 0.079, 0.064, 0.005);
-    limb(chair, pants, knee, ankle, 0.067, 0.044, 0.004);
-    addBall(chair, pants, ...knee, 0.065, 0.066, 0.06);
-    addBall(chair, shoe, ankle[0], 0.063, ankle[2] - 0.038, 0.054, 0.055, 0.118);
-    addBall(chair, makePaint(0xb9b9b7), ankle[0], 0.025, ankle[2] - 0.039, 0.055, 0.024, 0.119);
-  }
-  const shoulderZ = 0.01 - lean;
-  const pattern: Section[] = [
-    [0.462, 0.139 * w, 0.099, 0.017],
-    [0.512, 0.176 * w, 0.126, 0.013],
-    [0.537, 0.179 * w, 0.124, 0.009],
-    [0.556, 0.162 * w, 0.116, 0.006],
-    [0.583, 0.174 * w, 0.121, 0.004],
-    [0.61, 0.16 * w, 0.107, 0.001],
-    [0.638, 0.166 * w, 0.118, -0.003],
-    [0.677, 0.162 * w, 0.117, -lean * 0.105, tilt * 0.23],
-    [0.724, 0.165 * w, 0.123, -lean * 0.25, tilt * 0.46],
-    [shoulder - 0.125, 0.179 * w, 0.127, shoulderZ + 0.056, tilt * 0.89],
-    [shoulder - 0.079, 0.19 * w, 0.126, shoulderZ + 0.024, tilt],
-    [shoulder - 0.043, 0.196 * w, 0.117, shoulderZ + 0.009, tilt],
-    [shoulder - 0.017, 0.188 * w, 0.103, shoulderZ, tilt],
-    [shoulder + 0.004, 0.15 * w, 0.088, shoulderZ - 0.004, tilt],
-    [shoulder + 0.027, 0.091, 0.072, shoulderZ - 0.014, tilt],
-    [shoulder + 0.034, 0.056, 0.054, shoulderZ - 0.022, tilt],
+  // 1. Opaque non-recolored details: Body + Shoes + Eyes + Glasses -> 2x2 atlas (1 draw call)
+  const opaqueParts: AtlasSource[] = [];
+  const slots: [string, [number, number]][] = [
+    ['Body', [0, 0]],
+    ['Shoes', [1, 0]],
+    ['Eyes', [0, 1]],
+    ['Glasses', [1, 1]],
   ];
-  const plain = makePaint(0xeeeae2, 0.86);
-  const stitch = makePaint(jacket ? 0x626774 : color, 0.93);
-  const top = loft(torso, shirt, pattern, 0.0062, 36);
-  const { position, color: dye } = top.geometry.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i),
-      x = position.getX(i);
-    const hem = T.MathUtils.smoothstep(y, 0.46, 0.78);
-    const high = T.MathUtils.smoothstep(y, shoulder - 0.08, shoulder + 0.034);
-    const occlusion = (0.51 + 0.49 * hem) * (1 - 0.38 * high);
-    const band = shoulder - y + (x - tilt) * 0.16;
-    const contrast = jacket && ((band > 0.115 && band < 0.205) || (x - tilt > 0.058 && band > 0.15 && band < 0.31));
-    const value = occlusion * dye.getX(i);
-    for (let k = 0; k < 3; k++) {
-      const channel = ['r', 'g', 'b'][k] as 'r' | 'g' | 'b';
-      dye.setComponent(i, k, value * (contrast ? plain.color[channel] / shirt.color[channel] : 1));
-    }
-    position.setY(i, y + (x - tilt) * tilt * 1.6 * hem);
+  for (const [name, q] of slots) {
+    const mesh = byName.get(name);
+    if (mesh) opaqueParts.push({ mesh, mat: getMat(mesh), quadrant: q });
   }
-  top.geometry.computeVertexNormals();
-  if (row === 6 && col === 3) {
-    // A screen-printed line drawing following the actual folds of the shirt.
-    const surface = (column: number, ring: number): Point => {
-      const i = ring * 36 + ((36 + column) % 36);
-      return [position.getX(i), position.getY(i), position.getZ(i) + 0.0023];
+  const bodySlot = mergeTexturedParts(opaqueParts, 2, 2, 1024, { roughness: 0.66, doubleSide: true });
+
+  // 2. Cutout hair & eyebrows -> 2x1 atlas with soft non-plastic roughness >= 0.74 (1 draw call)
+  const hairParts: AtlasSource[] = [];
+  const hairMesh = byName.get('Hair');
+  const browMesh = byName.get('Eyebrows');
+  if (hairMesh) hairParts.push({ mesh: hairMesh, mat: getMat(hairMesh), quadrant: [0, 0] });
+  if (browMesh) hairParts.push({ mesh: browMesh, mat: getMat(browMesh), quadrant: [1, 0] });
+  const hairSlot = mergeTexturedParts(hairParts, 2, 1, 512, {
+    roughness: 0.76,
+    alphaTest: 0.42,
+    doubleSide: true,
+  });
+
+  // 3. Shirt -> independent InstancedMesh with white base so instanceColor tints cleanly (1 draw call)
+  let shirtSlot: MergedSlot | null = null;
+  const shirtMesh = byName.get('Shirt');
+  if (shirtMesh) {
+    const geo = shirtMesh.geometry.clone();
+    // Gently pull low shirt hem inward/upward to eliminate any chair-back/seat clipping
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (y < 0.56) {
+        const k = T.MathUtils.smoothstep(0.56 - y, 0, 0.14);
+        pos.setY(i, y + k * 0.012);
+        if (z > 0.08) pos.setZ(i, z - k * 0.012);
+      }
+    }
+    pos.needsUpdate = true;
+    const srcMat = getMat(shirtMesh);
+    const mat = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      map: srcMat.map ?? null,
+      roughness: 0.88,
+      metalness: 0.0,
+      side: T.DoubleSide,
+    });
+    shirtSlot = { geo, mat };
+  }
+
+  // 4. Pants -> independent InstancedMesh tinted via instanceColor (1 draw call)
+  let pantsSlot: MergedSlot | null = null;
+  const pantsMesh = byName.get('Pants');
+  if (pantsMesh) {
+    const geo = pantsMesh.geometry.clone();
+    const srcMat = getMat(pantsMesh);
+    const mat = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      map: srcMat.map ?? null,
+      roughness: 0.9,
+      metalness: 0.0,
+      side: T.DoubleSide,
+    });
+    pantsSlot = { geo, mat };
+  }
+
+  return { id, bodySlot, hairSlot, shirtSlot, pantsSlot };
+}
+
+/**
+ * Builds an adult Chinese high school teacher standing at the widened silver-iron lectern.
+ * Uses a loaded teacher GLB if present in characters-v2, otherwise builds a clean realistic
+ * articulated figure with subtle lecturing gestures.
+ */
+function buildPodiumTeacher(prototypes: Map<string, T.Group>): {
+  group: T.Group;
+  animate: (t: number) => void;
+} {
+  const root = new T.Group();
+  root.name = 'classroom-teacher';
+  // Stand on the 0.16m podium just behind/right-center of the widened 2.16m silver-iron lectern, facing +Z (students)
+  const frontZ = -ROOM.halfL;
+  root.position.set(-0.08, 0.16, frontZ + 0.34);
+
+  const teacherRoster = rosterByRole('teacher');
+  const loadedTeacher = teacherRoster.map((e) => prototypes.get(e.id)).find(Boolean);
+  if (loadedTeacher) {
+    const model = loadedTeacher.clone(true);
+    model.traverse((obj) => {
+      if (obj instanceof T.Mesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const mat = obj.material as T.MeshStandardMaterial;
+        if (mat && /hair|eyebrow/i.test(obj.name)) {
+          mat.alphaTest = 0.42;
+          mat.transparent = false;
+          mat.roughness = Math.max(mat.roughness, 0.72);
+          mat.side = T.DoubleSide;
+        }
+      }
+    });
+    root.add(model);
+    return {
+      group: root,
+      animate(t: number) {
+        model.rotation.y = Math.sin(t * 0.42) * 0.09;
+      },
     };
-    const ink = makePaint(0xcac9c4, 0.93);
-    for (let i = -4; i <= 4; i++)
-      for (let j = 5; j <= 11; j++) {
-        if (i < 4) addRod(torso, ink, ...surface(i, j), ...surface(i + 1, j), 0.00084, 4);
-        if (j < 11) addRod(torso, ink, ...surface(i, j), ...surface(i, j + 1), 0.00084, 4);
-      }
   }
-  const collar = rand() < 0.48 ? trim : stitch;
-  loft(
-    torso,
-    collar,
-    [
-      [shoulder + 0.019, 0.105, 0.081, shoulderZ - 0.011, tilt],
-      [shoulder + 0.031, 0.088, 0.076, shoulderZ - 0.014, tilt],
-      [shoulder + 0.041, 0.074, 0.065, shoulderZ - 0.019, tilt],
-      [shoulder + 0.042, 0.059, 0.052, shoulderZ - 0.021, tilt],
-    ],
-    0.001,
-    24,
-  );
-  const neck: Point = [tilt, shoulder + (bent ? 0.056 : 0.078), shoulderZ - 0.052];
-  loft(torso, skin, [
-    [shoulder - 0.018, 0.069, 0.063, shoulderZ - 0.027, tilt],
-    [shoulder + 0.04, 0.061, 0.054, shoulderZ - 0.032, tilt],
-    [shoulder + 0.072, 0.054, 0.051, shoulderZ - 0.048, tilt],
-    [shoulder + 0.102, 0.057, 0.055, shoulderZ - 0.057, tilt],
-  ]);
-  if (jacket) {
-    loft(
-      torso,
-      shirt,
-      [
-        [shoulder - 0.152, 0.041, 0.016, shoulderZ + 0.175, tilt - 0.034],
-        [shoulder - 0.122, 0.106, 0.041, shoulderZ + 0.145, tilt - 0.026],
-        [shoulder - 0.085, 0.137, 0.058, shoulderZ + 0.113, tilt - 0.008],
-        [shoulder - 0.05, 0.138, 0.063, shoulderZ + 0.098, tilt],
-        [shoulder - 0.01, 0.132, 0.052, shoulderZ + 0.082, tilt],
-        [shoulder + 0.021, 0.109, 0.057, shoulderZ + 0.038, tilt],
-        [shoulder + 0.049, 0.072, 0.039, shoulderZ + 0.017, tilt],
-      ],
-      0.009,
-      26,
-    );
-  }
-  // Fit the sleeve above the deltoid, easing out towards a folded hem.
-  // No exposed ball joint between the shirt yoke and the upper arm.
+
+  // Clean articulated standing high-school math teacher (1.72m tall, collared light-blue shirt, dark slacks, glasses)
+  const skinMat = makePaint(0xdca989, 0.68, 0.0);
+  const hairMat = makePaint(0x1f1d22, 0.78, 0.02);
+  const shirtMat = makePaint(0xcad9e8, 0.86, 0.0);
+  const collarMat = makePaint(0xedf2f7, 0.84, 0.0);
+  const pantsMat = makePaint(0x252831, 0.9, 0.0);
+  const beltMat = makePaint(0x2a1f1a, 0.52, 0.12);
+  const shoeMat = makePaint(0x1e1d20, 0.48, 0.08);
+  const glassesMat = makePaint(0x24262b, 0.35, 0.65);
+  const chalkMat = makePaint(0xf4f2ea, 0.92, 0.0);
+
+  // Legs & shoes (grounded at y = 0 in podium local space)
   for (const s of [-1, 1]) {
-    const joint: Point = [tilt + s * 0.154 * w, shoulder - 0.038 + s * 0.15 * tilt * 1.6, shoulderZ];
-    const elbow: Point = [s * (0.187 + rand() * 0.043), 0.794, -0.269 + rand() * 0.062];
-    const thinking = !bent && (row * 8 + col) % 5 === 0 && s === 1;
-    const hand: Point = thinking
-      ? [tilt + 0.055, shoulder + 0.06, shoulderZ - 0.153]
-      : [s * (0.053 + rand() * 0.069), 0.779, -0.372 - rand() * 0.085];
-    const sleeve: Section[] = [];
-    for (const [t, r] of [
-      [0.79, 0.064],
-      [0.78, 0.069],
-      [0.74, 0.07],
-      [0.71, 0.068],
-      [0.61, 0.069],
-      [0.49, 0.068],
-      [0.35, 0.072],
-      [0.2, 0.076],
-      [0.07, 0.068],
-      [-0.06, 0.046],
-      [-0.113, 0.024],
-      [-0.14, 0.003],
-    ]) {
-      const q = T.MathUtils.lerp;
-      sleeve.push([
-        q(joint[1], elbow[1], t),
-        r,
-        r * 1.13,
-        q(joint[2], elbow[2], t),
-        q(joint[0], elbow[0], t) + s * (0.003 - 0.03 * Math.max(0, 0.27 - t) * 2.8),
-      ]);
-    }
-    loft(torso, shirt, sleeve, 0.0022, 14);
-    loft(
-      torso,
-      jacket ? plain : stitch,
-      sleeve.slice(1, 3).map(([y, w, d, z, x]) => [y, w + 0.002, d + 0.002, z, x]),
-      0.0022,
-      14,
-    );
-    const arm = jacket ? shirt : skin;
-    const upper = joint.map((q, i) => T.MathUtils.lerp(q, elbow[i], 0.46)) as Point;
-    limb(torso, arm, upper, elbow, jacket ? 0.064 : 0.048, jacket ? 0.057 : 0.04);
-    addBall(torso, arm, ...elbow, jacket ? 0.057 : 0.042, jacket ? 0.052 : 0.039, jacket ? 0.056 : 0.044);
-    const wrist = elbow.map((q, i) => T.MathUtils.lerp(q, hand[i], 0.852)) as Point;
-    limb(torso, arm, elbow, wrist, jacket ? 0.057 : 0.041, jacket ? 0.038 : 0.025, jacket ? 0.004 : 0.0006);
-    limb(torso, skin, wrist, hand, 0.024, 0.022);
-    const palm = new T.Group();
-    torso.add(palm);
-    palm.position.set(...hand);
-    palm.rotation.y = s * 0.64;
-    if (thinking) palm.rotation.x = Math.PI * 0.43;
-    addBall(palm, skin, 0, 0, 0, 0.033, 0.018, 0.047);
-    for (let i = 0; i < 4; i++) {
-      const x = (i - 1.5) * 0.014;
-      const end = 0.086 - Math.abs(i - 1) * 0.009;
-      limb(palm, skin, [x, 0, -0.025], [x * 1.17, -0.008, -end], 0.0086, 0.006);
-    }
-    limb(palm, skin, [-s * 0.019, 0, 0.006], [-s * 0.041, -0.005, -0.049], 0.013, 0.009);
-    if (bent && s === 1) addRod(palm, makePaint(0x374670), -0.041, -0.023, -0.064, 0.022, 0.068, 0.025, 0.004);
-    if (jacket || col % 3 === 0) {
-      const stripe = col === 5 && row === 6 ? plain : trim;
-      for (let i = 2; i < 9; i++) {
-        const [ay, aw, , az, ax = 0] = sleeve[i],
-          [by, bw, , bz, bx = 0] = sleeve[i + 1];
-        addRod(torso, stripe, ax + s * aw, ay, az, bx + s * bw, by, bz, 0.005, 4);
-      }
-    }
+    addCylinder(root, pantsMat, s * 0.095, 0.44, 0, 0.072, 0.056, 0.82, 10);
+    addBox(root, shoeMat, s * 0.095, 0.036, 0.03, 0.092, 0.072, 0.23);
   }
-  // Bake the chair transform into a fixed neck joint. Only the head needs
-  // updating per frame, so the rest of the class joins the furniture batch.
-  torso.updateWorldMatrix(true, false);
-  const pivot = new T.Group();
-  pivot.position.set(...neck).applyMatrix4(torso.matrixWorld);
-  torso.getWorldQuaternion(pivot.quaternion);
-  const head = portrait(skin, hair, style, rand() < 0.43, rand);
-  pivot.name = 'classmate-head';
-  pivot.add(head);
-  dynamic.add(pivot);
-  const look = (col - 3.5) * 0.038 + rand() * 0.58 - 0.29;
-  const pitch = bent ? -0.52 - rand() * 0.21 : 0.093 - rand() * 0.26;
-  const phase = rand() * 17;
-  const speed = 0.36 + rand() * 0.65;
-  const animate = (t: number) => {
-    const a = t * speed + phase;
-    head.rotation.set(
-      pitch + 0.028 * Math.sin(a * 1.4),
-      look + 0.078 * Math.sin(a * 0.7),
-      tilt + 0.022 * Math.cos(a),
-      'YXZ',
-    );
+
+  // Pelvis & torso
+  const upperBody = new T.Group();
+  upperBody.position.set(0, 0.86, 0);
+  root.add(upperBody);
+
+  addCylinder(upperBody, pantsMat, 0, 0.02, 0, 0.155, 0.145, 0.14, 12);
+  addCylinder(upperBody, beltMat, 0, 0.085, 0, 0.158, 0.158, 0.032, 12);
+  // Collared shirt torso
+  const torso = addCylinder(upperBody, shirtMat, 0, 0.33, 0, 0.175, 0.15, 0.48, 14);
+  torso.scale.set(1.16, 1, 0.72);
+  // Shoulders & collar
+  addBall(upperBody, shirtMat, -0.2, 0.52, 0, 0.068, 0.064, 0.064);
+  addBall(upperBody, shirtMat, 0.2, 0.52, 0, 0.068, 0.064, 0.064);
+  addCylinder(upperBody, collarMat, 0, 0.575, 0.01, 0.072, 0.088, 0.055, 12);
+  // Neck
+  addCylinder(upperBody, skinMat, 0, 0.625, 0.005, 0.052, 0.058, 0.085, 10);
+
+  // Head pivot (scans calmly across the classroom rows)
+  const headPivot = new T.Group();
+  headPivot.position.set(0, 0.67, 0.01);
+  upperBody.add(headPivot);
+
+  addBall(headPivot, skinMat, 0, 0.095, 0, 0.086, 0.106, 0.094);
+  // Short neat hair cap
+  const hair = addBall(headPivot, hairMat, 0, 0.122, -0.012, 0.091, 0.092, 0.096);
+  hair.scale.set(0.091, 0.094, 0.098);
+  // Ears & subtle brow/glasses facing +Z
+  for (const s of [-1, 1]) {
+    addBall(headPivot, skinMat, s * 0.084, 0.09, -0.006, 0.014, 0.025, 0.016);
+    addBox(headPivot, glassesMat, s * 0.032, 0.102, 0.093, 0.036, 0.022, 0.005);
+    addRod(headPivot, glassesMat, s * 0.052, 0.104, 0.09, s * 0.082, 0.105, 0.01, 0.0025, 5);
+  }
+  addBox(headPivot, glassesMat, 0, 0.104, 0.094, 0.02, 0.004, 0.004);
+
+  // Left arm resting near the lectern surface
+  const leftArm = new T.Group();
+  leftArm.position.set(0.21, 0.52, 0);
+  upperBody.add(leftArm);
+  addRod(leftArm, shirtMat, 0, 0, 0, 0.04, -0.22, 0.08, 0.046, 8);
+  addRod(leftArm, skinMat, 0.04, -0.22, 0.08, 0.01, -0.34, 0.28, 0.032, 8);
+  addBall(leftArm, skinMat, 0.01, -0.34, 0.29, 0.032, 0.022, 0.042);
+
+  // Right arm lecturing / gesturing with white chalk
+  const rightArm = new T.Group();
+  rightArm.position.set(-0.21, 0.52, 0);
+  upperBody.add(rightArm);
+  addRod(rightArm, shirtMat, 0, 0, 0, -0.06, -0.21, 0.09, 0.046, 8);
+  addRod(rightArm, skinMat, -0.06, -0.21, 0.09, -0.08, -0.14, 0.31, 0.032, 8);
+  addBall(rightArm, skinMat, -0.08, -0.14, 0.32, 0.03, 0.024, 0.04);
+  addCylinder(rightArm, chalkMat, -0.08, -0.13, 0.355, 0.005, 0.005, 0.055, 6, Math.PI * 0.38, 0, 0.25);
+
+  return {
+    group: root,
+    animate(t: number) {
+      upperBody.position.y = 0.86 + Math.sin(t * 1.45) * 0.004;
+      upperBody.rotation.y = Math.sin(t * 0.32) * 0.08;
+      headPivot.rotation.y = Math.sin(t * 0.48 + 0.7) * 0.24;
+      headPivot.rotation.x = 0.05 + Math.sin(t * 0.71) * 0.045;
+      rightArm.rotation.x = -0.08 + Math.sin(t * 1.15) * 0.12;
+      rightArm.rotation.z = Math.sin(t * 0.85) * 0.05;
+    },
   };
-  animate(0);
-  motions.push(animate);
+}
+
+/**
+ * Clean minimalist fallback if GLB character assets are disabled (e.g., plain no-asset build).
+ */
+function buildFallbackSeatedClassmates(seats: SeatAnchor[], group: T.Group): number {
+  const count = seats.length;
+  if (!count) return 0;
+  const rng = seededRandom(20260602);
+  const dummy = new T.Object3D();
+  const color = new T.Color();
+
+  const torsoGeo = new T.CylinderGeometry(0.14, 0.16, 0.44, 10);
+  const headGeo = new T.SphereGeometry(0.095, 10, 8);
+  const legsGeo = new T.BoxGeometry(0.32, 0.38, 0.38);
+
+  const torsoMesh = new T.InstancedMesh(torsoGeo, new T.MeshStandardMaterial({ roughness: 0.88 }), count);
+  const headMesh = new T.InstancedMesh(headGeo, makePaint(0x282325, 0.78, 0.01), count);
+  const legsMesh = new T.InstancedMesh(legsGeo, new T.MeshStandardMaterial({ roughness: 0.9 }), count);
+
+  const basePos = new T.Vector3();
+  const baseQuat = new T.Quaternion();
+  const baseScale = new T.Vector3();
+  const offset = new T.Vector3();
+
+  seats.forEach((seat, idx) => {
+    seat.matrix.decompose(basePos, baseQuat, baseScale);
+    const placePart = (inst: T.InstancedMesh, ox: number, oy: number, oz: number) => {
+      offset.set(ox, oy, oz).applyQuaternion(baseQuat);
+      dummy.position.copy(basePos).add(offset);
+      dummy.quaternion.copy(baseQuat);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(idx, dummy.matrix);
+    };
+    placePart(torsoMesh, 0, 0.74, -0.04);
+    placePart(headMesh, 0, 1.09, -0.09);
+    placePart(legsMesh, 0, 0.38, -0.14);
+
+    color.setHex(SHIRT_PALETTE[Math.floor(rng() * SHIRT_PALETTE.length)]);
+    torsoMesh.setColorAt(idx, color);
+    color.setHex(PANTS_PALETTE[Math.floor(rng() * PANTS_PALETTE.length)]);
+    legsMesh.setColorAt(idx, color);
+  });
+
+  for (const m of [torsoMesh, headMesh, legsMesh]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    group.add(m);
+  }
+  return 3;
+}
+
+/**
+ * Replaces the old procedural classmates with instanced CC0 realistic East Asian students
+ * (<= 24 draw calls for all 54 seats) plus a standing lecturer at the silver-iron lectern.
+ */
+export function buildClassroomPeople(
+  seats: SeatAnchor[],
+  prototypes: Map<string, T.Group>,
+): ClassroomPeopleBuild {
+  const group = new T.Group();
+  group.name = 'classroom-people';
+
+  const seatedRoster = rosterByRole('student-seated');
+  const loadedPrototypes: PreparedPrototype[] = [];
+  for (const entry of seatedRoster) {
+    const raw = prototypes.get(entry.id);
+    if (raw) loadedPrototypes.push(prepareStudentPrototype(entry.id, raw));
+  }
+
+  let studentDrawCalls = 0;
+
+  if (loadedPrototypes.length > 0 && seats.length > 0) {
+    const rng = seededRandom(6022026);
+    const buckets: Array<{ seat: SeatAnchor; shirtHex: number; pantsHex: number; matrix: T.Matrix4 }[]> =
+      loadedPrototypes.map(() => []);
+
+    // Track assigned prototype per (row, col) so adjacent deskmates never clone the exact same model
+    const assigned = new Map<string, number>();
+    const pos = new T.Vector3();
+    const quat = new T.Quaternion();
+    const scale = new T.Vector3();
+    const jitterEuler = new T.Euler();
+    const jitterQuat = new T.Quaternion();
+    const finalMat = new T.Matrix4();
+
+    for (const seat of seats) {
+      const leftNeighbor = assigned.get(`${seat.row}:${seat.col - 1}`);
+      const frontNeighbor = assigned.get(`${seat.row - 1}:${seat.col}`);
+      let protoIdx = Math.floor(rng() * loadedPrototypes.length);
+      for (let tries = 0; tries < loadedPrototypes.length; tries++) {
+        if (protoIdx !== leftNeighbor && protoIdx !== frontNeighbor) break;
+        protoIdx = (protoIdx + 1) % loadedPrototypes.length;
+      }
+      assigned.set(`${seat.row}:${seat.col}`, protoIdx);
+
+      seat.matrix.decompose(pos, quat, scale);
+      // Slight organic yaw (±4 deg) + subtle inward turn toward the front board, seated firmly on the 0.43m chair
+      const yawJitter = (seat.col - 3.5) * 0.032 + (rng() - 0.5) * 0.135;
+      jitterEuler.set(0, yawJitter, 0, 'YXZ');
+      jitterQuat.setFromEuler(jitterEuler);
+      quat.multiply(jitterQuat);
+
+      const sXZ = 0.97 + rng() * 0.06;
+      const sY = 0.96 + rng() * 0.07;
+      pos.y -= 0.01; // GLB chairSeatTopY=0.44 -> 602 chair seat=0.43
+      scale.set(sXZ, sY, sXZ);
+      finalMat.compose(pos, quat, scale);
+
+      // Bias 68% toward crisp white/pale-blue summer school uniform, 32% realistic casual summer tees
+      const uniformRoll = rng();
+      const shirtHex =
+        uniformRoll < 0.68
+          ? SHIRT_PALETTE[Math.floor(rng() * 7)]
+          : SHIRT_PALETTE[7 + Math.floor(rng() * (SHIRT_PALETTE.length - 7))];
+      const pantsHex = PANTS_PALETTE[Math.floor(rng() * PANTS_PALETTE.length)];
+
+      buckets[protoIdx].push({
+        seat,
+        shirtHex,
+        pantsHex,
+        matrix: finalMat.clone(),
+      });
+    }
+
+    const tmpColor = new T.Color();
+    for (let p = 0; p < loadedPrototypes.length; p++) {
+      const proto = loadedPrototypes[p];
+      const items = buckets[p];
+      if (!items.length) continue;
+
+      const mountInstanced = (slot: MergedSlot | null, colorPicker?: (idx: number) => number) => {
+        if (!slot) return;
+        const inst = new T.InstancedMesh(slot.geo, slot.mat, items.length);
+        for (let i = 0; i < items.length; i++) {
+          inst.setMatrixAt(i, items[i].matrix);
+          if (colorPicker) {
+            tmpColor.setHex(colorPicker(i));
+            inst.setColorAt(i, tmpColor);
+          }
+        }
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.computeBoundingSphere();
+        group.add(inst);
+        studentDrawCalls++;
+      };
+
+      mountInstanced(proto.bodySlot);
+      mountInstanced(proto.hairSlot);
+      mountInstanced(proto.shirtSlot, (i) => items[i].shirtHex);
+      mountInstanced(proto.pantsSlot, (i) => items[i].pantsHex);
+    }
+  } else {
+    studentDrawCalls = buildFallbackSeatedClassmates(seats, group);
+  }
+
+  const teacherBuild = buildPodiumTeacher(prototypes);
+  group.add(teacherBuild.group);
+
+  return {
+    group,
+    teacher: teacherBuild.group,
+    studentDrawCalls,
+    update(t: number, nightWeight: number, outage: boolean) {
+      // Teacher lectures in 602 during daytime and dusk; leaves during night power outage
+      const teacherPresent = !outage && nightWeight < 0.72;
+      teacherBuild.group.visible = teacherPresent;
+      if (teacherPresent) {
+        teacherBuild.animate(t);
+      }
+    },
+  };
 }

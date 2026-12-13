@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { buildArchitecture } from './architecture';
 import { ClassroomAudio } from './audio';
+import { loadCharacterPrototypes } from './characterRoster';
+import { buildClassroomPeople } from './classmates';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls } from './controls';
 import { buildDoors } from './doors';
@@ -88,15 +90,21 @@ async function boot(): Promise<void> {
   camera.position.set(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeY, PLAYER_SEAT.seatEyeZ);
   camera.rotation.set(PLAYER_SEAT.initialPitch, PLAYER_SEAT.initialYaw, 0, 'YXZ');
 
-  // 1. Load real Poly Haven CC0 PBR textures & offline 3-bounce path-traced irradiance probes in parallel
+  // 1. Load real Poly Haven CC0 PBR textures, CC0 student GLBs & offline irradiance probes in parallel
   setProgress(28);
-  const [textures, probeField] = await Promise.all([loadClassroomTextures(), loadOfflineProbes()]);
+  const [textures, characterPrototypes, probeField] = await Promise.all([
+    loadClassroomTextures(),
+    loadCharacterPrototypes(),
+    loadOfflineProbes(),
+  ]);
   setProgress(54);
 
   // 2. Build classroom architecture, furniture, doors & Qingyang campus exterior
   resetObstacles();
   const arch = buildArchitecture(textures);
   const furn = buildFurniture(textures);
+  const people = buildClassroomPeople(furn.seatAnchors, characterPrototypes);
+  furn.dynamicGroup.add(people.group);
   const doorsBuild = buildDoors(textures);
   const ext = buildExterior(textures);
 
@@ -441,6 +449,7 @@ async function boot(): Promise<void> {
     );
 
     for (const move of furn.motions) move(elapsed);
+    people.update(elapsed, lightState.nightWeight, false);
 
     // Live wall clock hands synced with 60x world time
     const simSec = worldClock.minutes * 60;

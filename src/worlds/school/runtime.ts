@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildArchitecture } from '../../classroom/architecture'
+import { buildClassroomPeople } from '../../classroom/classmates'
 import { buildFurniture } from '../../classroom/furniture'
 import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
@@ -18,8 +19,8 @@ import {
   nextPresetMinutes,
   WorldClock,
 } from '../../classroom/worldTime'
-import { injectClassroomRadiance, loadClassroomTextures, probes } from './assets'
-import { blackout, daylight, dusk as duskKey, textures } from './keys'
+import { injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
+import { blackout, characters, daylight, dusk as duskKey, textures } from './keys'
 import type { School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
@@ -51,11 +52,12 @@ window.addEventListener('pagehide', () => {
 async function create(): Promise<School> {
   const { signal } = lifetime
   let assetsReady = 0
-  const assetCount = textures.length + 1
+  const assetCount = textures.length + characters.length + 1
   const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
   reportProgress(0, 'waiting')
-  const [materials, sunField, moonField] = await Promise.all([
+  const [materials, characterPrototypes, sunField, moonField] = await Promise.all([
     loadClassroomTextures(signal, assetReady),
+    loadCharacterPrototypes(signal, assetReady),
     probes(daylight, false, signal).then(field => { assetReady(); return field }),
     probes(undefined, true),
   ])
@@ -102,6 +104,8 @@ async function create(): Promise<School> {
   resetObstacles()
   const room = buildArchitecture(materials, 0, true)
   const desks = buildFurniture(materials)
+  const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes)
+  desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
   const campus = buildExterior(materials)
   const lake = lakeSurface(materials, campus.foliageUniforms.time,
@@ -393,6 +397,7 @@ async function create(): Promise<School> {
     desks.paperUniforms.time.value = wind
     campus.foliageUniforms.time.value = elapsed
     desks.motions.forEach(update => update(elapsed))
+    people.update(elapsed, lightState.nightWeight, cut)
     desks.fans.forEach((fan, i) => {
       fan.angle = (fan.angle + dt * fan.speed * speed) % (2 * Math.PI)
       fan.rotor.rotation.y = fan.angle

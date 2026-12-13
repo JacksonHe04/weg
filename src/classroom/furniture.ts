@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { seatClassmate } from './classmates';
+import type { SeatAnchor } from './classmates';
 import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
 import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
 import type { ClassroomTextures } from './textures';
@@ -28,6 +28,7 @@ export interface FurnitureBuild {
   clockHands: ClockHands;
   paperUniforms: { time: { value: number } };
   seatInteractMeshes: T.Object3D[];
+  seatAnchors: SeatAnchor[];
 }
 
 export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
@@ -158,16 +159,16 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
 
   // --- 1. Front Wall: Podium, Lectern, Sliding Blackboard, Embedded Screen, Clock & Motto ---
   const frontZ = -halfL;
-  // Raised teacher podium (3.6m wide x 1.18m deep x 0.16m high)
-  addBox(g, podiumTopMat, 0, 0.08, frontZ + 0.59, 3.6, 0.16, 1.18);
-  addBox(g, podiumTrimMat, 0, 0.155, frontZ + 1.18, 3.62, 0.03, 0.035);
-  addBox(g, podiumTrimMat, -1.8, 0.08, frontZ + 0.59, 0.035, 0.16, 1.18);
-  addBox(g, podiumTrimMat, 1.8, 0.08, frontZ + 0.59, 0.035, 0.16, 1.18);
-  addObstacle(0, frontZ + 0.62, 3.6, 1.2, 'podium');
+  // Raised teacher podium (3.8m wide x 1.36m deep x 0.16m high) supporting the 2.16m iron lectern & teacher
+  addBox(g, podiumTopMat, 0, 0.08, frontZ + 0.68, 3.8, 0.16, 1.36);
+  addBox(g, podiumTrimMat, 0, 0.155, frontZ + 1.36, 3.82, 0.03, 0.035);
+  addBox(g, podiumTrimMat, -1.9, 0.08, frontZ + 0.68, 0.035, 0.16, 1.36);
+  addBox(g, podiumTrimMat, 1.9, 0.08, frontZ + 0.68, 0.035, 0.16, 1.36);
+  addObstacle(0, frontZ + 0.7, 3.8, 1.38, 'podium');
 
   // Wide old silver-white iron multimedia lectern (~3.85 student desks wide = 2.16m)
   const lx = -0.22;
-  const lz = frontZ + 0.86; // leaves comfortable standing clearance behind lectern for the teacher
+  const lz = frontZ + 0.96; // leaves clean standing space behind lectern for the teacher
   const ly = 0.16;
   const podiumW = 2.16; // ~3.85 × 0.56m student desk width
   const podiumD = 0.66;
@@ -404,6 +405,7 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
 
   const motions: FurnitureBuild['motions'] = [];
   const seatInteractMeshes: T.Object3D[] = [];
+  const seatAnchors: SeatAnchor[] = [];
 
   // Paper corner flutter shader for hero desk exam paper!
   const paperUniforms = { time: { value: 0 } };
@@ -702,7 +704,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     }
 
     g.add(unit);
-    if (!isHero && !(row === 5 && col === 5)) seatClassmate(chair, dyn, motions, row, col);
+    if (!isHero && !(row === 5 && col === 5)) {
+      unit.updateMatrixWorld(true);
+      seatAnchors.push({ matrix: chair.matrixWorld.clone(), row, col });
+    }
   };
 
   // Place pairs + clean pair-level colliders so walking aisles stay silky smooth!
@@ -779,5 +784,6 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     clockHands: { hour: hourPivot, minute: minutePivot, second: secondPivot },
     paperUniforms,
     seatInteractMeshes,
+    seatAnchors,
   };
 }
