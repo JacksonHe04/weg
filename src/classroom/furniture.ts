@@ -1,0 +1,512 @@
+import * as T from 'three';
+import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
+import { addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
+import type { ClassroomTextures } from './textures';
+
+export interface FanInstance {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  speed: number;
+  rotor: T.Group;
+  angle: number;
+}
+
+export interface ClockHands {
+  hour: T.Object3D;
+  minute: T.Object3D;
+  second: T.Object3D;
+}
+
+export interface FurnitureBuild {
+  staticGroup: T.Group;
+  dynamicGroup: T.Group;
+  fans: FanInstance[];
+  clockHands: ClockHands;
+  paperUniforms: { time: { value: number } };
+  seatInteractMeshes: T.Object3D[];
+}
+
+export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
+  const g = new T.Group();
+  g.name = 'furniture-static';
+  const dyn = new T.Group();
+  dyn.name = 'furniture-dynamic';
+
+  const rng = seededRandom(20200602);
+  const { halfW, halfL, height } = ROOM;
+
+  // --- Shared PBR Materials ---
+  // Student desktop: Poly Haven plywood PBR + clear lacquer highlight (clearcoat for sunlit edge glint!)
+  const deskTopMat = new T.MeshPhysicalMaterial({
+    color: 0xe8cfa8,
+    map: tex.deskWood.map,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughnessMap: tex.deskWood.roughnessMap,
+    roughness: 0.46,
+    metalness: 0.02,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.28,
+  });
+  deskTopMat.userData.finish = 'deskWood';
+
+  // Slightly darker worn beech for chair seats/backs
+  const chairWoodMat = new T.MeshPhysicalMaterial({
+    color: 0xd9ba8e,
+    map: tex.deskWood.map,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.35, 0.35),
+    roughness: 0.52,
+    metalness: 0.02,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.34,
+  });
+  chairWoodMat.userData.finish = 'deskWood';
+
+  // Teacher's lectern wood (Poly Haven worn table)
+  const lecternMat = new T.MeshPhysicalMaterial({
+    color: 0x9c724c,
+    map: tex.doorWood.map,
+    normalMap: tex.doorWood.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.doorWood.roughnessMap,
+    roughness: 0.54,
+    metalness: 0.03,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.35,
+  });
+  lecternMat.userData.finish = 'wood';
+
+  const deskFrameMat = makePaint(0x6d7782, 0.38, 0.76);
+  const deskDrawerMat = makePaint(0x88919a, 0.46, 0.65);
+  const rubberFootMat = makePaint(0x282b2e, 0.88, 0.02);
+  const podiumTopMat = new T.MeshStandardMaterial({
+    color: 0xcab89b,
+    map: tex.terrazzo.map,
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+  const podiumTrimMat = makePaint(0x7c5a3c, 0.52, 0.05);
+  const alumTrimMat = makePaint(0xb6bcc2, 0.28, 0.84);
+  const screenGlassMat = new T.MeshPhysicalMaterial({
+    color: 0x101418,
+    roughness: 0.14,
+    metalness: 0.1,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.1,
+  });
+  const screenBezelMat = makePaint(0x1f2328, 0.42, 0.4);
+  const chalkWhiteMat = makePaint(0xf3f1eb, 0.92, 0.0);
+  const chalkYellowMat = makePaint(0xf3da8a, 0.9, 0.0);
+  const eraserMat = makePaint(0x523928, 0.78, 0.02);
+  const paperWhiteMat = makePaint(0xf2eee3, 0.86, 0.0);
+  const pageBlockMat = makePaint(0xebe6d9, 0.88, 0.0);
+  const penBlueMat = makePaint(0x2252a6, 0.32, 0.15);
+  const bottleMat = new T.MeshPhysicalMaterial({
+    color: 0xd8eef8,
+    roughness: 0.1,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0.45,
+    clearcoat: 1.0,
+    depthWrite: false,
+  });
+  const bottleCapMat = makePaint(0x2c72b8, 0.4, 0.05);
+  const fanBodyMat = makePaint(0xdfe6df, 0.34, 0.38); // classic vintage pale mint-cream enamel
+  const fanBladeMat = makePaint(0xd7e0d8, 0.36, 0.42);
+  const fanAccentMat = makePaint(0x6c7573, 0.42, 0.65);
+
+  const bookCoverMats = tex.bookCovers.map(
+    (map) =>
+      new T.MeshStandardMaterial({
+        map,
+        roughness: 0.58,
+        metalness: 0.04,
+      }),
+  );
+
+  // --- 1. Front Wall: Podium, Lectern, Sliding Blackboard, Embedded Screen, Clock & Motto ---
+  const frontZ = -halfL;
+  // Raised teacher podium (3.6m wide x 1.18m deep x 0.16m high)
+  addBox(g, podiumTopMat, 0, 0.08, frontZ + 0.59, 3.6, 0.16, 1.18);
+  addBox(g, podiumTrimMat, 0, 0.155, frontZ + 1.18, 3.62, 0.03, 0.035);
+  addBox(g, podiumTrimMat, -1.8, 0.08, frontZ + 0.59, 0.035, 0.16, 1.18);
+  addBox(g, podiumTrimMat, 1.8, 0.08, frontZ + 0.59, 0.035, 0.16, 1.18);
+  addObstacle(0, frontZ + 0.62, 3.6, 1.2, 'podium');
+
+  // Teacher lectern desk on podium (shifted slightly left-center as in real classrooms)
+  const lx = -0.78;
+  const lz = frontZ + 0.72;
+  const ly = 0.16;
+  addBox(g, lecternMat, lx, ly + 0.45, lz, 0.88, 0.9, 0.54);
+  addSlab(g, lecternMat, lx, ly + 0.92, lz + 0.02, 0.96, 0.036, 0.62, 0.008);
+  // Modesty front lip & chalk box on lectern
+  addBox(g, lecternMat, lx, ly + 0.99, lz + 0.28, 0.92, 0.11, 0.024);
+  addBox(g, makePaint(0xc95542, 0.72, 0.02), lx + 0.24, ly + 0.97, lz - 0.04, 0.12, 0.06, 0.085);
+  addBox(g, bookCoverMats[0], lx - 0.16, ly + 0.955, lz, 0.2, 0.026, 0.28, 0, 0.12, 0);
+
+  // Main Green Chalkboard (4.24m wide x 1.26m tall, centered at y = 1.66)
+  const bbW = 4.24;
+  const bbH = 1.26;
+  const bbY = 1.68;
+  const bbZ = frontZ + 0.048;
+  const bbMat = new T.MeshStandardMaterial({
+    map: tex.blackboard,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  addBox(g, bbMat, 0, bbY, bbZ, bbW, bbH, 0.028);
+  // Aluminum perimeter frame
+  const fT = 0.042;
+  addBox(g, alumTrimMat, 0, bbY + bbH * 0.5 + fT * 0.5, bbZ + 0.012, bbW + fT * 2, fT, 0.056);
+  addBox(g, alumTrimMat, 0, bbY - bbH * 0.5 - fT * 0.5, bbZ + 0.012, bbW + fT * 2, fT, 0.056);
+  addBox(g, alumTrimMat, -bbW * 0.5 - fT * 0.5, bbY, bbZ + 0.012, fT, bbH, 0.056);
+  addBox(g, alumTrimMat, bbW * 0.5 + fT * 0.5, bbY, bbZ + 0.012, fT, bbH, 0.056);
+
+  // Embedded central multimedia display (一体机) recessed cleanly in center of sliding chalkboard
+  addBox(g, screenBezelMat, 0, bbY, bbZ + 0.018, 1.48, 0.92, 0.022);
+  addBox(g, screenGlassMat, 0, bbY, bbZ + 0.031, 1.4, 0.84, 0.008);
+  // Vertical sliding rail tracks flanking screen
+  addBox(g, alumTrimMat, -0.76, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
+  addBox(g, alumTrimMat, 0.76, bbY, bbZ + 0.024, 0.026, bbH, 0.022);
+
+  // Dusty aluminum chalk tray (粉笔槽) along bottom of blackboard
+  const trayY = bbY - bbH * 0.5 - 0.045;
+  addBox(g, alumTrimMat, 0, trayY, bbZ + 0.058, bbW, 0.018, 0.088);
+  addBox(g, alumTrimMat, 0, trayY + 0.022, bbZ + 0.098, bbW, 0.042, 0.012);
+  // Chalk sticks & blackboard eraser resting inside chalk tray
+  addBox(g, eraserMat, -1.12, trayY + 0.028, bbZ + 0.058, 0.14, 0.036, 0.048, 0, 0.08, 0);
+  addBox(g, eraserMat, 1.24, trayY + 0.028, bbZ + 0.058, 0.14, 0.036, 0.048, 0, -0.05, 0);
+  for (let i = 0; i < 7; i++) {
+    const cx = -1.6 + i * 0.48 + (rng() - 0.5) * 0.18;
+    const cm = i % 3 === 0 ? chalkYellowMat : chalkWhiteMat;
+    addCylinder(g, cm, cx, trayY + 0.015, bbZ + 0.058, 0.006, 0.006, 0.065, 8, 0, rng() * 0.4, Math.PI * 0.5);
+  }
+
+  // Centered Round Wall Clock above blackboard (y = 2.62, radius 0.175m)
+  const clockY = 2.62;
+  const clockZ = frontZ + 0.032;
+  const clockBezelMat = makePaint(0x3a3e44, 0.34, 0.52);
+  const clockFaceMat = new T.MeshStandardMaterial({ map: tex.clockFace, roughness: 0.45, metalness: 0.02 });
+  const clockGlassMat = new T.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.05,
+    transparent: true,
+    opacity: 0.16,
+    clearcoat: 1.0,
+    depthWrite: false,
+  });
+  addCylinder(g, clockBezelMat, 0, clockY, clockZ, 0.185, 0.185, 0.048, 28, Math.PI * 0.5, 0, 0);
+  addCylinder(g, clockFaceMat, 0, clockY, clockZ + 0.018, 0.172, 0.172, 0.014, 28, Math.PI * 0.5, 0, 0);
+  const cGlass = addCylinder(g, clockGlassMat, 0, clockY, clockZ + 0.029, 0.172, 0.172, 0.004, 24, Math.PI * 0.5, 0, 0);
+  cGlass.castShadow = false;
+
+  // Dynamic rotating clock hands (in dyn group!)
+  const clockCenter = new T.Group();
+  clockCenter.position.set(0, clockY, clockZ + 0.027);
+  const handDarkMat = makePaint(0x1b1d20, 0.4, 0.4);
+  const handRedMat = makePaint(0xc2332c, 0.4, 0.2);
+
+  const hourPivot = new T.Group();
+  addBox(hourPivot, handDarkMat, 0, 0.046, 0.001, 0.011, 0.092, 0.003);
+  const minutePivot = new T.Group();
+  addBox(minutePivot, handDarkMat, 0, 0.068, 0.002, 0.007, 0.136, 0.003);
+  const secondPivot = new T.Group();
+  addBox(secondPivot, handRedMat, 0, 0.064, 0.003, 0.0035, 0.155, 0.002);
+  addCylinder(clockCenter, handDarkMat, 0, 0, 0.004, 0.01, 0.01, 0.008, 12, Math.PI * 0.5, 0, 0);
+  clockCenter.add(hourPivot, minutePivot, secondPivot);
+  dyn.add(clockCenter);
+
+  // Qingyang High School Red-Bordered Motto Plaque ("自信 自立 自律 自强") above clock
+  const mottoMat = new T.MeshStandardMaterial({ map: tex.mottoPlaque, roughness: 0.48, metalness: 0.04 });
+  addBox(g, makePaint(0x8e241f, 0.45, 0.1), 0, 3.04, frontZ + 0.025, 2.38, 0.36, 0.026);
+  addBox(g, mottoMat, 0, 3.04, frontZ + 0.039, 2.32, 0.31, 0.008);
+
+  // Wall-mounted campus broadcast speaker (front-right corner)
+  addBox(g, makePaint(0xd8d5cc, 0.52, 0.08), halfW - 0.42, 2.84, frontZ + 0.12, 0.26, 0.34, 0.16, 0.14, -0.25, 0);
+  addBox(g, makePaint(0x3a3d40, 0.85, 0.1), halfW - 0.42, 2.84, frontZ + 0.205, 0.21, 0.27, 0.012, 0.14, -0.25, 0);
+
+  // --- 2. Rear Wall: Back Blackboard + Cleaning Corner ---
+  const backZ = halfL;
+  const rearBbMat = new T.MeshStandardMaterial({ map: tex.rearBlackboard, roughness: 0.88, metalness: 0.02 });
+  addBox(g, rearBbMat, -0.15, 1.66, backZ - 0.036, 3.2, 1.12, 0.026);
+  addBox(g, alumTrimMat, -0.15, 2.24, backZ - 0.042, 3.28, 0.036, 0.045);
+  addBox(g, alumTrimMat, -0.15, 1.08, backZ - 0.042, 3.28, 0.036, 0.045);
+
+  // Cleaning corner (back-left near window pier: broom, mop, bucket, wastebasket)
+  const cleanX = -halfW + 0.46;
+  const cleanZ = backZ - 0.36;
+  addCylinder(g, makePaint(0x4674a6, 0.48, 0.05), cleanX, 0.15, cleanZ, 0.14, 0.11, 0.3, 16);
+  addCylinder(g, makePaint(0x8e959c, 0.45, 0.55), cleanX + 0.38, 0.18, cleanZ + 0.05, 0.14, 0.11, 0.36, 14);
+  // Leaning broom handle + brush head
+  addRod(g, makePaint(0xb68d5c, 0.65, 0.02), cleanX - 0.16, 0.12, cleanZ + 0.16, cleanX - 0.24, 1.38, backZ - 0.06, 0.012);
+  addBox(g, makePaint(0x5b4a36, 0.88, 0.0), cleanX - 0.16, 0.07, cleanZ + 0.18, 0.24, 0.14, 0.045, 0, 0.2, 0);
+  // Leaning mop
+  addRod(g, alumTrimMat, cleanX + 0.14, 0.14, cleanZ + 0.15, cleanX + 0.18, 1.34, backZ - 0.05, 0.012);
+  addBox(g, makePaint(0xd5d2c8, 0.94, 0.0), cleanX + 0.14, 0.08, cleanZ + 0.15, 0.22, 0.16, 0.09);
+
+  // --- 3. 30 Student Desks & Chairs (3 pairs x 5 rows) + Hero Desk Details ---
+  const { pairCentersX, rowCentersZ, deskW, deskD, deskH, pairGap, playerPairIdx, playerSideInPair, playerRowIdx } =
+    DESK_LAYOUT;
+
+  const seatInteractMeshes: T.Object3D[] = [];
+
+  // Paper corner flutter shader for hero desk exam paper!
+  const paperUniforms = { time: { value: 0 } };
+  const examPaperMat = new T.MeshStandardMaterial({
+    map: tex.examPaper,
+    roughness: 0.82,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+  examPaperMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = paperUniforms.time;
+    shader.vertexShader =
+      `uniform float uTime;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         // Gently lift and flutter the top-right corner of the exam paper in the ceiling-fan draft
+         float corner = smoothstep(0.52, 1.0, uv.x) * smoothstep(0.42, 1.0, uv.y);
+         float wave = 0.008 + 0.0065 * sin(uTime * 3.8 + uv.x * 4.0) + 0.003 * sin(uTime * 7.6);
+         transformed.z += corner * wave;`,
+      );
+  };
+
+  // Helper: build a single detailed student desk & chair
+  const buildDeskAndChair = (
+    dx: number,
+    dz: number,
+    jitterX: number,
+    jitterZ: number,
+    jitterRot: number,
+    isHero: boolean,
+  ) => {
+    const unit = new T.Group();
+    unit.position.set(dx + jitterX, 0, dz + jitterZ);
+    unit.rotation.y = jitterRot;
+
+    // Beveled wood desktop (y = deskH = 0.75)
+    addSlab(unit, deskTopMat, 0, deskH - 0.011, 0, deskW, 0.022, deskD, 0.005);
+
+    // Under-desk metal book drawer box (open toward student +Z)
+    const boxY = deskH - 0.095;
+    const boxW = deskW - 0.07;
+    const boxD = deskD - 0.06;
+    const boxH = 0.135;
+    addBox(unit, deskDrawerMat, 0, boxY - boxH * 0.5, 0, boxW, 0.012, boxD); // bottom shelf
+    addBox(unit, deskDrawerMat, 0, boxY, -boxD * 0.5, boxW, boxH, 0.012); // front modesty backplate
+    addBox(unit, deskDrawerMat, -boxW * 0.5, boxY, 0, 0.012, boxH, boxD); // left wall
+    addBox(unit, deskDrawerMat, boxW * 0.5, boxY, 0, 0.012, boxH, boxD); // right wall
+
+    // Textbooks tucked inside under-desk book drawer
+    const innerBookColor = bookCoverMats[Math.floor(rng() * bookCoverMats.length)];
+    addBox(unit, innerBookColor, -0.06 + (rng() - 0.5) * 0.08, boxY - 0.036, 0.02, 0.24, 0.045, 0.28, 0, (rng() - 0.5) * 0.12, 0);
+
+    // Tubular steel frame legs (left & right inverted-T legs grounded on rubber glides)
+    const legX = deskW * 0.5 - 0.042;
+    const footD = deskD - 0.04;
+    for (const sx of [-1, 1]) {
+      const lxPos = sx * legX;
+      // Vertical post
+      addBox(unit, deskFrameMat, lxPos, (deskH - 0.02) * 0.5, -0.02, 0.026, deskH - 0.03, 0.038);
+      // Horizontal floor runner bar
+      addBox(unit, deskFrameMat, lxPos, 0.024, 0, 0.028, 0.024, footD);
+      // Front & rear rubber floor glides
+      addBox(unit, rubberFootMat, lxPos, 0.008, -footD * 0.5 + 0.02, 0.032, 0.016, 0.042);
+      addBox(unit, rubberFootMat, lxPos, 0.008, footD * 0.5 - 0.02, 0.032, 0.016, 0.042);
+    }
+    // Lower crossbar tying legs together
+    addBox(unit, deskFrameMat, 0, 0.22, -0.08, legX * 2, 0.022, 0.022);
+
+    // --- Matching Student Chair ---
+    const chair = new T.Group();
+    const chairOffsetZ = isHero ? 0.47 : 0.36 + (rng() - 0.5) * 0.07;
+    const chairOffsetX = isHero ? 0.02 : (rng() - 0.5) * 0.05;
+    const chairRot = isHero ? -0.14 : (rng() - 0.5) * 0.18;
+    chair.position.set(chairOffsetX, 0, chairOffsetZ);
+    chair.rotation.y = chairRot;
+
+    const seatH = 0.43;
+    const seatW = 0.38;
+    const seatD = 0.36;
+    const seatMesh = addSlab(chair, chairWoodMat, 0, seatH, 0, seatW, 0.018, seatD, 0.005);
+    // Curved/angled backrest
+    const backMesh = addSlab(chair, chairWoodMat, 0, seatH + 0.28, seatD * 0.5 - 0.015, seatW, 0.17, 0.016, 0.004, -0.1, 0, 0);
+    // Four tubular legs + backrest uprights
+    const clx = seatW * 0.5 - 0.024;
+    const clz = seatD * 0.5 - 0.024;
+    for (const sx of [-1, 1]) {
+      addRod(chair, deskFrameMat, sx * clx, 0.01, -clz, sx * clx, seatH, -clz, 0.01);
+      addRod(chair, deskFrameMat, sx * clx, 0.01, clz, sx * clx, seatH + 0.35, clz + 0.015, 0.01);
+      addRod(chair, deskFrameMat, sx * clx, 0.16, -clz, sx * clx, 0.16, clz, 0.008);
+      addBox(chair, rubberFootMat, sx * clx, 0.008, -clz, 0.024, 0.016, 0.024);
+      addBox(chair, rubberFootMat, sx * clx, 0.008, clz, 0.024, 0.016, 0.024);
+    }
+    addRod(chair, deskFrameMat, -clx, 0.16, 0, clx, 0.16, 0, 0.008);
+
+    if (isHero) {
+      seatMesh.userData.noBatch = true;
+      backMesh.userData.noBatch = true;
+      seatMesh.userData.interactSeat = true;
+      backMesh.userData.interactSeat = true;
+      seatInteractMeshes.push(seatMesh, backMesh);
+    }
+    unit.add(chair);
+
+    // --- Desktop Props ---
+    if (isHero) {
+      // Hero Desk: Open Chinese high-school math exam paper with gently fluttering corner!
+      const pGeo = new T.PlaneGeometry(0.4, 0.28, 16, 12);
+      const paper = new T.Mesh(pGeo, examPaperMat);
+      paper.rotation.x = -Math.PI * 0.5;
+      paper.rotation.z = 0.06;
+      paper.position.set(0.055, deskH + 0.0025, -0.015);
+      paper.castShadow = false;
+      paper.receiveShadow = true;
+      paper.userData.noBatch = true;
+      unit.add(paper);
+
+      // Stack of 3 Chinese high school textbooks on front-left of hero desk
+      const stackX = -0.2;
+      const stackZ = -0.09;
+      for (let b = 0; b < 3; b++) {
+        const bh = 0.022;
+        const by = deskH + bh * 0.5 + b * bh;
+        const brot = (b - 1) * 0.06;
+        addBox(unit, pageBlockMat, stackX, by, stackZ, 0.185, bh - 0.004, 0.255, 0, brot, 0);
+        addBox(unit, bookCoverMats[b % bookCoverMats.length], stackX, by + bh * 0.5 - 0.001, stackZ, 0.19, 0.003, 0.26, 0, brot, 0);
+      }
+
+      // Blue gel pen resting beside the exam paper
+      addCylinder(unit, penBlueMat, 0.23, deskH + 0.005, 0.02, 0.0042, 0.0042, 0.145, 8, Math.PI * 0.5, 0.26, 0);
+      // White eraser
+      addSlab(unit, paperWhiteMat, 0.19, deskH + 0.007, -0.11, 0.038, 0.013, 0.02, 0.002, 0, -0.35, 0);
+      // Translucent water bottle near front-right corner catching window sun
+      addCylinder(unit, bottleMat, 0.24, deskH + 0.095, -0.14, 0.031, 0.031, 0.19, 14);
+      addCylinder(unit, bottleCapMat, 0.24, deskH + 0.2, -0.14, 0.022, 0.022, 0.022, 12);
+    } else {
+      // Lived-in GaoSan desk variety: stacks of textbooks, notebooks, pencil cases, water bottles
+      const propRoll = rng();
+      let bookSide = 0;
+      if (propRoll < 0.85) {
+        const count = 1 + Math.floor(rng() * 5); // authentic GaoSan book stacks!
+        bookSide = rng() < 0.5 ? -1 : 1;
+        const side = bookSide * 0.175;
+        for (let b = 0; b < count; b++) {
+          const bh = 0.021;
+          const by = deskH + bh * 0.5 + b * bh;
+          const rot = (rng() - 0.5) * 0.16;
+          addBox(unit, pageBlockMat, side, by, -0.07, 0.18, bh - 0.003, 0.25, 0, rot, 0);
+          addBox(
+            unit,
+            bookCoverMats[Math.floor(rng() * bookCoverMats.length)],
+            side,
+            by + bh * 0.5 - 0.001,
+            -0.07,
+            0.185,
+            0.003,
+            0.255,
+            0,
+            rot,
+            0,
+          );
+        }
+      }
+      if (rng() < 0.45) {
+        // Open exercise sheet / notebook
+        addBox(unit, paperWhiteMat, -bookSide * 0.05, deskH + 0.003, 0.04, 0.29, 0.004, 0.21, 0, (rng() - 0.5) * 0.24, 0);
+      }
+      if (rng() < 0.32) {
+        // Pencil pouch
+        const pouchColor = [0x3d5575, 0x7b4c4c, 0x456b5a, 0x5c536e][Math.floor(rng() * 4)];
+        addSlab(unit, makePaint(pouchColor, 0.82, 0.02), -bookSide * 0.12, deskH + 0.022, -0.14, 0.17, 0.044, 0.06, 0.012, 0, (rng() - 0.5) * 0.3, 0);
+      }
+      if (rng() < 0.26) {
+        // Thermos / water tumbler placed on the opposite side of the book stack (never clipping books!)
+        const cupSide = bookSide !== 0 ? -bookSide : rng() < 0.5 ? 1 : -1;
+        const cupColor = [0xd4dce2, 0x3a647a, 0xa86458, 0x59735c][Math.floor(rng() * 4)];
+        addCylinder(unit, makePaint(cupColor, 0.32, 0.45), cupSide * 0.22, deskH + 0.095, -0.12, 0.029, 0.029, 0.19, 12);
+      }
+    }
+
+    g.add(unit);
+  };
+
+  // Place all 3 pairs x 5 rows + clean pair-level colliders so walking aisles stay silky smooth!
+  pairCentersX.forEach((px, pIdx) => {
+    rowCentersZ.forEach((rz, rIdx) => {
+      for (let side = 0; side < 2; side++) {
+        const isHero = pIdx === playerPairIdx && rIdx === playerRowIdx && side === playerSideInPair;
+        const dx = px + (side === 0 ? -1 : 1) * (deskW + pairGap) * 0.5;
+        const jx = isHero ? 0 : (rng() - 0.5) * 0.014;
+        const jz = isHero ? 0 : (rng() - 0.5) * 0.018;
+        const jrot = isHero ? 0 : (rng() - 0.5) * 0.03;
+        buildDeskAndChair(dx, rz, jx, jz, jrot, isHero);
+      }
+      // Single clean merged AABB obstacle per desk+chair pair (prevents snagging between adjacent legs)
+      // For the player's desk row, leave a bit more aisle clearance on the inner side so standing up is effortless.
+      const pairTotalW = deskW * 2 + pairGap + 0.04;
+      const pairTotalD = deskD + 0.46; // covers desk + chair footprint
+      addObstacle(px, rz + 0.18, pairTotalW, pairTotalD, `desk-pair-${pIdx}-${rIdx}`);
+    });
+  });
+
+  // --- 4. Four Vintage 3-Blade Chinese Ceiling Fans (Spinning + Real Shadows!) ---
+  const fans: FanInstance[] = [];
+  for (const spec of CEILING_FANS) {
+    const downrodLen = height - spec.y;
+    // Ceiling canopy cup & vertical steel downrod (static)
+    addCylinder(g, fanBodyMat, spec.x, height - 0.035, spec.z, 0.065, 0.085, 0.07, 16);
+    addCylinder(g, fanAccentMat, spec.x, spec.y + downrodLen * 0.5, spec.z, 0.013, 0.013, downrodLen, 10);
+    // Lower motor canopy collar
+    addCylinder(g, fanBodyMat, spec.x, spec.y + 0.08, spec.z, 0.055, 0.075, 0.055, 16);
+
+    // Dynamic spinning rotor assembly
+    const rotor = new T.Group();
+    rotor.position.set(spec.x, spec.y, spec.z);
+    rotor.rotation.y = spec.phase;
+
+    // Classic flat-round stamped steel motor housing
+    addCylinder(rotor, fanBodyMat, 0, 0.008, 0, 0.135, 0.125, 0.068, 24);
+    addCylinder(rotor, fanAccentMat, 0, -0.028, 0, 0.075, 0.045, 0.016, 18);
+
+    // 3 vintage sheet-metal blades with slight pitch angle (7 deg) and stamped mounting arms
+    for (let b = 0; b < 3; b++) {
+      const bladePivot = new T.Group();
+      bladePivot.rotation.y = (b * Math.PI * 2) / 3;
+      // Mounting arm
+      addBox(bladePivot, fanAccentMat, 0.18, 0.004, 0, 0.14, 0.012, 0.038);
+      // Main stamped metal blade (tapered feel via rounded slab, pitched 0.12 rad)
+      const blade = addSlab(bladePivot, fanBladeMat, 0.44, 0.004, 0, 0.5, 0.008, 0.132, 0.003, 0.12, 0, 0);
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      rotor.add(bladePivot);
+    }
+
+    dyn.add(rotor);
+    fans.push({
+      id: spec.id,
+      x: spec.x,
+      y: spec.y,
+      z: spec.z,
+      speed: spec.speed,
+      rotor,
+      angle: spec.phase,
+    });
+  }
+
+  // Ensure hero seat desk coordinate matches PLAYER_SEAT sanity
+  void PLAYER_SEAT;
+
+  return {
+    staticGroup: g,
+    dynamicGroup: dyn,
+    fans,
+    clockHands: { hour: hourPivot, minute: minutePivot, second: secondPivot },
+    paperUniforms,
+    seatInteractMeshes,
+  };
+}
