@@ -9,7 +9,7 @@ import { createClassroomControls, type CameraStateSnapshot, type MovementModes }
 import { buildDoors } from './doors';
 import { lakeSurface } from './campus';
 import { createDynamicSkySystem } from './sky';
-import { createStormWeather } from './weather';
+import { createStormWeather, WeatherEngine, type WeatherId, type WeatherSetOptions, type WeatherSnapshot } from './weather';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
 import { createOpticsPipeline, createSunlitDust } from './optics';
@@ -35,6 +35,8 @@ declare global {
       setTime: (time: 'daytime' | 'dusk') => Promise<void>;
       getWorldTime: () => WorldTimeSnapshot;
       setWorldTime: (minutes: number) => void;
+      getWeather: () => WeatherSnapshot;
+      setWeather: (id: WeatherId, options?: WeatherSetOptions) => WeatherSnapshot;
       teleportTo: (landmarkId: string) => boolean;
       setView: (view: 'desk' | 'rear') => void;
       getStats: () => {
@@ -127,7 +129,7 @@ async function boot(): Promise<void> {
   furn.dynamicGroup.add(people.group);
   const doorsBuild = buildDoors(textures);
   const ext = buildExterior(textures);
-  const skySystem = createDynamicSkySystem(renderer, scene, ext.skyMesh);
+  const skySystem = createDynamicSkySystem(renderer, scene, ext.skyMesh, textures.sky[0]);
   const campusCrowd = buildCampusCrowd(characterPrototypes);
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
@@ -253,6 +255,10 @@ async function boot(): Promise<void> {
   const initialIsDusk = new URLSearchParams(location.search).get('time') === 'dusk';
   const worldClock = new WorldClock(initialIsDusk ? 17 * 60 + 45 : 14 * 60);
   const lightState = createWorldLightingState();
+  const weatherEngine = new WeatherEngine();
+  weatherEngine.setWeather(initialIsDusk ? 'partly-cloudy' : 'sunny', { rare: 'none', immediate: true });
+  let weatherState = weatherEngine.snapshot();
+  const tmpTintColor = new T.Color();
   const fog = scene.fog as T.FogExp2;
 
   let duskField: T.Data3DTexture | undefined;
@@ -315,8 +321,12 @@ async function boot(): Promise<void> {
 
   const applyContinuousTime = (forceShadow = false) => {
     evaluateWorldLighting(worldClock.minutes, lightState);
-    const stormNow = lightState.stormWeight;
-    const fogDensityNow = Math.max(lightState.fogDensity, stormNow * 0.0108);
+    const stormNow = weatherState.stormWeight;
+    const rainNow = weatherState.rainStrength;
+    const overcastNow = weatherState.overcast;
+    const wetnessNow = weatherState.wetness;
+    const sunAtten = weatherState.sunAttenuation;
+    const fogDensityNow = Math.max(0.0014, lightState.fogDensity + weatherState.fogBoost);
     skySystem.update({
       sunDir: lightState.sunDir,
       sunColor: lightState.sunColor,
@@ -325,9 +335,15 @@ async function boot(): Promise<void> {
       fillGround: lightState.fillGround,
       duskWeight: lightState.duskWeight,
       nightWeight: lightState.nightWeight,
+      overcastWeight: overcastNow,
       stormWeight: stormNow,
-      sunVisible: lightState.sunVisible * (1 - 0.85 * stormNow),
+      cloudCover: weatherState.cloudCover,
+      sunVisible: lightState.sunVisible * sunAtten,
       fogDensity: fogDensityNow,
+      rareSunset: weatherState.rareSunset,
+      rareMilkyWay: weatherState.rareMilkyWay,
+      creamyWeight: weatherState.creamyWeight,
+      lightningEnabled: weatherState.lightningEnabled,
       minutes: worldClock.minutes,
       elapsed,
       forceProbe: forceShadow,
@@ -336,15 +352,15 @@ async function boot(): Promise<void> {
     const useDusk = lightState.duskWeight > 0.42;
     radianceUniforms.uSky.value = textures.sky[Number(useDusk)];
     radianceUniforms.uIndoorLight.value = lightState.indoorLight;
-    radianceUniforms.uWetness.value = Math.max(stormNow * 0.92, lightState.nightWeight > 0.65 ? 0.42 : 0);
-    radianceUniforms.uRain.value = stormNow;
+    radianceUniforms.uWetness.value = wetnessNow;
+    radianceUniforms.uRain.value = rainNow;
     radianceUniforms.uTime.value = elapsed;
-    rainUniform.value = stormNow;
-    ext.foliageUniforms.wind.value = 1 + stormNow * 2.4;
+    rainUniform.value = rainNow;
+    ext.foliageUniforms.wind.value = weatherState.windScale;
     radianceUniforms.uProbeField.value = lightState.probeChoice === 'dusk' && duskField ? duskField : probeField;
     for (const [mat, base] of indoorEmissive) {
       const isDisplay = mat.map === textures.broadcast;
-      const outageNow = lightState.nightWeight > 0.7;
+      const outageNow = lightState.nightWeight > 0.7 && stormNow > 0.7;
       if (isDisplay) mat.color.setHex(outageNow ? 0x101318 : 0xffffff);
       const scale = outageNow ? 0 : isDisplay ? 1 : Math.max(0.06, lightState.indoorLight);
       mat.emissiveIntensity = base * scale;
@@ -353,26 +369,45 @@ async function boot(): Promise<void> {
       em.emissiveIntensity = lightState.nightWeight > 0.65 ? 2.1 : 0.25;
     }
     fog.color.copy(lightState.fogColor);
+    if (overcastNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x0b1120 : 0xa5b1bd);
+      fog.color.lerp(tmpTintColor, overcastNow * 0.72);
+    }
+    if (stormNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x091122 : 0x5c6876);
+      fog.color.lerp(tmpTintColor, stormNow * 0.65);
+    }
     fog.density = fogDensityNow;
     const lightningLift = skySystem.uniforms.uLightning.value * stormNow;
     sun.color.copy(lightState.sunColor);
-    sun.intensity = lightState.sunIntensity * (1 - 0.55 * stormNow * lightState.nightWeight) + lightningLift * 1.15;
+    if (overcastNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x708cb8 : 0xdbe3ec);
+      sun.color.lerp(tmpTintColor, overcastNow * 0.45);
+    }
+    sun.intensity = lightState.sunIntensity * sunAtten + lightningLift * 1.15;
     sun.position
       .copy(lightState.sunDir)
       .multiplyScalar(outdoor ? 88 : 28)
       .add(sun.target.position);
     ambient.color.copy(lightState.fillColor);
     ambient.groundColor.copy(lightState.fillGround);
-    ambient.intensity = lightState.fillIntensity + lightningLift * 0.22;
+    if (overcastNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x263550 : 0xb4c0cd);
+      ambient.color.lerp(tmpTintColor, overcastNow * 0.65);
+    }
+    const overcastFillLift = overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.7) * 0.24;
+    ambient.intensity = lightState.fillIntensity + overcastFillLift + lightningLift * 0.22;
     windowLight.intensity = 0.14 * (1 - 0.9 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
     ext.nightLights.setNightWeight(lightState.campusLights);
     updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
+    const weatherExposureScale = T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.65));
     optics.light({
       sunDir: lightState.sunDir,
-      exposure: lightState.exposure,
-      shaftStrength: stormNow > 0.4 ? 0 : lightState.shaftStrength,
+      exposure: lightState.exposure * weatherExposureScale,
+      shaftStrength: overcastNow > 0.35 || stormNow > 0.25 ? 0 : lightState.shaftStrength * sunAtten,
       duskWeight: lightState.duskWeight,
       nightWeight: lightState.nightWeight,
+      overcastWeight: overcastNow,
       stormWeight: stormNow,
     });
     const snap = worldClock.snapshot();
@@ -416,9 +451,9 @@ async function boot(): Promise<void> {
     outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
     frameShadow(p.x, p.z);
     applyContinuousTime(true);
-    stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
-    campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
-    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
+    stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+    campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
+    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
     optics.render(elapsed);
     return true;
   };
@@ -498,6 +533,7 @@ async function boot(): Promise<void> {
     }
     elapsed += dt;
     worldClock.advance(dt);
+    weatherState = weatherEngine.update(dt, elapsed);
     applyContinuousTime(false);
 
     // Spin the 4 vintage ceiling fans smoothly & sync ceiling bounce modulation!
@@ -514,8 +550,8 @@ async function boot(): Promise<void> {
     );
 
     for (const move of furn.motions) move(elapsed);
-    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
-    campusCrowd.update(dt, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
+    people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
+    campusCrowd.update(dt, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
 
     // Live wall clock hands synced with 60x world time
     const simSec = worldClock.minutes * 60;
@@ -560,9 +596,9 @@ async function boot(): Promise<void> {
     lake.visible = Math.hypot(p.x + 34, p.z + 100) < 260 && (p.z < -20 || p.x < -9 || p.y > 10);
     const [pe, pv] = worldToPlan(p.x, p.z);
     mapUI?.updatePlayer(pe, pv, worldYawToPlanHeading(controls.getAngles().yaw));
-    stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
-    audio.setFanPower(lightState.nightWeight < 0.72);
-    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight, lightState.stormWeight);
+    stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+    audio.setFanPower(!(lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7));
+    audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight, weatherState.rainStrength);
     updateDust(elapsed);
 
     // Render full HDR + Shadow + Shafts + Contact AO + Bloom + Filmic pass
@@ -581,10 +617,19 @@ async function boot(): Promise<void> {
     setWorldTime: (minutes) => {
       worldClock.setMinutes(minutes);
       applyContinuousTime(true);
-      stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
-      people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72);
-      campusCrowd.update(0.016, elapsed, lightState.nightWeight, lightState.stormWeight, camera.position);
+      stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+      people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
+      campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
       optics.render(elapsed);
+    },
+    getWeather: () => weatherEngine.snapshot(),
+    setWeather: (id, options) => {
+      weatherState = weatherEngine.setWeather(id, options);
+      applyContinuousTime(true);
+      stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+      campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
+      optics.render(elapsed);
+      return weatherEngine.snapshot();
     },
     teleportTo,
     getStats() {

@@ -151,10 +151,11 @@ const FILM_FRAG = /* glsl */ `
   uniform vec3 uSunScreen;
   uniform float uDusk;
   uniform float uNight;
+  uniform float uOvercast;
   uniform float uStorm;
   // Estimate visible area of the sun through muntins, moving blades and leaves.
   vec3 veilingGlare(){
-    if(uNight > 0.85 || uStorm > 0.78) return vec3(0.);
+    if(uNight > 0.85 || uStorm > 0.78 || uOvercast > 0.72) return vec3(0.);
     vec2 centre=uSunScreen.xy;
     if(uSunScreen.z<.1||max(abs(centre.x-.5),abs(centre.y-.5))>.501)return vec3(0.);
     vec2 delta=(vUv-centre)*vec2(uPx.y/uPx.x,1.);
@@ -166,11 +167,11 @@ const FILM_FRAG = /* glsl */ `
       open+=step(.999992,textureLod(uDepthTex,tap,0.).r);
     }
     vec2 ghost=(vUv-.5)+.515*(centre-.5);
-    float halo=.011/(.004+d2)+.17*exp(-1.52*d2);
-    float flare=.17*exp(-220.*dot(ghost,ghost));
-    float streak=exp(-abs(delta.y)*215.-abs(delta.x)*7.);
-    float stormFade = 1.0 - smoothstep(0.15, 0.78, uStorm);
-    return stormFade * (1.0 - smoothstep(0.25, 0.85, uNight)) * open/7.*(halo+flare+.54*streak)*mix(.44,1.41,uDusk)*mix(vec3(1.,.84,.61),vec3(1.,.48,.157),uDusk);
+    float halo=.0055/(.004+d2)+.042*exp(-5.4*d2);
+    float flare=.075*exp(-240.*dot(ghost,ghost));
+    float streak=exp(-abs(delta.y)*240.-abs(delta.x)*9.);
+    float weatherFade = (1.0 - smoothstep(0.15, 0.78, uStorm)) * (1.0 - smoothstep(0.18, 0.72, uOvercast));
+    return weatherFade * (1.0 - smoothstep(0.25, 0.85, uNight)) * open/7.*(halo+flare+.36*streak)*mix(.24,.64,uDusk)*mix(vec3(1.,.95,.86),vec3(1.,.62,.28),uDusk);
   }
 
   vec3 filmicShoulder(vec3 x) {
@@ -212,17 +213,21 @@ const FILM_FRAG = /* glsl */ `
     beams+=.19*(texture2D(uBeams,vUv+span).rgb+texture2D(uBeams,vUv-span).rgb+
       texture2D(uBeams,vUv+vec2(span.x,-span.y)).rgb+texture2D(uBeams,vUv+vec2(-span.x,span.y)).rgb);
 
-    float bloomGain = mix(mix(0.145, 0.255, uDusk), 0.32, uNight);
-    col += bloom * bloomGain + beams * mix(vec3(.92,.91,.9),vec3(1.,.557,.24),uDusk)+veilingGlare();
+    float sunnyDay = (1.0 - smoothstep(0.12, 0.75, uDusk)) * (1.0 - smoothstep(0.12, 0.72, uNight)) * (1.0 - 0.78 * uOvercast) * (1.0 - 0.85 * uStorm);
+    float bloomGain = mix(mix(mix(0.14, 0.095, sunnyDay), 0.22, uDusk), 0.28, uNight);
+    col += bloom * bloomGain + beams * mix(vec3(.96,.95,.93),vec3(1.,.64,.32),uDusk)+veilingGlare();
     // Gentle optical vignette
-    col *= 1.0 - 0.08 * r2 - 0.085*r2*r2;
+    col *= 1.0 - 0.07 * r2 - 0.075*r2*r2;
 
     vec3 film = filmicShoulder(col * uExposure);
     float luma = dot(film, vec3(0.23, 0.69, 0.08));
-    // Subtle nostalgic Chinese youth-film split tone: cool-teal shadow air, warm golden afternoon mid/highs
-    film = mix(vec3(luma), film, mix(.925,.877,uDusk));
-    film += vec3(0.001, 0.004, 0.007) * (1.0 - smoothstep(0.0, 0.3, luma));
-    film *= mix(vec3(0.948, 1.012, 1.061), vec3(1.035, 1.009, 0.945), smoothstep(0.18, 0.78, luma));
+    // Crisp, bright neutral-white daylight ("阳光灿烂") on clear sunny days; subtle film split-tone at dusk/night
+    float sat = mix(mix(0.94, 0.90, uDusk), 1.045, sunnyDay);
+    film = mix(vec3(luma), film, sat);
+    film += vec3(0.001, 0.003, 0.006) * (1.0 - smoothstep(0.0, 0.28, luma)) * (1.0 - 0.60 * sunnyDay);
+    vec3 loTint = mix(vec3(0.955, 1.008, 1.048), vec3(0.988, 1.002, 1.018), sunnyDay);
+    vec3 hiTint = mix(vec3(1.024, 1.005, 0.968), vec3(1.004, 1.003, 1.002), sunnyDay);
+    film *= mix(loTint, hiTint, smoothstep(0.18, 0.78, luma));
 
     gl_FragColor = vec4(max(film, vec3(0.0)), 1.0);
     #include <colorspace_fragment>
@@ -240,6 +245,7 @@ export interface OpticsLightInput {
   shaftStrength: number;
   duskWeight?: number;
   nightWeight?: number;
+  overcastWeight?: number;
   stormWeight?: number;
 }
 
@@ -320,6 +326,7 @@ export function createOpticsPipeline(
     uSunScreen: { value: sunScreen },
     uDusk: { value: 0 },
     uNight: { value: 0 },
+    uOvercast: { value: 0 },
     uStorm: { value: 0 },
     ...commonUniforms,
     uPx: { value: px },
@@ -343,9 +350,11 @@ export function createOpticsPipeline(
     light(moment: OpticsLightInput) {
       const duskW = moment.duskWeight ?? (moment.id === 'dusk' ? 1 : 0);
       const nightW = moment.nightWeight ?? 0;
+      const overcastW = moment.overcastWeight ?? 0;
       const stormW = moment.stormWeight ?? 0;
       filmUniforms.uDusk.value = duskW;
       filmUniforms.uNight.value = nightW;
+      filmUniforms.uOvercast.value = overcastW;
       filmUniforms.uStorm.value = stormW;
       downUniforms.uBloomThreshold.value = T.MathUtils.lerp(0.88, 0.52, nightW);
       outdoorExposure = moment.exposure;

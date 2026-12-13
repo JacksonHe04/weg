@@ -11,6 +11,7 @@ import { createCampusMapUI, type CampusMapController } from '../../classroom/cam
 import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
 import type { WorldTimeSnapshot } from '../../classroom/worldTime'
+import type { WeatherId, WeatherSetOptions, WeatherSnapshot } from '../../classroom/weather'
 
 export interface SchoolPose {
   e: number
@@ -41,6 +42,8 @@ export interface School extends Stage {
   getWorldTime(): WorldTimeSnapshot
   setWorldTime(minutes: number): void
   cycleWorldTime(): WorldTimeSnapshot
+  getWeather(): WeatherSnapshot
+  setWeather(id: WeatherId, options?: WeatherSetOptions): WeatherSnapshot
   teleportTo(landmarkId: string): boolean
   getPlayerMapPose(): SchoolPose
   getCameraState(): CameraStateSnapshot
@@ -62,6 +65,8 @@ export interface SchoolHostHandle {
   getWorldTime(): WorldTimeSnapshot | undefined
   setWorldTime(minutes: number): void
   cycleWorldTime(): WorldTimeSnapshot | undefined
+  getWeather(): WeatherSnapshot | undefined
+  setWeather(id: WeatherId, options?: WeatherSetOptions): WeatherSnapshot | undefined
   teleportTo(landmarkId: string): boolean
   getPlayerMapPose(): SchoolPose | undefined
   getCameraState(): CameraStateSnapshot | undefined
@@ -233,6 +238,8 @@ export function mount(host: Host): Stage {
     getWorldTime: () => school?.getWorldTime(),
     setWorldTime: minutes => school?.setWorldTime(minutes),
     cycleWorldTime: () => school?.cycleWorldTime(),
+    getWeather: () => school?.getWeather(),
+    setWeather: (id, options) => school?.setWeather(id, options),
     teleportTo: id => (school ? school.teleportTo(id) : false),
     getPlayerMapPose: () => school?.getPlayerMapPose(),
     getCameraState: () => school?.getCameraState(),

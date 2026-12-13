@@ -25,9 +25,11 @@ export interface RadianceUniforms {
   uSkyTop: { value: T.Color };
   uSkyHorizon: { value: T.Color };
   uSkyGround: { value: T.Color };
+  uOvercast: { value: number };
   uStorm: { value: number };
   uSunVisible: { value: number };
   uLightning: { value: number };
+  uRareSunset: { value: number };
 }
 
 export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTexture> {
@@ -74,9 +76,11 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform vec3 uSkyTop;
   uniform vec3 uSkyHorizon;
   uniform vec3 uSkyGround;
+  uniform float uOvercast;
   uniform float uStorm;
   uniform float uSunVisible;
   uniform float uLightning;
+  uniform float uRareSunset;
 
   ${SHARED_ATMOS_GLSL}
 
@@ -163,11 +167,13 @@ const PROBE_FIELD_GLSL = /* glsl */ `
       indoor *= fm;
     }
 
-    // Physical outdoor hemisphere synced live with sky scattering (golden sunset, blue hour, starry/stormy night)
+    // Physical outdoor hemisphere synced live with sky scattering & decoupled weather
     float hemiUp = n.y * 0.5 + 0.5;
-    vec3 liveSkyBounce = mix(uSkyHorizon, uSkyTop, 0.42) * mix(1.05, 0.92, uDusk);
+    vec3 liveSkyBounce = mix(uSkyHorizon, uSkyTop, 0.42) * mix(1.06, 0.90, uDusk);
+    vec3 ovSkyBounce = mix(vec3(0.46, 0.50, 0.56), vec3(0.26, 0.29, 0.34), uDusk * 0.5);
+    liveSkyBounce = mix(liveSkyBounce, ovSkyBounce, uOvercast * 0.72);
     vec3 liveGroundBounce = mix(uSkyGround * 0.72, vec3(0.015, 0.025, 0.048), uNight);
-    vec3 dayExterior = mix(liveGroundBounce, liveSkyBounce * mix(1.12, 0.58, uStorm), hemiUp);
+    vec3 dayExterior = mix(liveGroundBounce, liveSkyBounce * mix(1.12, 0.62, uStorm), hemiUp);
     vec3 nightExterior = mix(vec3(0.012, 0.022, 0.044), uSkyTop * 1.45 + vec3(0.024, 0.048, 0.095), hemiUp);
     vec3 exterior = mix(dayExterior, nightExterior, uNight);
     exterior += vec3(0.14, 0.20, 0.34) * uLightning * uStorm * (0.35 + 0.65 * hemiUp);
@@ -310,9 +316,11 @@ export function injectClassroomRadiance(
     uSkyTop: skyAtmosphere ? skyAtmosphere.uSkyTop : { value: DAYTIME_PRESET.skyTop.clone() },
     uSkyHorizon: skyAtmosphere ? skyAtmosphere.uSkyHorizon : { value: DAYTIME_PRESET.skyHorizon.clone() },
     uSkyGround: skyAtmosphere ? skyAtmosphere.uSkyGround : { value: new T.Color(0x6f7784) },
+    uOvercast: skyAtmosphere ? skyAtmosphere.uOvercast : { value: 0 },
     uStorm: skyAtmosphere ? skyAtmosphere.uStorm : { value: 0 },
     uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
     uLightning: skyAtmosphere ? skyAtmosphere.uLightning : { value: 0 },
+    uRareSunset: skyAtmosphere ? skyAtmosphere.uRareSunset : { value: 0 },
   };
 
   const seen = new Set<T.Material>();
@@ -376,9 +384,9 @@ export function injectClassroomRadiance(
           float fresnel=0.06+0.92*pow(1.0-max(0.0,dot(paneN,V)),4.2);
           vec3 reflected=evalWegSkyColor(
             R, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
-            uDusk, uNight, uStorm, uSunVisible, uLightning
+            uDusk, uNight, uOvercast, uStorm, uSunVisible, uLightning, uRareSunset
           );
-          float sunGlint=pow(max(dot(R,uSunDir),0.0),64.0)*uSunVisible*(1.0-0.82*uStorm);
+          float sunGlint=pow(max(dot(R,uSunDir),0.0),64.0)*uSunVisible*(1.0-0.85*uOvercast)*(1.0-0.82*uStorm);
           reflected+=uSunColor*sunGlint*mix(1.3,2.6,uDusk);
           float veil=smoothstep(-0.18,0.38,R.y);
           float dust=texture2D(uWear,vec2(vWorldPos.x+vWorldPos.z,vWorldPos.y)*0.29).r;
@@ -487,7 +495,7 @@ export function injectClassroomRadiance(
             vec3 wetSkyRefl = evalWegSkyColor(
               vec3(Rw.x, max(Rw.y, 0.04), Rw.z),
               uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
-              uDusk, uNight, uStorm, uSunVisible, uLightning
+              uDusk, uNight, uOvercast, uStorm, uSunVisible, uLightning, uRareSunset
             );
             float skyFres = 0.06 + 0.94 * pow(1.0 - max(dot(Nw, Vw), 0.0), 3.8);
             totalEmissiveRadiance += wetSkyRefl * skyFres * mix(0.18, 0.96, puddle) * damp;
@@ -522,12 +530,17 @@ export function injectClassroomRadiance(
                    vec3 apHorizDir = normalize(vec3(apDir.x, max(apDir.y, 0.0) * 0.42 + 0.045, apDir.z));
                    vec3 apSky = evalWegSkyColor(
                      apHorizDir, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
-                     uDusk, uNight, uStorm, uSunVisible, uLightning
+                     uDusk, uNight, uOvercast, uStorm, uSunVisible, uLightning, uRareSunset
                    );
                    float apSun = max(dot(apDir, uSunDir), 0.0);
-                   apSky += mix(vec3(1.0, 0.92, 0.78), vec3(1.0, 0.50, 0.18), uDusk)
-                          * (0.14 * pow(apSun, 6.0) + 0.30 * pow(apSun, 30.0))
-                          * uSunVisible * (1.0 - 0.80 * uStorm);
+                   vec3 apGlowTint = mix(
+                     vec3(1.0, 0.96, 0.88),
+                     mix(vec3(1.0, 0.72, 0.44), vec3(1.0, 0.44, 0.16), uRareSunset),
+                     uDusk
+                   );
+                   apSky += apGlowTint
+                          * (0.11 * pow(apSun, 6.0) + 0.24 * pow(apSun, 30.0))
+                          * uSunVisible * (1.0 - 0.85 * uOvercast) * (1.0 - 0.80 * uStorm);
                    vec3 apFogCol = mix(fogColor, apSky, apOutMask * 0.90);
                    gl_FragColor.rgb = mix(gl_FragColor.rgb, apFogCol, apFactor);
                  #else

@@ -20,6 +20,8 @@ export interface ExteriorBuild {
 function createSkyDome(tex: ClassroomTextures) {
   const { mesh, uniforms } = createSkyDomeMesh();
   uniforms.panorama.value = tex.sky[0];
+  uniforms.uPhotoSky.value = tex.sky[0];
+  uniforms.uHasPhotoSky.value = 1;
   return mesh;
 }
 

@@ -15,17 +15,23 @@ export interface SkyAtmosphereUniforms {
   uSkyGround: { value: T.Color };
   uDusk: { value: number };
   uNight: { value: number };
+  uOvercast: { value: number };
   uStorm: { value: number };
   uSunVisible: { value: number };
   uTime: { value: number };
   uCloudDrift: { value: number };
   uCloudCover: { value: number };
+  uRareSunset: { value: number };
+  uRareMilkyWay: { value: number };
+  uCreamy: { value: number };
   uLightning: { value: number };
   uLightningDir: { value: T.Vector3 };
   uCloudNoise: { value: T.DataTexture };
+  uPhotoSky: { value: T.Texture | null };
+  uHasPhotoSky: { value: number };
   uIsProbe: { value: number };
   uFogDensity: { value: number };
-  // Legacy compatibility keys (preserved so callers referencing older uniform names never break)
+  // Legacy compatibility keys
   dusk: { value: number };
   uStarPhase: { value: number };
   panorama: { value: T.Texture | null };
@@ -39,9 +45,15 @@ export interface SkyUpdateInput {
   fillGround: T.Color;
   duskWeight: number;
   nightWeight: number;
+  overcastWeight: number;
   stormWeight: number;
+  cloudCover: number;
   sunVisible: number;
   fogDensity: number;
+  rareSunset: number;
+  rareMilkyWay: number;
+  creamyWeight: number;
+  lightningEnabled: boolean;
   minutes: number;
   elapsed: number;
   isFastForward?: boolean;
@@ -52,13 +64,15 @@ export interface SkyUpdateInput {
 export interface DynamicSkySystem {
   skyMesh: T.Mesh<T.SphereGeometry, T.ShaderMaterial>;
   uniforms: SkyAtmosphereUniforms;
+  setPhotoSky: (tex: T.Texture | null) => void;
   update: (input: SkyUpdateInput) => void;
   dispose: () => void;
 }
 
 /**
- * Reusable GLSL atmospheric evaluation snippet shared across radiance.ts (aerial perspective,
- * glass pane reflection, wet-ground sky reflection) so every surface reflects the exact same sky.
+ * Reusable GLSL atmospheric evaluation snippet shared across sky.ts, radiance.ts
+ * (aerial perspective, glass pane reflection, wet-ground reflection) so every surface
+ * mirrors the exact same physical sky & weather state.
  */
 export const SHARED_ATMOS_GLSL = /* glsl */ `
   vec3 evalWegSkyColor(
@@ -70,45 +84,59 @@ export const SHARED_ATMOS_GLSL = /* glsl */ `
     vec3 skyGround,
     float dusk,
     float night,
+    float overcast,
     float storm,
     float sunVis,
-    float lightning
+    float lightning,
+    float rareSunset
   ) {
     float y = ray.y;
     float h = clamp(y, 0.0, 1.0);
-    // Physical Rayleigh optical-depth gradient: rich cobalt zenith fading cleanly to airy horizon
-    float rayleighCurve = pow(h, mix(0.36, 0.48, dusk));
-    vec3 zenithCol = skyTop;
-    vec3 horizCol = skyHorizon;
+    // Crisp clear-day Rayleigh curve: vibrant sky blue zenith tapering naturally to airy horizon
+    float rayleighCurve = pow(h, mix(0.38, 0.48, dusk));
+    vec3 sky = mix(skyHorizon, skyTop, rayleighCurve);
 
-    // Subtle sunlit atmospheric warmth & anti-solar twilight Belt of Venus
     float sunCos = dot(ray, sunDir);
     float sunAlign = max(sunCos, 0.0);
-    float horizBand = exp(-max(y, 0.0) * mix(6.8, 4.4, dusk));
-    float dayStrength = (1.0 - smoothstep(0.32, 0.88, night)) * (1.0 - 0.72 * storm);
+    float horizBand = exp(-max(y, 0.0) * mix(7.2, 4.6, dusk));
+    float clearFactor = (1.0 - smoothstep(0.32, 0.88, night)) * (1.0 - 0.82 * overcast) * (1.0 - 0.85 * storm);
 
-    vec3 sky = mix(horizCol, zenithCol, rayleighCurve);
+    // Restrained natural sunlight scatter at everyday dusk/day; dramatic crimson-amber only on rare sunset!
+    vec3 everydayWarm = mix(vec3(1.0, 0.97, 0.91), vec3(1.0, 0.68, 0.38), clamp(dusk, 0.0, 1.0));
+    vec3 rareWarm = vec3(1.0, 0.42, 0.14);
+    vec3 warmGlowCol = mix(everydayWarm, rareWarm, rareSunset * dusk);
 
-    // Azimuthal Rayleigh-Mie scattering around the sun near the horizon (tight at noon so blue zenith stays deep!)
-    vec3 warmGlowCol = mix(vec3(1.0, 0.94, 0.84), vec3(1.0, 0.46, 0.16), clamp(dusk * 1.15, 0.0, 1.0));
-    float broadMie = pow(sunAlign, 4.2) * horizBand * mix(0.11, 0.58, dusk) * dayStrength;
-    float tightMie = pow(sunAlign, 22.0) * (0.09 + 0.36 * dusk) * dayStrength * max(sunVis, 0.12);
+    float broadGain = mix(mix(0.08, 0.30, dusk), 0.62, rareSunset * dusk);
+    float tightGain = mix(mix(0.07, 0.22, dusk), 0.42, rareSunset * dusk);
+    float broadMie = pow(sunAlign, 4.5) * horizBand * broadGain * clearFactor;
+    float tightMie = pow(sunAlign, 24.0) * tightGain * clearFactor * max(sunVis, 0.10);
     sky += warmGlowCol * (broadMie + tightMie);
 
-    // Anti-solar cool rose-violet twilight Belt of Venus confined tightly near the horizon
-    float antiSun = pow(max(-sunCos, 0.0), 2.2) * exp(-max(y, 0.0) * 10.5);
-    sky = mix(sky, sky * vec3(0.84, 0.82, 1.08) + vec3(0.08, 0.045, 0.11) * dusk, antiSun * dusk * (1.0 - night * 0.65) * 0.48);
+    // Subtle twilight anti-solar horizon cooling (strong violet-rose glow reserved for rare sunset)
+    float antiSun = pow(max(-sunCos, 0.0), 2.2) * exp(-max(y, 0.0) * 11.0);
+    float antiStrength = mix(0.14, 0.52, rareSunset) * dusk * (1.0 - night * 0.7) * (1.0 - overcast * 0.8);
+    sky = mix(sky, sky * vec3(0.86, 0.85, 1.06) + vec3(0.06, 0.035, 0.095) * rareSunset, antiStrength * antiSun);
 
-    // Storm darkening + faint intracloud lightning lift
+    // Everyday overcast cool-grey daylight / quiet slate-navy overcast night (dry & realistic, never creamy)
+    if (overcast > 0.01) {
+      vec3 ovDay = mix(vec3(0.58, 0.62, 0.67), vec3(0.42, 0.47, 0.53), pow(h, 0.55));
+      vec3 ovDusk = mix(vec3(0.44, 0.42, 0.46), vec3(0.24, 0.27, 0.35), pow(h, 0.55));
+      vec3 ovNight = mix(vec3(0.036, 0.050, 0.078), vec3(0.016, 0.025, 0.044), pow(h, 0.55));
+      vec3 ovCol = mix(mix(ovDay, ovDusk, dusk * 0.75), ovNight, smoothstep(0.15, 0.88, night));
+      sky = mix(sky, ovCol, overcast * 0.86);
+    }
+
+    // Rain / storm darkening + occasional intracloud lightning lift (storm only)
     if (storm > 0.01) {
-      vec3 stormBase = mix(vec3(0.055, 0.085, 0.140), vec3(0.020, 0.036, 0.068), pow(h, 0.60));
-      stormBase = mix(vec3(0.26, 0.31, 0.38), stormBase, smoothstep(0.1, 0.85, night));
-      sky = mix(sky, stormBase, storm * 0.78);
+      vec3 stormDay = mix(vec3(0.27, 0.32, 0.39), vec3(0.16, 0.21, 0.28), pow(h, 0.6));
+      vec3 stormNight = mix(vec3(0.046, 0.072, 0.120), vec3(0.018, 0.032, 0.060), pow(h, 0.6));
+      vec3 stormBase = mix(stormDay, stormNight, smoothstep(0.12, 0.85, night));
+      sky = mix(sky, stormBase, storm * 0.84);
       sky += vec3(0.30, 0.44, 0.72) * lightning * storm * (0.35 + 0.65 * pow(h, 0.4));
     }
 
     // Lower hemisphere campus ground bounce
-    vec3 ground = mix(skyGround * 0.92, vec3(0.022, 0.038, 0.068), night);
+    vec3 ground = mix(skyGround * 0.90, vec3(0.020, 0.034, 0.060), night);
     sky = mix(ground, sky, smoothstep(-0.14, 0.035, y));
     return sky;
   }
@@ -116,10 +144,7 @@ export const SHARED_ATMOS_GLSL = /* glsl */ `
 
 // ---------------------------------------------------------------------------
 // 256x256 Seamless Tileable 4-Channel Procedural Cloud Noise (0 external files)
-// R: 4-octave smooth Perlin/value FBM (broad cloud decks)
-// G: Inverted Worley cellular FBM (billowy cumulus domes, inspired by PKU & cloud-lab)
-// B: High-frequency wispy detail FBM (edge erosion)
-// A: Anisotropic wind-stretched cirrus wisps
+// Used for overcast/storm decks and preserved rare creamy-dreamy clouds.
 // ---------------------------------------------------------------------------
 function makePeriodicValueNoise(periodX: number, periodY: number, rand: () => number) {
   const grid = new Float32Array(periodX * periodY);
@@ -193,7 +218,7 @@ function getCloudNoiseTexture(): T.DataTexture {
   const fbmBroad = makePeriodicFBM(4, 4, 4, rand);
   const worleyA = makePeriodicWorley(7, rand);
   const worleyB = makePeriodicWorley(13, rand);
-  const fbmFine = makePeriodicFBM(12, 12, 3, rand);
+  const fbmFine = makePeriodicFBM(16, 16, 4, rand);
   const cirrusA = makePeriodicValueNoise(6, 22, rand);
   const cirrusB = makePeriodicValueNoise(14, 48, rand);
   const cirrusC = makePeriodicValueNoise(28, 96, rand);
@@ -250,35 +275,38 @@ const SKY_FRAG = /* glsl */ `
   uniform vec3 uSkyGround;
   uniform float uDusk;
   uniform float uNight;
+  uniform float uOvercast;
   uniform float uStorm;
   uniform float uSunVisible;
   uniform float uTime;
   uniform float uCloudDrift;
   uniform float uCloudCover;
+  uniform float uRareSunset;
+  uniform float uRareMilkyWay;
+  uniform float uCreamy;
   uniform float uLightning;
   uniform vec3 uLightningDir;
   uniform sampler2D uCloudNoise;
+  uniform sampler2D uPhotoSky;
+  uniform float uHasPhotoSky;
   uniform float uIsProbe;
 
   const float PI = 3.14159265359;
-  const float RP = 520000.0; // Curved planetary cloud shell radius (520 km)
+  const float RP = 520000.0;
 
   ${SHARED_ATMOS_GLSL}
 
-  // Normalized dual-lobe Henyey-Greenstein phase function (average = 1.0; silver lining + back scatter)
   float hgPhase(float mu, float g) {
     float g2 = g * g;
     float d = max(1.0 + g2 - 2.0 * g * mu, 0.004);
     return (1.0 - g2) / (d * sqrt(d));
   }
 
-  // Curved planetary shell intersection distance for a ray from origin with elevation y > 0
   float shellDist(float y, float heightM) {
     float h = max(y, 0.0);
     return sqrt(RP * RP * h * h + 2.0 * RP * heightM + heightM * heightM) - RP * h;
   }
 
-  // 3D hash for crisp, alias-free multi-magnitude starfield (adapted from scene-cv)
   vec3 hash33(vec3 p) {
     p = fract(p * vec3(443.897, 441.423, 437.195));
     p += dot(p, p.yxz + 19.19);
@@ -310,7 +338,7 @@ const SKY_FRAG = /* glsl */ `
     );
   }
 
-  vec3 starLayer(vec3 sd, float scale, float density, float gain, float phase) {
+  vec3 starLayer(vec3 sd, float scale, float density, float gain, float phase, float sizeScale) {
     vec3 p = sd * scale;
     vec3 cell = floor(p);
     vec3 f = fract(p);
@@ -318,16 +346,15 @@ const SKY_FRAG = /* glsl */ `
     if (h.x > density) return vec3(0.0);
     vec3 c = 0.5 + (h - 0.5) * 0.72;
     float d = length(f - c);
-    float px = max(0.036, length(fwidth(p)) * 0.52);
-    float b = exp(-(d * d) / (px * px)) * pow(h.y, 6.4) * gain;
-    b *= 0.74 + 0.26 * sin(phase * (1.4 + h.z * 3.8) + h.z * 57.0);
-    vec3 tint = mix(vec3(0.74, 0.85, 1.0), vec3(1.0, 0.89, 0.72), h.z);
+    float px = max(0.030, length(fwidth(p)) * sizeScale);
+    float b = exp(-(d * d) / (px * px)) * pow(h.y, 7.0) * gain;
+    b *= 0.78 + 0.22 * sin(phase * (1.2 + h.z * 3.2) + h.z * 57.0);
+    vec3 tint = mix(vec3(0.78, 0.87, 1.0), vec3(1.0, 0.92, 0.78), h.z);
     return tint * b;
   }
 
-  // Evaluate cumulus density & height profile at cloud-plane coordinate p (metres)
+  // Preserved volumetric-feel creamy cloud sampler (used for rare dreamy phenomenon & storm deck)
   float sampleCumulus(vec2 p, float cover, float detailWeight, float lod, out float dome) {
-    // Broad cohesive cumulus banks (~18.5 km scale) with Worley billow domes and clean clear-sky gaps
     vec2 uvA = p / 18500.0;
     vec2 uvB = vec2(uvA.x * 0.47 - uvA.y * 0.31, uvA.x * 0.31 + uvA.y * 0.47) + vec2(0.37, 0.61);
     vec4 nA = textureLod(uCloudNoise, uvA, lod);
@@ -335,9 +362,8 @@ const SKY_FRAG = /* glsl */ `
     float broad = nA.r * 0.58 + nB.r * 0.42;
     float billow = nA.g * 0.66 + nB.g * 0.34;
     float shape = broad * 0.68 + billow * 0.32;
-    // Soft wispy erosion along cumulus edges (fade out smoothly at horizon so distant banks never look speckled)
-    vec4 fine = textureLod(uCloudNoise, p / 4600.0 + vec2(0.19, 0.43), max(lod - 0.3, 0.0));
-    float eroded = shape - (1.0 - fine.b) * 0.16 * detailWeight;
+    vec4 fine = textureLod(uCloudNoise, p / 4200.0 + vec2(0.19, 0.43), max(lod - 0.3, 0.0));
+    float eroded = shape - (1.0 - fine.b) * 0.18 * detailWeight;
     float threshold = mix(0.71, 0.34, cover);
     float dens = smoothstep(threshold, threshold + mix(0.22, 0.14, detailWeight), eroded);
     dome = clamp(billow * 0.74 + fine.g * 0.26, 0.0, 1.0);
@@ -350,195 +376,261 @@ const SKY_FRAG = /* glsl */ `
     float mu = dot(ray, uSunDir);
     float sunAlign = max(mu, 0.0);
 
-    // 1. Physical Rayleigh + Mie atmosphere base (exact same model used by aerial fog & reflections)
+    // 1. Physical Rayleigh + Mie atmosphere base (identical to aerial perspective & reflections)
     vec3 sky = evalWegSkyColor(
       ray, uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
-      uDusk, uNight, uStorm, uSunVisible, uLightning
+      uDusk, uNight, uOvercast, uStorm, uSunVisible, uLightning, uRareSunset
     );
     vec3 horizonAir = evalWegSkyColor(
       normalize(vec3(ray.x, 0.045, ray.z)), uSunDir, uSunColor, uSkyTop, uSkyHorizon, uSkyGround,
-      uDusk, uNight, uStorm, uSunVisible, uLightning
+      uDusk, uNight, uOvercast, uStorm, uSunVisible, uLightning, uRareSunset
     );
 
-    // 2. Night sky: tilted Milky Way dust band, 3-tier pinpoint stars & lunar glow (hidden under heavy storm clouds)
-    float nightSkyVis = smoothstep(0.42, 0.90, uNight) * (1.0 - 0.92 * uStorm);
+    // 2. Night sky: everyday crisp county-town stars vs rare vivid Milky Way phenomenon!
+    float nightSkyVis = smoothstep(0.45, 0.90, uNight) * (1.0 - 0.88 * uOvercast) * (1.0 - 0.94 * uStorm);
     if (nightSkyVis > 0.005 && y > -0.02) {
-      float celAngle = uCloudDrift * 0.03;
+      float celAngle = uCloudDrift * 0.02;
       float ca = cos(celAngle), sa = sin(celAngle);
       vec3 sd = vec3(ray.x * ca - ray.z * sa, ray.y, ray.x * sa + ray.z * ca);
-      float ext = smoothstep(0.02, 0.28, y);
-
-      // Tilted Milky Way band with subtle dark dust rift
-      vec3 nmw = normalize(vec3(0.66, 0.44, -0.60));
-      float lat = dot(sd, nmw);
-      float band = exp(-(lat * lat) / 0.048);
-      vec3 milky = vec3(0.0);
-      if (band > 0.005 && uIsProbe < 0.5) {
-        float neb = noise3Simple(sd * 4.8) * 0.62 + noise3Simple(sd * 10.5 + 4.1) * 0.38;
-        float rift = smoothstep(0.42, 0.72, noise3Simple(sd * 13.5 + 7.3)) * exp(-(lat * lat) / 0.008);
-        float mw = band * (0.36 + 0.94 * neb) * (1.0 - 0.72 * rift);
-        milky = mix(vec3(0.44, 0.58, 0.94), vec3(0.96, 0.84, 0.70), smoothstep(0.36, 0.76, neb)) * mw * 0.095;
-      }
+      float ext = smoothstep(0.04, 0.32, y);
 
       vec3 stars = vec3(0.0);
+      vec3 milky = vec3(0.0);
+
       if (uIsProbe < 0.5) {
-        stars += starLayer(sd, 96.0, 0.055, 3.0, uTime);
-        stars += starLayer(sd, 195.0, 0.11 + 0.24 * band, 1.55, uTime);
-        stars += starLayer(sd, 360.0, 0.22 * band, 0.95, uTime);
+        // Everyday clear night: restrained, crisp, realistic pinpoint stars (zero exaggerated sci-fi glitter)
+        stars += starLayer(sd, 110.0, 0.026, 1.85, uTime, 0.44);
+        stars += starLayer(sd, 220.0, 0.032, 0.75, uTime, 0.42);
+
+        // Rare clear-milkyway phenomenon (~3% natural occurrence): reveals full tilted Milky Way + deep starfield!
+        if (uRareMilkyWay > 0.01) {
+          vec3 nmw = normalize(vec3(0.62, 0.36, -0.69));
+          float lat = dot(sd, nmw);
+          float band = exp(-(lat * lat) / 0.055);
+          float haloBand = exp(-(lat * lat) / 0.16);
+          if (haloBand > 0.005) {
+            float neb = noise3Simple(sd * 4.5) * 0.58 + noise3Simple(sd * 10.2 + 4.1) * 0.42;
+            float rift = smoothstep(0.40, 0.72, noise3Simple(sd * 12.5 + 7.3)) * exp(-(lat * lat) / 0.0085);
+            float mw = band * (0.42 + 1.05 * neb) * (1.0 - 0.72 * rift) + haloBand * 0.22 * neb;
+            milky = mix(vec3(0.46, 0.62, 1.00), vec3(0.98, 0.86, 0.72), smoothstep(0.35, 0.75, neb))
+                  * mw * 0.26 * uRareMilkyWay;
+          }
+          stars += uRareMilkyWay * (
+            starLayer(sd, 92.0, 0.065, 2.8, uTime, 0.50) +
+            starLayer(sd, 190.0, 0.12 + 0.28 * band, 1.55, uTime, 0.48) +
+            starLayer(sd, 360.0, 0.26 * band, 1.05, uTime, 0.46)
+          );
+        }
       }
 
-      // Moon disc + soft atmospheric halo
+      // Clean moon disc + restrained lunar halo
       float mCos = clamp(dot(ray, uMoonDir), -1.0, 1.0);
       float mAng = acos(mCos);
-      float mDisc = 1.0 - smoothstep(0.011, 0.016, mAng);
-      float mHalo = exp(-mAng * 12.0) * 0.22 + exp(-mAng * 3.6) * 0.055;
-      vec3 moonCol = vec3(0.94, 0.96, 1.0) * mDisc * (uIsProbe > 0.5 ? 1.8 : 3.4)
-                   + vec3(0.54, 0.70, 0.98) * mHalo;
+      float mDisc = 1.0 - smoothstep(0.010, 0.0145, mAng);
+      float mHalo = exp(-mAng * 14.0) * 0.15 + exp(-mAng * 4.2) * 0.032;
+      vec3 moonCol = vec3(0.94, 0.96, 1.0) * mDisc * (uIsProbe > 0.5 ? 1.6 : 2.8)
+                   + vec3(0.54, 0.68, 0.95) * mHalo;
 
       sky += nightSkyVis * (milky * ext + stars * ext + moonCol * smoothstep(-0.01, 0.05, y));
     }
 
-    // 3. Solar disc & crisp optical corona (computed before clouds so clouds naturally occlude it)
+    // 3. Crisp photographic solar disc & optical corona (veiled smoothly on overcast/rainy days)
     vec3 sunDiscGlow = vec3(0.0);
-    if (uSunVisible > 0.01 && y > -0.04) {
+    float sunClear = (1.0 - 0.88 * uOvercast) * (1.0 - 0.92 * uStorm);
+    if (uSunVisible > 0.01 && y > -0.04 && sunClear > 0.01) {
       float ang = acos(clamp(mu, -1.0, 1.0));
-      float discRadius = mix(0.0145, 0.022, uDusk);
-      float disc = 1.0 - smoothstep(discRadius * 0.72, discRadius * 1.18, ang);
-      float corona = 0.018 / (0.0045 + ang * ang) * mix(0.62, 1.18, uDusk);
-      vec3 solarTint = mix(vec3(1.0, 0.94, 0.82), vec3(1.0, 0.48, 0.14), uDusk);
-      float discGain = uIsProbe > 0.5 ? 5.5 : 22.0;
-      sunDiscGlow = solarTint * uSunVisible * (1.0 - 0.82 * uStorm)
-                  * (corona + disc * discGain) * smoothstep(-0.025, 0.035, y);
+      float discRadius = mix(0.013, 0.019, uDusk);
+      float disc = 1.0 - smoothstep(discRadius * 0.72, discRadius * 1.15, ang);
+      float corona = 0.014 / (0.0045 + ang * ang) * mix(0.58, 1.05, uDusk);
+      vec3 everydaySun = mix(vec3(1.0, 0.98, 0.93), vec3(1.0, 0.72, 0.40), uDusk);
+      vec3 rareSun = vec3(1.0, 0.44, 0.14);
+      vec3 solarTint = mix(everydaySun, rareSun, uRareSunset * uDusk);
+      float discGain = uIsProbe > 0.5 ? 5.0 : 24.0;
+      sunDiscGlow = solarTint * uSunVisible * sunClear * (corona + disc * discGain) * smoothstep(-0.025, 0.035, y);
     }
 
-    // 4. Layered volumetric-feel clouds (High Cirrus + 5-slice Lit Cumulus/Storm Deck)
+    // 4. Weather-decoupled Cloud Rendering:
+    //    (A) Everyday Sunny / Partly-Cloudy -> Real CC0 Photographic Clouds (kloofendal_48d_partly_cloudy.webp)
+    //        Zero creaminess! Spotless sunlit blue sky on sunny days, crisp real cumulus on partly-cloudy days.
+    //    (B) Overcast / Rain / Storm -> Sharp high-frequency fractured stratocumulus / storm deck + lightning
+    //    (C) Rare Creamy/Dreamy Phenomenon (~6% natural) -> Preserved volumetric creamy sunset / night clouds!
     float cloudTransmittance = 1.0;
     if (y > 0.002) {
-      vec2 windDir = vec2(1.0, 0.34);
-      float dayFade = 1.0 - smoothstep(0.25, 0.90, uNight);
+      float dayFade = 1.0 - smoothstep(0.24, 0.88, uNight);
 
-      // 4a. High-altitude wind-streaked cirrus layer (~7.4 km curved shell)
-      float distHigh = shellDist(y, 7400.0);
-      vec2 pHigh = ray.xz * distHigh + windDir * (uCloudDrift * 32.0);
-      float highLod = clamp(log2(max(distHigh / 6000.0, 1.0)), 0.0, 4.0);
-      vec4 cWarp = textureLod(uCloudNoise, pHigh / 42000.0, highLod);
-      float cirrusN = textureLod(uCloudNoise, pHigh / 19000.0 + (cWarp.rg - 0.5) * 0.16, highLod).a;
-      float cirrusMask = smoothstep(0.49, 0.80, cirrusN)
-                       * smoothstep(0.015, 0.16, y)
-                       * (1.0 - 0.65 * uStorm)
-                       * exp(-distHigh * 0.000014);
-      if (cirrusMask > 0.003) {
-        float cForward = 0.55 + 1.15 * pow(sunAlign, 8.0);
-        vec3 cirrusDay = mix(uSkyTop * 0.55 + uSkyHorizon * 0.55, uSunColor * 1.18, 0.58) * cForward;
-        vec3 cirrusDusk = mix(vec3(0.85, 0.42, 0.45), vec3(1.0, 0.68, 0.36), 0.35 + 0.65 * pow(sunAlign, 2.0));
-        vec3 cirrusLit = mix(cirrusDay, cirrusDusk, uDusk * 0.85);
-        vec3 cirrusNight = uSkyTop * 1.45 + vec3(0.05, 0.075, 0.12) * pow(max(dot(ray, uMoonDir), 0.0), 6.0);
-        cirrusLit = mix(cirrusLit, cirrusNight, uNight);
-        sky = mix(sky, cirrusLit, cirrusMask * 0.46);
-      }
+      // (A) Real CC0 Photographic Cumulus Clouds (partly-cloudy everyday sky; sunny stays spotless & radiant!)
+      float coverNorm = smoothstep(0.16, 0.34, uCloudCover);
+      float photoWeight = uHasPhotoSky * coverNorm * (1.0 - uCreamy) * (1.0 - smoothstep(0.35, 0.85, uOvercast)) * (1.0 - smoothstep(0.15, 0.65, uStorm));
+      if (photoWeight > 0.01) {
+        // Full 360-deg seamless sampling of kloofendal_48d_partly_cloudy.webp (zero mirror symmetry),
+        // cleanly patching only the small baked solar pinhole around (0.595, 0.768) from the opposite azimuth.
+        float az = atan(ray.z, ray.x) + 1.55 + uCloudDrift * 0.0018;
+        float el = asin(clamp(y, 0.0, 1.0));
+        vec2 puv = vec2(fract(az * 0.15915494), clamp(0.5 + el * 0.31830989, 0.504, 0.994));
+        float lodP = uIsProbe > 0.5 ? 2.5 : 0.0;
+        vec3 pLin = textureLod(uPhotoSky, puv, lodP).rgb;
+        float sunPatch = 1.0 - smoothstep(0.06, 0.16, length((puv - vec2(0.595, 0.768)) * vec2(2.0, 1.0)));
+        if (sunPatch > 0.001) {
+          vec3 pAlt = textureLod(uPhotoSky, vec2(fract(puv.x + 0.42), puv.y), lodP).rgb;
+          pLin = mix(pLin, pAlt, sunPatch);
+        }
+        // Convert back to sRGB before measuring blue-sky chroma so shaded grey cloud bellies NEVER get punched out!
+        vec3 pSrgb = pow(max(pLin, vec3(0.0)), vec3(0.454545));
+        float skyBlueSat = (pSrgb.b - pSrgb.r) / max(0.15, pSrgb.b);
+        float satThresh = mix(0.145, 0.31, smoothstep(0.025, 0.26, y));
+        float cloudAlpha = 1.0 - smoothstep(satThresh * 0.38, satThresh, skyBlueSat);
+        cloudAlpha *= smoothstep(0.004, 0.038, y) * mix(1.0, 0.30, smoothstep(0.35, 0.88, uNight)) * photoWeight;
 
-      // 4b. Sculpted 3D-lit cumulus / stratocumulus / storm deck (5-step curved-shell slice)
-      float baseH = mix(1580.0, 920.0, uStorm);
-      float thickH = mix(1180.0, 1750.0, uStorm);
-      float cover = clamp(mix(uCloudCover, 0.89, uStorm), 0.12, 0.94);
+        if (cloudAlpha > 0.003) {
+          // Real photographic 3D relief: sRGB brightness smoothly separates shaded cumulus bases (~0.52) from sunlit white tops (~0.97)
+          float sLuma = dot(pSrgb, vec3(0.26, 0.62, 0.12));
+          float relief = smoothstep(0.46, 0.96, sLuma);
+          float silver = pow(sunAlign, 10.0) * 0.24 * uSunVisible;
 
-      float t0 = shellDist(y, baseH);
-      float t1 = shellDist(y, baseH + thickH);
-      int steps = uIsProbe > 0.5 ? 3 : 5;
-      float fSteps = float(steps);
-      float dt = (t1 - t0) / fSteps;
+          // Crisp sunlit day cloud: pure snow-white lit tops + airy cool-grey shaded undersides
+          vec3 litNoon = mix(uSkyHorizon * 0.45 + vec3(0.34, 0.38, 0.45), vec3(1.12, 1.13, 1.15), relief)
+                       + uSunColor * silver;
+          // Everyday natural dusk cloud: restrained warm apricot-gold sunlit faces + clean cool twilight-blue shadows
+          vec3 litDusk = mix(uSkyTop * 0.72 + vec3(0.13, 0.15, 0.21), vec3(1.04, 0.77, 0.53), relief * (0.50 + 0.50 * sunAlign))
+                       + vec3(1.0, 0.66, 0.36) * silver * 0.75;
+          // Quiet night cloud silhouette
+          vec3 litNight = mix(uSkyHorizon * 0.42, uSkyTop * 1.35 + vec3(0.022, 0.032, 0.052), relief);
 
-      // Normalized dual-lobe HG scattering phase for sunlit silver lining & soft back-scatter
-      float phase = 0.42 + 0.34 * min(hgPhase(mu, 0.65), 6.5) + 0.14 * hgPhase(mu, -0.24);
-      float silverLining = pow(sunAlign, 11.0) * mix(0.65, 1.45, uDusk) * uSunVisible * (1.0 - 0.78 * uStorm);
+          vec3 photoCloudCol = mix(mix(litNoon, litDusk, uDusk * 0.85), litNight, smoothstep(0.22, 0.88, uNight));
+          // Horizon aerial blend so distant photographed cumulus sit naturally in the atmosphere
+          float farHaze = 1.0 - smoothstep(0.012, 0.14, y);
+          photoCloudCol = mix(photoCloudCol, horizonAir, farHaze * 0.58);
 
-      // Horizontal sun step for directional self-shadowing across cloud domes
-      vec2 sunStepXZ = normalize(uSunDir.xz + vec2(0.0001)) * mix(460.0, 680.0, uDusk);
-      float sunElev = clamp(uSunDir.y, 0.06, 1.0);
-      float horizonFade = smoothstep(0.004, 0.065, y);
-
-      vec3 cloudAcc = vec3(0.0);
-      float T = 1.0;
-
-      // Palette for ambient cloud fill (sky top + ground bounce + night/storm)
-      vec3 ambTop = mix(uSkyTop * 0.55 + vec3(0.34, 0.40, 0.48), vec3(0.20, 0.18, 0.30), uDusk * 0.68);
-      vec3 ambBase = mix(uSkyHorizon * 0.36 + uSkyTop * 0.26 + uSkyGround * 0.16, vec3(0.22, 0.15, 0.24), uDusk * 0.78);
-      vec3 directLit = mix(uSunColor * 1.62, vec3(1.0, 0.54, 0.22) * 1.72, uDusk) * max(uSunVisible, 0.08);
-
-      // Storm & night cloud colors
-      vec3 stormTop = mix(vec3(0.20, 0.24, 0.32), vec3(0.036, 0.062, 0.108), uNight);
-      vec3 stormBottom = mix(vec3(0.09, 0.11, 0.16), vec3(0.015, 0.026, 0.048), uNight);
-      vec3 nightTop = uSkyTop * 1.45 + vec3(0.024, 0.038, 0.068);
-      vec3 nightBottom = uSkyHorizon * 0.58 + vec3(0.018, 0.020, 0.034);
-
-      // Localized storm intracloud lightning glow
-      float boltCos = max(dot(ray, uLightningDir), 0.0);
-      float boltMask = pow(boltCos, 9.0) * uLightning * uStorm;
-
-      for (int i = 0; i < 5; i++) {
-        if (i >= steps || T < 0.03) break;
-        float relH = (float(i) + 0.5) / fSteps;
-        float dist = t0 + (t1 - t0) * relH;
-        if (dist > 54000.0) break;
-
-        vec2 p = ray.xz * dist + windDir * (uCloudDrift * mix(16.0, 38.0, uStorm));
-        float lod = clamp(log2(max(dist / 2400.0, 1.0)), 0.0, 4.5);
-        float dome;
-        float dens = sampleCumulus(p, cover, 1.0 - 0.5 * uIsProbe, lod, dome);
-
-        // Vertical cumulus sculpting: flat condensation base, rounded towering dome tops
-        float heightProfile = smoothstep(0.0, 0.18, relH) * (1.0 - smoothstep(0.32 + 0.58 * dome, 1.0, relH));
-        float sigma = dens * heightProfile * mix(0.95, 1.35, uStorm);
-
-        if (sigma > 0.008) {
-          // 1-tap directional sun occlusion sample (gives crisp sunlit edges & volumetric relief)
-          float domeSun;
-          float sunOcc = sampleCumulus(p + sunStepXZ * (0.45 + 0.55 * relH), cover, 0.5, lod + 0.6, domeSun);
-          float tau = sunOcc * mix(2.2, 3.6, uStorm) * (1.15 - 0.72 * relH) / max(sunElev + 0.25, 0.32);
-
-          // Multi-scattering 3-octave approximation (inspired by cloud-lab)
-          float ms = 0.55 * exp(-tau) + 0.32 * exp(-0.28 * tau) + 0.13 * exp(-0.07 * tau);
-          float edgeThin = 1.0 - smoothstep(0.15, 0.82, sigma);
-
-          // Daylight & Golden-Hour cloud color
-          vec3 ambient = mix(ambBase, ambTop, 0.22 + 0.78 * relH);
-          // At golden hour/dawn, low sun illuminates the undersides of clouds in fiery gold-orange!
-          float underlit = uDusk * (1.0 - relH) * (0.28 + 0.72 * pow(sunAlign, 1.8)) * uSunVisible;
-          vec3 litDay = ambient * (0.68 + 0.32 * ms)
-                      + directLit * (ms * phase * 0.85 + silverLining * (0.35 + 0.65 * edgeThin)) * (1.0 - 0.75 * uStorm)
-                      + vec3(1.0, 0.42, 0.16) * underlit * (0.45 + 0.55 * ms);
-
-          // Clear night cloud (moonlit rim + faint campus/town horizon uplight)
-          float moonAlign = max(dot(ray, uMoonDir), 0.0);
-          vec3 litNight = mix(nightBottom, nightTop, relH)
-                        + vec3(0.12, 0.17, 0.26) * pow(moonAlign, 6.0) * (0.35 + 0.65 * edgeThin) * (1.0 - 0.8 * uStorm);
-
-          // Combine day -> night -> storm
-          vec3 sampleCol = mix(litNight, litDay, dayFade);
-          vec3 stormCol = mix(stormBottom, stormTop, 0.2 + 0.8 * relH * (0.5 + 0.5 * dome));
-          // Intracloud sheet lightning illuminates translucent folds from within
-          stormCol += vec3(0.62, 0.78, 1.0) * boltMask * (0.45 + 1.35 * (1.0 - relH * 0.5) * (0.4 + 0.6 * edgeThin));
-          sampleCol = mix(sampleCol, stormCol, uStorm * 0.90);
-
-          // Distance aerial perspective sinks distant cloud banks seamlessly into horizon sky
-          float distHaze = 1.0 - exp(-dist * mix(0.000038, 0.000062, uStorm));
-          sampleCol = mix(sampleCol, horizonAir, distHaze * 0.88);
-
-          float alpha = 1.0 - exp(-sigma * dt * 0.0036);
-          alpha *= horizonFade;
-          cloudAcc += T * alpha * sampleCol;
-          T *= (1.0 - alpha);
+          sky = mix(sky, photoCloudCol, cloudAlpha * 0.96);
+          cloudTransmittance *= (1.0 - cloudAlpha * 0.82);
         }
       }
 
-      cloudTransmittance = T;
-      sky = sky * T + cloudAcc;
+      // (B) Overcast / Rain / Storm High-Detail Deck (sharp fractured stratocumulus/cumulonimbus, zero cream)
+      float deckWeight = max(smoothstep(0.22, 0.92, uOvercast), smoothstep(0.08, 0.65, uStorm));
+      if (deckWeight > 0.005) {
+        float distD = shellDist(y, mix(1400.0, 880.0, uStorm));
+        vec2 windDir = vec2(1.0, 0.34);
+        vec2 pD = ray.xz * distD + windDir * (uCloudDrift * mix(16.0, 42.0, uStorm));
+        float lodD = clamp(log2(max(distD / 2200.0, 1.0)), 0.0, 4.0);
+
+        vec4 n1 = textureLod(uCloudNoise, pD / 14000.0, lodD);
+        vec4 n2 = textureLod(uCloudNoise, pD / 5200.0 + vec2(0.27, 0.61), lodD);
+        vec4 n3 = textureLod(uCloudNoise, pD / 1800.0 - vec2(0.14, 0.39), max(lodD - 0.5, 0.0));
+        // Sharp high-frequency fractured cloud ceiling variation
+        float folds = n1.r * 0.45 + n2.g * 0.33 + n3.b * 0.22;
+        float breaks = smoothstep(0.30, 0.78, folds);
+
+        // Overcast daylight: clean natural muted grey-white cloud base with subtle bright breaks toward the sun
+        vec3 ovShadow = mix(vec3(0.32, 0.36, 0.41), vec3(0.18, 0.20, 0.25), uDusk * 0.6);
+        vec3 ovBright = mix(vec3(0.66, 0.70, 0.74), vec3(0.46, 0.42, 0.44), uDusk * 0.6);
+        vec3 ovDeckDay = mix(ovShadow, ovBright, breaks) + uSunColor * pow(sunAlign, 5.0) * 0.09 * (1.0 - uStorm);
+        vec3 ovDeckNight = mix(vec3(0.015, 0.024, 0.042), vec3(0.040, 0.058, 0.092), breaks);
+        vec3 deckCol = mix(ovDeckDay, ovDeckNight, smoothstep(0.15, 0.88, uNight));
+
+        // Heavy rain / storm darkening + localized intracloud sheet lightning
+        if (uStorm > 0.02) {
+          vec3 stDay = mix(vec3(0.11, 0.14, 0.19), vec3(0.26, 0.31, 0.38), breaks);
+          vec3 stNight = mix(vec3(0.012, 0.021, 0.040), vec3(0.042, 0.068, 0.115), breaks);
+          vec3 stCol = mix(stDay, stNight, smoothstep(0.12, 0.85, uNight));
+          float boltCos = max(dot(ray, uLightningDir), 0.0);
+          float boltMask = pow(boltCos, 9.0) * uLightning * uStorm;
+          stCol += vec3(0.62, 0.78, 1.0) * boltMask * (0.45 + 1.25 * breaks);
+          deckCol = mix(deckCol, stCol, uStorm);
+        }
+
+        float distHaze = 1.0 - exp(-distD * mix(0.000045, 0.000068, uStorm));
+        deckCol = mix(deckCol, horizonAir, distHaze * 0.85);
+
+        float deckAlpha = deckWeight * smoothstep(0.004, 0.075, y) * mix(0.84, 0.96, uStorm);
+        sky = mix(sky, deckCol, deckAlpha);
+        cloudTransmittance *= (1.0 - deckAlpha * 0.92);
+      }
+
+      // (C) Preserved Low-Frequency Rare Creamy/Dreamy Cloud Layer (ONLY active when uCreamy > 0.01!)
+      if (uCreamy > 0.01 && deckWeight < 0.85) {
+        vec2 windDir = vec2(1.0, 0.34);
+        float rareMix = uCreamy * (1.0 - deckWeight);
+
+        // High-altitude rosy cirrus wisps
+        float distHigh = shellDist(y, 7400.0);
+        vec2 pHigh = ray.xz * distHigh + windDir * (uCloudDrift * 32.0);
+        float highLod = clamp(log2(max(distHigh / 6000.0, 1.0)), 0.0, 4.0);
+        vec4 cWarp = textureLod(uCloudNoise, pHigh / 42000.0, highLod);
+        float cirrusN = textureLod(uCloudNoise, pHigh / 19000.0 + (cWarp.rg - 0.5) * 0.16, highLod).a;
+        float cirrusMask = smoothstep(0.49, 0.80, cirrusN) * smoothstep(0.015, 0.16, y) * exp(-distHigh * 0.000014) * rareMix;
+        if (cirrusMask > 0.003) {
+          vec3 cirrusDusk = mix(vec3(0.88, 0.40, 0.44), vec3(1.0, 0.66, 0.34), 0.35 + 0.65 * pow(sunAlign, 2.0));
+          vec3 cirrusDay = mix(uSkyTop * 0.55 + uSkyHorizon * 0.55, uSunColor * 1.18, 0.58);
+          vec3 cirrusNight = uSkyTop * 1.45 + vec3(0.05, 0.075, 0.12) * pow(max(dot(ray, uMoonDir), 0.0), 6.0);
+          vec3 cirrusLit = mix(mix(cirrusDay, cirrusDusk, uDusk * 0.9), cirrusNight, uNight);
+          sky = mix(sky, cirrusLit, cirrusMask * 0.48);
+        }
+
+        // 5-slice sculpted dreamy cumulus (fiery burning sunset / serene silver-rimmed night clouds)
+        float baseH = 1580.0;
+        float thickH = 1180.0;
+        float cover = clamp(mix(0.46, mix(0.22, 0.11, uRareMilkyWay), uNight), 0.10, 0.62);
+        float t0 = shellDist(y, baseH);
+        float t1 = shellDist(y, baseH + thickH);
+        int steps = uIsProbe > 0.5 ? 3 : 5;
+        float fSteps = float(steps);
+        float dt = (t1 - t0) / fSteps;
+        float phase = 0.42 + 0.34 * min(hgPhase(mu, 0.65), 6.5) + 0.14 * hgPhase(mu, -0.24);
+        float silverLining = pow(sunAlign, 11.0) * mix(0.65, 1.45, uDusk) * uSunVisible;
+        vec2 sunStepXZ = normalize(uSunDir.xz + vec2(0.0001)) * mix(460.0, 680.0, uDusk);
+        float sunElev = clamp(uSunDir.y, 0.06, 1.0);
+        float horizonFade = smoothstep(0.004, 0.065, y);
+
+        vec3 ambTop = mix(uSkyTop * 0.55 + vec3(0.34, 0.40, 0.48), vec3(0.20, 0.18, 0.30), uDusk * 0.68);
+        vec3 ambBase = mix(uSkyHorizon * 0.36 + uSkyTop * 0.26 + uSkyGround * 0.16, vec3(0.22, 0.15, 0.24), uDusk * 0.78);
+        vec3 directLit = mix(uSunColor * 1.62, vec3(1.0, 0.50, 0.18) * 1.78, uDusk) * max(uSunVisible, 0.08);
+        vec3 nightTop = uSkyTop * 1.45 + vec3(0.024, 0.038, 0.068);
+        vec3 nightBottom = uSkyHorizon * 0.58 + vec3(0.018, 0.020, 0.034);
+
+        vec3 cloudAcc = vec3(0.0);
+        float T = 1.0;
+        for (int i = 0; i < 5; i++) {
+          if (i >= steps || T < 0.03) break;
+          float relH = (float(i) + 0.5) / fSteps;
+          float dist = t0 + (t1 - t0) * relH;
+          if (dist > 54000.0) break;
+          vec2 p = ray.xz * dist + windDir * (uCloudDrift * 16.0);
+          float lod = clamp(log2(max(dist / 2400.0, 1.0)), 0.0, 4.5);
+          float dome;
+          float dens = sampleCumulus(p, cover, 1.0 - 0.5 * uIsProbe, lod, dome);
+          float heightProfile = smoothstep(0.0, 0.18, relH) * (1.0 - smoothstep(0.32 + 0.58 * dome, 1.0, relH));
+          float sigma = dens * heightProfile * 0.95;
+          if (sigma > 0.008) {
+            float domeSun;
+            float sunOcc = sampleCumulus(p + sunStepXZ * (0.45 + 0.55 * relH), cover, 0.5, lod + 0.6, domeSun);
+            float tau = sunOcc * 2.2 * (1.15 - 0.72 * relH) / max(sunElev + 0.25, 0.32);
+            float ms = 0.55 * exp(-tau) + 0.32 * exp(-0.28 * tau) + 0.13 * exp(-0.07 * tau);
+            float edgeThin = 1.0 - smoothstep(0.15, 0.82, sigma);
+            vec3 ambient = mix(ambBase, ambTop, 0.22 + 0.78 * relH);
+            float underlit = uDusk * (1.0 - relH) * (0.32 + 0.68 * pow(sunAlign, 1.8)) * uSunVisible;
+            vec3 litDay = ambient * (0.68 + 0.32 * ms)
+                        + directLit * (ms * phase * 0.85 + silverLining * (0.35 + 0.65 * edgeThin))
+                        + vec3(1.0, 0.38, 0.14) * underlit * (0.50 + 0.50 * ms);
+            float moonAlign = max(dot(ray, uMoonDir), 0.0);
+            vec3 litNight = mix(nightBottom, nightTop, relH)
+                          + vec3(0.12, 0.17, 0.26) * pow(moonAlign, 6.0) * (0.35 + 0.65 * edgeThin);
+            vec3 sampleCol = mix(litNight, litDay, dayFade);
+            float distHaze = 1.0 - exp(-dist * 0.000038);
+            sampleCol = mix(sampleCol, horizonAir, distHaze * 0.88);
+            float alpha = (1.0 - exp(-sigma * dt * 0.0036)) * horizonFade * rareMix;
+            cloudAcc += T * alpha * sampleCol;
+            T *= (1.0 - alpha);
+          }
+        }
+        sky = sky * T + cloudAcc;
+        cloudTransmittance *= T;
+      }
     }
 
-    // Add sun disc & corona modulated by cloud transmittance (so thick clouds block the blazing disc naturally!)
+    // Add sun disc & corona modulated by cloud transmittance
     sky += sunDiscGlow * (0.12 + 0.88 * cloudTransmittance * cloudTransmittance);
 
-    // Clamp HDR ceiling gracefully (probe slightly softer to keep PBR specular clean)
     float maxVal = uIsProbe > 0.5 ? 9.0 : 28.0;
     gl_FragColor = vec4(min(max(sky, vec3(0.0)), vec3(maxVal)), 1.0);
   }
@@ -548,21 +640,27 @@ export function createSkyUniforms(): SkyAtmosphereUniforms {
   const cloudNoise = getCloudNoiseTexture();
   return {
     uSunDir: { value: DAYTIME_PRESET.sunDir.clone() },
-    uMoonDir: { value: new T.Vector3(-0.38, 0.58, 0.72).normalize() },
+    uMoonDir: { value: new T.Vector3(-0.78, 0.38, 0.42).normalize() },
     uSunColor: { value: DAYTIME_PRESET.sunColor.clone() },
     uSkyTop: { value: DAYTIME_PRESET.skyTop.clone() },
     uSkyHorizon: { value: DAYTIME_PRESET.skyHorizon.clone() },
-    uSkyGround: { value: new T.Color(0x6f7784) },
+    uSkyGround: { value: new T.Color(0x78828e) },
     uDusk: { value: 0 },
     uNight: { value: 0 },
+    uOvercast: { value: 0 },
     uStorm: { value: 0 },
     uSunVisible: { value: 1 },
     uTime: { value: 0 },
     uCloudDrift: { value: 0 },
-    uCloudCover: { value: 0.44 },
+    uCloudCover: { value: 0.12 },
+    uRareSunset: { value: 0 },
+    uRareMilkyWay: { value: 0 },
+    uCreamy: { value: 0 },
     uLightning: { value: 0 },
     uLightningDir: { value: new T.Vector3(-0.55, 0.34, -0.76).normalize() },
     uCloudNoise: { value: cloudNoise },
+    uPhotoSky: { value: null },
+    uHasPhotoSky: { value: 0 },
     uIsProbe: { value: 0 },
     uFogDensity: { value: DAYTIME_PRESET.fogDensity },
     // Legacy aliases
@@ -593,14 +691,14 @@ export function createSkyDomeMesh(sharedUniforms?: SkyAtmosphereUniforms): {
 
 /**
  * Complete dynamic sky + throttled Sky-PMREM reflection probe engine.
- * Feeds the live procedural sky (Rayleigh/Mie + sunlit clouds + dusk glow + storm/stars)
- * directly into `scene.environment` at <1.2ms per refresh so glass, metal podiums,
- * railings, water, and rain-soaked plazas always reflect the true overhead sky.
+ * Feeds the live sky (everyday crisp sunlit photographic sky, overcast, storm, or rare
+ * dramatic sunset / Milky Way) directly into `scene.environment` at <1.2ms per refresh.
  */
 export function createDynamicSkySystem(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   existingSkyMesh?: T.Mesh<T.SphereGeometry, T.ShaderMaterial>,
+  photoSkyTex?: T.Texture | null,
 ): DynamicSkySystem {
   let skyMesh: T.Mesh<T.SphereGeometry, T.ShaderMaterial>;
   let uniforms: SkyAtmosphereUniforms;
@@ -614,7 +712,12 @@ export function createDynamicSkySystem(
     uniforms = built.uniforms;
   }
 
-  // Dedicated lightweight probe scene for real-time PMREM generation (2 tiny meshes, <1.2ms)
+  if (photoSkyTex) {
+    uniforms.uPhotoSky.value = photoSkyTex;
+    uniforms.uHasPhotoSky.value = 1;
+    uniforms.panorama.value = photoSkyTex;
+  }
+
   const pmrem = new T.PMREMGenerator(renderer);
   pmrem.compileCubemapShader();
 
@@ -640,7 +743,6 @@ export function createDynamicSkySystem(
   const probeSkyMesh = new T.Mesh(probeSkyGeo, probeSkyMat);
   probeScene.add(probeSkyMesh);
 
-  // Campus ground-bounce hemisphere disc inside the probe so lower-hemisphere PBR reflections stay natural
   const probeGroundGeo = new T.CircleGeometry(13.5, 24);
   const probeGroundMat = new T.MeshBasicMaterial({
     color: 0x5c625e,
@@ -655,31 +757,31 @@ export function createDynamicSkySystem(
   const lastSunDir = new T.Vector3(0, 1, 0);
   let lastDusk = -1;
   let lastNight = -1;
+  let lastOvercast = -1;
   let lastStorm = -1;
+  let lastRare = -1;
   let lastLightning = -1;
   let lastProbeTime = -100;
   let lastWallMs = 0;
 
-  // Deterministic subtle intracloud storm sheet lightning state
   let nextBoltTime = 5.5;
   let boltStartTime = -10;
   let boltDuration = 0.35;
   const boltRand = seededRandom(994127);
 
   function rebuildEnvironment(nowMs: number, elapsed: number) {
-    // Sync ground bounce bowl to current sky/sun warmth
     const groundCol = probeGroundMat.color;
     groundCol.copy(uniforms.uSkyGround.value);
     const nightW = uniforms.uNight.value;
     const duskW = uniforms.uDusk.value;
     const stormW = uniforms.uStorm.value;
-    groundCol.multiplyScalar(T.MathUtils.lerp(0.62, 0.14, nightW));
+    const overcastW = uniforms.uOvercast.value;
+    groundCol.multiplyScalar(T.MathUtils.lerp(0.65, 0.14, nightW) * (1 - 0.28 * overcastW));
     if (duskW > 0.1) {
-      groundCol.r += duskW * 0.10 * (1 - nightW);
-      groundCol.g += duskW * 0.05 * (1 - nightW);
+      groundCol.r += duskW * 0.08 * (1 - nightW) * (1 - overcastW * 0.7);
+      groundCol.g += duskW * 0.04 * (1 - nightW) * (1 - overcastW * 0.7);
     }
     if (stormW > 0.2 && nightW > 0.5) {
-      // Faint warm campus streetlamp bounce from below during stormy night
       groundCol.r += 0.045 * stormW;
       groundCol.g += 0.025 * stormW;
       groundCol.b += 0.015 * stormW;
@@ -693,7 +795,9 @@ export function createDynamicSkySystem(
     lastSunDir.copy(uniforms.uSunDir.value);
     lastDusk = uniforms.uDusk.value;
     lastNight = uniforms.uNight.value;
+    lastOvercast = uniforms.uOvercast.value;
     lastStorm = uniforms.uStorm.value;
+    lastRare = uniforms.uRareSunset.value + uniforms.uRareMilkyWay.value + uniforms.uCreamy.value;
     lastLightning = uniforms.uLightning.value;
     lastProbeTime = elapsed;
     lastWallMs = nowMs;
@@ -702,6 +806,11 @@ export function createDynamicSkySystem(
   return {
     skyMesh,
     uniforms,
+    setPhotoSky(tex: T.Texture | null) {
+      uniforms.uPhotoSky.value = tex;
+      uniforms.uHasPhotoSky.value = tex ? 1 : 0;
+      uniforms.panorama.value = tex;
+    },
     update(input: SkyUpdateInput) {
       const {
         sunDir,
@@ -711,9 +820,15 @@ export function createDynamicSkySystem(
         fillGround,
         duskWeight,
         nightWeight,
+        overcastWeight,
         stormWeight,
+        cloudCover,
         sunVisible,
         fogDensity,
+        rareSunset,
+        rareMilkyWay,
+        creamyWeight,
+        lightningEnabled,
         minutes,
         elapsed,
         isFastForward = false,
@@ -721,7 +836,6 @@ export function createDynamicSkySystem(
         insideRoom = false,
       } = input;
 
-      // 1. Update shared sky & atmospheric uniforms
       uniforms.uSunDir.value.copy(sunDir).normalize();
       uniforms.uSunColor.value.copy(sunColor);
       uniforms.uSkyTop.value.copy(skyTop);
@@ -730,24 +844,19 @@ export function createDynamicSkySystem(
       uniforms.uDusk.value = duskWeight;
       uniforms.dusk.value = duskWeight;
       uniforms.uNight.value = nightWeight;
+      uniforms.uOvercast.value = overcastWeight;
       uniforms.uStorm.value = stormWeight;
       uniforms.uSunVisible.value = sunVisible;
       uniforms.uFogDensity.value = fogDensity;
       uniforms.uTime.value = elapsed;
       uniforms.uStarPhase.value = elapsed;
+      uniforms.uCloudCover.value = cloudCover;
+      uniforms.uRareSunset.value = rareSunset;
+      uniforms.uRareMilkyWay.value = rareMilkyWay;
+      uniforms.uCreamy.value = creamyWeight;
 
-      // Cloud drift couples both real elapsed time & virtual clock progression (dramatic timelapse during 3.2s fast-forward!)
       uniforms.uCloudDrift.value = elapsed * 0.85 + minutes * 0.14;
 
-      // Natural diurnal cloud cover variation: sculpted scattered cumulus at noon (0.38), dramatic sunset banks (0.48), clear starry night (0.18)
-      const baseCover = T.MathUtils.lerp(
-        T.MathUtils.lerp(0.38, 0.48, duskWeight),
-        0.18,
-        nightWeight * (1 - stormWeight),
-      );
-      uniforms.uCloudCover.value = baseCover;
-
-      // Smooth nocturnal lunar trajectory (prominent ~30 deg elevation in west-northwest clear sky around 23:00!)
       const nightRad = ((minutes / 1440) * Math.PI * 2) + 0.55;
       uniforms.uMoonDir.value
         .set(
@@ -757,9 +866,9 @@ export function createDynamicSkySystem(
         )
         .normalize();
 
-      // Occasional distant intracloud sheet lightning during storm (non-strobing, atmospheric)
+      // Occasional distant intracloud sheet lightning ONLY during storm weather
       let boltVal = 0;
-      if (stormWeight > 0.45 && !isFastForward) {
+      if (lightningEnabled && stormWeight > 0.55 && !isFastForward) {
         if (elapsed >= nextBoltTime) {
           boltStartTime = elapsed;
           boltDuration = 0.28 + boltRand() * 0.22;
@@ -770,7 +879,6 @@ export function createDynamicSkySystem(
         const ageBolt = elapsed - boltStartTime;
         if (ageBolt >= 0 && ageBolt < boltDuration) {
           const u = ageBolt / boltDuration;
-          // Double-pulse natural sheet lightning envelope
           const p1 = Math.exp(-Math.pow((u - 0.14) / 0.10, 2));
           const p2 = 0.65 * Math.exp(-Math.pow((u - 0.48) / 0.16, 2));
           boltVal = Math.min(1, (p1 + p2) * stormWeight);
@@ -778,13 +886,15 @@ export function createDynamicSkySystem(
       }
       uniforms.uLightning.value = boltVal;
 
-      // 2. Throttled real-time Sky-PMREM refresh (zero stutter during 60x clock & 3.2s fast-forward)
       const nowMs = performance.now();
       const sunDelta = 1 - Math.min(1, Math.max(-1, lastSunDir.dot(uniforms.uSunDir.value)));
+      const rareSig = rareSunset + rareMilkyWay + creamyWeight;
       const weightDelta =
         Math.abs(duskWeight - lastDusk) +
         Math.abs(nightWeight - lastNight) +
-        Math.abs(stormWeight - lastStorm);
+        Math.abs(overcastWeight - lastOvercast) +
+        Math.abs(stormWeight - lastStorm) +
+        Math.abs(rareSig - lastRare);
       const boltDelta = Math.abs(boltVal - lastLightning);
 
       const needInitial = currentEnvRT === null;
@@ -803,12 +913,13 @@ export function createDynamicSkySystem(
         rebuildEnvironment(nowMs, elapsed);
       }
 
-      // 3. Modulate scene.environmentIntensity smoothly for indoor vs outdoor & day vs night
-      const outdoorEnv = T.MathUtils.lerp(
-        T.MathUtils.lerp(0.92, 1.08, duskWeight),
-        T.MathUtils.lerp(0.36, 0.24, stormWeight),
-        nightWeight,
+      const dayEnv = T.MathUtils.lerp(
+        T.MathUtils.lerp(0.96, 1.04, duskWeight),
+        0.64,
+        overcastWeight * 0.7,
       );
+      const nightEnv = T.MathUtils.lerp(0.32, 0.22, stormWeight);
+      const outdoorEnv = T.MathUtils.lerp(dayEnv, nightEnv, nightWeight);
       const indoorScale = insideRoom ? 0.62 : 1.0;
       scene.environmentIntensity = outdoorEnv * indoorScale;
     },

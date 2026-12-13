@@ -86,6 +86,7 @@ export function lakeSurface(
     uSkyHorizon: skyAtmosphere ? skyAtmosphere.uSkyHorizon : { value: new T.Color(0xdcebf7) },
     uNight: skyAtmosphere ? skyAtmosphere.uNight : { value: 0 },
     uDusk: skyAtmosphere ? skyAtmosphere.uDusk : { value: 0 },
+    uOvercast: skyAtmosphere ? skyAtmosphere.uOvercast : { value: 0 },
     uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
     uFogDensity: skyAtmosphere ? skyAtmosphere.uFogDensity : { value: 0.0036 },
   });
@@ -105,6 +106,7 @@ export function lakeSurface(
     uniform float uRain;
     uniform float uNight;
     uniform float uDusk;
+    uniform float uOvercast;
     uniform float uSunVisible;
     uniform float uFogDensity;
     uniform vec3 lightDir;
@@ -143,16 +145,19 @@ export function lakeSurface(
       // Physical water Schlick Fresnel: steeper angles reveal deep pond green, grazing angles mirror the true sky & sunset!
       float fresnel=0.06+0.88*pow(1.-facing,3.6);
       vec3 reflDir=reflect(-ray,n);
-      float sunSpec=pow(max(dot(reflDir,lightDir),0.),mix(210.,95.,uDusk))*uSunVisible*(1.-.85*uRain);
-      float broadGlint=pow(max(dot(reflDir,lightDir),0.),24.)*uSunVisible*(1.-.85*uRain)*mix(0.08,0.28,uDusk);
+      float clearSpec=(1.-.85*uRain)*(1.-.88*uOvercast);
+      float sunSpec=pow(max(dot(reflDir,lightDir),0.),mix(210.,95.,uDusk))*uSunVisible*clearSpec;
+      float broadGlint=pow(max(dot(reflDir,lightDir),0.),24.)*uSunVisible*clearSpec*mix(0.08,0.28,uDusk);
       vec3 deepBody=mix(vec3(0.028,0.072,0.064),vec3(0.008,0.016,0.028),uNight);
-      vec3 reflTint=mix(vec3(0.86,0.92,0.90),vec3(0.96,0.92,0.90),max(uDusk,uNight*0.5));
+      vec3 reflTint=mix(vec3(0.88,0.93,0.92),vec3(0.96,0.92,0.90),max(uDusk,uNight*0.5));
       vec3 water=mix(deepBody,min(mirrored,vec3(4.2))*reflTint,fresnel);
-      vec3 glintCol=mix(uSunColor*1.65,vec3(1.0,0.56,0.22)*2.1,uDusk);
+      vec3 glintCol=mix(uSunColor*1.65,vec3(1.0,0.68,0.34)*1.85,uDusk);
       water+=glintCol*(sunSpec*1.8+broadGlint);
       // Couple distant lake horizon seamlessly with atmospheric fog
       float fogF=clamp(1.-exp(-pow(uFogDensity*dist*0.78,2.0)),0.,0.92);
-      water=mix(water,uSkyHorizon,fogF*0.85);
+      vec3 ovHoriz=mix(vec3(0.56,0.60,0.65),vec3(0.036,0.050,0.078),smoothstep(0.15,0.88,uNight));
+      vec3 fogHorizon=mix(uSkyHorizon,ovHoriz,uOvercast*0.82);
+      water=mix(water,fogHorizon,fogF*0.85);
       gl_FragColor=vec4(water,1.);
     }`;
   return lake;
