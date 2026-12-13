@@ -19,10 +19,15 @@ export interface ClassroomTextures {
   plaster: PBRSet;
   exteriorPlaster: PBRSet;
   exteriorBaseConcrete: PBRSet;
+  beigeWall: PBRSet;
   officeTile: PBRSet;
   lecternMetal: PBRSet;
   paintedMetal: PBRSet;
   whiteTile: PBRSet;
+  rubberTrack: PBRSet;
+  turf: PBRSet;
+  court: PBRSet;
+  lawn: PBRSet;
   blackboard: T.CanvasTexture;
   rearBlackboard: T.CanvasTexture;
   examPaper: T.CanvasTexture;
@@ -717,6 +722,217 @@ function createPavingTex(): T.CanvasTexture {
  * Tileable multi-octave weathering/patina DataTexture used by world-space shaders
  * for subtle floor scuffs, desk edge wear, and wall micro-variation.
  */
+function makeNormalFromHeight(height: Float32Array, size: number, strength: number): T.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+      const nx = -dx;
+      const ny = -dy;
+      const nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      const o = (y * size + x) * 4;
+      data[o] = Math.max(0, Math.min(255, Math.round((nx * inv * 0.5 + 0.5) * 255)));
+      data[o + 1] = Math.max(0, Math.min(255, Math.round((ny * inv * 0.5 + 0.5) * 255)));
+      data[o + 2] = Math.max(0, Math.min(255, Math.round((nz * inv * 0.5 + 0.5) * 255)));
+      data[o + 3] = 255;
+    }
+  }
+  const tex = new T.DataTexture(data, size, size, T.RGBAFormat);
+  tex.wrapS = T.RepeatWrapping;
+  tex.wrapT = T.RepeatWrapping;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.colorSpace = T.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeRoughDataTex(values: Float32Array, size: number): T.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(values[i] * 255)));
+    data[i * 4] = v;
+    data[i * 4 + 1] = v;
+    data[i * 4 + 2] = v;
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new T.DataTexture(data, size, size, T.RGBAFormat);
+  tex.wrapS = T.RepeatWrapping;
+  tex.wrapT = T.RepeatWrapping;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.colorSpace = T.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createRubberTrackPBR(): PBRSet {
+  const n = 256;
+  const rng = seededRandom(40019);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+
+  for (let i = 0; i < n * n; i++) {
+    const g1 = rng();
+    const g2 = rng();
+    const granule = (g1 + g2) * 0.5;
+    const fleck = rng() > 0.92 ? -0.18 : rng() > 0.88 ? 0.1 : 0;
+    const base = 0.84 + (granule - 0.5) * 0.24 + fleck;
+    img.data[i * 4] = Math.max(0, Math.min(255, Math.round(166 * base)));
+    img.data[i * 4 + 1] = Math.max(0, Math.min(255, Math.round(78 * base)));
+    img.data[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(58 * base)));
+    img.data[i * 4 + 3] = 255;
+    h[i] = granule * 0.8 + (rng() - 0.5) * 0.35;
+    r[i] = 0.86 + granule * 0.11;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Subtle weathered dust & rubber scuffing
+  for (let i = 0; i < 45; i++) {
+    const x = rng() * n;
+    const y = rng() * n;
+    const rad = 10 + rng() * 34;
+    ctx.fillStyle = rng() > 0.5 ? `rgba(92,48,38,${0.06 + rng() * 0.08})` : `rgba(195,148,125,${0.05 + rng() * 0.06})`;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 0.72),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
+function createTurfPBR(): PBRSet {
+  const n = 256;
+  const rng = seededRandom(51029);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  ctx.fillStyle = '#4c7940';
+  ctx.fillRect(0, 0, n, n);
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+
+  for (let i = 0; i < n * n; i++) {
+    const blade = rng();
+    h[i] = blade * 0.75 + rng() * 0.25;
+    r[i] = 0.89 + blade * 0.09;
+  }
+  // Organic grass mottling + fine blades
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = rng() > 0.45 ? `rgba(104,142,68,${0.07 + rng() * 0.1})` : `rgba(42,72,34,${0.08 + rng() * 0.11})`;
+    ctx.beginPath();
+    ctx.arc(rng() * n, rng() * n, 8 + rng() * 26, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 3200; i++) {
+    const x = rng() * n;
+    const y = rng() * n;
+    const len = 3 + rng() * 6;
+    const ang = (rng() - 0.5) * 0.9;
+    const g = Math.round(92 + rng() * 58);
+    ctx.strokeStyle = `rgba(${Math.round(g * 0.66)},${g},${Math.round(g * 0.46)},0.46)`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
+    ctx.stroke();
+  }
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 0.58),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
+function createCourtPBR(): PBRSet {
+  const n = 256;
+  const rng = seededRandom(62041);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    const grit = (rng() + rng()) * 0.5;
+    const v = Math.max(0, Math.min(255, Math.round(224 + (grit - 0.5) * 26)));
+    img.data[i * 4] = v;
+    img.data[i * 4 + 1] = v;
+    img.data[i * 4 + 2] = Math.max(0, v - 3);
+    img.data[i * 4 + 3] = 255;
+    h[i] = grit;
+    r[i] = 0.85 + grit * 0.12;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Subtle shoe scuffs and dust blotches
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = rng() > 0.5 ? `rgba(120,115,105,${0.04 + rng() * 0.06})` : `rgba(242,238,228,${0.03 + rng() * 0.05})`;
+    ctx.beginPath();
+    ctx.arc(rng() * n, rng() * n, 6 + rng() * 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 0.48),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
+function createLawnPBR(lawnTex: T.CanvasTexture): PBRSet {
+  const n = 256;
+  const rng = seededRandom(55129);
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+  // Purely isotropic multi-octave noise (zero periodic grid striping!)
+  for (let oct = 0; oct < 4; oct++) {
+    const k = 8 << oct;
+    const step = n / k;
+    const grid = Float32Array.from({ length: k * k }, () => rng() - 0.5);
+    const weight = 0.42 * Math.pow(0.58, oct);
+    for (let y = 0; y < n; y++) {
+      const y0 = Math.floor(y / step);
+      const y1 = (y0 + 1) % k;
+      const fy = y / step - y0;
+      const sv = fy * fy * (3 - 2 * fy);
+      for (let x = 0; x < n; x++) {
+        const x0 = Math.floor(x / step);
+        const x1 = (x0 + 1) % k;
+        const fx = x / step - x0;
+        const su = fx * fx * (3 - 2 * fx);
+        const a = grid[y0 * k + x0] * (1 - su) + grid[y0 * k + x1] * su;
+        const b = grid[y1 * k + x0] * (1 - su) + grid[y1 * k + x1] * su;
+        h[y * n + x] += weight * (a * (1 - sv) + b * sv);
+      }
+    }
+  }
+  for (let i = 0; i < n * n; i++) {
+    const blade = rng();
+    h[i] = 0.5 + h[i] * 0.75 + (blade - 0.5) * 0.35;
+    r[i] = 0.91 + blade * 0.08;
+  }
+  return {
+    map: lawnTex,
+    normalMap: makeNormalFromHeight(h, n, 0.55),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
 function createPatinaNoise(): T.DataTexture {
   const n = 256;
   const rng = seededRandom(88123);
@@ -770,6 +986,7 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     plaster,
     exteriorPlaster,
     exteriorBaseConcrete,
+    beigeWall,
     officeTile,
     lecternMetal,
     paintedMetal,
@@ -785,6 +1002,7 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
     loadPBR(load, 'white_plaster_rough_02', 5.0, 2.5),
     loadPBR(load, 'dirty_concrete', 4.0, 2.0),
+    loadPBR(load, 'beige_wall_001', 4.0, 2.2),
     loadPBR(load, 'floor_tiles_08', 6.0, 6.0),
     loadPBR(load, 'silver_iron_podium', 2.2, 1.1),
     loadPBR(load, 'blue_metal_plate', 2.0, 1.2),
@@ -795,6 +1013,8 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     surface('soil'),
   ]);
 
+  const lawnTex = createLawnTex();
+
   return {
     terrazzo,
     deskWood,
@@ -802,6 +1022,7 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     plaster,
     exteriorPlaster,
     exteriorBaseConcrete,
+    beigeWall,
     officeTile,
     lecternMetal,
     paintedMetal,
@@ -811,6 +1032,10 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     weathering,
     soil,
     whiteTile: createWhiteTileSet(),
+    rubberTrack: createRubberTrackPBR(),
+    turf: createTurfPBR(),
+    court: createCourtPBR(),
+    lawn: createLawnPBR(lawnTex),
     blackboard: createBlackboardTex(),
     rearBlackboard: createRearBlackboardTex(),
     examPaper: createExamPaperTex(),
@@ -861,7 +1086,7 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     wingSigns: ['教师办公室', '卫生间'].map(createClassPlaqueTex),
     bookCovers: createBookCovers(),
     leafCluster: createLeafClusterTex(),
-    lawnTex: createLawnTex(),
+    lawnTex,
     pavingTex: createPavingTex(),
     patinaNoise: createPatinaNoise(),
   };
