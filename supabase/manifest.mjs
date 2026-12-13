@@ -232,7 +232,7 @@ export const ASSETS = Object.freeze([
     "objectPath": "worlds/school/daylight-probes.bin",
     "contentType": "application/octet-stream",
     "bytes": 153600,
-    "sha256": "00e34dbcf6b9fe5ba3064b170c3958be078a23b62a81fa6571008adbf2f4a180",
+    "sha256": "e703340f13d0e4c895cd4d8ef678f7c36b35bd2ec038b6c76cfd5c94263eeb5a",
     "scope": "world:school",
     "credit": "WEG baked irradiance probes"
   },
@@ -241,7 +241,7 @@ export const ASSETS = Object.freeze([
     "objectPath": "worlds/school/dusk-probes.bin",
     "contentType": "application/octet-stream",
     "bytes": 153600,
-    "sha256": "d7460d14d5bd8b02fc6e404f27fbaff79ab1a52d843115e34ba8559b0916f17f",
+    "sha256": "9da08778f5da7425d20d82d16e9f282f1beae58c412e2d883eb756511f1d848c",
     "scope": "world:school",
     "credit": "WEG baked irradiance probes"
   }
