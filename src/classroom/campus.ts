@@ -142,7 +142,8 @@ function architecture(g: T.Group, tex: ClassroomTextures) {
     roof.rotation.y = -0.21;
   }
   const portal = new T.Group();
-  portal.position.set(x + 10.59, 0, z);
+  portal.position.set(x - 10.59, 0, z);
+  portal.rotation.y = Math.PI;
   addBox(portal, glass, 0, 1.642, 0, 0.57, 4.172, 7.7);
   for (let i = -4; i <= 4; i++) addBox(portal, bronze, 0.334, 1.64, i * 0.886, 0.115, 4.166, 0.067);
   addBox(portal, bronze, 1.389, 3.835, 0, 3.9, 0.37, 10.76);
@@ -150,9 +151,9 @@ function architecture(g: T.Group, tex: ClassroomTextures) {
   addBox(portal, new T.MeshStandardMaterial({ map: tex.campusSigns[1] }), 3.44, 4.097, 0, 0.07, 1.251, 3.34);
   for (const s of [-1, 1]) {
     addCylinder(portal, stone, 2.81, 1.619, s * 4.36, 0.226, 0.266, 4.144, 16);
-    addObstacle(x + 13.4, z + s * 4.36, 0.51, 0.51, 'art-column');
+    addObstacle(x - 13.4, z + s * 4.36, 0.51, 0.51, 'art-column');
   }
-  addObstacle(x + 10.59, z, 0.58, 7.71, 'art-entrance');
+  addObstacle(x - 10.59, z, 0.58, 7.71, 'art-entrance');
   g.add(portal);
 }
 
@@ -197,86 +198,105 @@ export function campus(tex: ClassroomTextures) {
   }
   path(plan.avenue.map(locate), 12, grade + 0.003, asphalt);
   path(plan.south.map(locate), 8, grade, asphalt);
+  // Service paths skirt the north stair exit and the south gallery.
   path(
     [
-      [4.95, -83],
-      [4.95, 37],
+      [-9.8, 77],
+      [-9.8, -44],
     ],
-    8.9,
+    4.52,
+    grade + 0.009,
+    paving,
+  );
+  path(
+    [
+      [-5.28, -18.16],
+      [-10, -18.16],
+    ],
+    2.96,
     grade + 0.012,
     paving,
   );
   path(
     [
-      [-18, 17],
-      [32, 17],
+      [11, 76],
+      [11, -31],
     ],
-    5.2,
-    grade + 0.017,
-    paving,
-  );
-  path(
-    [
-      [-11, -84],
-      [-11, 17],
-    ],
-    3.2,
-    grade + 0.01,
+    4.13,
+    grade + 0.007,
     paving,
     true,
   );
   path(
     [
-      [-6, -78],
-      [-6, 13],
+      [-9.8, 73],
+      [11, 73],
     ],
-    2.28,
+    4.8,
+    grade + 0.013,
+    paving,
+  );
+  path(
+    [
+      [5.5, 71],
+      [5.5, 75],
+    ],
+    3.6,
+    grade + 0.018,
+    paving,
+  );
+  path(
+    [
+      [11, -24],
+      [-10, -24],
+    ],
+    4.67,
+    grade + 0.013,
+    paving,
+  );
+  path(
+    [
+      [26, 4.62],
+      [11, 4.62],
+    ],
+    5.13,
+    grade + 0.016,
+    paving,
+  );
+  path(
+    [
+      [-6.12, -14.2],
+      [-6.12, 12.7],
+    ],
+    2.22,
     grade,
     gravel,
   );
   path(
     [
-      [14, -80],
-      [14, 17],
+      [-9.8, -43],
+      [-9.8, -76],
     ],
-    4.42,
-    grade,
+    4.3,
+    grade + 0.021,
     paving,
   );
   path(
     [
-      [-22, 1],
-      [-8, 1],
+      [-9.8, -62],
+      [21, -62],
     ],
-    5.13,
-    grade + 0.014,
-    paving,
-  );
-  path(
-    [
-      [4.94, 37],
-      [4.94, 72],
-    ],
-    4.27,
-    grade + 0.014,
-    paving,
-  );
-  path(
-    [
-      [5, 56],
-      [-22, 56],
-    ],
-    3.61,
+    3.64,
     grade + 0.012,
     paving,
   );
   path(
     [
-      [-16, 36],
-      [-16, 68],
+      [21, -39],
+      [21, -70],
     ],
-    4.82,
-    grade + 0.02,
+    4.8,
+    grade + 0.017,
     paving,
   );
   // Sedge clusters and low slivers of rock break up the waterline.
@@ -289,7 +309,7 @@ export function campus(tex: ClassroomTextures) {
       length = Math.hypot(dx, dz);
     const nx = -dz / length,
       nz = dx / length;
-    if (shoreSeed() < 0.61 && a[1] < 105) {
+    if (shoreSeed() < 0.61 && a[1] > -110) {
       for (let j = 0; j < 72; j++) {
         const d = 0.24 + shoreSeed() * 0.67,
           t = shoreSeed();
@@ -342,7 +362,7 @@ export function campus(tex: ClassroomTextures) {
   const [mx, mz] = locate([245.21, 414.89]);
   const screen = new T.Group();
   screen.position.set(mx, grade + 0.03, mz);
-  screen.rotation.y = (plan.t1[2] * Math.PI) / 180;
+  screen.rotation.y = Math.PI + (plan.t1[2] * Math.PI) / 180;
   addBox(screen, rock, 0, 0.157, 0, 2.6, 0.31, 22);
   addBox(screen, slate, 0, 0.514, 0, 1.43, 0.476, 21.12);
   addBox(screen, rock, 0, 1.898, 0, 0.91, 2.56, 20.56);
@@ -385,9 +405,9 @@ export function campus(tex: ClassroomTextures) {
   const v: number[] = [],
     idx: number[] = [];
   for (const [radius, height, depth] of [
-    [141, 7, 18],
-    [168, 13, 33],
-    [208, 22, 48],
+    [195, 9, 20],
+    [229, 18, 36],
+    [269, 32, 50],
   ]) {
     const sections = 7;
     const stride = sections + 1;
@@ -407,7 +427,7 @@ export function campus(tex: ClassroomTextures) {
           0.025 * Math.cos(t * 118);
         const y = -1.77 + s * (height * contour + rand() * 1.13) + 0.76 * Math.sin(j + 20 * t);
         const k = v.length / 3;
-        v.push(Math.cos(angle) * r, y, 33 + Math.sin(angle) * r);
+        v.push(-32 + Math.cos(angle) * r, y, -33 + Math.sin(angle) * r);
         if (i && j) idx.push(k - stride - 1, k - 1, k, k - stride - 1, k, k - stride);
       }
     }

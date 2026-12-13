@@ -7,17 +7,34 @@ const angle = (rotation * Math.PI) / 180;
 const c = Math.cos(angle),
   s = Math.sin(angle);
 export const grade = -0.45;
-export const wingWest = -77,
-  wingEast = 13;
-export const southWall = -(ROOM.halfW + ROOM.wallThick);
-export const northEdge = southWall + 14.5;
-const centre = southWall + 7.25;
-
-// 602 uses +X north, +Z east in T1's frame. Register the occupied room
-// against the southern facade and the longitudinal centre of its SVG marker.
+// +X is south at both doors. -Z is east at the front blackboard.
+// Fit two full-size rooms and the dogleg stair inside the 90 m outline.
+// The small SVG badge indicates a bay, not the dimensions of room 602.
+export const bay = ROOM.length + 2 * ROOM.wallThick;
+export const wall = ROOM.halfW + ROOM.wallThick;
+export const stairWidth = 4.72;
+export const wingEast = -1.5 * bay - stairWidth;
+export const wingWest = wingEast + 90;
+export const centre = (wingWest + wingEast) / 2;
+export const parapet = wall + ROOM.corridorWidth;
+export const entranceZ = wingEast + 1.08;
+export const landingX = -4.13;
 export function locate([e, v]: SitePoint): SitePoint {
-  return [centre + (e - east) * s - (v - south) * c, (e - east) * c + (v - south) * s - 32];
+  return [(v - south) * c - (e - east) * s, centre - (e - east) * c - (v - south) * s];
 }
+export const links = plan.links.map((p) => {
+  const [[x0, z1], , [x1, z0]] = p.map(locate);
+  return { x0, x1, z0, z1, z: (z0 + z1) / 2 };
+});
+export const office = links[0].z0 - bay / 2;
+export const westClasses = links[0].z1 + office;
+export const roomOffsets = [0, -bay, westClasses + bay / 2, westClasses + 1.5 * bay, wingWest - bay / 2];
+export const northern = plan.blocks.map(([e, v], i) => {
+  const [x, z] = locate([e, v]);
+  const incoming = links[i],
+    outgoing = links[i + 1] ?? incoming;
+  return { x, z, opening: (incoming.z + outgoing.z) / 2 };
+});
 export function oval([e, v, degrees, rx, ry]: readonly number[]): SitePoint[] {
   const a = (degrees * Math.PI) / 180;
   return Array.from({ length: 48 }, (_, i) => {
@@ -52,8 +69,8 @@ const allEdges = [...walls, ...bankEdges];
 export function shoreLimit(pos: { x: number; y: number }) {
   const x = pos.x,
     z = pos.y;
-  if (z < 48) return x < -18 ? walls : [];
-  if (x < 0 || z < 99 || z > 128) return allEdges;
+  if (z > -54) return x > 18 ? walls : [];
+  if (x > 1 || z < -134 || z > -108) return allEdges;
   let closest = Infinity,
     cx = x,
     cz = z;
@@ -84,10 +101,19 @@ export function shoreLimit(pos: { x: number; y: number }) {
   }
   return allEdges;
 }
+export const tread = 0.4,
+  rise = 0.145,
+  galleryY = -0.015;
+export const stepLevel = (distance: number) => galleryY - rise * Math.min(3, Math.max(0, Math.ceil(distance / tread)));
 export function siteLevel(x: number, z: number) {
-  if (x > southWall && x < -southWall && Math.abs(z) < 4.84) return 0;
-  if (x < southWall || (x < -southWall && (z < wingWest || z > wingEast))) return grade;
-  const edge = Math.max(x - northEdge, wingWest - z, z - wingEast);
-  if (edge <= 0) return -0.015;
-  return grade + (0.435 - Math.min(0.435, 0.145 * Math.ceil(edge / 0.4)));
+  if (x < -wall) {
+    if (z >= wingEast && z <= wingEast + 2.15) return stepLevel(landingX - x);
+    for (const link of links) if (x >= link.x0 - 1 && x <= link.x1 + 2.4 && z > link.z0 && z < link.z1) return galleryY;
+    for (const block of northern)
+      if (Math.abs(x - block.x) < 7.25 && Math.abs(z - block.opening) < 3.8) return galleryY;
+    return grade;
+  }
+  if (x > parapet || z < wingEast) return grade;
+  if (z > wingWest) return x >= wall ? stepLevel(z - wingWest) : grade;
+  return x < wall ? 0 : galleryY;
 }

@@ -154,14 +154,14 @@ export class ClassroomAudio {
     this.fanWhooshGain?.gain.setTargetAtTime(0.065 + 0.055 * bladePulse, now, 0.03);
     this.fanFilter?.frequency.setTargetAtTime(165 + 48 * bladePulse, now, 0.03);
 
-    // Breeze gets brighter near south windows or out on the open corridor
-    const nearSouthWin = Math.max(0, 1 - Math.abs(playerX + ROOM.halfW) / 4.0);
-    const breezeVol = outside ? 0.92 : 0.34 + 0.36 * nearSouthWin + 0.18 * doorOpenAmount;
+    // Breeze gets brighter near north windows or out on the open corridor
+    const nearNorthWin = Math.max(0, 1 - Math.abs(playerX + ROOM.halfW) / 4.0);
+    const breezeVol = outside ? 0.92 : 0.34 + 0.36 * nearNorthWin + 0.18 * doorOpenAmount;
     this.breezeBus?.gain.setTargetAtTime(breezeVol, now, 0.12);
 
     // Occasional gentle campus birdsong outside
     if (now >= this.nextBirdAt) {
-      this.playBirdChirp(outside ? 0.022 : 0.011 + 0.007 * nearSouthWin);
+      this.playBirdChirp(outside ? 0.022 : 0.011 + 0.007 * nearNorthWin);
       this.nextBirdAt = now + 4.8 + Math.random() * 8.5;
     }
   }

@@ -1,6 +1,7 @@
 import * as T from 'three';
+import { roomOffsets } from './site';
 import { DOOR_SPECS, ROOM } from './constants';
-import { addBox, addCylinder, addSlab, makePaint } from './parts';
+import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
 import type { ClassroomTextures } from './textures';
 
 export interface DoorController {
@@ -64,8 +65,19 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
 
   const corrInnerX = ROOM.halfW + ROOM.wallThick;
   const doors: DoorController[] = [];
+  const casings = new T.Group();
 
-  for (const spec of DOOR_SPECS) {
+  const specs = roomOffsets.flatMap((offset, i) =>
+    DOOR_SPECS.map((d) => ({
+      ...d,
+      z0: d.z0 + offset,
+      z1: d.z1 + offset,
+      hingeZ: d.hingeZ + offset,
+      id: i === 0 ? d.id : (i === 1 ? '601' : 'west-' + (i - 1)) + '-' + d.id,
+      label: (i === 0 ? '' : i === 1 ? '601 ' : '教室') + d.label,
+    })),
+  );
+  for (const spec of specs) {
     const dw = spec.z1 - spec.z0;
     const dzMid = (spec.z0 + spec.z1) * 0.5;
     const dh = ROOM.doorHeight;
@@ -107,7 +119,7 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
       dw - jambW * 2,
     );
     thresh.castShadow = false;
-    root.add(frameGroup);
+    casings.add(frameGroup);
 
     // Door leaf pivot at exact corridor-side hinge corner
     const leafW = dw - jambW * 2 - 0.008;
@@ -118,7 +130,7 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     const leafDirZ = spec.hingeZ === spec.z0 ? 1 : -1;
 
     const pivot = new T.Group();
-    pivot.position.set(hingeX, 0.012, hingeZ);
+
     pivot.name = spec.id;
 
     // Build leaf geometry extending from local z = 0 to z = leafDirZ * leafW
@@ -127,15 +139,15 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
 
     // Left & right vertical stiles
     const stileW = 0.14;
-    const m1 = addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (stileW * 0.5), leafThick, leafH, stileW);
-    const m2 = addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (leafW - stileW * 0.5), leafThick, leafH, stileW);
+    addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (stileW * 0.5), leafThick, leafH, stileW);
+    addBox(pivot, doorWoodMat, 0, leafH * 0.5, leafDirZ * (leafW - stileW * 0.5), leafThick, leafH, stileW);
     // Bottom solid section (y = 0 to 1.24)
     const lowerH = 1.24;
-    const m3 = addBox(pivot, doorWoodMat, 0, lowerH * 0.5, cz, leafThick, lowerH, leafW - stileW * 2);
+    addBox(pivot, doorWoodMat, 0, lowerH * 0.5, cz, leafThick, lowerH, leafW - stileW * 2);
     // Top rail above viewing glass (y = 1.88 to leafH)
     const winTop = 1.88;
     const topRailH = leafH - winTop;
-    const m4 = addBox(pivot, doorWoodMat, 0, winTop + topRailH * 0.5, cz, leafThick, topRailH, leafW - stileW * 2);
+    addBox(pivot, doorWoodMat, 0, winTop + topRailH * 0.5, cz, leafThick, topRailH, leafW - stileW * 2);
 
     // Stepped joinery and a dark reveal against the rails.
     const groove = makePaint(0x452712, 0.75);
@@ -206,9 +218,13 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     addCylinder(handleGroup, handleSteelMat, 0, 0, 0, 0.01, 0.01, leafThick + 0.11, 10, 0, 0, Math.PI * 0.5);
     addSlab(handleGroup, handleSteelMat, leafThick * 0.5 + 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
     addSlab(handleGroup, handleSteelMat, -leafThick * 0.5 - 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
-    pivot.add(handleGroup);
-
-    interactMeshes.push(m1, m2, m3, m4, glass);
+    // Each door swings independently. Batch the panels in hinge space,
+    // keeping only the spring-loaded handle on a separate transform.
+    const panels = batchStaticGroup(pivot);
+    pivot.clear();
+    pivot.add(panels, handleGroup);
+    pivot.position.set(hingeX, 0.012, hingeZ);
+    interactMeshes.push(...panels.children, ...handleGroup.children);
     for (const im of interactMeshes) {
       im.userData.doorId = spec.id;
     }
@@ -292,5 +308,6 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     doors.push(controller);
   }
 
+  root.add(batchStaticGroup(casings));
   return { group: root, doors };
 }

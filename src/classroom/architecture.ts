@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { CORRIDOR_WINDOW, DOOR_SPECS, ROOM, SOUTH_WINDOWS } from './constants';
-import { addBox, addObstacle, addSlab, makePaint } from './parts';
+import { CORRIDOR_WINDOW, DOOR_SPECS, ROOM, NORTH_WINDOWS } from './constants';
+import { addBox, addObstacle as worldObstacle, addSlab, makePaint } from './parts';
 import type { ClassroomTextures } from './textures';
 
 export interface ArchitectureBuild {
@@ -15,12 +15,19 @@ export interface ArchitectureBuild {
   };
 }
 
-export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
+export function buildArchitecture(
+  tex: ClassroomTextures,
+  zOffset = 0,
+  plate: T.Texture = tex.classPlaque,
+): ArchitectureBuild {
+  function addObstacle(x: number, z: number, w: number, d: number, tag: string) {
+    worldObstacle(x, z + zOffset, w, d, tag);
+  }
   const g = new T.Group();
   g.name = 'architecture';
+  g.position.z = zOffset;
 
-  const { halfW, halfL, height, wallThick, wainscotH, beamBottom } =
-    ROOM;
+  const { halfW, halfL, height, wallThick, wainscotH, beamBottom } = ROOM;
 
   // --- Shared PBR Materials ---
   const floorMat = new T.MeshStandardMaterial({
@@ -113,8 +120,8 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   for (const bz of beamZs) {
     addBox(g, ceilingMat, 0, beamYs, bz, ROOM.width, beamH, 0.28);
   }
-  addBox(g,ceilingMat,-.38,beamYs,0,.255,beamH,ROOM.length);
-  // Longitudinal perimeter beams along south & corridor walls
+  addBox(g, ceilingMat, -0.38, beamYs, 0, 0.255, beamH, ROOM.length);
+  // Longitudinal perimeter beams along north & corridor walls
   addBox(g, ceilingMat, -halfW + 0.14, beamYs, 0, 0.28, beamH, ROOM.length);
   addBox(g, ceilingMat, halfW - 0.14, beamYs, 0, 0.28, beamH, ROOM.length);
 
@@ -137,7 +144,16 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   const buildSolidEndWall = (zFace: number, inwardSign: number) => {
     const zCenter = zFace - inwardSign * (wallThick * 0.5);
     // Upper plaster wall
-    addBox(g, plasterMat, 0, (wainscotH + height) * 0.5, zCenter, ROOM.width + wallThick * 2, height - wainscotH, wallThick);
+    addBox(
+      g,
+      plasterMat,
+      0,
+      (wainscotH + height) * 0.5,
+      zCenter,
+      ROOM.width + wallThick * 2,
+      height - wainscotH,
+      wallThick,
+    );
     // Lower structural backing
     addBox(g, plasterMat, 0, wainscotH * 0.5, zCenter, ROOM.width + wallThick * 2, wainscotH, wallThick);
     // White ceramic tile wainscot facing interior
@@ -150,27 +166,27 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   buildSolidEndWall(-halfL, 1);
   buildSolidEndWall(halfL, -1);
 
-  // --- 3. South Window Wall (x = -halfW, Left side) ---
+  // --- 3. North Window Wall (x = -halfW, Left side) ---
   const xWinCenter = -halfW - wallThick * 0.5;
   // Continuous lower wall under windows (0 to windowSill)
   addBox(g, plasterMat, xWinCenter, ROOM.windowSill * 0.5, 0, wallThick, ROOM.windowSill, ROOM.length + wallThick * 2);
-  // White tile wainscot along south wall below window sill
+  // White tile wainscot along north wall below window sill
   addBox(g, tileMat, -halfW + 0.008, ROOM.windowSill * 0.5, 0, 0.014, ROOM.windowSill, ROOM.length);
   addBox(g, baseboardMat, -halfW + 0.013, 0.055, 0, 0.018, 0.11, ROOM.length);
   // Continuous lintel above windows (windowTop to height)
   const lintelH = height - ROOM.windowTop;
   addBox(g, plasterMat, xWinCenter, ROOM.windowTop + lintelH * 0.5, 0, wallThick, lintelH, ROOM.length + wallThick * 2);
 
-  // Vertical wall piers between & outside the 3 south window bays
+  // Vertical wall piers between & outside the 3 north window bays
   const winSpanH = ROOM.windowTop - ROOM.windowSill;
   const winSpanMidY = (ROOM.windowSill + ROOM.windowTop) * 0.5;
-  const southPiers: [number, number][] = [
-    [-halfL - wallThick, SOUTH_WINDOWS[0].z0],
-    [SOUTH_WINDOWS[0].z1, SOUTH_WINDOWS[1].z0],
-    [SOUTH_WINDOWS[1].z1, SOUTH_WINDOWS[2].z0],
-    [SOUTH_WINDOWS[2].z1, halfL + wallThick],
+  const northPiers: [number, number][] = [
+    [-halfL - wallThick, NORTH_WINDOWS[0].z0],
+    [NORTH_WINDOWS[0].z1, NORTH_WINDOWS[1].z0],
+    [NORTH_WINDOWS[1].z1, NORTH_WINDOWS[2].z0],
+    [NORTH_WINDOWS[2].z1, halfL + wallThick],
   ];
-  for (const [z0, z1] of southPiers) {
+  for (const [z0, z1] of northPiers) {
     const len = z1 - z0;
     const zMid = (z0 + z1) * 0.5;
     addBox(g, plasterMat, xWinCenter, winSpanMidY, zMid, wallThick, winSpanH, len);
@@ -204,7 +220,7 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     }
   }
 
-  SOUTH_WINDOWS.forEach((bay, bayIdx) => {
+  NORTH_WINDOWS.forEach((bay, bayIdx) => {
     const bw = bay.z1 - bay.z0;
     const zMid = (bay.z0 + bay.z1) * 0.5;
     // Beveled stone windowsill projecting slightly inward
@@ -261,13 +277,16 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
     drawSash(fx - 0.015, bay.z1 - frameT - halfPaneW * 0.5 - sashOpenOffset, halfPaneW);
 
     const cloth = new T.MeshStandardMaterial({
-      map: tex.banners[bayIdx], roughness: 0.91, emissiveMap: tex.banners[bayIdx],
-      emissive: 0xffffff, emissiveIntensity: 0.23,
+      map: tex.banners[bayIdx],
+      roughness: 0.91,
+      emissiveMap: tex.banners[bayIdx],
+      emissive: 0xffffff,
+      emissiveIntensity: 0.23,
     });
-    addBox(g, cloth, -halfW + 0.052, 2.89, zMid, 0.012, 0.42, bw+0.21);
+    addBox(g, cloth, -halfW + 0.052, 2.89, zMid, 0.012, 0.42, bw + 0.21);
     if (bayIdx === 0) {
       const chart = new T.MeshStandardMaterial({ map: tex.notices[2], roughness: 0.8 });
-      addBox(g, chart, -halfW+0.03, 1.88, -1.285, 0.008, 0.98, 0.58);
+      addBox(g, chart, -halfW + 0.03, 1.88, -1.285, 0.008, 0.98, 0.58);
     }
   });
 
@@ -357,8 +376,8 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   cwGlass.castShadow = false;
   cwGlass.receiveShadow = false;
 
-  // Class 602 plaque on corridor wall right beside Front Door
-  const plaqueMat = new T.MeshStandardMaterial({ map: tex.classPlaque, roughness: 0.34, metalness: 0.22 });
+  // Class plaque on corridor wall right beside Front Door
+  const plaqueMat = new T.MeshStandardMaterial({ map: plate, roughness: 0.34, metalness: 0.22 });
   const plaque = addBox(g, plaqueMat, halfW + wallThick + 0.014, 1.92, -2.68, 0.012, 0.14, 0.36);
   plaque.castShadow = false;
 
@@ -367,8 +386,8 @@ export function buildArchitecture(tex: ClassroomTextures): ArchitectureBuild {
   addObstacle(0, -halfL - wallThick * 0.5, ROOM.width + wallThick * 2, wallThick, 'front-wall');
   // Back wall
   addObstacle(0, halfL + wallThick * 0.5, ROOM.width + wallThick * 2, wallThick, 'back-wall');
-  // South window wall
-  addObstacle(-halfW - wallThick * 0.5, 0, wallThick, ROOM.length + wallThick * 2, 'south-wall');
+  // North window wall
+  addObstacle(-halfW - wallThick * 0.5, 0, wallThick, ROOM.length + wallThick * 2, 'north-wall');
   // Corridor wall piers (leaving exact openings for front-door and back-door!)
   for (const [z0, z1] of corrPiers) {
     addObstacle(xCorrCenter, (z0 + z1) * 0.5, wallThick, z1 - z0, 'corridor-pier');

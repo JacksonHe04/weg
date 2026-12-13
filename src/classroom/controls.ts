@@ -51,8 +51,8 @@ function pushCircleOutOfSegment(
 
 function constrainPosition(pos: T.Vector2, doors: DoorController[]): void {
   const r = PLAYER_SEAT.radius;
-  pos.x = clamp(pos.x, -71, 58);
-  pos.y = clamp(pos.y, -86, 143);
+  pos.x = clamp(pos.x, -158, 68);
+  pos.y = clamp(pos.y, -148, 79);
   const boundaries = shoreLimit(pos);
 
   // Two solver iterations prevent corner tunneling when sliding along desk + wall simultaneously
@@ -470,7 +470,7 @@ export function createClassroomControls(
         const dc = door.centerWorld(new T.Vector3());
         // Check both the current door leaf center and the doorway threshold center
         const threshX = ROOM.halfW + ROOM.wallThick * 0.5;
-        const threshZ = door.hingeZ + (door.hingeZ < 0 ? door.width * 0.5 : -door.width * 0.5);
+        const threshZ = door.hingeZ + (door.swingDir === 1 ? door.width * 0.5 : -door.width * 0.5);
         const candidates: [number, number][] = [
           [dc.x, dc.z],
           [threshX, threshZ],
@@ -603,7 +603,12 @@ export function createClassroomControls(
         );
       }
 
-      const fov = damp(camera.fov, seated ? PLAYER_SEAT.fov : siteLevel(pos.x, pos.y) < -0.1 ? 68 : REAR_VIEW.fov, 9, dt);
+      const fov = damp(
+        camera.fov,
+        seated ? PLAYER_SEAT.fov : siteLevel(pos.x, pos.y) < -0.1 ? 68 : REAR_VIEW.fov,
+        9,
+        dt,
+      );
       if (Math.abs(camera.fov - fov) > 0.001) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

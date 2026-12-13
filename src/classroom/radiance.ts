@@ -296,7 +296,7 @@ export function injectClassroomRadiance(
           float crown=texture2D(uPatina,slope*.085).x;
           float gully=texture2D(uWear,slope*.012).r;
           diffuseColor.rgb*=.42+.6*crown+.82*gully;
-          diffuseColor.rgb+=vec3(.034,.046,.053)*smoothstep(120.,210.,length(vWorldPos.xz-vec2(0.,33.)));`;
+          diffuseColor.rgb+=vec3(.034,.046,.053)*smoothstep(120.,210.,length(vWorldPos.xz-vec2(0.,-33.)));`;
         if (finish === 'meadow')
           patinaCode = `
           vec3 earth=texture2D(uWear,vWorldPos.xz*.123).rgb;

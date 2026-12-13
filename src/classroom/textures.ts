@@ -34,6 +34,7 @@ export interface ClassroomTextures {
   pavingTex: T.CanvasTexture;
   patinaNoise: T.DataTexture;
   campusSigns: T.Texture[];
+  wingSigns: T.Texture[];
 }
 
 const loader = new T.TextureLoader();
@@ -531,7 +532,7 @@ function createBanner(text: string) {
   });
 }
 
-function createClassPlaqueTex(): T.CanvasTexture {
+function createClassPlaqueTex(label = '602'): T.CanvasTexture {
   return makeCanvasTex(512, 192, (ctx, w, h) => {
     ctx.fillStyle = '#1b4776';
     ctx.fillRect(0, 0, w, h);
@@ -541,10 +542,10 @@ function createClassPlaqueTex(): T.CanvasTexture {
     ctx.fillStyle = '#f5f2ea';
     ctx.textAlign = 'center';
     ctx.font = 'bold 54px "PingFang SC", "Noto Sans SC", sans-serif';
-    ctx.fillText('青阳中学 602', w * 0.5, 92);
+    ctx.fillText(/^60/.test(label) ? '青阳中学 ' + label : label, w * 0.5, 92);
     ctx.font = '600 28px -apple-system, sans-serif';
     ctx.fillStyle = '#dfd0b0';
-    ctx.fillText('ROOM 602 · 1F', w * 0.5, 148);
+    ctx.fillText(/^60/.test(label) ? 'ROOM ' + label + ' · 1F' : '格物楼 · 1F', w * 0.5, 148);
   });
 }
 
@@ -825,6 +826,7 @@ export async function loadClassroomTextures(): Promise<ClassroomTextures> {
     banners: ['真抓实干  奋力突破', '直面问题  精学细研', '静心备考  全力以赴'].map(createBanner),
     broadcast: createBroadcast(),
     classPlaque: createClassPlaqueTex(),
+    wingSigns: ['601', '教室', '教师办公室', '卫生间', '出口 ↑', '楼梯 ↑'].map(createClassPlaqueTex),
     bookCovers: createBookCovers(),
     leafCluster: createLeafClusterTex(),
     lawnTex: createLawnTex(),

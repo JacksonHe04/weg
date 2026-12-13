@@ -76,8 +76,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
 
   const site = campus(tex);
   g.add(teachingBlock(tex));
-  site.add(teachingBlock(tex, true));
-  skywalk(site);
+  skywalk(site, tex);
   const trunkMat = new T.MeshStandardMaterial({ map: tex.soil, color: 0x72685c, roughness: 0.91 });
 
   // Leaf cluster material with gentle wind sway & alpha cutout (instanced across all trees = 1 draw call!)
@@ -211,15 +210,19 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     addTree(x, z, h, true);
   }
   for (let i = 0; i < 16; i++) {
-    const z = -75 + i * 5.63;
-    if (z < -9) addTree(-6.23, z, 1.03 + rng() * 0.48, false);
-    addTree(17.95 + rng() * 2, z, 1.1 + rng() * 0.65, false);
-    if (Math.abs(z) > 4) addTree(-14.84, z, 0.88 + rng() * 0.78, false);
+    const z = -13.8 + i * 5.61;
+    if (z > 22) addTree(-6.23, z, 1.03 + rng() * 0.48, false);
+    if (z < -0.7 || z > 9.6) addTree(15.12, z, 0.84 + rng() * 0.46, false);
+    if (z < 7 || z > 24) addTree(-19.84, z, 1 + rng() * 0.88, false);
   }
   for (let i = 0; i < 18; i++) {
     const y = 341 + 5.18 * i;
     if (Math.abs(y - 404) < 5 || Math.abs(y - 422) < 4) continue;
-    for (const e of [185.66, 205.55]) addTree(...locate([e, y]), 1.18 + rng() * 0.54, false);
+    for (const e of [185.66, 205.55]) {
+      const [x, z] = locate([e, y]);
+      // Leave a sightline from the northeast stair toward the rotunda.
+      if (Math.abs(x + 9 - 0.82 * (z + 18)) > 5.9) addTree(x, z, 1.18 + rng() * 0.54, false);
+    }
   }
   for (const p of [
     [218, 400],
@@ -249,7 +252,8 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     addTree(...locate(p), 0.9 + rng() * 0.89, false);
   for (let j = 0; j < 48; j++) {
     const a = j * 0.131;
-    addTree(Math.cos(a) * 86, 33 + Math.sin(a) * 129, 1.18 + rng() * 1.28, false);
+    if (Math.cos(a) > -0.32 || Math.sin(a) < 0.04)
+      addTree(Math.cos(a) * 86, -33 + Math.sin(a) * 129, 1.18 + rng() * 1.28, false);
   }
   // Canopies are separate from trunk and bark meshes to animate in one pass per cell.
   const buildFoliageInstanced = (mats: T.Matrix4[], castShadow: boolean) => {

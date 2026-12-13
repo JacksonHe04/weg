@@ -17,7 +17,10 @@ declare global {
     __classroom?: {
       ready: boolean;
       loadMs: number;
+      setTime: (time: 'daytime' | 'dusk') => Promise<void>;
+      setView: (view: 'desk' | 'rear') => void;
       getStats: () => {
+        time: 'daytime' | 'dusk';
         fps: number;
         drawCalls: number;
         triangles: number;
@@ -68,7 +71,7 @@ async function boot(): Promise<void> {
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(DAYTIME_PRESET.fogColor, DAYTIME_PRESET.fogDensity);
 
-  const camera = new T.PerspectiveCamera(PLAYER_SEAT.fov, window.innerWidth / window.innerHeight, 0.08, 220);
+  const camera = new T.PerspectiveCamera(PLAYER_SEAT.fov, window.innerWidth / window.innerHeight, 0.08, 380);
   camera.position.set(PLAYER_SEAT.seatEyeX, PLAYER_SEAT.seatEyeY, PLAYER_SEAT.seatEyeZ);
   camera.rotation.set(PLAYER_SEAT.initialPitch, PLAYER_SEAT.initialYaw, 0, 'YXZ');
 
@@ -198,7 +201,9 @@ async function boot(): Promise<void> {
 
   const timeButton = document.querySelector<HTMLButtonElement>('#btn-time')!;
   let duskField: T.Data3DTexture | undefined;
+  let lightChange = 0;
   const setTime = async (dusk: boolean) => {
+    const ticket = ++lightChange;
     if (dusk && !duskField) {
       timeButton.disabled = true;
       try {
@@ -207,6 +212,7 @@ async function boot(): Promise<void> {
         timeButton.disabled = false;
       }
     }
+    if (ticket !== lightChange) return;
     moment = dusk ? DUSK_PRESET : DAYTIME_PRESET;
     const sky = ext.skyMesh.material.uniforms;
     sky.panorama.value = textures.sky[Number(dusk)];
@@ -261,8 +267,8 @@ async function boot(): Promise<void> {
   const rear = () => {
     controls.setPose(REAR_VIEW.x, REAR_VIEW.z, REAR_VIEW.yaw, REAR_VIEW.pitch);
   };
-  const switchView = () => {
-    if (controls.isSeated()) rear();
+  const setView = (target: 'rear' | 'desk') => {
+    if (target === 'rear') rear();
     else
       controls.setPose(
         PLAYER_SEAT.seatEyeX,
@@ -275,7 +281,7 @@ async function boot(): Promise<void> {
   view.onclick = rear;
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey) return;
-    if (e.code === 'KeyV') switchView();
+    if (e.code === 'KeyV') setView(controls.isSeated() ? 'rear' : 'desk');
     if (e.code === 'KeyT') timeButton.click();
   });
   if (new URLSearchParams(location.search).get('view') !== 'desk') rear();
@@ -325,7 +331,12 @@ async function boot(): Promise<void> {
       f.angle = (f.angle + f.speed * dt) % (Math.PI * 2);
       f.rotor.rotation.y = f.angle;
     }
-    radianceUniforms.uFanAngles.value.set(furn.fans[0].angle, furn.fans[1].angle, furn.fans[2].angle, furn.fans[3].angle);
+    radianceUniforms.uFanAngles.value.set(
+      furn.fans[0].angle,
+      furn.fans[1].angle,
+      furn.fans[2].angle,
+      furn.fans[3].angle,
+    );
 
     for (const move of furn.motions) move(elapsed);
 
@@ -348,7 +359,8 @@ async function boot(): Promise<void> {
     let swinging = false;
     for (const door of doorsBuild.doors) {
       if (door.update(dt) > 0.001) swinging = true;
-      maxDoorOpen = Math.max(maxDoorOpen, door.angle / door.maxAngle);
+      if (door.id === 'front-door' || door.id === 'back-door')
+        maxDoorOpen = Math.max(maxDoorOpen, door.angle / door.maxAngle);
     }
 
     // Update on every door movement, and sample moving indoor shadows at up to 6 Hz.
@@ -367,8 +379,8 @@ async function boot(): Promise<void> {
       frameShadow(p.x, p.z);
     }
     const roomVisible = Math.abs(p.x) < 20 && Math.abs(p.z) < 15;
-    batchedWorld.visible = furn.dynamicGroup.visible = doorsBuild.group.visible = roomVisible;
-    lake.visible = p.z > 18;
+    batchedWorld.visible = furn.dynamicGroup.visible = roomVisible;
+    lake.visible = p.z < -20 || p.x < -9;
     audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen);
     updateDust(elapsed);
 
@@ -382,10 +394,13 @@ async function boot(): Promise<void> {
   window.__classroom = {
     ready: true,
     loadMs,
+    setView,
+    setTime: (t) => setTime(t === 'dusk'),
     getStats() {
       const p = controls.getPosition();
       const info = optics.getSceneRenderInfo();
       return {
+        time: moment.id,
         fps: Math.round(fpsAvg * 10) / 10,
         drawCalls: info.calls,
         triangles: info.triangles,

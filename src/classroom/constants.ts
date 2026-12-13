@@ -3,10 +3,10 @@ import * as T from 'three';
 /**
  * Spatial & atmospheric constants for Qingyang High School 1F Class 602 ("白天的教室").
  * Coordinate convention: right-handed Y-up, 1 unit = 1 meter.
- * -X: South window wall (sunlight enters from student's left, per GB 50099)
- * +X: North corridor wall (front/back doors open outward into corridor)
- * -Z: Front wall (podium, blackboard, display, motto)
- * +Z: Back wall (rear blackboard, clock, cleaning corner)
+ * -X: North window wall (student's left)
+ * +X: South corridor wall (front/back doors open outward into corridor)
+ * -Z: East, front wall (podium, blackboard, display, motto)
+ * +Z: West, back wall (rear blackboard, clock, cleaning corner)
  */
 export const ROOM = {
   width: 7.2,
@@ -17,7 +17,7 @@ export const ROOM = {
   wallThick: 0.24,
   wainscotH: 1.2,
   beamBottom: 3.24,
-  corridorWidth: 2.45,
+  corridorWidth: 3.41,
   corridorRailingH: 1.12,
   windowSill: 0.88,
   windowTop: 3.04,
@@ -26,9 +26,9 @@ export const ROOM = {
 } as const;
 
 /**
- * Three wide south window bays along x = -3.60.
+ * Three wide north window bays along x = -3.60.
  */
-export const SOUTH_WINDOWS = [
+export const NORTH_WINDOWS = [
   { z0: -4.22, z1: -1.6 },
   { z0: -0.97, z1: 1.5 },
   { z0: 1.95, z1: 4.25 },
@@ -134,7 +134,7 @@ export interface MomentPreset {
 export const DAYTIME_PRESET: MomentPreset = {
   id: 'daytime',
   label: '青阳中学 602 · 六月',
-  // Warm ~25 deg late-afternoon sun streaming from South-Southwest (-X, +Y, +Z)
+  // Art-directed grazing light from the northwest, not an ephemeris.
   sunDir: new T.Vector3(-0.95, 0.406, 0.297).normalize(),
   sunColor: new T.Color(1.0, 0.92, 0.78),
   sunIntensity: 7.42,
