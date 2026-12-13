@@ -16,15 +16,18 @@ import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeadin
 import { clampToOuterRoadBoundary, grade, siteLevel } from '../../classroom/site'
 import {
   createWorldLightingState,
+  evaluateFastForwardClock,
   evaluateWorldLighting,
+  getLivePresentEpochMs,
   initialDateTimeForMoment,
   nextPresetMinutes,
-  todayEpochMs,
+  reanchorPresentClock,
+  WORLD_TIME_SCALE,
   WorldClock,
 } from '../../classroom/worldTime'
 import { injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
 import { blackout, characters, daylight, dusk as duskKey, textures } from './keys'
-import type { School } from './index'
+import type { MomentProgressSnapshot, School } from './index'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
 import {
@@ -36,7 +39,7 @@ import {
   type OpeningTarget,
   type OpeningTrajectory,
 } from './opening'
-import type { LoadProgress, TimelineMode } from '../../platform/world'
+import type { LoadProgress, MomentSpaceBounds, TimelineExitReason, TimelineMode } from '../../platform/world'
 
 const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
@@ -85,11 +88,24 @@ function loadPresentState(): PresentSavedState | null {
       boost: Boolean(data.boost),
       doors: Array.isArray(data.doors) ? data.doors.filter((d): d is string => typeof d === 'string') : [],
       lamp: Boolean(data.lamp),
-      epochMs: typeof data.epochMs === 'number' && Number.isFinite(data.epochMs) ? data.epochMs : todayEpochMs(14 * 60),
+      epochMs: typeof data.epochMs === 'number' && Number.isFinite(data.epochMs) ? data.epochMs : getLivePresentEpochMs(),
     }
   } catch {
     return null
   }
+}
+
+function isInsideSpaceBounds(pos: T.Vector3, bounds?: MomentSpaceBounds): boolean {
+  if (!bounds) return true
+  const { min, max } = bounds
+  return (
+    pos.x >= min[0] &&
+    pos.x <= max[0] &&
+    pos.y >= min[1] &&
+    pos.y <= max[1] &&
+    pos.z >= min[2] &&
+    pos.z <= max[2]
+  )
 }
 
 function reportProgress(scene: number, picture: LoadProgress['picture']) {
@@ -279,7 +295,7 @@ async function create(): Promise<School> {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   document.getElementById('door')?.remove()
 
-  const worldClock = new WorldClock(14 * 60, todayEpochMs(14 * 60))
+  const worldClock = new WorldClock(14 * 60, getLivePresentEpochMs())
   const lightState = createWorldLightingState()
   const fog = new T.FogExp2(day.fogColor, day.fogDensity)
   scene.fog = fog
@@ -288,10 +304,22 @@ async function create(): Promise<School> {
   let currentTimeline: TimelineMode = 'present'
   let hasEntered = false
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
+  let momentElapsedMinutes = 0
   let waking = false, cut = false, savedLamp = false, outdoor = false
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
   let opening: { time: number; playing: boolean; trajectory: OpeningTrajectory } | undefined
+  let fastForward:
+    | {
+        fromEpochMs: number
+        fromMinutes: number
+        elapsed: number
+        duration: number
+        cycles: number
+        reason: TimelineExitReason
+      }
+    | undefined
+  const timelineListeners = new Set<(timeline: TimelineMode, reason?: TimelineExitReason) => void>()
   let painted: (() => void) | undefined
   let queuedPaint = 0
   let hasDrawn = false
@@ -299,6 +327,40 @@ async function create(): Promise<School> {
   let firstFrame: WebGLSync | null = null
   let lastSavedAt = 0
   let lastSavedSig = ''
+
+  function emitTimelineChange(next: TimelineMode, reason?: TimelineExitReason) {
+    for (const cb of timelineListeners) {
+      try {
+        cb(next, reason)
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
+
+  function startFastForward(reason: TimelineExitReason) {
+    if (fastForward || currentTimeline === 'present') return
+    if (opening) {
+      const t = opening.trajectory.target
+      stopOpening()
+      applyTargetPose(t)
+      document.body.classList.add('ready')
+    }
+    hideHint()
+    waking = false
+    line.textContent = ''
+    if (cut) power(false)
+    fastForward = {
+      fromEpochMs: worldClock.epochMs,
+      fromMinutes: worldClock.minutes,
+      elapsed: 0,
+      duration: 3.2,
+      cycles: 5,
+      reason,
+    }
+    currentTimeline = 'returning'
+    emitTimelineChange('returning', reason)
+  }
 
   function savePresentState(force = false) {
     if (currentTimeline !== 'present' || !hasEntered || opening) return
@@ -557,17 +619,45 @@ async function create(): Promise<School> {
     previous = now
     age += dt
     elapsed += dt
-    worldClock.advance(dt)
+
+    if (fastForward) {
+      fastForward.elapsed += dt
+      const progress = Math.min(1, fastForward.elapsed / fastForward.duration)
+      const liveTargetEpochMs = getLivePresentEpochMs()
+      const targetMinutes = (((liveTargetEpochMs % 86_400_000) + 86_400_000) % 86_400_000) / 60_000
+      const sample = evaluateFastForwardClock(
+        fastForward.fromEpochMs,
+        liveTargetEpochMs,
+        fastForward.fromMinutes,
+        targetMinutes,
+        progress,
+        fastForward.cycles,
+      )
+      worldClock.setEpochMs(sample.displayEpochMs)
+      if (progress >= 1) {
+        const finishedReason = fastForward.reason
+        fastForward = undefined
+        currentTimeline = 'present'
+        worldClock.setEpochMs(getLivePresentEpochMs())
+        applyWorldLighting(true)
+        savePresentState(true)
+        emitTimelineChange('present', finishedReason)
+      }
+    } else if (currentTimeline === 'present') {
+      worldClock.setEpochMs(getLivePresentEpochMs())
+    } else {
+      worldClock.advance(dt)
+    }
 
     const isPastMoment = currentTimeline === 'moment'
     const wake = isPastMoment && current.behavior === 'wake'
-    if (isPastMoment && current.behavior === 'outage' && !cut && age > 1.4) power(true)
-    if (waking && age < 2.3) {
+    if (isPastMoment && current.behavior === 'outage' && !cut && !opening && age > 1.4) power(true)
+    if (waking && !opening && age < 2.3) {
       const { x, z } = controls.getPosition()
       const pitch = T.MathUtils.lerp(-1.15, -.08, T.MathUtils.smootherstep(age, .28, 2.3))
       controls.setPose(x, z, controls.getAngles().yaw, pitch, controls.isSeated())
     }
-    const words = wake && age > 1.2 && age < 6 ? '「 看下一题，先把辅助线画出来。 」' : ''
+    const words = wake && !opening && age > 1.2 && age < 6 ? '「 看下一题，先把辅助线画出来。 」' : ''
     if (line.textContent !== words) line.textContent = words
     speed = T.MathUtils.damp(speed, cut ? 0 : wake ? .65 : 1, cut ? .95 : 3, dt)
     if (speed < .008) speed = 0
@@ -603,7 +693,21 @@ async function create(): Promise<School> {
     if (opening) frameOpening(camera, opening.time, opening.trajectory)
     else {
       controls.update(dt, elapsed)
-      savePresentState(false)
+      if (currentTimeline === 'moment' && !fastForward && document.body.classList.contains('ready')) {
+        momentElapsedMinutes += dt * (WORLD_TIME_SCALE / 60)
+        const playerPos = controls.getPosition()
+        if (current.spaceBounds && !isInsideSpaceBounds(playerPos, current.spaceBounds)) {
+          startFastForward('space')
+        } else if (
+          typeof current.timeWindowMinutes === 'number' &&
+          current.timeWindowMinutes > 0 &&
+          momentElapsedMinutes >= current.timeWindowMinutes
+        ) {
+          startFastForward('time')
+        }
+      } else {
+        savePresentState(false)
+      }
     }
 
     const { x, y, z } = camera.position
@@ -612,14 +716,14 @@ async function create(): Promise<School> {
       outdoor = outside
       frameShadow(x, z, y)
     }
-    applyWorldLighting(false)
+    applyWorldLighting(Boolean(fastForward))
     const rainStrength = Math.max(lightState.stormWeight, cut ? 1.0 : 0)
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
     campusCrowd.update(dt, elapsed, Math.max(lightState.nightWeight, cut ? 0.96 : 0), rainStrength, camera.position)
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 26 && Math.abs(z) < 20 && y < 18
     lake.visible = Math.hypot(x + 34, z + 100) < 260 && (z < -20 || x < -9 || y > 10 || !!opening)
-    if (elapsed - lastShadow > (outdoor ? .36 : .22)) {
+    if (fastForward || elapsed - lastShadow > (outdoor ? .36 : .22)) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
     }
@@ -650,6 +754,8 @@ async function create(): Promise<School> {
       cancelAnimationFrame(queuedPaint)
       if (firstFrame) gl.deleteSync(firstFrame)
       firstFrame = null
+      fastForward = undefined
+      momentElapsedMinutes = 0
       stopOpening()
       hideHint()
       current = item
@@ -668,7 +774,7 @@ async function create(): Promise<School> {
         }
         savedLamp = saved?.lamp ?? false
         waking = false
-        worldClock.setEpochMs(saved ? saved.epochMs : todayEpochMs(14 * 60))
+        worldClock.setEpochMs(getLivePresentEpochMs())
         controls.setBoostMode(saved?.boost ?? false)
         if (saved) {
           target = {
@@ -693,10 +799,24 @@ async function create(): Promise<School> {
         savedLamp = false
         controls.setFlyMode(false)
         controls.setBoostMode(false)
-        waking = item.behavior === 'wake' && item.entry === 'desk'
-        const dtPreset = initialDateTimeForMoment(item.id, item.behavior)
+        const willOpen = Boolean(options?.opening && !motion.matches)
+        waking = item.behavior === 'wake' && item.entry === 'desk' && !willOpen
+        const dtPreset = initialDateTimeForMoment(item.id, item.behavior, item.date)
         worldClock.setEpochMs(dtPreset.epochMs)
-        if (item.entry === 'desk') {
+        const landmarkSpawn = item.spawnLandmarkId ? LANDMARK_BY_ID.get(item.spawnLandmarkId) : undefined
+        if (landmarkSpawn) {
+          const sp = resolveLandmarkSpawn(landmarkSpawn)
+          target = {
+            x: sp.x,
+            y: seat.standEyeY + siteLevel(sp.x, sp.z),
+            z: sp.z,
+            yaw: sp.yaw,
+            pitch: sp.pitch,
+            fov: 68,
+            seated: sp.seated,
+            fly: false,
+          }
+        } else if (item.entry === 'desk') {
           target = {
             x: seat.seatEyeX,
             y: seat.seatEyeY,
@@ -769,16 +889,41 @@ async function create(): Promise<School> {
       opening.playing = true
       previous = 0
     },
+    returnToPresent() {
+      startFastForward('manual')
+    },
+    onTimelineChange(cb) {
+      timelineListeners.add(cb)
+      return () => {
+        timelineListeners.delete(cb)
+      }
+    },
+    getMomentProgress(): MomentProgressSnapshot {
+      const p = opening ? camera.position : controls.getPosition()
+      return {
+        timeline: currentTimeline,
+        momentId: current.id,
+        elapsedMinutes: +momentElapsedMinutes.toFixed(2),
+        timeWindowMinutes: typeof current.timeWindowMinutes === 'number' ? current.timeWindowMinutes : null,
+        insideSpace: isInsideSpaceBounds(p, current.spaceBounds),
+        fastForwarding: Boolean(fastForward),
+        fastForwardProgress: fastForward ? +Math.min(1, fastForward.elapsed / fastForward.duration).toFixed(3) : 0,
+      }
+    },
     getWorldTime() {
       return worldClock.snapshot()
     },
     setWorldTime(minutes: number) {
+      if (fastForward) return
       worldClock.setMinutes(minutes)
+      if (currentTimeline === 'present') reanchorPresentClock(worldClock.epochMs)
       applyWorldLighting(true)
       savePresentState(true)
     },
     cycleWorldTime() {
+      if (fastForward) return worldClock.snapshot()
       worldClock.setMinutes(nextPresetMinutes(worldClock.minutes))
+      if (currentTimeline === 'present') reanchorPresentClock(worldClock.epochMs)
       applyWorldLighting(true)
       savePresentState(true)
       return worldClock.snapshot()

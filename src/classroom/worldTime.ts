@@ -86,6 +86,70 @@ export function todayEpochMs(minutesOfDay = 14 * 60): number {
   return makeCalendarEpochMs(now.getFullYear(), now.getMonth() + 1, now.getDate(), minutesOfDay);
 }
 
+const PRESENT_CLOCK_ANCHOR_KEY = 'weg.school.presentClock.v1';
+
+interface PresentClockAnchor {
+  anchorRealMs: number;
+  anchorWorldMs: number;
+}
+
+function loadPresentClockAnchor(): PresentClockAnchor | null {
+  try {
+    const raw = localStorage.getItem(PRESENT_CLOCK_ANCHOR_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PresentClockAnchor>;
+    if (
+      parsed &&
+      typeof parsed.anchorRealMs === 'number' &&
+      Number.isFinite(parsed.anchorRealMs) &&
+      typeof parsed.anchorWorldMs === 'number' &&
+      Number.isFinite(parsed.anchorWorldMs)
+    ) {
+      return { anchorRealMs: parsed.anchorRealMs, anchorWorldMs: parsed.anchorWorldMs };
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+  return null;
+}
+
+export function reanchorPresentClock(worldEpochMs: number): void {
+  if (!Number.isFinite(worldEpochMs)) return;
+  try {
+    const anchor: PresentClockAnchor = {
+      anchorRealMs: Date.now(),
+      anchorWorldMs: worldEpochMs,
+    };
+    localStorage.setItem(PRESENT_CLOCK_ANCHOR_KEY, JSON.stringify(anchor));
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+/**
+ * Returns the always-advancing, always-latest Present World virtual timestamp.
+ * Advances at WORLD_TIME_SCALE (60x) relative to real wall-clock elapsed time since anchor,
+ * so even while exploring past moments or across browser sessions the present world never stalls.
+ */
+export function getLivePresentEpochMs(): number {
+  const nowReal = Date.now();
+  const minPresentFloor = todayEpochMs(0);
+  const anchor = loadPresentClockAnchor();
+  if (!anchor) {
+    const initial = todayEpochMs(14 * 60);
+    reanchorPresentClock(initial);
+    return initial;
+  }
+  const elapsedReal = Math.max(0, nowReal - anchor.anchorRealMs);
+  const live = anchor.anchorWorldMs + elapsedReal * WORLD_TIME_SCALE;
+  if (live < minPresentFloor) {
+    const refreshed = todayEpochMs(14 * 60);
+    reanchorPresentClock(refreshed);
+    return refreshed;
+  }
+  return live;
+}
+
 export function formatWorldDate(epochMs: number): { date: string; shortDate: string } {
   const d = new Date(epochMs);
   const y = d.getUTCFullYear();
@@ -99,8 +163,9 @@ export function formatWorldDate(epochMs: number): { date: string; shortDate: str
 }
 
 export function initialMinutesForMoment(id: string, behavior: string): number {
+  if (id === 'evening-wake' || id === 'next-question') return 17 * 60 + 45;
+  if (id === 'noon-field') return 13 * 60 + 40;
   if (id === 'after-pe') return 14 * 60;
-  if (id === 'next-question') return 17 * 60 + 45;
   if (id === 'lights-out') return 21 * 60 + 15;
   if (behavior === 'outage' || behavior === 'night') return 21 * 60 + 15;
   if (behavior === 'wake' || behavior === 'evening') return 17 * 60 + 45;
@@ -110,12 +175,18 @@ export function initialMinutesForMoment(id: string, behavior: string): number {
 export function initialDateTimeForMoment(
   id: string,
   behavior: string,
+  dateHint?: string,
 ): { year: number; month: number; day: number; minutes: number; epochMs: number } {
   const minutes = initialMinutesForMoment(id, behavior);
   let year = 2022;
   let month = 6;
   let day = 5;
-  if (id === 'next-question') {
+  const parsedHint = dateHint ? /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})$/.exec(dateHint.trim()) : null;
+  if (parsedHint) {
+    year = Number(parsedHint[1]);
+    month = Number(parsedHint[2]);
+    day = Number(parsedHint[3]);
+  } else if (id === 'evening-wake' || id === 'next-question') {
     year = 2022;
     month = 6;
     day = 4;
@@ -130,6 +201,59 @@ export function initialDateTimeForMoment(
     day,
     minutes,
     epochMs: makeCalendarEpochMs(year, month, day, minutes),
+  };
+}
+
+export interface FastForwardClockSample {
+  visualMinutes: number;
+  displayEpochMs: number;
+  snapshot: WorldTimeSnapshot;
+}
+
+/**
+ * Computes smoothly eased time fast-forward from a past Moment to the latest Present World:
+ * drives `cycles` (default 5) clearly visible day-night sky cycles while smoothly sweeping
+ * the calendar date across years into the exact live present timestamp.
+ */
+export function evaluateFastForwardClock(
+  fromEpochMs: number,
+  targetEpochMs: number,
+  fromMinutes: number,
+  targetMinutes: number,
+  progress: number,
+  cycles = 5,
+): FastForwardClockSample {
+  const u = T.MathUtils.clamp(progress, 0, 1);
+  const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+  const startM = normalizeMinutes(fromMinutes);
+  const endM = normalizeMinutes(targetMinutes);
+  const deltaMin = (endM - startM + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const totalSolarMinutes = Math.max(1, cycles) * MINUTES_PER_DAY + deltaMin;
+  const visualMinutes = u >= 0.999 ? endM : normalizeMinutes(startM + totalSolarMinutes * eased);
+
+  let displayEpochMs: number;
+  if (u >= 0.999) {
+    displayEpochMs = targetEpochMs;
+  } else {
+    const rawEpoch = fromEpochMs + (targetEpochMs - fromEpochMs) * eased;
+    const dayStart = Math.floor(rawEpoch / MS_PER_DAY) * MS_PER_DAY;
+    displayEpochMs = dayStart + visualMinutes * MS_PER_MINUTE;
+  }
+
+  const formatted = formatWorldTime(visualMinutes);
+  const { date, shortDate } = formatWorldDate(displayEpochMs);
+  return {
+    visualMinutes,
+    displayEpochMs,
+    snapshot: {
+      minutes: visualMinutes,
+      formatted,
+      date,
+      shortDate,
+      dateTime: `${date} ${formatted}`,
+      epochMs: displayEpochMs,
+      phase: getTimePhase(visualMinutes),
+    },
   };
 }
 

@@ -1,4 +1,12 @@
-import type { Host, LoadProgress, Moment, MovementModes, Stage, TimelineMode } from '../../platform/world'
+import type {
+  Host,
+  LoadProgress,
+  Moment,
+  MovementModes,
+  Stage,
+  TimelineExitReason,
+  TimelineMode,
+} from '../../platform/world'
 import { createCampusMapUI, type CampusMapController } from '../../classroom/campusMap'
 import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
@@ -11,12 +19,25 @@ export interface SchoolPose {
   ready: boolean
 }
 
+export interface MomentProgressSnapshot {
+  timeline: TimelineMode
+  momentId: string
+  elapsedMinutes: number
+  timeWindowMinutes: number | null
+  insideSpace: boolean
+  fastForwarding: boolean
+  fastForwardProgress: number
+}
+
 export interface School extends Stage {
   enter(
     moment: Moment,
     options?: { timeline?: TimelineMode; opening?: boolean; painted?: () => void },
   ): void
   playOpening(context?: AudioContext): void
+  returnToPresent(): void
+  onTimelineChange(cb: (timeline: TimelineMode, reason?: TimelineExitReason) => void): () => void
+  getMomentProgress(): MomentProgressSnapshot
   getWorldTime(): WorldTimeSnapshot
   setWorldTime(minutes: number): void
   cycleWorldTime(): WorldTimeSnapshot
@@ -51,6 +72,8 @@ export interface SchoolHostHandle {
   standUp(): void
   toggleMute(): boolean
   getTimeline(): TimelineMode
+  returnToPresent(): void
+  getMomentProgress(): MomentProgressSnapshot | undefined
   openMap(): void
   closeMap(): void
   isMapOpen(): boolean
@@ -78,13 +101,27 @@ export function mount(host: Host): Stage {
   let listening = false
   let hudRaf = 0
   let unsubSchoolModes: (() => void) | undefined
+  let unsubSchoolTimeline: (() => void) | undefined
   const modeListeners = new Set<(state: MovementModes) => void>()
+  const timelineListeners = new Set<(timeline: TimelineMode, reason?: TimelineExitReason) => void>()
 
   const notifyModeListeners = (state: MovementModes) => {
     host.hud.setMovementModes?.(state)
     for (const cb of modeListeners) {
       try {
         cb(state)
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
+
+  const notifyTimelineListeners = (next: TimelineMode, reason?: TimelineExitReason) => {
+    currentTimeline = next
+    host.hud.setTimeline?.(next)
+    for (const cb of timelineListeners) {
+      try {
+        cb(next, reason)
       } catch {
         /* ignore subscriber error */
       }
@@ -119,12 +156,13 @@ export function mount(host: Host): Stage {
   host.hud.setControlsReady?.(false)
 
   const handleCycleClock = () => {
-    if (!school) return
+    if (!school || currentTimeline === 'returning') return
     const snap = school.cycleWorldTime()
     host.hud.setClock(snap.formatted, snap.phase, handleCycleClock, {
       date: snap.date,
       shortDate: snap.shortDate,
       timeline: currentTimeline,
+      fastForwarding: false,
     })
     mapUI.updateClockText(snap.formatted, snap.phase)
     host.notice(`校园时间 · ${snap.date} ${snap.formatted}（${snap.phase}）`)
@@ -139,6 +177,7 @@ export function mount(host: Host): Stage {
       date: time.date,
       shortDate: time.shortDate,
       timeline: currentTimeline,
+      fastForwarding: currentTimeline === 'returning',
     })
     mapUI.updateClockText(time.formatted, time.phase)
     const pose = school.getPlayerMapPose()
@@ -148,6 +187,10 @@ export function mount(host: Host): Stage {
     mapUI.updatePlayer(pose.e, pose.v, pose.heading)
   }
 
+  const returnToPresent = () => {
+    school?.returnToPresent()
+    refocus()
+  }
   const setFlyMode = (on: boolean) => {
     school?.setFlyMode(on)
     refocus()
@@ -190,6 +233,8 @@ export function mount(host: Host): Stage {
     standUp,
     toggleMute,
     getTimeline: () => currentTimeline,
+    returnToPresent,
+    getMomentProgress: () => school?.getMomentProgress(),
     openMap: () => mapUI.openModal(),
     closeMap: () => mapUI.closeModal(),
     isMapOpen: () => mapUI.isModalOpen(),
@@ -234,6 +279,8 @@ export function mount(host: Host): Stage {
         if (school) {
           unsubSchoolModes?.()
           unsubSchoolModes = school.onMovementModeChange(notifyModeListeners)
+          unsubSchoolTimeline?.()
+          unsubSchoolTimeline = school.onTimelineChange(notifyTimelineListeners)
           notifyModeListeners(school.getMovementModes())
           if (!hudRaf) hudRaf = requestAnimationFrame(syncHud)
           if (current) apply()
@@ -260,12 +307,19 @@ export function mount(host: Host): Stage {
   return {
     enter(item, options) {
       const nextTimeline: TimelineMode = options?.timeline ?? 'present'
-      if (current === item && currentTimeline === nextTimeline) return
+      if (current === item && currentTimeline === nextTimeline && nextTimeline !== 'returning') return
       mapUI.closeModal()
       if (current) initialPageEntry = false
       current = item
       currentTimeline = nextTimeline
       apply()
+    },
+    returnToPresent,
+    onTimelineChange(cb) {
+      timelineListeners.add(cb)
+      return () => {
+        timelineListeners.delete(cb)
+      }
     },
     setFlyMode,
     getFlyMode,
@@ -286,7 +340,10 @@ export function mount(host: Host): Stage {
       hudRaf = 0
       unsubSchoolModes?.()
       unsubSchoolModes = undefined
+      unsubSchoolTimeline?.()
+      unsubSchoolTimeline = undefined
       modeListeners.clear()
+      timelineListeners.clear()
       mapUI.dispose()
       host.hud.setHasMinimap(false)
       host.hud.setControlsReady?.(false)
