@@ -11,6 +11,7 @@
     "build:demo": "tsc --noEmit && vite build --config vite.config.js --mode demo",
     "preview": "vite preview --config vite.config.js",
     "audit:source": "node tools/audit.mjs",
+    "audit:demo": "node tools/audit.mjs dist-demo --demo",
     "audit:build": "node tools/audit.mjs dist-platform"
   },
   "devDependencies": {
