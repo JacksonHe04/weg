@@ -5,7 +5,7 @@ import { loadCharacterPrototypes } from './characterRoster';
 import { buildClassroomPeople } from './classmates';
 import { buildCampusCrowd } from './crowd';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
-import { createClassroomControls } from './controls';
+import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
 import { buildDoors } from './doors';
 import { lakeSurface } from './campus';
 import { createStormWeather } from './weather';
@@ -46,10 +46,25 @@ declare global {
         seated: boolean;
         doors: { id: string; isOpen: boolean; angle: number }[];
       };
-      setPose: (x: number, z: number, yaw: number, pitch: number, seated?: boolean) => void;
+      setPose: (
+        x: number,
+        z: number,
+        yaw: number,
+        pitch: number,
+        seated?: boolean,
+        explicitEyeY?: number,
+        explicitFly?: boolean,
+      ) => void;
       toggleDoor: (id: string) => string;
       standUp: () => void;
       sitDown: () => void;
+      setFlyMode: (on: boolean) => void;
+      getFlyMode: () => boolean;
+      setBoostMode: (on: boolean) => void;
+      getBoostMode: () => boolean;
+      getMovementModes: () => MovementModes;
+      onMovementModeChange: (cb: (state: MovementModes) => void) => () => void;
+      getCameraState: () => CameraStateSnapshot;
       testWalkCollision: (
         fromX: number,
         fromZ: number,
@@ -202,23 +217,24 @@ async function boot(): Promise<void> {
   const environments = new Map<string, T.Texture>();
   let moment = DAYTIME_PRESET;
   let outdoor = false;
-  function frameShadow(x: number, z: number) {
-    const range = outdoor ? 37 : 9.1;
+  function frameShadow(x: number, z: number, y = 1.5) {
+    const highAerial = y > 16;
+    const range = highAerial ? 92 : outdoor ? 37 : 9.1;
     Object.assign(sun.shadow.camera, {
       left: -range,
       right: range,
       top: range,
       bottom: -range,
       near: 1,
-      far: outdoor ? 182 : 59,
+      far: highAerial ? 260 : outdoor ? 182 : 59,
     });
     sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.normalBias = outdoor ? 0.042 : 0.008;
-    sun.shadow.bias = outdoor ? -0.00024 : -0.000065;
+    sun.shadow.normalBias = highAerial ? 0.075 : outdoor ? 0.042 : 0.008;
+    sun.shadow.bias = highAerial ? -0.00035 : outdoor ? -0.00024 : -0.000065;
     sun.target.position.set(outdoor ? x : 0, 1, outdoor ? z : 0);
     sun.position
       .copy(moment.sunDir)
-      .multiplyScalar(outdoor ? 88 : 28)
+      .multiplyScalar(highAerial ? 128 : outdoor ? 88 : 28)
       .add(sun.target.position);
     renderer.shadowMap.needsUpdate = true;
   }
@@ -555,14 +571,14 @@ async function boot(): Promise<void> {
     // Update first-person controls, spatial audio & dust motes
     controls.update(dt, elapsed);
     const p = controls.getPosition();
-    const outside = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
+    const outside = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35 || p.y > 4.2;
     if (outdoor !== outside || (outside && Math.hypot(p.x - sun.target.position.x, p.z - sun.target.position.z) > 9)) {
       outdoor = outside;
-      frameShadow(p.x, p.z);
+      frameShadow(p.x, p.z, p.y);
     }
-    const roomVisible = Math.abs(p.x) < 20 && Math.abs(p.z) < 15;
+    const roomVisible = Math.abs(p.x) < 26 && Math.abs(p.z) < 20 && p.y < 18;
     batchedWorld.visible = furn.dynamicGroup.visible = roomVisible;
-    lake.visible = Math.hypot(p.x + 34, p.z + 100) < 185 && (p.z < -20 || p.x < -9);
+    lake.visible = Math.hypot(p.x + 34, p.z + 100) < 260 && (p.z < -20 || p.x < -9 || p.y > 10);
     const [pe, pv] = worldToPlan(p.x, p.z);
     mapUI?.updatePlayer(pe, pv, worldYawToPlanHeading(controls.getAngles().yaw));
     stormWeather.update(elapsed, lightState.stormWeight, camera.position, nearestLampPositions);
@@ -606,8 +622,8 @@ async function boot(): Promise<void> {
         doors: doorsBuild.doors.map((d) => ({ id: d.id, isOpen: d.isOpen, angle: +d.angle.toFixed(3) })),
       };
     },
-    setPose(x, z, yaw, pitch, seated = false) {
-      controls.setPose(x, z, yaw, pitch, seated);
+    setPose(x, z, yaw, pitch, seated = false, explicitEyeY, explicitFly) {
+      controls.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly);
       optics.render(elapsed);
     },
     toggleDoor(id) {
@@ -620,6 +636,13 @@ async function boot(): Promise<void> {
     },
     standUp: () => controls.standUp(),
     sitDown: () => controls.sitDown(),
+    setFlyMode: (on) => controls.setFlyMode(on),
+    getFlyMode: () => controls.getFlyMode(),
+    setBoostMode: (on) => controls.setBoostMode(on),
+    getBoostMode: () => controls.getBoostMode(),
+    getMovementModes: () => controls.getMovementModes(),
+    onMovementModeChange: (cb) => controls.onMovementModeChange(cb),
+    getCameraState: () => controls.getCameraState(),
     testWalkCollision(fromX, fromZ, toX, toZ) {
       controls.setPose(fromX, fromZ, 0, 0, false);
       const steps = Math.max(40, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.12));

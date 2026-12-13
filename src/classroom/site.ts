@@ -3,10 +3,12 @@ import { ROOM } from './constants';
 import {
   ADMIN_OFFICE,
   BINGGONG_BLDG,
+  CAMPUS_PERIMETER,
   CANTEEN_BLDG,
   DORM_CORRIDORS,
   MAIN_COMPLEX,
   N1_BLDG,
+  OUTER_ROADS,
   SPORTS_COMPLEX,
   STUDENT_DORMS,
   TEACHER_DORM,
@@ -59,6 +61,251 @@ export function planLookYaw(from: SitePoint, target: SitePoint): number {
   const [px, pz] = locate(from);
   const [tx, tz] = locate(target);
   return Math.atan2(-(tx - px), -(tz - pz));
+}
+
+// Geometric center of the full Qingyang campus perimeter (half width, half length).
+let campusMinE = Infinity;
+let campusMaxE = -Infinity;
+let campusMinV = Infinity;
+let campusMaxV = -Infinity;
+for (const [e, v] of CAMPUS_PERIMETER) {
+  if (e < campusMinE) campusMinE = e;
+  if (e > campusMaxE) campusMaxE = e;
+  if (v < campusMinV) campusMinV = v;
+  if (v > campusMaxV) campusMaxV = v;
+}
+
+export const CAMPUS_PLAN_BOUNDS = {
+  minE: campusMinE,
+  maxE: campusMaxE,
+  minV: campusMinV,
+  maxV: campusMaxV,
+  width: campusMaxE - campusMinE,
+  height: campusMaxV - campusMinV,
+} as const;
+
+export const CAMPUS_CENTER_PLAN: SitePoint = [
+  (campusMinE + campusMaxE) * 0.5,
+  (campusMinV + campusMaxV) * 0.5,
+];
+export const CAMPUS_CENTER_WORLD: SitePoint = locate(CAMPUS_CENTER_PLAN);
+
+// --- Outer-road air wall polygon (outer curb of 翰林路 / 校东道路 / 芙蓉大道 S219 / 临城南路) ---
+function lineIntersection(
+  a1: SitePoint,
+  a2: SitePoint,
+  b1: SitePoint,
+  b2: SitePoint,
+): { pt: SitePoint; ta: number; tb: number } | null {
+  const dax = a2[0] - a1[0];
+  const day = a2[1] - a1[1];
+  const dbx = b2[0] - b1[0];
+  const dby = b2[1] - b1[1];
+  const denom = dax * dby - day * dbx;
+  if (Math.abs(denom) < 1e-8) return null;
+  const dx = b1[0] - a1[0];
+  const dy = b1[1] - a1[1];
+  const ta = (dx * dby - dy * dbx) / denom;
+  const tb = (dx * day - dy * dax) / denom;
+  return { pt: [a1[0] + ta * dax, a1[1] + ta * day], ta, tb };
+}
+
+function offsetClockwiseRoadOuter(pts: Outline, halfWidth: number): SitePoint[] {
+  const segs: [SitePoint, SitePoint][] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    // Outward normal for clockwise traversal in (+e right, +v down)
+    const nx = dy / len;
+    const ny = -dx / len;
+    segs.push([
+      [a[0] + nx * halfWidth, a[1] + ny * halfWidth],
+      [b[0] + nx * halfWidth, b[1] + ny * halfWidth],
+    ]);
+  }
+  const out: SitePoint[] = [segs[0][0]];
+  for (let i = 0; i < segs.length - 1; i++) {
+    const hit = lineIntersection(segs[i][0], segs[i][1], segs[i + 1][0], segs[i + 1][1]);
+    out.push(hit ? hit.pt : segs[i][1]);
+  }
+  out.push(segs[segs.length - 1][1]);
+  return out;
+}
+
+function findCornerIntersection(lineA: Outline, lineB: Outline): { pt: SitePoint; ia: number; ib: number; ta: number; tb: number } {
+  let best: { pt: SitePoint; ia: number; ib: number; ta: number; tb: number; score: number } | null = null;
+  for (let ia = 0; ia < lineA.length - 1; ia++) {
+    for (let ib = 0; ib < lineB.length - 1; ib++) {
+      const hit = lineIntersection(lineA[ia], lineA[ia + 1], lineB[ib], lineB[ib + 1]);
+      if (!hit) continue;
+      const penA = hit.ta < 0 ? -hit.ta : hit.ta > 1 ? hit.ta - 1 : 0;
+      const penB = hit.tb < 0 ? -hit.tb : hit.tb > 1 ? hit.tb - 1 : 0;
+      const score = penA + penB;
+      if (!best || score < best.score) {
+        best = { ...hit, ia, ib, score };
+      }
+    }
+  }
+  if (!best) {
+    return { pt: lineA[lineA.length - 1], ia: lineA.length - 2, ib: 0, ta: 1, tb: 0 };
+  }
+  return best;
+}
+
+function buildOuterRoadBoundaryPlan(): SitePoint[] {
+  const byId = new Map(OUTER_ROADS.map((r) => [r.id, r]));
+  const hanlin = byId.get('road-hanlin');
+  const eastLane = byId.get('road-east-lane');
+  const furong = byId.get('road-furong-ave');
+  const lincheng = byId.get('road-lincheng-south');
+  if (!hanlin || !eastLane || !furong || !lincheng) {
+    return [
+      [6, 18],
+      [325, 9],
+      [419, 540],
+      [12, 531],
+    ];
+  }
+  const chains: SitePoint[][] = [
+    offsetClockwiseRoadOuter(hanlin.pts, hanlin.width * 0.5),
+    offsetClockwiseRoadOuter(eastLane.pts, eastLane.width * 0.5),
+    offsetClockwiseRoadOuter([...furong.pts].reverse(), furong.width * 0.5),
+    offsetClockwiseRoadOuter([...lincheng.pts].reverse(), lincheng.width * 0.5),
+  ];
+  const corners = chains.map((chain, idx) => findCornerIntersection(chain, chains[(idx + 1) % chains.length]));
+  const poly: SitePoint[] = [];
+  for (let i = 0; i < chains.length; i++) {
+    const startCorner = corners[(i + chains.length - 1) % chains.length];
+    const endCorner = corners[i];
+    const chain = chains[i];
+    poly.push(startCorner.pt);
+    const firstInterior = startCorner.ib + 1;
+    const lastInterior = endCorner.ia;
+    for (let k = firstInterior; k <= lastInterior; k++) {
+      if (k > 0 && k < chain.length - 1) {
+        poly.push(chain[k]);
+      }
+    }
+  }
+  return poly;
+}
+
+export const OUTER_ROAD_BOUNDARY_PLAN: readonly SitePoint[] = buildOuterRoadBoundaryPlan();
+export const OUTER_ROAD_BOUNDARY_WORLD: readonly SitePoint[] = OUTER_ROAD_BOUNDARY_PLAN.map(locate);
+
+interface BoundaryEdge {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  inX: number;
+  inZ: number;
+}
+
+function buildWorldBoundaryEdges(poly: Outline): BoundaryEdge[] {
+  let signedArea = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, z1] = poly[i];
+    const [x2, z2] = poly[(i + 1) % poly.length];
+    signedArea += x1 * z2 - x2 * z1;
+  }
+  const ccw = signedArea >= 0;
+  return poly.map((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    return {
+      ax: a[0],
+      az: a[1],
+      bx: b[0],
+      bz: b[1],
+      inX: ccw ? -dz / len : dz / len,
+      inZ: ccw ? dx / len : -dx / len,
+    };
+  });
+}
+
+const outerRoadWorldEdges: readonly BoundaryEdge[] = buildWorldBoundaryEdges(OUTER_ROAD_BOUNDARY_WORLD);
+
+export function isInsideOuterRoadBoundary(x: number, z: number): boolean {
+  let inside = false;
+  const poly = OUTER_ROAD_BOUNDARY_WORLD;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const zi = poly[i][1];
+    const xj = poly[j][0];
+    const zj = poly[j][1];
+    const intersect = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Smoothly slides/clamps a world (x, z) coordinate inside the outer edges of the four
+ * surrounding roads (临城南路, 翰林路, 校东道路, 芙蓉大道 S219).
+ * Allows walking/flying outside the school perimeter wall onto the roads to view gates,
+ * while strictly preventing escaping beyond the outer road curbs.
+ */
+export function clampToOuterRoadBoundary(pos: { x: number; y: number }, radius = 0.25): boolean {
+  let clamped = false;
+  if (!isInsideOuterRoadBoundary(pos.x, pos.y)) {
+    let bestDistSq = Infinity;
+    let bestCx = pos.x;
+    let bestCz = pos.y;
+    let bestEdge = outerRoadWorldEdges[0];
+    for (const e of outerRoadWorldEdges) {
+      const vx = e.bx - e.ax;
+      const vz = e.bz - e.az;
+      const lenSq = vx * vx + vz * vz;
+      const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((pos.x - e.ax) * vx + (pos.y - e.az) * vz) / lenSq)) : 0;
+      const cx = e.ax + vx * t;
+      const cz = e.az + vz * t;
+      const dx = pos.x - cx;
+      const dz = pos.y - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestCx = cx;
+        bestCz = cz;
+        bestEdge = e;
+      }
+    }
+    pos.x = bestCx + bestEdge.inX * (radius + 0.02);
+    pos.y = bestCz + bestEdge.inZ * (radius + 0.02);
+    clamped = true;
+  }
+
+  for (let iter = 0; iter < 2; iter++) {
+    for (const e of outerRoadWorldEdges) {
+      const vx = e.bx - e.ax;
+      const vz = e.bz - e.az;
+      const lenSq = vx * vx + vz * vz;
+      if (lenSq < 1e-8) continue;
+      const t = Math.max(0, Math.min(1, ((pos.x - e.ax) * vx + (pos.y - e.az) * vz) / lenSq));
+      const cx = e.ax + vx * t;
+      const cz = e.az + vz * t;
+      const dx = pos.x - cx;
+      const dz = pos.y - cz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq >= radius * radius) continue;
+      const d = Math.sqrt(dSq);
+      const pushDist = radius - d;
+      if (d > 1e-6 && dx * e.inX + dz * e.inZ > 0) {
+        pos.x += (dx / d) * pushDist;
+        pos.y += (dz / d) * pushDist;
+      } else {
+        pos.x += e.inX * pushDist;
+        pos.y += e.inZ * pushDist;
+      }
+      clamped = true;
+    }
+  }
+  return clamped;
 }
 export const links = plan.links.map((p) => {
   const [[x0, z1], , [x1, z0]] = p.map(locate);

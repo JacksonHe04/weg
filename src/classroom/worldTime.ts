@@ -8,12 +8,18 @@ import { DAYTIME_PRESET, DUSK_PRESET } from './constants';
  */
 export const WORLD_TIME_SCALE = 60; // 60 virtual seconds per 1 real second
 export const MINUTES_PER_DAY = 1440;
+const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE;
 
 export type TimePhase = '深夜' | '拂晓' | '清晨' | '上午' | '正午' | '午后' | '黄昏' | '夜晚';
 
 export interface WorldTimeSnapshot {
   minutes: number;
   formatted: string;
+  date: string;
+  shortDate: string;
+  dateTime: string;
+  epochMs: number;
   phase: TimePhase;
 }
 
@@ -71,6 +77,27 @@ export function getTimePhase(minutes: number): TimePhase {
   return '夜晚';
 }
 
+export function makeCalendarEpochMs(year: number, month: number, day: number, minutesOfDay = 0): number {
+  return Date.UTC(year, month - 1, day, 0, 0, 0, 0) + normalizeMinutes(minutesOfDay) * MS_PER_MINUTE;
+}
+
+export function todayEpochMs(minutesOfDay = 14 * 60): number {
+  const now = new Date();
+  return makeCalendarEpochMs(now.getFullYear(), now.getMonth() + 1, now.getDate(), minutesOfDay);
+}
+
+export function formatWorldDate(epochMs: number): { date: string; shortDate: string } {
+  const d = new Date(epochMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const yy = String(y).slice(-2);
+  return {
+    date: `${y}.${m}.${day}`,
+    shortDate: `${yy}.${m}.${day}`,
+  };
+}
+
 export function initialMinutesForMoment(id: string, behavior: string): number {
   if (id === 'after-pe') return 14 * 60;
   if (id === 'next-question') return 17 * 60 + 45;
@@ -78,6 +105,32 @@ export function initialMinutesForMoment(id: string, behavior: string): number {
   if (behavior === 'outage' || behavior === 'night') return 21 * 60 + 15;
   if (behavior === 'wake' || behavior === 'evening') return 17 * 60 + 45;
   return 14 * 60;
+}
+
+export function initialDateTimeForMoment(
+  id: string,
+  behavior: string,
+): { year: number; month: number; day: number; minutes: number; epochMs: number } {
+  const minutes = initialMinutesForMoment(id, behavior);
+  let year = 2022;
+  let month = 6;
+  let day = 5;
+  if (id === 'next-question') {
+    year = 2022;
+    month = 6;
+    day = 4;
+  } else if (id === 'lights-out') {
+    year = 2022;
+    month = 5;
+    day = 28;
+  }
+  return {
+    year,
+    month,
+    day,
+    minutes,
+    epochMs: makeCalendarEpochMs(year, month, day, minutes),
+  };
 }
 
 export function nextPresetMinutes(currentMinutes: number): number {
@@ -89,31 +142,51 @@ export function nextPresetMinutes(currentMinutes: number): number {
 }
 
 export class WorldClock {
-  private mins: number;
+  private epoch: number;
   private paused = false;
 
-  constructor(initialMinutes = 16 * 60 + 25) {
-    this.mins = normalizeMinutes(initialMinutes);
+  constructor(initialMinutes = 16 * 60 + 25, initialEpochMs?: number) {
+    if (typeof initialEpochMs === 'number' && Number.isFinite(initialEpochMs)) {
+      this.epoch = initialEpochMs;
+    } else {
+      this.epoch = todayEpochMs(initialMinutes);
+    }
   }
 
   advance(realDtSeconds: number): number {
     if (!this.paused && Number.isFinite(realDtSeconds) && realDtSeconds > 0) {
       // Clamp dt to avoid sudden jumps after background tab suspension.
       const clamped = Math.min(realDtSeconds, 0.25);
-      // 60x speed => 1 real second = 1 virtual minute.
-      this.mins = normalizeMinutes(this.mins + clamped * (WORLD_TIME_SCALE / 60));
+      // 60x speed => 1 real second = 1 virtual minute (crosses midnight seamlessly into next calendar day).
+      this.epoch += clamped * WORLD_TIME_SCALE * 1000;
     }
-    return this.mins;
+    return this.minutes;
   }
 
   get minutes(): number {
-    return this.mins;
+    const dayOffset = ((this.epoch % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY;
+    return dayOffset / MS_PER_MINUTE;
+  }
+
+  get epochMs(): number {
+    return this.epoch;
   }
 
   setMinutes(minutes: number): void {
     if (Number.isFinite(minutes)) {
-      this.mins = normalizeMinutes(minutes);
+      const dayStart = Math.floor(this.epoch / MS_PER_DAY) * MS_PER_DAY;
+      this.epoch = dayStart + normalizeMinutes(minutes) * MS_PER_MINUTE;
     }
+  }
+
+  setEpochMs(epochMs: number): void {
+    if (Number.isFinite(epochMs)) {
+      this.epoch = epochMs;
+    }
+  }
+
+  setDateTime(year: number, month: number, day: number, minutesOfDay: number): void {
+    this.epoch = makeCalendarEpochMs(year, month, day, minutesOfDay);
   }
 
   setPaused(paused: boolean): void {
@@ -121,10 +194,17 @@ export class WorldClock {
   }
 
   snapshot(): WorldTimeSnapshot {
+    const mins = this.minutes;
+    const formatted = formatWorldTime(mins);
+    const { date, shortDate } = formatWorldDate(this.epoch);
     return {
-      minutes: this.mins,
-      formatted: formatWorldTime(this.mins),
-      phase: getTimePhase(this.mins),
+      minutes: mins,
+      formatted,
+      date,
+      shortDate,
+      dateTime: `${date} ${formatted}`,
+      epochMs: this.epoch,
+      phase: getTimePhase(mins),
     };
   }
 }
