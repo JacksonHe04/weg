@@ -1,18 +1,42 @@
 import {
   ArrowDownToLine,
   Bird,
+  Camera,
+  ChevronDown,
   ChevronUp,
+  Copy,
   CornerUpRight,
-  Ellipsis,
+  Eye,
+  RotateCcw,
   ScanEye,
+  SlidersHorizontal,
+  Video,
   Volume2,
   VolumeX,
+  X,
   Zap,
   createElement,
   type IconNode,
 } from 'lucide'
 
-export { ArrowDownToLine, Bird, ChevronUp, CornerUpRight, Ellipsis, ScanEye, Volume2, VolumeX, Zap }
+export {
+  ArrowDownToLine,
+  Bird,
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  CornerUpRight,
+  Eye,
+  RotateCcw,
+  ScanEye,
+  SlidersHorizontal,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+}
 
 export function renderIcon(
   target: HTMLElement,

@@ -28,13 +28,16 @@ export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, 
   }, true)
 
   return (target: Window, signal?: AbortSignal) => {
-    const blocked = (event: Event) => {
+    const blockedInput = (event: Event) => {
       const element = event.target as HTMLElement | null
-      return paused() || !!target.document.pointerLockElement || !!element?.isContentEditable ||
+      return paused() || !!element?.isContentEditable ||
         !!element?.closest?.('input, textarea, select, [role="textbox"], dialog')
     }
+    const blockedWheel = (event: Event) => {
+      return blockedInput(event) || !!target.document.pointerLockElement
+    }
     target.addEventListener('keydown', e => {
-      if (blocked(e) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
+      if (blockedInput(e) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
           !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
       e.preventDefault()
       e.stopImmediatePropagation() // The school controller also binds the arrows.
@@ -43,7 +46,7 @@ export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, 
       move(horizontal ? 'moment' : 'world', /Up|Left/.test(e.key) ? -1 : 1)
     }, { capture: true, signal })
     target.addEventListener('wheel', e => {
-      if (blocked(e) || e.ctrlKey || e.metaKey || e.buttons) return
+      if (blockedWheel(e) || e.ctrlKey || e.metaKey || e.buttons) return
       e.preventDefault()
       // Event creation time survives render stalls and crossing an iframe boundary.
       const now = target.performance.timeOrigin + e.timeStamp

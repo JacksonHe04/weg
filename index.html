@@ -79,6 +79,8 @@
       <button id="btn-elevation" class="hud-icon-btn" type="button" data-mode="overview" title="俯瞰校园视角（最高点朝向校园中心）" aria-label="俯瞰视角" aria-pressed="false"></button>
       <button id="btn-fly" class="hud-icon-btn" type="button" title="飞行模式（V 切换 · Space 上升 · Shift+Space 下降）" aria-label="飞行模式" aria-pressed="false"></button>
       <button id="btn-boost" class="hud-icon-btn" type="button" title="加速模式（高速移动）" aria-label="加速模式" aria-pressed="false"></button>
+      <button id="btn-camera-mode" class="hud-icon-btn" type="button" title="切换第一/第三视角（P）" aria-label="切换第一/第三视角" aria-pressed="false"></button>
+      <button id="btn-screenshot" class="hud-icon-btn" type="button" title="截取当前画面" aria-label="截图"></button>
       <button id="btn-mute" class="hud-icon-btn" type="button" title="静音（M）" aria-label="声音开关" aria-pressed="false"></button>
     </div>
     <div class="hud-topbar-primary">
@@ -91,7 +93,6 @@
         <span class="weg-clock-digits">--:--:--</span>
         <span class="weg-clock-phase"></span>
       </button>
-      <button id="menu" type="button" aria-label="更多" title="更多"></button>
     </div>
   </div>
   <section id="caption">
@@ -173,30 +174,8 @@
     <span class="landmark-arrival-eyebrow"></span>
     <strong class="landmark-arrival-title"></strong>
   </div>
+  <div id="shutter-flash" class="shutter-flash" aria-hidden="true"></div>
   <output aria-live="polite"></output>
   <div id="hud-modal"></div>
-  <dialog>
-    <button id="close" aria-label="关闭">×</button>
-    <div id="library">
-      <h2>此刻</h2>
-      <div id="list"></div>
-      <p>拖动画面环顾，WASD 或左侧摇杆移动，Space 跳跃，V 切换飞行（飞行中 Space 匀速上升，Shift+Space 匀速下降）。靠近物件后点击提示或按 E，按 Esc 退出鼠标锁定。点左右箭头或按左右方向键在过去此刻与现实世界间穿行。</p>
-      <button id="share">复制此刻链接</button>
-      <button id="add">＋ 发布到已有世界</button>
-      <p>体验原型 · 收藏与发布只存于本机浏览器。</p>
-      <a id="about" href="/about/">关于 WEG ↗</a>
-    </div>
-    <form hidden>
-      <h2>发布一个此刻</h2>
-      <label>世界<select id="target"></select></label>
-      <label>标题<input id="title" maxlength="36" required placeholder="给这一刻起个名字"></label>
-      <label>创作者<input id="author" maxlength="18" required value="我"></label>
-      <label>从哪里进入<select id="entry"></select></label>
-      <label>发生什么<select id="behavior"></select></label>
-      <p>作品仅保存在此浏览器。不会上传内容。</p>
-      <button type="submit">在本机发布</button>
-      <p id="error" role="alert"></p>
-    </form>
-  </dialog>
 </body>
 </html>

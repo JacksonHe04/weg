@@ -1,20 +1,23 @@
 import css from './style.css?inline'
 import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
-import { find, first, inWorld, isLocal, liked, publish, toggle } from '../moments'
+import { find, first, inWorld, liked, toggle } from '../moments'
 import {
   ArrowDownToLine,
   Bird,
+  Camera,
   ChevronUp,
   CornerUpRight,
-  Ellipsis,
+  Eye,
   ScanEye,
+  Video,
   Volume2,
   VolumeX,
   Zap,
   renderIcon,
 } from './icons'
 import { navigation, type Move } from './input'
+import { mountLocalDebug } from './localDebug'
 import type {
   ClockMeta,
   HostHud,
@@ -30,9 +33,7 @@ const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const root = el('#stage')
-const dialog = el<HTMLDialogElement>('dialog')
 const heart = el('#heart')
-const menu = el<HTMLButtonElement>('#menu')
 const minimapMount = el('#hud-minimap')
 const modalMount = el('#hud-modal')
 const hudToolbar = el('#hud-toolbar')
@@ -41,7 +42,10 @@ const returnPresentIcon = returnPresentBtn.querySelector<HTMLElement>('.hud-btn-
 const elevationBtn = el<HTMLButtonElement>('#btn-elevation')
 const flyBtn = el<HTMLButtonElement>('#btn-fly')
 const boostBtn = el<HTMLButtonElement>('#btn-boost')
+const cameraModeBtn = el<HTMLButtonElement>('#btn-camera-mode')
+const screenshotBtn = el<HTMLButtonElement>('#btn-screenshot')
 const muteBtn = el<HTMLButtonElement>('#btn-mute')
+const shutterFlash = el('#shutter-flash')
 const worldClock = el<HTMLButtonElement>('#world-clock')
 const clockDateFull = worldClock.querySelector<HTMLElement>('.weg-clock-date-full')!
 const clockDateShort = worldClock.querySelector<HTMLElement>('.weg-clock-date-short')!
@@ -90,14 +94,15 @@ let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
-let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false }
+let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false, cameraMode: 'first' }
 
 renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
 renderIcon(elevationBtn, ScanEye, 18, 1.85)
 renderIcon(flyBtn, Bird, 18, 1.85)
 renderIcon(boostBtn, Zap, 18, 1.85)
+renderIcon(cameraModeBtn, Eye, 18, 1.85)
+renderIcon(screenshotBtn, Camera, 18, 1.85)
 renderIcon(muteBtn, Volume2, 18, 1.85)
-renderIcon(menu, Ellipsis, 19, 2)
 
 function hasSavedPresent(): boolean {
   try {
@@ -127,8 +132,10 @@ function applyTimelineUI(nextTimeline: TimelineMode, fastForwarding = nextTimeli
 function applyMovementModes(next: MovementModes) {
   const prevMuted = modes.muted
   const prevAirborne = modes.airborne
+  const prevCameraMode = modes.cameraMode ?? 'first'
   const airborne = Boolean(next.airborne ?? next.fly)
-  modes = { ...next, airborne }
+  const nextCameraMode = next.cameraMode ?? 'first'
+  modes = { ...next, airborne, cameraMode: nextCameraMode }
 
   elevationBtn.dataset.mode = airborne ? 'land' : 'overview'
   elevationBtn.title = airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'
@@ -145,6 +152,14 @@ function applyMovementModes(next: MovementModes) {
   boostBtn.setAttribute('aria-pressed', String(modes.boost))
   boostBtn.title = modes.boost ? '关闭加速模式' : '加速模式（高速移动）'
   boostBtn.setAttribute('aria-label', modes.boost ? '加速模式已开启，点击关闭' : '开启加速模式')
+
+  const isThird = nextCameraMode === 'third'
+  cameraModeBtn.setAttribute('aria-pressed', String(isThird))
+  cameraModeBtn.title = isThird ? '第三视角跟随中（P 切回第一视角）' : '第一视角（P 切换至第三视角）'
+  cameraModeBtn.setAttribute('aria-label', isThird ? '第三视角，点击切回第一视角' : '第一视角，点击切换至第三视角')
+  if (prevCameraMode !== nextCameraMode) {
+    renderIcon(cameraModeBtn, isThird ? Video : Eye, 18, 1.85)
+  }
 
   muteBtn.setAttribute('aria-pressed', String(modes.muted))
   muteBtn.title = modes.muted ? '取消静音（M）' : '静音（M）'
@@ -167,7 +182,6 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
     const wasMoment = timeline === 'moment'
     timeline = 'present'
     history.replaceState(null, '', '/?world=' + world.id)
-    el<HTMLAnchorElement>('#about').href = '/about/'
     document.title = world.name + ' · 无限月读'
     applyTimelineUI('present', false)
     updateCaption()
@@ -240,6 +254,48 @@ boostBtn.onclick = () => {
   notice(next ? '加速模式已开启' : '已关闭加速模式')
 }
 
+cameraModeBtn.onclick = () => {
+  if (!stage?.toggleCameraMode) return
+  const nextMode = stage.toggleCameraMode()
+  const updated = stage.getMovementModes?.()
+  applyMovementModes(updated ?? { ...modes, cameraMode: nextMode })
+  notice(nextMode === 'third' ? '已切换至第三视角（P 切回）' : '已切换至第一视角（P 切换）')
+}
+
+function triggerScreenshot() {
+  const dataUrl =
+    stage?.captureScreenshot?.() ??
+    root.querySelector('iframe')?.contentDocument?.querySelector('canvas')?.toDataURL('image/png') ??
+    null
+  if (!dataUrl) {
+    notice('画面尚未就绪，暂无法截图')
+    return
+  }
+  const now = new Date()
+  const stamp =
+    `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-` +
+    `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
+  const filename = `weg-qingyang-${stamp}.png`
+  const link = document.createElement('a')
+  link.href = dataUrl
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+
+  if (!reducedMotion.matches) {
+    shutterFlash.classList.remove('active')
+    void shutterFlash.offsetWidth
+    shutterFlash.classList.add('active')
+  }
+  screenshotBtn.classList.remove('flash')
+  void screenshotBtn.offsetWidth
+  screenshotBtn.classList.add('flash')
+  notice(`已保存截图 · ${filename}`)
+}
+
+screenshotBtn.onclick = () => triggerScreenshot()
+
 muteBtn.onclick = () => {
   if (!stage?.toggleMute) return
   const muted = stage.toggleMute()
@@ -308,7 +364,7 @@ function clearLandmarkArrival() {
 }
 
 function showLandmarkArrival(name: string, subtitle?: string) {
-  if (hudHidden || !loading.hidden || dialog.open || timeline === 'returning') return
+  if (hudHidden || !loading.hidden || mapModalOpen || timeline === 'returning') return
   clearTimeout(arrivalTimer)
   clearTimeout(arrivalHideTimer)
   landmarkArrivalEyebrow.textContent = subtitle ?? '青阳中学'
@@ -407,7 +463,7 @@ const move: Move = (axis, step) => {
   else showMoment(stop.moment)
 }
 
-const bind = navigation(move, el('nav'), () => dialog.open || mapModalOpen, () => !loading.hidden)
+const bind = navigation(move, el('nav'), () => mapModalOpen, () => !loading.hidden)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset
@@ -560,7 +616,7 @@ function updateCaption() {
     const spaceLabel = active.spaceBounds?.label && !active.title.includes(active.spaceBounds.label)
       ? active.spaceBounds.label
       : undefined
-    const prefix = [active.date, spaceLabel, isLocal(active) ? '本机记忆' : undefined].filter(Boolean).join(' · ')
+    const prefix = [active.date, spaceLabel].filter(Boolean).join(' · ')
     const counter = rail.length > 1 && idx >= 0 ? '　/　' + (idx + 1) + ' of ' + rail.length : ''
     el('#meta').textContent = (prefix || active.creator) + counter
     el('h1').textContent = active.title
@@ -591,7 +647,6 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
   if (push) history.pushState(null, '', linkForCurrent())
   else history.replaceState(null, '', linkForCurrent())
 
-  el<HTMLAnchorElement>('#about').href = timeline === 'moment' ? '/about/?moment=' + active.id : '/about/'
   document.title = timeline === 'moment'
     ? active.title + ' · ' + world.name + ' · 无限月读'
     : world.name + ' · 无限月读'
@@ -636,7 +691,6 @@ function showMoment(item: Moment, push = true) {
 }
 
 function route() {
-  dialog.close()
   const params = new URLSearchParams(location.search)
   const id = params.get('moment')
   if (id) {
@@ -671,80 +725,18 @@ heart.onclick = () => {
   } catch { notice('浏览器未允许保存') }
 }
 
-const form = el<HTMLFormElement>('form')
-const select = (id: string) => el<HTMLSelectElement>('#' + id)
-const target = select('target')
-target.replaceChildren(...worlds.map(w => new Option(w.name, w.id)))
-function options() {
-  const spec = worlds.find(w => w.id === target.value)!
-  for (const [id, fields] of [['entry', spec.entries], ['behavior', spec.behaviors]] as const) {
-    select(id).replaceChildren(...Object.entries(fields).map(([value, name]) => new Option(name, value)))
-  }
-}
-target.onchange = options
-
-menu.onclick = () => {
-  form.hidden = true
-  el('#library').hidden = false
-  el('#share').textContent = timeline === 'moment'
-    ? isLocal(active) ? '复制本机链接' : '复制此刻链接'
-    : '复制现实世界链接'
-
-  const presentButton = document.createElement('button')
-  presentButton.textContent = '● ' + world.name + ' · 现实世界（现在）'
-  presentButton.setAttribute('aria-current', String(timeline === 'present'))
-  presentButton.onclick = () => {
-    dialog.close()
-    if (timeline === 'moment') requestReturnToPresent()
-    else if (timeline !== 'present') showPresent(world)
-  }
-
-  const momentButtons = worlds.flatMap(w => pastRail(w.id).reverse().map(m => {
-    const button = document.createElement('button')
-    const dateLabel = m.date ? m.date + ' · ' : ''
-    button.textContent = (liked(m) ? '♥ ' : '') + dateLabel + m.title
-    button.setAttribute('aria-current', String(timeline === 'moment' && active === m))
-    button.onclick = () => {
-      dialog.close()
-      if (timeline !== 'moment' || active !== m) showMoment(m)
-    }
-    return button
-  }))
-
-  el('#list').replaceChildren(presentButton, ...momentButtons)
-  dialog.showModal()
-}
-
-el('#close').onclick = () => dialog.close()
-el('#share').onclick = async () => {
-  const url = location.origin + linkForCurrent()
-  try {
-    await navigator.clipboard.writeText(url)
-    dialog.close()
-    notice(timeline === 'moment' && isLocal(active) ? '已复制，仅此浏览器可打开' : '已复制链接')
-  } catch { el('#share').textContent = url }
-}
-el('#add').onclick = () => {
-  el('#library').hidden = true
-  form.hidden = false
-  form.reset()
-  target.value = world.id
-  options()
-  el('#error').textContent = ''
-  el('#title').focus()
-}
-form.onsubmit = e => {
-  e.preventDefault()
-  try {
-    const item = publish({
-      title: el<HTMLInputElement>('#title').value, creator: el<HTMLInputElement>('#author').value,
-      world: target.value, entry: select('entry').value, behavior: select('behavior').value,
-    })
-    dialog.close()
-    showMoment(item)
-    notice('已发布到本机 · ' + world.name)
-  } catch { el('#error').textContent = '请填写有效内容，并允许浏览器保存' }
-}
+mountLocalDebug({
+  topbarMount: el('.hud-topbar-primary'),
+  modalMount,
+  getSchool: () => window.__school,
+  getTimeline: () => timeline,
+  getActiveMoment: () => active,
+  getMoments: () => pastRail(world.id),
+  showPresent: () => showPresent(world),
+  showMoment: m => showMoment(m),
+  captureScreenshot: triggerScreenshot,
+  notice,
+})
 
 route()
 document.body.dataset.mounted = ''

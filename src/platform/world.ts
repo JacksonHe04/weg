@@ -2,6 +2,7 @@ export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
 export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm' | 'snow'
 export type RarePhenomenonId = 'none' | 'dramatic-sunset' | 'clear-milkyway'
+export type CameraMode = 'first' | 'third'
 
 export interface MomentSpaceBounds {
   min: [number, number, number]
@@ -30,6 +31,9 @@ export interface MovementModes {
   seated: boolean
   muted: boolean
   airborne: boolean
+  cameraMode?: CameraMode
+  driving?: boolean
+  vehicleLabel?: string
 }
 
 export interface ClockMeta {
@@ -50,6 +54,10 @@ export interface Stage {
   getFlyMode?(): boolean
   setBoostMode?(on: boolean): void
   getBoostMode?(): boolean
+  getCameraMode?(): CameraMode
+  setCameraMode?(mode: CameraMode): void
+  toggleCameraMode?(): CameraMode
+  captureScreenshot?(): string | null
   getMovementModes?(): MovementModes
   onMovementModeChange?(cb: (state: MovementModes) => void): () => void
   sitDown?(): void
