@@ -74,7 +74,10 @@ declare global {
         seated?: boolean,
         explicitEyeY?: number,
         explicitFly?: boolean,
+        explicitFov?: number | null,
       ) => void;
+      setFovOverride: (fov: number | null) => void;
+      getFovOverride: () => number | null;
       toggleDoor: (id: string) => string;
       standUp: () => void;
       sitDown: () => void;
@@ -779,8 +782,13 @@ async function boot(): Promise<void> {
         doors: doorsBuild.doors.map((d) => ({ id: d.id, isOpen: d.isOpen, angle: +d.angle.toFixed(3) })),
       };
     },
-    setPose(x, z, yaw, pitch, seated = false, explicitEyeY, explicitFly) {
-      controls.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly);
+    setFovOverride(fov) {
+      controls.setFovOverride(fov);
+      optics.render(elapsed);
+    },
+    getFovOverride: () => controls.getFovOverride(),
+    setPose(x, z, yaw, pitch, seated = false, explicitEyeY, explicitFly, explicitFov) {
+      controls.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov);
       optics.render(elapsed);
     },
     toggleDoor(id) {
