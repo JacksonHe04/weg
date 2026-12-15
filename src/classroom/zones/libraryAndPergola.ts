@@ -31,25 +31,33 @@ function makeWeatheredConcreteTexture(): T.CanvasTexture {
   const rng = seededRandom(2026115);
   ctx.fillStyle = '#c8c6c0';
   ctx.fillRect(0, 0, 512, 512);
-  // Subtle horizontal concrete formwork & blotch weathering
-  for (let i = 0; i < 180; i++) {
+  // Broad organic mottled weathering patches (no thin plank-like vertical lines)
+  for (let i = 0; i < 160; i++) {
     const x = rng() * 512;
     const y = rng() * 512;
-    const w = 18 + rng() * 70;
-    const h = 14 + rng() * 55;
-    ctx.fillStyle = rng() > 0.45 ? `rgba(115,112,106,${0.04 + rng() * 0.08})` : `rgba(225,223,218,${0.05 + rng() * 0.08})`;
-    ctx.fillRect(x, y, w, h);
+    const rw = 28 + rng() * 88;
+    const rh = 24 + rng() * 78;
+    ctx.fillStyle = rng() > 0.48 ? `rgba(105,103,98,${0.03 + rng() * 0.05})` : `rgba(222,220,214,${0.03 + rng() * 0.05})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rw, rh, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
-  // Vertical rain-wash runoff streaks (#115)
-  for (let i = 0; i < 95; i++) {
+  // Soft upper coping rain-wash band & broad runoff washes (#115)
+  const topGrime = ctx.createLinearGradient(0, 0, 0, 145);
+  topGrime.addColorStop(0, 'rgba(72,71,67,0.22)');
+  topGrime.addColorStop(1, 'rgba(72,71,67,0)');
+  ctx.fillStyle = topGrime;
+  ctx.fillRect(0, 0, 512, 145);
+  for (let i = 0; i < 42; i++) {
     const x = rng() * 512;
-    const y0 = rng() * 220;
-    const len = 80 + rng() * 290;
+    const y0 = rng() * 140;
+    const len = 110 + rng() * 240;
+    const w = 14 + rng() * 34;
     const g = ctx.createLinearGradient(0, y0, 0, y0 + len);
-    g.addColorStop(0, `rgba(74,73,69,${0.12 + rng() * 0.14})`);
-    g.addColorStop(1, 'rgba(74,73,69,0)');
+    g.addColorStop(0, `rgba(68,67,63,${0.05 + rng() * 0.07})`);
+    g.addColorStop(1, 'rgba(68,67,63,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(x, y0, 3 + rng() * 11, len);
+    ctx.fillRect(x, y0, w, len);
   }
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
@@ -131,6 +139,8 @@ function makeWeishiPlaqueTexture(): T.CanvasTexture {
   ctx.fillText('唯  是  廊', c.width * 0.5, c.height * 0.54);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = T.ClampToEdgeWrapping;
+  tex.wrapT = T.ClampToEdgeWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -138,24 +148,24 @@ function makeWeishiPlaqueTexture(): T.CanvasTexture {
 function makeLibraryGoldTextTexture(): T.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024;
-  c.height = 300;
+  c.height = 340;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 186px "Kaiti SC", "STKaiti", "Songti SC", serif';
-  ctx.fillStyle = '#3b2a0d';
-  ctx.fillText('圖  書  館', c.width * 0.5 + 8, c.height * 0.53 + 10);
-  ctx.fillStyle = '#684c17';
-  ctx.fillText('圖  書  館', c.width * 0.5 + 3, c.height * 0.53 + 4);
-  const grad = ctx.createLinearGradient(0, 40, 0, 260);
-  grad.addColorStop(0, '#f7db82');
-  grad.addColorStop(0.5, '#d8a63c');
-  grad.addColorStop(1, '#9d721f');
+  ctx.font = 'bold 172px "Kaiti SC", "STKaiti", "Songti SC", serif';
+  ctx.fillStyle = '#5c4112';
+  ctx.fillText('圖  書  館', c.width * 0.5 + 4, c.height * 0.49 + 5);
+  const grad = ctx.createLinearGradient(0, 45, 0, 275);
+  grad.addColorStop(0, '#f9df8a');
+  grad.addColorStop(0.5, '#dba83e');
+  grad.addColorStop(1, '#a47722');
   ctx.fillStyle = grad;
-  ctx.fillText('圖  書  館', c.width * 0.5, c.height * 0.53);
+  ctx.fillText('圖  書  館', c.width * 0.5, c.height * 0.49);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = T.ClampToEdgeWrapping;
+  tex.wrapT = T.ClampToEdgeWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -235,23 +245,24 @@ function buildMoonGate(
   eaveH: number,
   plaqueMat?: T.Material,
 ): void {
-  // Angle where circle meets pedestal inner-top corner (x = ±0.98, y = 0.56)
-  const ringCy = 1.3;
-  const ringR = 1.24;
-  const ringThick = 0.105;
-  const ringDepth = 0.14;
+  // Scale circular arch cleanly to narrower clearHalfW (~1.10m) while sitting solidly on pedestals
+  const ringCy = 1.24;
+  const ringR = clearHalfW * 0.86;
+  const ringThick = 0.095;
+  const ringDepth = 0.13;
   const arcSegs = 28;
-  const endAngle = Math.asin((0.52 - ringCy) / ringR);
+  const pedTopY = 0.54;
+  const endAngle = Math.asin(Math.max(-0.92, Math.min(0, (pedTopY - 0.04 - ringCy) / ringR)));
   const startA = endAngle;
   const endA = Math.PI - endAngle;
 
   // Carved granite drum plinths & square wooden paneled pedestals on left & right
   for (const s of [-1, 1]) {
-    const px = s * (clearHalfW - 0.31); // ±1.23m, spanning 0.97m..1.49m so ring embeds cleanly
-    addCylinder(parent, stoneMat, px, 0.08, 0, 0.21, 0.24, 0.18, 12);
-    addBox(parent, woodMat, px, 0.36, 0, 0.52, 0.44, 0.18);
-    addBox(parent, woodMat, px, 0.59, 0, 0.56, 0.06, 0.21);
-    addBox(parent, woodMat, px, 0.36, 0, 0.36, 0.28, 0.21);
+    const px = s * (clearHalfW - 0.22);
+    addCylinder(parent, stoneMat, px, 0.08, 0, 0.17, 0.20, 0.16, 12);
+    addBox(parent, woodMat, px, 0.34, 0, 0.42, 0.40, 0.16);
+    addBox(parent, woodMat, px, pedTopY, 0, 0.46, 0.05, 0.19);
+    addBox(parent, woodMat, px, 0.34, 0, 0.28, 0.24, 0.19);
   }
 
   // Circular wooden Moon Gate arch ring + subtle decorative boss studs
@@ -264,33 +275,33 @@ function buildMoonGate(
     const y = ringCy + Math.sin(am) * ringR;
     addBox(parent, woodMat, x, y, 0, segLen, ringThick, ringDepth, 0, 0, am - Math.PI * 0.5);
     if (i % 3 === 1) {
-      addCylinder(parent, woodMat, x, y, 0, 0.03, 0.03, ringDepth + 0.03, 8, Math.PI * 0.5, 0, 0);
+      addCylinder(parent, woodMat, x, y, 0, 0.026, 0.026, ringDepth + 0.03, 8, Math.PI * 0.5, 0, 0);
     }
   }
 
   // Upper lintel & spandrel radial truss struts (#026)
-  addBox(parent, woodMat, 0, eaveH - 0.06, 0, clearHalfW * 2, 0.12, 0.16);
+  addBox(parent, woodMat, 0, eaveH - 0.06, 0, clearHalfW * 2, 0.12, 0.15);
   for (const s of [-1, 1]) {
     const postX = s * clearHalfW;
-    addBox(parent, woodMat, s * (clearHalfW - 0.34), eaveH - 0.36, 0, 0.66, 0.05, 0.08);
+    addBox(parent, woodMat, s * (clearHalfW - 0.25), eaveH - 0.34, 0, 0.48, 0.05, 0.08);
     for (const deg of [12, 28, 44, 60, 75]) {
       const rad = (deg * Math.PI) / 180;
       const sx = s * Math.cos(rad) * (ringR + 0.02);
       const sy = ringCy + Math.sin(rad) * (ringR + 0.02);
-      const tx = Math.abs(sx) < clearHalfW - 0.22 ? sx : postX;
+      const tx = Math.abs(sx) < clearHalfW - 0.18 ? sx : postX;
       const ty = eaveH - 0.08;
       if (ty > sy + 0.05) {
-        addRod(parent, woodMat, sx, sy, 0, tx, ty, 0, 0.024, 6);
+        addRod(parent, woodMat, sx, sy, 0, tx, ty, 0, 0.022, 6);
       }
     }
   }
 
   // Hanging 「唯是廊」 plaque under upper arch apex
   if (plaqueMat) {
-    addBox(parent, woodMat, 0, ringCy + ringR - 0.24, 0, 1.18, 0.36, 0.05);
-    addBox(parent, plaqueMat, 0, ringCy + ringR - 0.24, 0, 1.14, 0.33, 0.064);
-    for (const s of [-0.42, 0.42]) {
-      addBox(parent, woodMat, s, ringCy + ringR - 0.02, 0, 0.035, 0.14, 0.035);
+    addBox(parent, woodMat, 0, ringCy + ringR - 0.20, 0, 0.96, 0.30, 0.05);
+    addBox(parent, plaqueMat, 0, ringCy + ringR - 0.20, 0, 0.92, 0.27, 0.062);
+    for (const s of [-0.34, 0.34]) {
+      addBox(parent, woodMat, s, ringCy + ringR - 0.02, 0, 0.03, 0.12, 0.03);
     }
   }
 }
@@ -314,27 +325,36 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     glass,
   } = pal;
 
-  // Warm reddish-chestnut stained pergola timber & olive-moss bench paint (#025/#026/#048)
-  const pergolaWood = makeTexturedMaterial(0xb56b4a, tex.doorWood, 0.76, 0.04, 0.58);
-  const benchGreen = makeTexturedMaterial(0x74883a, tex.deskWood, 0.62, 0.03, 0.42);
+  // Warm dark mahogany pergola timber & clear olive-moss bench paint (#025/#026/#048)
+  const pergolaWood = makeTexturedMaterial(0x6b3d29, tex.doorWood, 0.82, 0.02, 0.48);
+  const benchGreen = makeTexturedMaterial(0x788c42, tex.deskWood, 0.72, 0.02, 0.42);
   // Crisp weathered grey-white concrete facade for Library courtyard & M1 curved shell (#115/#094)
   const courtyardConcrete = makeTexturedMaterial(
-    0xd8d6d0,
+    0xe2e0da,
     { map: makeWeatheredConcreteTexture(), normalMap: tex.exteriorPlaster.normalMap, roughnessMap: tex.exteriorPlaster.roughnessMap },
-    0.88,
+    0.86,
     0.02,
-    0.48,
+    0.16,
   );
+  // Sky-reflective grey-blue glazing for Library 2F/3F windows & stair curtain wall (#115)
+  const libraryGlass = new T.MeshStandardMaterial({
+    color: 0x7d92a6,
+    emissive: new T.Color(0x2d3c4a),
+    emissiveIntensity: 0.25,
+    roughness: 0.14,
+    metalness: 0.38,
+  });
+  // Matte dark-medium natural grey granite slabs for pergola floor (no bright white marble shine!)
   const pergolaFloorMat = makeTexturedMaterial(
-    0xd0cec8,
+    0xa2a4a2,
     {
-      map: makeRunningBondTileTexture(2026048, '#8e8d88', 4, 3, 5, [171, 170, 167], 18, 0, 6500, 0.24),
+      map: makeRunningBondTileTexture(2026048, '#666866', 4, 3, 5, [136, 138, 136], 16, 0, 6500, 0.24),
       normalMap: tex.worn.normalMap,
       roughnessMap: tex.worn.roughnessMap,
     },
-    0.87,
-    0.02,
-    0.45,
+    0.95,
+    0.01,
+    0.52,
   );
   const brickPlazaMat = makeTexturedMaterial(
     0xc9c0bc,
@@ -458,7 +478,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
         const bayX = s * 3.18;
         const bayW = 5.05;
         const winH = 1.96;
-        addBox(libFacade, glass, bayX, floorY, 0.36, bayW, winH, 0.1);
+        addBox(libFacade, libraryGlass, bayX, floorY, 0.36, bayW, winH, 0.1);
         // Dark grey-blue perimeter frame & 6-pane vertical + upper transom mullions (#115)
         addBox(libFacade, mullion, bayX, floorY + winH * 0.5, 0.42, bayW + 0.08, 0.08, 0.14);
         addBox(libFacade, pale, bayX, floorY - winH * 0.5 - 0.04, 0.45, bayW + 0.16, 0.11, 0.24);
@@ -470,14 +490,15 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       }
     }
 
-    // Golden 3D relief Chinese letters 「圖 書 館」 centered on spandrel (#115 / #053)
+    // Golden 3D relief Chinese letters 「圖 書 館」 tightly centered on spandrel (#115 / #053)
     const libSignMat = new T.MeshStandardMaterial({
       map: makeLibraryGoldTextTexture(),
-      alphaTest: 0.42,
+      transparent: true,
+      alphaTest: 0.14,
       roughness: 0.35,
       metalness: 0.58,
     });
-    const signBox = addBox(libFacade, libSignMat, 0, 7.12, 0.46, 4.4, 1.3, 0.04);
+    const signBox = addBox(libFacade, libSignMat, 0, 7.22, 0.46, 3.2, 0.94, 0.04);
     signBox.castShadow = true;
 
     // 1F Recessed Main Entrance + Granite Steps + Canopy + Calligraphy Glass Doors (#053 / #094)
@@ -513,11 +534,8 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       addBox(nwGroup, coping, 0, nwH - 0.16, sz, 7.9, 0.34, 0.42);
       addBox(nwGroup, bronze, 0, nwH + 0.04, sz, 8.0, 0.07, 0.48);
     }
-    // Subtle recessed courtyard windows on east end of south wall + open 1F projecting glass vestibule (#094 left)
-    for (const fy of [5.4, 9.0]) {
-      addBox(nwGroup, glass, 3.84, fy, -1.6, 0.12, 1.65, 2.8);
-      addBox(nwGroup, pale, 3.92, fy - 0.86, -1.6, 0.2, 0.1, 3.0);
-    }
+    // Solid weathered concrete upper courtyard wall on south face of nwGroup (#115 left clean edge)
+    addBox(nwGroup, courtyardConcrete, 3.74, 8.6, -1.6, 0.34, 8.1, 3.8);
     // Hollow glass vestibule roof & flanking glass side walls (enterable into vestibule-s [E] glass door)
     addBox(nwGroup, glass, 4.65, 3.36, -1.4, 1.75, 0.08, 2.6);
     addBox(nwGroup, glass, 4.65, 1.7, -2.66, 1.75, 3.32, 0.08);
@@ -529,32 +547,34 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       addBox(nwGroup, mullion, 4.65, 1.75, -1.4 + s * 1.28, 1.75, 0.08, 0.08);
     }
 
-    // Protruding Hollow Glass Curtain-Wall Stair Tower on SW corner (+X South, +Z West; #115 left!)
-    const towerH = 14.55;
+    // Protruding Stair Tower on SW corner (+X South, +Z West; #115 left!)
+    // Taller concrete courtyard return wall on South (+X) & East (-Z), protruding glass curtain-wall bay on West (+Z)
+    const towerH = 17.65;
     const tx = 2.4;
     const tz = 3.2;
-    addBox(nwGroup, glass, tx, towerH * 0.5, tz + 1.68, 3.4, towerH, 0.06);
-    addBox(nwGroup, glass, tx, towerH * 0.5, tz - 1.68, 3.4, towerH, 0.06);
-    addBox(nwGroup, glass, tx + 1.68, towerH * 0.5, tz, 0.06, towerH, 3.34);
-    addBox(nwGroup, glass, tx - 1.68, towerH * 0.5, tz, 0.06, towerH, 3.34);
-    addBox(nwGroup, coping, tx, towerH + 0.12, tz, 3.58, 0.26, 3.58);
-    addBox(nwGroup, bronze, tx, towerH + 0.28, tz, 3.64, 0.06, 3.64);
-    for (let fl = 0; fl < 7; fl++) {
-      const sy = fl * 2.0 + 1.85;
-      addBox(nwGroup, bronze, tx, sy, tz + 1.72, 3.52, 0.14, 0.1);
-      addBox(nwGroup, bronze, tx, sy, tz - 1.72, 3.52, 0.14, 0.1);
-      addBox(nwGroup, bronze, tx + 1.72, sy, tz, 0.1, 0.14, 3.44);
-      addBox(nwGroup, bronze, tx - 1.72, sy, tz, 0.1, 0.14, 3.44);
+    // Solid concrete courtyard-facing return wall (+X south wall & -Z east wall + top parapet, cleanly burying nwGroup cornice)
+    addBox(nwGroup, courtyardConcrete, tx + 1.68, towerH * 0.5, tz - 0.42, 0.40, towerH, 3.88);
+    addBox(nwGroup, courtyardConcrete, tx, towerH * 0.5, tz - 1.68, 3.36, towerH, 0.24);
+    addBox(nwGroup, courtyardConcrete, tx - 1.56, towerH * 0.5, tz - 0.42, 0.34, towerH, 3.88);
+    addBox(nwGroup, coping, tx + 0.08, towerH + 0.12, tz - 0.36, 3.74, 0.26, 3.96);
+    addBox(nwGroup, bronze, tx + 0.08, towerH + 0.28, tz - 0.36, 3.80, 0.06, 4.02);
+    // Projecting West-facing & corner glass curtain-wall bay (+Z face + outer wrap)
+    addBox(nwGroup, libraryGlass, tx, towerH * 0.5, tz + 1.68, 3.4, towerH, 0.08);
+    addBox(nwGroup, libraryGlass, tx + 1.72, towerH * 0.5, tz + 1.32, 0.08, towerH, 0.78);
+    addBox(nwGroup, libraryGlass, tx - 1.72, towerH * 0.5, tz + 1.32, 0.08, towerH, 0.78);
+    addBox(nwGroup, coping, tx, towerH + 0.12, tz + 1.52, 3.58, 0.26, 0.52);
+    addBox(nwGroup, bronze, tx, towerH + 0.28, tz + 1.52, 3.64, 0.06, 0.58);
+    for (let fl = 0; fl < 10; fl++) {
+      const sy = fl * 1.74 + 1.52;
+      addBox(nwGroup, bronze, tx, sy, tz + 1.74, 3.54, 0.12, 0.1);
+      addBox(nwGroup, bronze, tx + 1.74, sy, tz + 1.32, 0.1, 0.12, 0.86);
+      addBox(nwGroup, bronze, tx - 1.74, sy, tz + 1.32, 0.1, 0.12, 0.86);
     }
-    for (const mx of [-1.68, -0.56, 0.56, 1.68]) {
-      for (const mz of [-1.68, 1.68]) {
-        addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + mz, 0.08, towerH, 0.08);
-      }
+    for (const mx of [-1.72, -0.58, 0.58, 1.72]) {
+      addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + 1.72, 0.08, towerH, 0.08);
     }
-    for (const mz of [-0.56, 0.56]) {
-      for (const mx of [-1.68, 1.68]) {
-        addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + mz, 0.08, towerH, 0.08);
-      }
+    for (const mx of [-1.72, 1.72]) {
+      addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + 0.78, 0.08, towerH, 0.08);
     }
 
     // --- 1D. M1 Oval Hall North-Courtyard Solid Curved Shell + Slit Vents (#115 right / #094 right) ---
@@ -723,20 +743,21 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       const yaw = Math.atan2(dx, dz);
 
       const isMid = seg.id === 'pergola-mid';
+      const corrW = Math.min(seg.width, 2.48); // Narrow realistic pergola width (~2.48m vs overly wide 3.4m)
       const deckY = isMid ? grade + 0.28 : grade + 0.04;
-      const postHalfW = seg.width * 0.5 - 0.16; // ±1.54m
-      const benchOff = seg.width * 0.5 - 0.44; // ±1.26m
+      const postHalfW = corrW * 0.5 - 0.14; // ±1.10m
+      const benchOff = corrW * 0.5 - 0.40; // ±0.84m
 
       // Extend raised floor slab slightly under steps to prevent grass seam
       const floorA: SitePoint = isMid ? [wa[0] - ux * 0.14, wa[1] - uz * 0.14] : wa;
       const floorB: SitePoint = isMid ? [wb[0] + ux * 0.14, wb[1] + uz * 0.14] : wb;
-      patch(pergolaFloorMat, ribbon(floorA, floorB, seg.width + 0.18), deckY, 2.2);
+      patch(pergolaFloorMat, ribbon(floorA, floorB, corrW + 0.16), deckY, 2.0);
 
       if (isMid) {
         for (const s of [-1, 1]) {
-          const sa: SitePoint = [wa[0] + nx * s * (seg.width * 0.5 + 0.04), wa[1] + nz * s * (seg.width * 0.5 + 0.04)];
-          const sb: SitePoint = [wb[0] + nx * s * (seg.width * 0.5 + 0.04), wb[1] + nz * s * (seg.width * 0.5 + 0.04)];
-          strip(rock, sa, sb, 0.18, grade + 0.14, 0.28, 0.18);
+          const sa: SitePoint = [wa[0] + nx * s * (corrW * 0.5 + 0.04), wa[1] + nz * s * (corrW * 0.5 + 0.04)];
+          const sb: SitePoint = [wb[0] + nx * s * (corrW * 0.5 + 0.04), wb[1] + nz * s * (corrW * 0.5 + 0.04)];
+          strip(rock, sa, sb, 0.16, grade + 0.14, 0.28, 0.18);
         }
         // Solid stone plinth end-risers + 2 granite steps at north entry & south exit of raised middle segment
         for (const endT of [0, 1]) {
@@ -744,21 +765,21 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
           const ex = wa[0] + dx * endT;
           const ez = wa[1] + dz * endT;
           // Solid granite riser sill directly beneath the raised slab edge (seals gap above st=0)
-          addBox(g, rock, ex - ux * 0.08 * dir, grade + 0.14, ez - uz * 0.08 * dir, seg.width + 0.2, 0.28, 0.42, 0, yaw, 0);
+          addBox(g, rock, ex - ux * 0.08 * dir, grade + 0.14, ez - uz * 0.08 * dir, corrW + 0.18, 0.28, 0.42, 0, yaw, 0);
           for (let st = 0; st < 2; st++) {
             const dist = (0.14 + (st + 0.5) * 0.36) * dir;
             const sx = ex + ux * dist;
             const sz = ez + uz * dist;
             const stepTop = deckY - (st + 1) * 0.11;
             const h = Math.max(0.06, stepTop - grade + 0.02);
-            addBox(g, rock, sx, grade + h * 0.5 - 0.01, sz, seg.width + 0.18, h, 0.38, 0, yaw, 0);
+            addBox(g, rock, sx, grade + h * 0.5 - 0.01, sz, corrW + 0.16, h, 0.38, 0, yaw, 0);
           }
         }
       } else {
         for (const s of [-1, 1]) {
-          const ka: SitePoint = [wa[0] + nx * s * (seg.width * 0.5 + 0.06), wa[1] + nz * s * (seg.width * 0.5 + 0.06)];
-          const kb: SitePoint = [wb[0] + nx * s * (seg.width * 0.5 + 0.06), wb[1] + nz * s * (seg.width * 0.5 + 0.06)];
-          strip(rock, ka, kb, 0.16, grade + 0.032, 0.08, 0.12);
+          const ka: SitePoint = [wa[0] + nx * s * (corrW * 0.5 + 0.05), wa[1] + nz * s * (corrW * 0.5 + 0.05)];
+          const kb: SitePoint = [wb[0] + nx * s * (corrW * 0.5 + 0.05), wb[1] + nz * s * (corrW * 0.5 + 0.05)];
+          strip(rock, ka, kb, 0.14, grade + 0.032, 0.08, 0.12);
         }
       }
 
@@ -827,7 +848,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
           addCylinder(g, nightLampMat, lx, deckY + 2.505, lz, 0.044, 0.044, 0.02, 10);
         }
 
-        addBox(g, pergolaWood, px, deckY + 2.79, pz, seg.width + 0.82, 0.18, 0.11, 0, yaw, 0);
+        addBox(g, pergolaWood, px, deckY + 2.79, pz, corrW + 0.64, 0.17, 0.10, 0, yaw, 0);
 
         if (i < bays) {
           const tNext = (i + 1) / bays;
@@ -846,15 +867,15 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
               if (isSwViewingBay && s === -1) continue;
               const midBx = (ax + bx) * 0.5;
               const midBz = (az + bz) * 0.5;
-              for (const plankShift of [-0.105, 0.105]) {
+              for (const plankShift of [-0.095, 0.095]) {
                 const bo = s * benchOff + plankShift;
-                addBox(g, benchGreen, midBx + nx * bo, deckY + 0.44, midBz + nz * bo, 0.19, 0.055, bayLen - 0.14, 0, yaw, 0);
+                addBox(g, benchGreen, midBx + nx * bo, deckY + 0.44, midBz + nz * bo, 0.18, 0.052, bayLen - 0.14, 0, yaw, 0);
               }
-              addBox(g, pergolaWood, midBx + nx * s * benchOff, deckY + 0.14, midBz + nz * s * benchOff, 0.055, 0.055, bayLen - 0.2, 0, yaw, 0);
+              addBox(g, pergolaWood, midBx + nx * s * benchOff, deckY + 0.14, midBz + nz * s * benchOff, 0.052, 0.052, bayLen - 0.2, 0, yaw, 0);
               for (const k of [0.25, 0.5, 0.75]) {
                 const lx = ax + (bx - ax) * k;
                 const lz = az + (bz - az) * k;
-                addBox(g, pergolaWood, lx + nx * s * benchOff, deckY + 0.22, lz + nz * s * benchOff, 0.36, 0.42, 0.065, 0, yaw, 0);
+                addBox(g, pergolaWood, lx + nx * s * benchOff, deckY + 0.22, lz + nz * s * benchOff, 0.34, 0.42, 0.06, 0, yaw, 0);
               }
             }
           }
@@ -867,9 +888,9 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
               ax + (bx - ax) * rt,
               deckY + 2.79,
               az + (bz - az) * rt,
-              seg.width + 0.64,
-              0.125,
-              0.065,
+              corrW + 0.52,
+              0.12,
+              0.06,
               0,
               yaw,
               0,
@@ -917,33 +938,29 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
             }
           }
 
-          // Climbing vines & hanging tendrils casting crisp dappled shadows (#026/#048/#094)
-          const vineDensity = segIdx === 0 ? 14 : 26;
+          // Slender winter woody climbing stems & muted overhead canopy so sightlines through pergola stay clear (#025/#048)
+          const vineDensity = segIdx === 0 ? 7 : 12;
           const midX = (ax + bx) * 0.5;
           const midZ = (az + bz) * 0.5;
-          pushLeafCluster(midX, deckY + 2.98, midZ, vineDensity, seg.width * 0.95, 0.36, bayLen * 0.95, 0.65, 1.15);
-          // Hanging vine tendrils draping down just below rafters (#026/#094)
-          if (segIdx > 0 && i % 2 === 0) {
-            pushLeafCluster(midX, deckY + 2.48, midZ, 6, seg.width * 0.6, 0.35, bayLen * 0.5, 0.42, 0.72);
-          }
+          pushLeafCluster(midX, deckY + 2.98, midZ, vineDensity, corrW * 0.85, 0.28, bayLen * 0.85, 0.48, 0.82);
           if (i % 2 === 0 && !(seg.id === 'pergola-sw' && i === 2)) {
             const sidePick = (i + segIdx) % 2 === 0 ? -1 : 1;
-            const vx = ax + nx * sidePick * (postHalfW + 0.16);
-            const vz = az + nz * sidePick * (postHalfW + 0.16);
-            addRod(g, trunkMat, vx, grade, vz, vx - nx * sidePick * 0.06, deckY + 2.65, vz - nz * sidePick * 0.06, 0.032, 6);
-            pushLeafCluster(vx, deckY + 1.85, vz, segIdx === 0 ? 9 : 14, 0.9, 1.5, 0.9, 0.58, 0.95);
+            const vx = ax + nx * sidePick * (postHalfW + 0.10);
+            const vz = az + nz * sidePick * (postHalfW + 0.10);
+            addRod(g, trunkMat, vx, grade, vz, vx - nx * sidePick * 0.05, deckY + 2.62, vz - nz * sidePick * 0.05, 0.022, 5);
+            addRod(g, trunkMat, vx + ux * 0.12, grade + 0.2, vz + uz * 0.12, vx - ux * 0.18, deckY + 2.35, vz - uz * 0.18, 0.015, 5);
           }
         }
       }
 
-      for (const pOff of [-1.32, -0.66, 0, 0.66, 1.32]) {
+      for (const pOff of [-0.94, -0.47, 0, 0.47, 0.94]) {
         strip(
           pergolaWood,
           [wa[0] + nx * pOff, wa[1] + nz * pOff],
           [wb[0] + nx * pOff, wb[1] + nz * pOff],
-          0.075,
+          0.068,
           deckY + 2.89,
-          0.075,
+          0.07,
           0.35,
         );
       }
@@ -952,6 +969,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
         for (const [gt, hasPlaque] of [
           [0.05, true],
           [0.36, false],
+          [0.95, false],
         ] as const) {
           const gateGroup = new T.Group();
           gateGroup.position.set(wa[0] + dx * gt, deckY, wa[1] + dz * gt);
@@ -985,13 +1003,81 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       lampPositions.push([bx, bz]);
     }
 
-    // Hemispherical trimmed evergreen bushes on lawn near Library forecourt (#094 right-center)
+    // Hemispherical trimmed evergreen & dark winter shrubs near Library forecourt & pergola courtyard (#025/#094)
+    const darkShrubMat = new T.MeshStandardMaterial({
+      map: tex.leafCluster,
+      alphaTest: 0.46,
+      color: 0x3b3f36,
+      roughness: 0.84,
+      metalness: 0.0,
+      side: T.DoubleSide,
+    });
     for (const [pe, pv, r] of [
       [224.2, 311.2, 0.96],
       [227.4, 316.2, 0.78],
     ] as const) {
       const [sx, sz] = locate([pe, pv]);
       pushLeafCluster(sx, grade + r * 0.44, sz, 56, r * 1.45, r * 0.85, r * 1.45, 0.52, 0.88);
+    }
+    // Low dark winter shrub + slender whitewashed winter tree inside pergola bend (#025)
+    {
+      const [sx, sz] = locate([213.4, 287.2]);
+      const card = new T.PlaneGeometry(0.65, 0.62);
+      const bushDummy = new T.Object3D();
+      const bushInst = new T.InstancedMesh(card, darkShrubMat, 28);
+      const brng = seededRandom(2026025);
+      for (let i = 0; i < 28; i++) {
+        bushDummy.position.set(sx + (brng() - 0.5) * 0.9, grade + 0.25 + brng() * 0.45, sz + (brng() - 0.5) * 0.9);
+        bushDummy.rotation.set((brng() - 0.5) * 1.4, brng() * Math.PI * 2, (brng() - 0.5) * 1.2);
+        const sc = 0.65 + brng() * 0.45;
+        bushDummy.scale.set(sc, sc, sc);
+        bushDummy.updateMatrix();
+        bushInst.setMatrixAt(i, bushDummy.matrix);
+      }
+      bushInst.instanceMatrix.needsUpdate = true;
+      bushInst.castShadow = true;
+      bushInst.receiveShadow = true;
+      g.add(bushInst);
+
+      // Natural whitewashed winter tree with sparse dark-olive winter twig canopy behind the shrub (#025 courtyard)
+      const [wtx, wtz] = locate([214.0, 286.4]);
+      addCylinder(g, whitewashMat, wtx, grade + 0.62, wtz, 0.10, 0.125, 1.24, 9);
+      addCylinder(g, trunkMat, wtx, grade + 2.05, wtz, 0.065, 0.095, 1.65, 9);
+      const bRng = seededRandom(20260252);
+      for (let b = 0; b < 5; b++) {
+        const ang = b * 1.25 + bRng() * 0.3;
+        const m1x = wtx + Math.cos(ang) * 0.55;
+        const m1y = grade + 3.25 + (b % 2) * 0.30;
+        const m1z = wtz + Math.sin(ang) * 0.55;
+        addRod(g, trunkMat, wtx, grade + 2.65, wtz, m1x, m1y, m1z, 0.026, 5);
+        for (const sub of [-0.45, 0.45]) {
+          const sa = ang + sub;
+          addRod(g, trunkMat, m1x, m1y, m1z, m1x + Math.cos(sa) * 0.55, m1y + 0.65 + bRng() * 0.3, m1z + Math.sin(sa) * 0.55, 0.012, 4);
+        }
+      }
+      pushLeafCluster(wtx, grade + 4.1, wtz, 18, 2.2, 1.6, 2.2, 0.55, 0.95);
+
+      // Delicate climbing winter vine stems strictly hugging outer NW posts of pergola-sw (#025)
+      const swSeg = PERGOLA_SEGMENTS.find((s) => s.id === 'pergola-sw');
+      if (swSeg) {
+        const wa = locate(swSeg.a);
+        const wb = locate(swSeg.b);
+        const dx = wb[0] - wa[0];
+        const dz = wb[1] - wa[1];
+        const len = Math.hypot(dx, dz) || 1;
+        const nx = -dz / len;
+        const nz = dx / len;
+        const postHalf = 2.48 * 0.5 - 0.14;
+        for (const tPost of [4 / 7, 5 / 7]) {
+          const px = wa[0] + dx * tPost + nx * (postHalf + 0.08);
+          const pz = wa[1] + dz * tPost + nz * (postHalf + 0.08);
+          addRod(g, trunkMat, px, grade + 0.1, pz, px + nx * 0.03, grade + 2.45, pz + nz * 0.03, 0.014, 5);
+          for (let k = 0; k < 5; k++) {
+            const by = grade + 0.55 + k * 0.42;
+            addRod(g, trunkMat, px, by, pz, px + nx * 0.16 + (k % 2 === 0 ? 0.12 : -0.12), by + 0.38, pz + nz * 0.16, 0.009, 4);
+          }
+        }
+      }
     }
 
     // Whitewashed-base lawn trees framing pergola & Library lawn (#021/#025/#048/#094/#125)

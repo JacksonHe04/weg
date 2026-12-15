@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { addBox, addCylinder, addRod, seededRandom } from '../parts';
 import { bay, grade, locate, northern, parapet, planLookYaw, wall, wingWest } from '../site';
+import { plan } from '../plan';
 import type { ClassroomTextures } from '../textures';
 
 export interface AtmosphereMomentsController {
@@ -73,7 +74,7 @@ function makeFlagTexture(): T.CanvasTexture {
 
 function makeGaokaoRedBoardTexture(variant: 'hero' | 'side'): T.CanvasTexture {
   const w = 1024;
-  const h = 512;
+  const h = variant === 'hero' ? 1024 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -81,66 +82,168 @@ function makeGaokaoRedBoardTexture(variant: 'hero' | 'side'): T.CanvasTexture {
 
   const grad = ctx.createLinearGradient(0, 0, w, h);
   if (variant === 'hero') {
-    grad.addColorStop(0, '#a6141a');
-    grad.addColorStop(0.55, '#b81920');
-    grad.addColorStop(1, '#8c0f15');
+    grad.addColorStop(0, '#9a1a1e');
+    grad.addColorStop(0.5, '#be242a');
+    grad.addColorStop(1, '#841418');
   } else {
-    grad.addColorStop(0, '#b51a1d');
-    grad.addColorStop(1, '#921118');
+    grad.addColorStop(0, '#a6181c');
+    grad.addColorStop(1, '#7a1014');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle celebratory geometric stripes
-  ctx.fillStyle = 'rgba(255, 226, 130, 0.14)';
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.78);
-  ctx.quadraticCurveTo(w * 0.45, h * 0.62, w, h * 0.85);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(255, 232, 165, 0.72)';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(14, 14, w - 28, h - 28);
-
   if (variant === 'hero') {
-    // Festive hero Gaokao Eve countdown banner ("不负青春 得偿所愿 / 距离高考只有 1 天")
-    ctx.fillStyle = '#fff5cf';
-    ctx.font = 'bold 64px "PingFang SC", "Noto Sans SC", sans-serif';
+    // Dramatic golden sunburst rays radiating from lower-center (#106)
+    const sunX = w * 0.49;
+    const sunY = h * 0.80;
+    ctx.save();
+    for (let i = 0; i < 36; i++) {
+      const a0 = -Math.PI + (i / 36) * Math.PI * 1.15;
+      const a1 = a0 + 0.032;
+      const r = w * 1.15;
+      const rayG = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, r * 0.85);
+      rayG.addColorStop(0, 'rgba(255, 240, 175, 0.34)');
+      rayG.addColorStop(0.45, 'rgba(248, 196, 86, 0.14)');
+      rayG.addColorStop(1, 'rgba(180, 40, 20, 0)');
+      ctx.fillStyle = rayG;
+      ctx.beginPath();
+      ctx.moveTo(sunX, sunY);
+      ctx.lineTo(sunX + Math.cos(a0) * r, sunY + Math.sin(a0) * r);
+      ctx.lineTo(sunX + Math.cos(a1) * r, sunY + Math.sin(a1) * r);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Sweeping golden ribbons across lower third
+    for (const [yCtrl, yEnd, alpha] of [
+      [0.72, 0.60, 0.36],
+      [0.78, 0.68, 0.26],
+      [0.83, 0.78, 0.22],
+    ]) {
+      ctx.strokeStyle = `rgba(255, 218, 120, ${alpha})`;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.90);
+      ctx.quadraticCurveTo(w * 0.48, h * yCtrl, w, h * yEnd);
+      ctx.stroke();
+    }
+    const coreG = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 180);
+    coreG.addColorStop(0, 'rgba(255, 250, 210, 0.85)');
+    coreG.addColorStop(0.35, 'rgba(255, 205, 95, 0.35)');
+    coreG.addColorStop(1, 'rgba(200, 50, 20, 0)');
+    ctx.fillStyle = coreG;
+    ctx.fillRect(0, h * 0.55, w, h * 0.45);
+
+    // Top white cursive slogan
+    ctx.fillStyle = '#fff9eb';
+    ctx.shadowColor = 'rgba(40, 0, 0, 0.45)';
+    ctx.shadowBlur = 8;
+    ctx.font = 'bold 72px "Kaiti SC", "STKaiti", "PingFang SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('不负青春　得偿所愿', w * 0.5, 118);
+    ctx.fillText('不负青春  得偿所愿', w * 0.50, h * 0.21);
 
-    // Sub-ribbon
-    ctx.fillStyle = '#fde078';
-    ctx.fillRect(w * 0.16, 174, w * 0.68, 5);
-
+    // Countdown row with hand-taped jagged white paper "1" (#106 iconic detail!)
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 54px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.font = 'bold 56px "PingFang SC", "Noto Sans SC", sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('距离高考只有', w * 0.56, 304);
+    ctx.fillText('距离高考只有', w * 0.54, h * 0.345);
 
-    // Big bold "1" badge
     ctx.save();
-    ctx.fillStyle = '#fff3b8';
-    ctx.shadowColor = 'rgba(80, 0, 0, 0.45)';
-    ctx.shadowBlur = 12;
-    ctx.font = '900 164px "Songti SC", Georgia, serif';
+    ctx.translate(w * 0.635, h * 0.345);
+    ctx.rotate(-0.025);
+    ctx.fillStyle = '#f5f6f8';
+    ctx.shadowColor = 'rgba(0,0,0,0.42)';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(-64, -56);
+    ctx.lineTo(-10, -52);
+    ctx.lineTo(15, -60);
+    ctx.lineTo(66, -54);
+    ctx.lineTo(58, -12);
+    ctx.lineTo(68, 18);
+    ctx.lineTo(60, 56);
+    ctx.lineTo(8, 52);
+    ctx.lineTo(-28, 58);
+    ctx.lineTo(-68, 50);
+    ctx.lineTo(-58, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#b91b22';
+    ctx.font = '900 98px "Songti SC", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('1', w * 0.65, 294);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('1', 0, 3);
     ctx.restore();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 54px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.font = 'bold 56px "PingFang SC", "Noto Sans SC", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('天', w * 0.72, 304);
+    ctx.fillText('天', w * 0.715, h * 0.345);
 
-    ctx.fillStyle = 'rgba(255, 238, 194, 0.94)';
-    ctx.font = 'bold 34px "PingFang SC", "Noto Sans SC", sans-serif';
+    // Main centerpiece: 背水一 [战] 无不胜 / 到 / 底
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 72px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('背水一', w * 0.365, h * 0.525);
+    ctx.textAlign = 'left';
+    ctx.fillText('无不胜', w * 0.635, h * 0.525);
+
+    const goldG = ctx.createLinearGradient(0, h * 0.41, 0, h * 0.63);
+    goldG.addColorStop(0, '#fff2b2');
+    goldG.addColorStop(0.5, '#f0be4a');
+    goldG.addColorStop(1, '#c98822');
+    ctx.fillStyle = goldG;
+    ctx.shadowColor = 'rgba(45, 0, 0, 0.55)';
+    ctx.shadowBlur = 14;
+    ctx.font = '900 220px "Kaiti SC", "STKaiti", "Songti SC", serif';
     ctx.textAlign = 'center';
-    ctx.fillText('安徽省青阳中学 · 2022 届高三冲刺', w * 0.5, 424);
+    ctx.fillText('战', w * 0.50, h * 0.525);
+
+    ctx.fillStyle = '#fff1be';
+    ctx.font = 'bold 72px "PingFang SC", "Noto Sans SC", sans-serif';
+    ctx.fillText('到', w * 0.50, h * 0.69);
+    ctx.fillText('底', w * 0.50, h * 0.80);
+
+    // Bottom-right scalloped gold seal badge ("高考加油 / 为梦想而战")
+    const bx = w * 0.77;
+    const by = h * 0.79;
+    ctx.save();
+    ctx.translate(bx, by);
+    // Ribbon tails
+    ctx.fillStyle = '#c88d28';
+    ctx.fillRect(-46, 54, 34, 46);
+    ctx.fillRect(12, 54, 34, 46);
+    // Scalloped circle
+    ctx.fillStyle = '#e2ad3c';
+    ctx.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const r = i % 2 === 0 ? 92 : 82;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#5c2c0e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#3f1907';
+    ctx.font = 'bold 24px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('★ ★ ★', 0, -42);
+    ctx.font = 'bold 30px "PingFang SC", sans-serif';
+    ctx.fillText('高考加油', 0, -6);
+    ctx.font = 'bold 26px "PingFang SC", sans-serif';
+    ctx.fillText('为梦想而战', 0, 30);
+    ctx.restore();
   } else {
     ctx.fillStyle = '#ffefba';
     ctx.font = 'bold 84px "PingFang SC", "Noto Sans SC", sans-serif';
@@ -155,49 +258,106 @@ function makeGaokaoRedBoardTexture(variant: 'hero' | 'side'): T.CanvasTexture {
 
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
 function makeGaokaoBluePillarTexture(charText: string): T.CanvasTexture {
-  const w = 256;
+  const w = 320;
   const h = 640;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
+  // Bright sky-blue upper gradient + deep ocean-wave lower half (#106)
   const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, '#3692cc');
-  grad.addColorStop(0.5, '#1e66ad');
-  grad.addColorStop(1, '#144482');
+  grad.addColorStop(0, '#88b8e2');
+  grad.addColorStop(0.45, '#5e96ca');
+  grad.addColorStop(0.65, '#25528c');
+  grad.addColorStop(1, '#102d5c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  // Cloud / wave motif
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  // Crashing ocean wave crests & white spray foam across bottom half
+  ctx.fillStyle = 'rgba(235, 246, 255, 0.45)';
   ctx.beginPath();
-  ctx.arc(w * 0.5, h * 0.88, w * 0.65, Math.PI, 0);
+  ctx.moveTo(0, h * 0.66);
+  ctx.quadraticCurveTo(w * 0.32, h * 0.52, w * 0.72, h * 0.64);
+  ctx.quadraticCurveTo(w * 0.88, h * 0.70, w, h * 0.62);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
+  ctx.fillStyle = '#1b4780';
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.74);
+  ctx.quadraticCurveTo(w * 0.42, h * 0.60, w, h * 0.76);
+  ctx.lineTo(w, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.shadowColor = 'rgba(12, 42, 88, 0.38)';
-  ctx.shadowBlur = 10;
-  ctx.font = '900 132px "PingFang SC", "Noto Sans SC", sans-serif';
+  const rng = seededRandom(charText.charCodeAt(0) * 131);
+  for (let i = 0; i < 65; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.25 + rng() * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(rng() * w, h * (0.56 + rng() * 0.34), 2 + rng() * 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Big bold RED brush character with crisp WHITE outline (#106)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(charText, w * 0.5, h * 0.44);
-
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#fff5c8';
-  ctx.font = 'bold 26px "PingFang SC", sans-serif';
-  ctx.fillText('冲刺', w * 0.5, h * 0.76);
+  ctx.font = '900 186px "Kaiti SC", "STKaiti", "PingFang SC", serif';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 18;
+  ctx.strokeText(charText, w * 0.5, h * 0.48);
+  ctx.fillStyle = '#c81c1e';
+  ctx.fillText(charText, w * 0.5, h * 0.48);
 
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeBrickPlazaTexture(): T.CanvasTexture {
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d')!;
+  const rng = seededRandom(2026106);
+  ctx.fillStyle = '#8b8783';
+  ctx.fillRect(0, 0, s, s);
+  const rows = 16;
+  const cols = 8;
+  const rh = s / rows;
+  const cw = s / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let k = -1; k <= cols; k++) {
+      const x = k * cw + off + 1.5;
+      const y = r * rh + 1.5;
+      const v = Math.round((rng() - 0.5) * 18);
+      const warm = Math.round(rng() * 10);
+      ctx.fillStyle = `rgb(${176 + v + warm},${171 + v},${167 + v})`;
+      ctx.fillRect(x, y, cw - 3, rh - 3);
+    }
+  }
+  for (let i = 0; i < 4200; i++) {
+    const g = Math.round(115 + rng() * 105);
+    ctx.fillStyle = `rgba(${g},${g - 2},${g - 3},0.14)`;
+    ctx.fillRect(rng() * s, rng() * s, 2, 2);
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(9, 5);
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -207,7 +367,7 @@ function makeGaokaoBluePillarTexture(charText: string): T.CanvasTexture {
  * 2. June 6 Gaokao Eve Countdown & Encouragement Display Boards (#106 Arts Plaza)
  * 3. Thick Winter Snow Drift Mounds (#121 courtyard & 4F open terraces; visible ONLY under snow)
  */
-export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMomentsController {
+export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomentsController {
   const root = new T.Group();
   root.name = 'atmosphere-moments';
 
@@ -345,8 +505,129 @@ export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMome
   root.add(nationalDayFlagsGroup);
 
   // -------------------------------------------------------------------------
-  // 2. June 6 Gaokao Eve Countdown & Encouragement Boards (#106 Arts Plaza)
+  // 2. T1 South Shaded Brick Plaza & June 6 Gaokao Eve Boards (#106)
   // -------------------------------------------------------------------------
+  const t1PlazaTex = makeBrickPlazaTexture();
+  disposableTexs.push(t1PlazaTex);
+  const t1PlazaMat = new T.MeshStandardMaterial({
+    map: t1PlazaTex,
+    normalMap: tex.worn.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughness: 0.92,
+    metalness: 0.01,
+  });
+  t1PlazaMat.userData.finish = 'ground';
+  const t1KerbMat = new T.MeshStandardMaterial({
+    color: 0x9b9995,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  t1KerbMat.userData.finish = 'ground';
+  const t1TrunkMat = new T.MeshStandardMaterial({
+    map: tex.soil,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.75, 0.75),
+    color: 0x5c5347,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const t1LeafMat = new T.MeshStandardMaterial({
+    map: tex.leafCluster,
+    alphaTest: 0.44,
+    roughness: 0.72,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+  t1LeafMat.userData.organic = true;
+  t1LeafMat.userData.finish = 'canopy';
+  disposableMats.push(t1PlazaMat, t1KerbMat, t1TrunkMat, t1LeafMat);
+
+  // Permanent T1 South Brick Plaza (east bay south of T1, clear of A1 oval porch & lawn mounds)
+  const t1PlazaGroup = new T.Group();
+  t1PlazaGroup.name = 't1-south-brick-plaza';
+  const [px, pz] = locate([163.0, 424.0]);
+  t1PlazaGroup.position.set(px, grade, pz);
+  t1PlazaGroup.rotation.y = (plan.t1[2] * Math.PI) / 180;
+  // Slightly raised interlocking brick court & granite edge kerbs (avoiding lawn mounds)
+  const plazaSlab = addBox(t1PlazaGroup, t1PlazaMat, 0, 0.026, 0, 12.8, 0.04, 24.0);
+  plazaSlab.castShadow = false;
+  plazaSlab.receiveShadow = true;
+  for (const [kx, kz, kw, kd] of [
+    [-6.45, 0, 0.22, 24.2],
+    [6.45, 0, 0.22, 24.2],
+    [0, -12.05, 13.1, 0.22],
+    [0, 12.05, 13.1, 0.22],
+  ]) {
+    addBox(t1PlazaGroup, t1KerbMat, kx, 0.04, kz, kw, 0.08, kd);
+  }
+  root.add(t1PlazaGroup);
+
+  // Dense camphor/magnolia shade trees framing T1 south brick plaza & behind-board greenbelt (#106)
+  const t1TreeGeo = new T.PlaneGeometry(1.52, 1.42);
+  disposableGeos.push(t1TreeGeo);
+  const t1TreeMats: T.Matrix4[] = [];
+  const t1TreeCols: T.Color[] = [];
+  const t1TreeRng = seededRandom(20260606);
+  const addT1ShadeTree = (pe: number, pv: number, sc: number, crownSpread = 1.0, lowCrown = false) => {
+    const [tx, tz] = locate([pe, pv]);
+    const th = (lowCrown ? 2.15 : 2.85) * sc;
+    addCylinder(root, t1TrunkMat, tx, grade + th * 0.5, tz, 0.11 * sc, 0.17 * sc, th, 8);
+    for (let b = 0; b < 5; b++) {
+      const a = b * 1.26 + pe * 0.25;
+      addRod(
+        root,
+        t1TrunkMat,
+        tx,
+        grade + th * 0.72,
+        tz,
+        tx + Math.cos(a) * 1.25 * sc * crownSpread,
+        grade + th + 1.15 * sc,
+        tz + Math.sin(a) * 1.25 * sc * crownSpread,
+        0.042 * sc,
+        6,
+      );
+    }
+    const cards = lowCrown ? 54 : 44;
+    const cy = grade + th + (lowCrown ? 1.35 : 1.55) * sc;
+    for (let i = 0; i < cards; i++) {
+      const golden = i * 2.3999632;
+      const u = (i + 0.5) / cards;
+      const elev = (u - 0.44) * 1.85;
+      const rad = (0.3 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.48)) * (1.15 + t1TreeRng() * 0.55)) * sc * crownSpread;
+      const s = (0.80 + t1TreeRng() * 0.64) * sc;
+      dummy.position.set(tx + Math.cos(golden) * rad, cy + elev * 1.45 * sc, tz + Math.sin(golden) * rad);
+      dummy.rotation.set((t1TreeRng() - 0.5) * 1.35, t1TreeRng() * Math.PI, t1TreeRng() * Math.PI * 2);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      t1TreeMats.push(dummy.matrix.clone());
+      const br = 0.36 + u * 0.34 + t1TreeRng() * 0.18;
+      t1TreeCols.push(new T.Color(br * 0.84, br * 0.98, br * 0.60));
+    }
+  };
+  for (const [pe, pv, sc, sp, low] of [
+    [158.5, 432.4, 1.18, 0.95, true],
+    [164.0, 433.2, 1.24, 0.96, true],
+    [169.0, 432.8, 1.20, 0.95, true],
+    [173.6, 430.6, 1.14, 0.92, false],
+    [154.0, 431.8, 1.12, 0.90, true],
+    [173.5, 425.0, 1.06, 0.90, false],
+  ] as const) {
+    addT1ShadeTree(pe, pv, sc, sp, low);
+  }
+  if (t1TreeMats.length > 0) {
+    const t1FoliageInst = new T.InstancedMesh(t1TreeGeo, t1LeafMat, t1TreeMats.length);
+    for (let i = 0; i < t1TreeMats.length; i++) {
+      t1FoliageInst.setMatrixAt(i, t1TreeMats[i]);
+      t1FoliageInst.setColorAt(i, t1TreeCols[i]);
+    }
+    t1FoliageInst.instanceMatrix.needsUpdate = true;
+    if (t1FoliageInst.instanceColor) t1FoliageInst.instanceColor.needsUpdate = true;
+    t1FoliageInst.castShadow = true;
+    t1FoliageInst.receiveShadow = true;
+    t1FoliageInst.computeBoundingSphere();
+    root.add(t1FoliageInst);
+  }
+
   const gaokaoBoardsGroup = new T.Group();
   gaokaoBoardsGroup.name = 'gaokao-eve-boards';
   gaokaoBoardsGroup.visible = false;
@@ -356,20 +637,20 @@ export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMome
   disposableTexs.push(heroRedTex, sideRedTex);
 
   const frameMat = new T.MeshStandardMaterial({
-    color: 0xc2c6cc,
-    roughness: 0.45,
-    metalness: 0.58,
+    color: 0x5c514a,
+    roughness: 0.56,
+    metalness: 0.48,
   });
   frameMat.userData.finish = 'moment-prop';
   const heroBoardMat = new T.MeshStandardMaterial({
     map: heroRedTex,
-    roughness: 0.86,
+    roughness: 0.78,
     metalness: 0.02,
   });
   heroBoardMat.userData.finish = 'moment-prop';
   const sideBoardMat = new T.MeshStandardMaterial({
     map: sideRedTex,
-    roughness: 0.86,
+    roughness: 0.84,
     metalness: 0.02,
   });
   sideBoardMat.userData.finish = 'moment-prop';
@@ -381,12 +662,18 @@ export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMome
   boardBackMat.userData.finish = 'moment-prop';
   disposableMats.push(frameMat, heroBoardMat, sideBoardMat, boardBackMat);
 
-  // Place boards on plaza-a1-east ([163.5..194.5, 441..473]), with front (+Z local) facing NNW toward [174.5, 441.5]
-  // Note: planLookYaw(cam, target) aims -Z local toward target, so adding Math.PI aims +Z graphic front toward cam!
+  // Place June 6 countdown boards on T1 South Shaded Brick Plaza [165.2, 428.4], angled gently so right edge is closer & left cards recede (#106)
+  // Viewer at [162.8, 423.8] looks South-Southeast (SSE), clear of A1 oval portal, with dense trees & grass strip behind
   const plazaAnchor = new T.Group();
-  const [bx, bz] = locate([181.5, 456.8]);
+  const [bx, bz] = locate([165.2, 428.4]);
   plazaAnchor.position.set(bx, grade, bz);
-  plazaAnchor.rotation.y = planLookYaw([181.5, 456.8], [174.5, 441.5]) + Math.PI;
+  plazaAnchor.rotation.y = planLookYaw([165.2, 428.4], [162.8, 423.8]) + Math.PI - 0.22;
+
+  // Green lawn border strip immediately behind the boards so the gap between hero & right board shows grass (#106)
+  const grassStripMat = new T.MeshStandardMaterial({ color: 0x3b4e2b, roughness: 0.94, metalness: 0.0 });
+  grassStripMat.userData.finish = 'ground';
+  disposableMats.push(grassStripMat);
+  addBox(plazaAnchor, grassStripMat, 0, 0.048, -1.65, 14.5, 0.03, 3.1);
 
   const addBoardStand = (
     localX: number,
@@ -396,28 +683,40 @@ export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMome
     yBottom: number,
     mat: T.Material,
     yaw = 0,
+    withRightTrussWing = false,
   ) => {
     const holder = new T.Group();
     holder.position.set(localX, 0, localZ);
     holder.rotation.y = yaw;
-    // Steel posts & rear weighted A-frame stabilizers
-    const postH = yBottom + height + 0.08;
-    for (const sx of [-width * 0.44, width * 0.44]) {
-      addBox(holder, frameMat, sx, postH * 0.5, -0.05, 0.06, postH, 0.06);
-      // Rear foot brace
-      addBox(holder, frameMat, sx, 0.04, -0.45, 0.08, 0.08, 0.9);
-      addRod(holder, frameMat, sx, 0.05, -0.82, sx, postH * 0.65, -0.05, 0.025, 6);
+    const postH = yBottom + height + 0.06;
+    for (const sx of [-width * 0.45, width * 0.45]) {
+      addBox(holder, frameMat, sx, postH * 0.5, -0.05, 0.05, postH, 0.05);
+      addBox(holder, frameMat, sx, 0.035, -0.52, 0.07, 0.07, 1.0);
+      addRod(holder, frameMat, sx, 0.05, -0.96, sx, postH * 0.62, -0.05, 0.024, 6);
     }
-    // Backing board + front graphic panel
-    addBox(holder, boardBackMat, 0, yBottom + height * 0.5, -0.015, width + 0.06, height + 0.06, 0.05);
+    if (withRightTrussWing) {
+      // Exposed steel truss A-frame visible in the grass gap just right of hero board (#106!)
+      const rx = width * 0.5 + 0.58;
+      addRod(holder, frameMat, width * 0.48, 0.04, -0.05, rx, 0.04, -0.65, 0.022, 6);
+      addRod(holder, frameMat, width * 0.48, 1.48, -0.05, rx, 1.42, -0.65, 0.022, 6);
+      addRod(holder, frameMat, rx, 0.04, -0.65, rx, 1.48, -0.65, 0.024, 6);
+      addRod(holder, frameMat, width * 0.48, 0.04, -0.05, rx, 1.42, -0.65, 0.018, 6);
+    }
+    addBox(holder, boardBackMat, 0, yBottom + height * 0.5, -0.015, width + 0.04, height + 0.04, 0.04);
     addBox(holder, mat, 0, yBottom + height * 0.5, 0.02, width, height, 0.02);
     plazaAnchor.add(holder);
   };
 
-  // Hero central red countdown board (facing +Z local = NNW toward plaza camera)
-  addBoardStand(0, 0, 4.4, 3.1, 0.28, heroBoardMat, 0);
-  // Secondary flanking red encouragement wing angled slightly inward on viewer's right (+X local)
-  addBoardStand(4.15, 0.65, 2.8, 2.25, 0.28, sideBoardMat, -0.22);
+  // Giant square-portrait hero red countdown board (#106)
+  addBoardStand(0, 0, 3.92, 3.82, 0.06, heroBoardMat, 0, true);
+
+  // Right flanking blue wave card 「走」 with visible grass/truss gap (#106 right edge)
+  const zouTex = makeGaokaoBluePillarTexture('走');
+  disposableTexs.push(zouTex);
+  const zouMat = new T.MeshStandardMaterial({ map: zouTex, roughness: 0.82, metalness: 0.02 });
+  zouMat.userData.finish = 'moment-prop';
+  disposableMats.push(zouMat);
+  addBoardStand(3.96, 0.28, 1.08, 1.88, 0.06, zouMat, -0.05);
 
   // Flanking ocean-blue pillar cut-out cards reading 放 肆 拼 搏 on viewer's left (-X local, #106 iconic layout)
   const blueChars = ['放', '肆', '拼', '搏'] as const;
@@ -426,14 +725,14 @@ export function createAtmosphereMoments(_tex: ClassroomTextures): AtmosphereMome
     disposableTexs.push(charTex);
     const charMat = new T.MeshStandardMaterial({
       map: charTex,
-      roughness: 0.84,
+      roughness: 0.82,
       metalness: 0.02,
     });
     charMat.userData.finish = 'moment-prop';
     disposableMats.push(charMat);
-    const px = -6.05 + i * 1.05;
-    const pz = 0.85 - i * 0.22;
-    addBoardStand(px, pz, 0.88, 2.25, 0.14 + (i % 2) * 0.06, charMat, 0.14);
+    const px = -5.68 + i * 1.09;
+    const pz = 0.24 - i * 0.05;
+    addBoardStand(px, pz, 0.94, 2.08, 0.06, charMat, 0.04);
   }
 
   gaokaoBoardsGroup.add(plazaAnchor);
