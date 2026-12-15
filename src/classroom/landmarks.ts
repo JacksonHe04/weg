@@ -349,3 +349,135 @@ export function nearestLandmark(e: number, v: number): CampusLandmark {
   }
   return best;
 }
+
+export interface LandmarkArrivalZone {
+  id: string;
+  name: string;
+  subtitle: string;
+  planPos: SitePoint;
+  enterRadius: number;
+  maxWorldY?: number;
+}
+
+export const LANDMARK_ARRIVAL_ZONES: readonly LandmarkArrivalZone[] = [
+  { id: 'room-602', name: '602 教室', subtitle: '格物楼 1F', planPos: [152.0, 409.5], enterRadius: 5.5, maxWorldY: 3.4 },
+  { id: 'south-gate', name: '南大门', subtitle: '安徽省青阳中学', planPos: [228.2, 479.0], enterRadius: 15.0 },
+  { id: 'zhuangyuan-bridge', name: '状元桥', subtitle: '涌泉池北端石拱桥', planPos: [278.19, 356.91], enterRadius: 9.5 },
+  { id: 'yongquan-pond', name: '涌泉池', subtitle: '假山刻石与亭池', planPos: [285.2, 344.5], enterRadius: 12.0 },
+  { id: 'zhixiu-pavilion', name: '执秀亭', subtitle: '水池东南岸六角亭', planPos: [291.5, 412.5], enterRadius: 12.0 },
+  { id: 'library-pergola', name: '唯美长廊', subtitle: '图书馆北侧草地藤架', planPos: [216.0, 282.0], enterRadius: 14.5 },
+  { id: 'main-building', name: '图书馆 M1', subtitle: '弧形主楼与北翼庭院', planPos: [242.5, 326.0], enterRadius: 21.0 },
+  { id: 'binggong-building', name: '秉公楼', subtitle: '东南角教学综合楼', planPos: [330.8, 474.0], enterRadius: 20.0 },
+  { id: 'athletics-field', name: '田径场', subtitle: '400 米跑道与足球场', planPos: [121.8, 151.6], enterRadius: 38.0 },
+  { id: 'north-gate', name: '北门', subtitle: '临翰林路北校门', planPos: [227.7, 58.0], enterRadius: 15.0 },
+  { id: 'east-gate', name: '东门', subtitle: '临校东道路东校门', planPos: [352.1, 254.8], enterRadius: 15.0 },
+  { id: 'garage-se', name: '地下车库', subtitle: '操场东南地库与车棚', planPos: [212.0, 224.0], enterRadius: 15.0 },
+  { id: 'teaching-blocks', name: '教学楼连廊', subtitle: '致知楼至修身楼', planPos: [137.0, 334.5], enterRadius: 17.0 },
+  { id: 'art-building', name: '艺术楼 A1', subtitle: '椭圆大厅与东石材广场', planPos: [158.0, 452.0], enterRadius: 17.5 },
+  { id: 'campus-pond', name: '校内水池', subtitle: '中轴水域与水泥栈道', planPos: [245.0, 381.0], enterRadius: 17.0 },
+  { id: 'canteen', name: '食堂广场', subtitle: '食堂与 N1 楼南侧', planPos: [261.7, 155.0], enterRadius: 19.0 },
+  { id: 'dorms', name: '学生宿舍区', subtitle: 'E1–E4 宿舍与连廊', planPos: [324.0, 328.0], enterRadius: 20.0 },
+  { id: 'ball-courts', name: '东侧球场区', subtitle: '篮球与乒乓羽毛球场', planPos: [200.0, 148.0], enterRadius: 16.0 },
+];
+
+export interface LandmarkArrivalEvent {
+  zone: LandmarkArrivalZone;
+}
+
+export interface LandmarkArrivalTrackerOptions {
+  dwellMs?: number;
+  exitMargin?: number;
+  cooldownMs?: number;
+}
+
+/**
+ * Hysteresis + dwell + cooldown landmark arrival detector (#042).
+ * Prevents jittery re-triggers when skirting radii and suppresses spam during movement.
+ */
+export function createLandmarkArrivalTracker(opts?: LandmarkArrivalTrackerOptions) {
+  const dwellMs = opts?.dwellMs ?? 450;
+  const exitMargin = opts?.exitMargin ?? 4.5;
+  const cooldownMs = opts?.cooldownMs ?? 90_000;
+
+  let insideId: string | null = null;
+  let candidateId: string | null = null;
+  let candidateEnteredAt = 0;
+  const lastTriggeredAt = new Map<string, number>();
+
+  const compiled = LANDMARK_ARRIVAL_ZONES.map((zone) => {
+    const [wx, wz] = locate(zone.planPos);
+    return { zone, wx, wz };
+  });
+
+  return {
+    reset() {
+      insideId = null;
+      candidateId = null;
+      candidateEnteredAt = 0;
+    },
+    seedInside(worldX: number, worldY: number, worldZ: number, nowMs: number) {
+      let best: { zone: LandmarkArrivalZone; d: number } | null = null;
+      for (const item of compiled) {
+        if (typeof item.zone.maxWorldY === 'number' && worldY > item.zone.maxWorldY) continue;
+        const d = Math.hypot(worldX - item.wx, worldZ - item.wz);
+        if (d <= item.zone.enterRadius && (!best || d < best.d)) {
+          best = { zone: item.zone, d };
+        }
+      }
+      insideId = best ? best.zone.id : null;
+      if (best) lastTriggeredAt.set(best.zone.id, nowMs);
+      candidateId = null;
+      candidateEnteredAt = 0;
+    },
+    update(worldX: number, worldY: number, worldZ: number, nowMs: number): LandmarkArrivalEvent | null {
+      // Hysteresis check while currently inside a landmark radius
+      if (insideId) {
+        const cur = compiled.find((item) => item.zone.id === insideId);
+        if (cur) {
+          const dist = Math.hypot(worldX - cur.wx, worldZ - cur.wz);
+          const overHeight = typeof cur.zone.maxWorldY === 'number' && worldY > cur.zone.maxWorldY + 1.5;
+          if (!overHeight && dist <= cur.zone.enterRadius + exitMargin) {
+            return null;
+          }
+        }
+        insideId = null;
+      }
+
+      // Find nearest landmark whose enterRadius contains the player
+      let nearest: { zone: LandmarkArrivalZone; d: number } | null = null;
+      for (const item of compiled) {
+        if (typeof item.zone.maxWorldY === 'number' && worldY > item.zone.maxWorldY) continue;
+        const d = Math.hypot(worldX - item.wx, worldZ - item.wz);
+        if (d <= item.zone.enterRadius && (!nearest || d < nearest.d)) {
+          nearest = { zone: item.zone, d };
+        }
+      }
+
+      if (!nearest) {
+        candidateId = null;
+        candidateEnteredAt = 0;
+        return null;
+      }
+
+      const id = nearest.zone.id;
+      if (candidateId !== id) {
+        candidateId = id;
+        candidateEnteredAt = nowMs;
+        return null;
+      }
+
+      if (nowMs - candidateEnteredAt < dwellMs) {
+        return null;
+      }
+
+      insideId = id;
+      candidateId = null;
+      const last = lastTriggeredAt.get(id) ?? -Infinity;
+      if (nowMs - last < cooldownMs) {
+        return null;
+      }
+      lastTriggeredAt.set(id, nowMs);
+      return { zone: nearest.zone };
+    },
+  };
+}

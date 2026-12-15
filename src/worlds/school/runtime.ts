@@ -7,14 +7,20 @@ import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
 import { lakeSurface } from '../../classroom/campus'
 import { createDynamicSkySystem } from '../../classroom/sky'
-import { createStormWeather, WeatherEngine, type WeatherSetOptions } from '../../classroom/weather'
+import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from '../../classroom/weather'
 import { ClassroomAudio } from '../../classroom/audio'
 import { createClassroomControls } from '../../classroom/controls'
 import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
 import { createOpticsPipeline, createSunlitDust } from '../../classroom/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
-import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeading } from '../../classroom/landmarks'
-import { clampToOuterRoadBoundary, grade, siteLevel } from '../../classroom/site'
+import {
+  createLandmarkArrivalTracker,
+  LANDMARK_BY_ID,
+  resolveLandmarkSpawn,
+  worldToPlan,
+  worldYawToPlanHeading,
+} from '../../classroom/landmarks'
+import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from '../../classroom/site'
 import {
   createWorldLightingState,
   evaluateFastForwardClock,
@@ -209,7 +215,7 @@ async function create(): Promise<School> {
   )
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
-    interior, desks.dynamicGroup, campusCrowd.group, group, campus.skyMesh, lake)
+    interior, desks.dynamicGroup, campusCrowd.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
   scene.add(sash)
@@ -223,6 +229,7 @@ async function create(): Promise<School> {
     skySystem.uniforms,
   )
   const stormWeather = createStormWeather(scene)
+  const snowWeather = createSnowWeather(scene)
   const lesson = document.createElement('canvas')
   lesson.width = 768
   lesson.height = 432
@@ -309,6 +316,8 @@ async function create(): Promise<School> {
       }
     | undefined
   const timelineListeners = new Set<(timeline: TimelineMode, reason?: TimelineExitReason) => void>()
+  const arrivalListeners = new Set<(name: string, subtitle?: string) => void>()
+  const arrivalTracker = createLandmarkArrivalTracker({ dwellMs: 450, exitMargin: 4.5, cooldownMs: 90_000 })
   let painted: (() => void) | undefined
   let queuedPaint = 0
   let hasDrawn = false
@@ -442,6 +451,7 @@ async function create(): Promise<School> {
     evaluateWorldLighting(worldClock.minutes, lightState)
     const stormNow = Math.max(weatherState.stormWeight, cut ? 1.0 : 0)
     const rainNow = Math.max(weatherState.rainStrength, cut ? 1.0 : 0)
+    const snowNow = cut ? 0 : weatherState.snowStrength
     const overcastNow = Math.max(weatherState.overcast, cut ? 1.0 : 0)
     const wetnessNow = Math.max(weatherState.wetness, cut ? 0.95 : 0)
     const nightNow = Math.max(lightState.nightWeight, cut ? 0.96 : 0)
@@ -458,6 +468,7 @@ async function create(): Promise<School> {
       nightWeight: nightNow,
       overcastWeight: overcastNow,
       stormWeight: stormNow,
+      snowWeight: snowNow,
       cloudCover: cut ? 0.96 : weatherState.cloudCover,
       sunVisible: lightState.sunVisible * sunAtten,
       fogDensity: fogDensityNow,
@@ -484,6 +495,10 @@ async function create(): Promise<School> {
       tmpTintColor.setHex(nightNow > 0.5 ? 0x091122 : 0x5c6876)
       fog.color.lerp(tmpTintColor, stormNow * 0.65)
     }
+    if (snowNow > 0.01) {
+      tmpTintColor.setHex(nightNow > 0.5 ? 0x101828 : 0xd0d8e2)
+      fog.color.lerp(tmpTintColor, snowNow * 0.78)
+    }
     fog.density = fogDensityNow
 
     const lightningLift = skySystem.uniforms.uLightning.value * stormNow
@@ -501,8 +516,15 @@ async function create(): Promise<School> {
       tmpTintColor.setHex(nightNow > 0.5 ? 0x263550 : 0xb4c0cd)
       fill.color.lerp(tmpTintColor, overcastNow * 0.65)
     }
+    if (snowNow > 0.01) {
+      tmpTintColor.setHex(nightNow > 0.5 ? 0x263650 : 0xd6dfe8)
+      fill.color.lerp(tmpTintColor, snowNow * 0.75)
+      tmpTintColor.setHex(nightNow > 0.5 ? 0x162234 : 0xbac4d2)
+      fill.groundColor.lerp(tmpTintColor, snowNow * 0.85)
+    }
     const overcastFillLift = overcastNow * (1 - nightNow) * (1 - stormNow * 0.7) * 0.24
-    fill.intensity = (cut ? 0.14 : lightState.fillIntensity + overcastFillLift) + lightningLift * 0.22
+    const snowFillLift = snowNow * (1 - nightNow) * 0.26
+    fill.intensity = (cut ? 0.14 : lightState.fillIntensity + overcastFillLift + snowFillLift) + lightningLift * 0.22
 
     // Indoor classroom lights: off during outage, very subtle in blazing noon sun so sunlight owns the room!
     const indoorLit = cut ? 0 : lightState.indoorLight
@@ -510,8 +532,10 @@ async function create(): Promise<School> {
     // Strictly driven by decoupled weather: clear dry nights have zero wetness & zero rain!
     lighting.uWetness.value = wetnessNow
     lighting.uRain.value = rainNow
+    lighting.uSnow.value = snowNow
     lighting.uTime.value = elapsed
     rainUniform.value = rainNow
+    campus.atmosphereMoments.setSnowStrength(snowNow)
     campus.foliageUniforms.wind.value = cut ? 3.3 : weatherState.windScale
 
     for (const [material, base] of indoorEmissive) {
@@ -539,12 +563,16 @@ async function create(): Promise<School> {
 
     if (cut) scene.environmentIntensity *= 0.68
 
-    const weatherExposureScale = T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - nightNow) * (1 - stormNow * 0.65))
+    const weatherExposureScale = T.MathUtils.lerp(
+      T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - nightNow) * (1 - stormNow * 0.65)),
+      0.98,
+      snowNow * (1 - nightNow),
+    )
     const exposure = cut ? 1.1 : lightState.exposure * weatherExposureScale
     optics.light({
       sunDir: lightState.sunDir,
       exposure,
-      shaftStrength: cut || overcastNow > 0.35 || stormNow > 0.25 ? 0 : lightState.shaftStrength * sunAtten,
+      shaftStrength: cut || overcastNow > 0.35 || stormNow > 0.25 || snowNow > 0.2 ? 0 : lightState.shaftStrength * sunAtten,
       duskWeight: lightState.duskWeight,
       nightWeight: nightNow,
       overcastWeight: overcastNow,
@@ -673,6 +701,7 @@ async function create(): Promise<School> {
         worldClock.setEpochMs(getLivePresentEpochMs())
         weatherEngine.setMode('present', undefined, 'none', false)
         weatherState = weatherEngine.update(0, elapsed)
+        campus.atmosphereMoments.setActiveMoment(null)
         applyWorldLighting(true)
         savePresentState(true)
         emitTimelineChange('present', finishedReason)
@@ -729,10 +758,22 @@ async function create(): Promise<School> {
     if (opening) frameOpening(camera, opening.time, opening.trajectory)
     else {
       controls.update(dt, elapsed)
+      const playerPosNow = controls.getPosition()
+      if (!fastForward && document.body.classList.contains('ready')) {
+        const arrival = arrivalTracker.update(playerPosNow.x, playerPosNow.y, playerPosNow.z, now)
+        if (arrival) {
+          for (const cb of arrivalListeners) {
+            try {
+              cb(arrival.zone.name, arrival.zone.subtitle)
+            } catch {
+              /* ignore arrival listener error */
+            }
+          }
+        }
+      }
       if (currentTimeline === 'moment' && !fastForward && document.body.classList.contains('ready')) {
         momentElapsedMinutes += dt * (WORLD_TIME_SCALE / 60)
-        const playerPos = controls.getPosition()
-        if (current.spaceBounds && !isInsideSpaceBounds(playerPos, current.spaceBounds)) {
+        if (current.spaceBounds && !isInsideSpaceBounds(playerPosNow, current.spaceBounds)) {
           startFastForward('space')
         } else if (
           typeof current.timeWindowMinutes === 'number' &&
@@ -755,7 +796,10 @@ async function create(): Promise<School> {
     weatherState = weatherEngine.update(dt, elapsed)
     applyWorldLighting(Boolean(fastForward))
     const rainStrength = Math.max(weatherState.rainStrength, cut ? 1.0 : 0)
+    const snowStrength = cut ? 0 : weatherState.snowStrength
     stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
+    snowWeather.update(elapsed, snowStrength, camera.position, nearestLampPositions)
+    campus.atmosphereMoments.update(elapsed)
     campusCrowd.update(
       dt,
       elapsed,
@@ -820,8 +864,18 @@ async function create(): Promise<School> {
         waking = false
         presentManualOffsetMs = 0
         worldClock.setEpochMs(getLivePresentEpochMs())
-        weatherEngine.setMode('present', undefined, 'none', true)
+        let urlWeather: WeatherId | undefined
+        try {
+          const wParam = new URLSearchParams(window.parent.location.search).get('weather') as WeatherId | null
+          if (wParam && ['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm', 'snow'].includes(wParam)) {
+            urlWeather = wParam
+          }
+        } catch {
+          /* ignore cross-frame search read */
+        }
+        weatherEngine.setMode('present', urlWeather, 'none', true)
         weatherState = weatherEngine.snapshot()
+        campus.atmosphereMoments.setActiveMoment(null)
         controls.setBoostMode(saved?.boost ?? false)
         if (saved) {
           target = {
@@ -853,8 +907,33 @@ async function create(): Promise<School> {
         const momentWeather: WeatherId = item.weather ?? (item.behavior === 'outage' ? 'storm' : 'partly-cloudy')
         weatherEngine.setMode('moment', momentWeather, item.rarePhenomenon ?? 'none', true)
         weatherState = weatherEngine.snapshot()
+        campus.atmosphereMoments.setActiveMoment(item.id)
         const landmarkSpawn = item.spawnLandmarkId ? LANDMARK_BY_ID.get(item.spawnLandmarkId) : undefined
-        if (landmarkSpawn) {
+        if (item.id === 'national-day') {
+          const [nx, nz] = locate([227.7, 108.0])
+          target = {
+            x: nx,
+            y: seat.standEyeY + siteLevel(nx, nz),
+            z: nz,
+            yaw: planLookYaw([227.7, 108.0], [227.7, 56.0]),
+            pitch: 0.08,
+            fov: 68,
+            seated: false,
+            fly: false,
+          }
+        } else if (item.id === 'gaokao-eve') {
+          const [gx, gz] = locate([175.0, 444.2])
+          target = {
+            x: gx,
+            y: seat.standEyeY + siteLevel(gx, gz),
+            z: gz,
+            yaw: planLookYaw([175.0, 444.2], [183.5, 460.5]),
+            pitch: 0.04,
+            fov: 68,
+            seated: false,
+            fly: false,
+          }
+        } else if (landmarkSpawn) {
           const sp = resolveLandmarkSpawn(landmarkSpawn)
           target = {
             x: sp.x,
@@ -903,6 +982,7 @@ async function create(): Promise<School> {
       }
 
       applyTargetPose(target)
+      arrivalTracker.seedInside(target.x, target.y, target.z, performance.now())
       if (options?.opening && !motion.matches) {
         const trajectory = createOpeningTrajectory(target)
         opening = { time: 0, playing: false, trajectory }
@@ -946,6 +1026,12 @@ async function create(): Promise<School> {
       timelineListeners.add(cb)
       return () => {
         timelineListeners.delete(cb)
+      }
+    },
+    onLandmarkArrival(cb) {
+      arrivalListeners.add(cb)
+      return () => {
+        arrivalListeners.delete(cb)
       }
     },
     getMomentProgress(): MomentProgressSnapshot {
@@ -1004,6 +1090,7 @@ async function create(): Promise<School> {
       const target = resolveLandmarkSpawn(lm)
       controls.setPose(target.x, target.z, target.yaw, target.pitch, target.seated, undefined, false)
       const p = controls.getPosition()
+      arrivalTracker.seedInside(p.x, p.y, p.z, performance.now())
       outdoor = Math.abs(p.x) > 8.5 || Math.abs(p.z) > 9.5 || p.y > 4.2
       frameShadow(p.x, p.z, p.y)
       applyWorldLighting(true)
@@ -1104,6 +1191,8 @@ async function create(): Promise<School> {
       audio.dispose()
       skySystem.dispose()
       stormWeather.dispose()
+      snowWeather.dispose()
+      campus.atmosphereMoments.dispose()
       optics.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

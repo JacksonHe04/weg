@@ -10,7 +10,14 @@ import { createClassroomControls, type CameraStateSnapshot, type MovementModes }
 import { buildDoors } from './doors';
 import { lakeSurface } from './campus';
 import { createDynamicSkySystem } from './sky';
-import { createStormWeather, WeatherEngine, type WeatherId, type WeatherSetOptions, type WeatherSnapshot } from './weather';
+import {
+  createSnowWeather,
+  createStormWeather,
+  WeatherEngine,
+  type WeatherId,
+  type WeatherSetOptions,
+  type WeatherSnapshot,
+} from './weather';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
 import { createOpticsPipeline, createSunlitDust } from './optics';
@@ -18,7 +25,13 @@ import { batchStaticGroup, resetObstacles } from './parts';
 import { injectClassroomRadiance, loadOfflineProbes } from './radiance';
 import { loadClassroomTextures } from './textures';
 import { createCampusMapUI } from './campusMap';
-import { LANDMARK_BY_ID, resolveLandmarkSpawn, worldToPlan, worldYawToPlanHeading } from './landmarks';
+import {
+  createLandmarkArrivalTracker,
+  LANDMARK_BY_ID,
+  resolveLandmarkSpawn,
+  worldToPlan,
+  worldYawToPlanHeading,
+} from './landmarks';
 import { grade } from './site';
 import {
   createWorldLightingState,
@@ -38,6 +51,8 @@ declare global {
       setWorldTime: (minutes: number) => void;
       getWeather: () => WeatherSnapshot;
       setWeather: (id: WeatherId, options?: WeatherSetOptions) => WeatherSnapshot;
+      setMoment: (id: string | null) => void;
+      getMoment: () => string | null;
       teleportTo: (landmarkId: string) => boolean;
       setView: (view: 'desk' | 'rear') => void;
       getStats: () => {
@@ -152,8 +167,20 @@ async function boot(): Promise<void> {
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
-  scene.add(shell, batchedWorld, furn.dynamicGroup, campusCrowd.group, doorsBuild.group, ext.skyMesh, teaching, grounds, lake);
+  scene.add(
+    shell,
+    batchedWorld,
+    furn.dynamicGroup,
+    campusCrowd.group,
+    ext.atmosphereMoments.group,
+    doorsBuild.group,
+    ext.skyMesh,
+    teaching,
+    grounds,
+    lake,
+  );
   const stormWeather = createStormWeather(scene);
+  const snowWeather = createSnowWeather(scene);
   setProgress(70);
 
   // 3. Inject offline 3-bounce 6-lobe indirect radiance + live dynamic sky atmosphere into every surface
@@ -251,15 +278,65 @@ async function boot(): Promise<void> {
     optics.resize(window.innerWidth, window.innerHeight);
   });
 
+  const urlParams = new URLSearchParams(location.search);
+  const hudHidden = urlParams.get('hud') === '0';
+  if (hudHidden) document.body.classList.add('hud-hidden');
+
+  const landmarkArrivalEl = document.getElementById('landmark-arrival');
+  const landmarkArrivalEyebrow = landmarkArrivalEl?.querySelector<HTMLElement>('.landmark-arrival-eyebrow');
+  const landmarkArrivalTitle = landmarkArrivalEl?.querySelector<HTMLElement>('.landmark-arrival-title');
+  let arrivalTimer = 0;
+  let arrivalHideTimer = 0;
+  const showLandmarkArrival = (name: string, subtitle?: string) => {
+    if (hudHidden || !landmarkArrivalEl || !landmarkArrivalTitle || !landmarkArrivalEyebrow) return;
+    clearTimeout(arrivalTimer);
+    clearTimeout(arrivalHideTimer);
+    landmarkArrivalEyebrow.textContent = subtitle ?? '青阳中学';
+    landmarkArrivalTitle.textContent = name;
+    landmarkArrivalEl.hidden = false;
+    void landmarkArrivalEl.offsetWidth;
+    landmarkArrivalEl.classList.add('visible');
+    arrivalTimer = window.setTimeout(() => {
+      landmarkArrivalEl.classList.remove('visible');
+      arrivalHideTimer = window.setTimeout(() => {
+        if (!landmarkArrivalEl.classList.contains('visible')) landmarkArrivalEl.hidden = true;
+      }, 520);
+    }, 2800);
+  };
+  const arrivalTracker = createLandmarkArrivalTracker({ dwellMs: 450, exitMargin: 4.5, cooldownMs: 90_000 });
+
   const timeButton = document.querySelector<HTMLButtonElement>('#btn-time')!;
   const clockBtn = document.querySelector<HTMLButtonElement>('#world-clock');
   const clockDigits = clockBtn?.querySelector<HTMLElement>('.weg-clock-digits');
   const clockPhase = clockBtn?.querySelector<HTMLElement>('.weg-clock-phase');
-  const initialIsDusk = new URLSearchParams(location.search).get('time') === 'dusk';
-  const worldClock = new WorldClock(initialIsDusk ? 17 * 60 + 45 : 14 * 60);
+  const initialMomentParam = urlParams.get('moment');
+  let activeMomentId: string | null = initialMomentParam || null;
+  const initialWeatherParam = urlParams.get('weather') as WeatherId | null;
+  const initialClockMinutes = Number(urlParams.get('clockMinutes'));
+  const initialIsDusk = urlParams.get('time') === 'dusk';
+  const defaultMin = Number.isFinite(initialClockMinutes)
+    ? initialClockMinutes
+    : initialMomentParam === 'national-day'
+      ? 17 * 60 + 42
+      : initialMomentParam === 'gaokao-eve'
+        ? 17 * 60 + 20
+        : initialIsDusk
+          ? 17 * 60 + 45
+          : 14 * 60;
+  const worldClock = new WorldClock(defaultMin);
   const lightState = createWorldLightingState();
   const weatherEngine = new WeatherEngine();
-  weatherEngine.setWeather(initialIsDusk ? 'partly-cloudy' : 'sunny', { rare: 'none', immediate: true });
+  const bootWeather: WeatherId =
+    initialWeatherParam && ['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm', 'snow'].includes(initialWeatherParam)
+      ? initialWeatherParam
+      : initialMomentParam === 'national-day'
+        ? 'partly-cloudy'
+        : initialIsDusk
+          ? 'partly-cloudy'
+          : 'sunny';
+  const bootRare = initialMomentParam === 'national-day' ? 'dramatic-sunset' : 'none';
+  weatherEngine.setWeather(bootWeather, { rare: bootRare, immediate: true });
+  ext.atmosphereMoments.setActiveMoment(activeMomentId);
   let weatherState = weatherEngine.snapshot();
   const tmpTintColor = new T.Color();
   const fog = scene.fog as T.FogExp2;
@@ -326,6 +403,7 @@ async function boot(): Promise<void> {
     evaluateWorldLighting(worldClock.minutes, lightState);
     const stormNow = weatherState.stormWeight;
     const rainNow = weatherState.rainStrength;
+    const snowNow = weatherState.snowStrength;
     const overcastNow = weatherState.overcast;
     const wetnessNow = weatherState.wetness;
     const sunAtten = weatherState.sunAttenuation;
@@ -340,6 +418,7 @@ async function boot(): Promise<void> {
       nightWeight: lightState.nightWeight,
       overcastWeight: overcastNow,
       stormWeight: stormNow,
+      snowWeight: snowNow,
       cloudCover: weatherState.cloudCover,
       sunVisible: lightState.sunVisible * sunAtten,
       fogDensity: fogDensityNow,
@@ -357,8 +436,10 @@ async function boot(): Promise<void> {
     radianceUniforms.uIndoorLight.value = lightState.indoorLight;
     radianceUniforms.uWetness.value = wetnessNow;
     radianceUniforms.uRain.value = rainNow;
+    radianceUniforms.uSnow.value = snowNow;
     radianceUniforms.uTime.value = elapsed;
     rainUniform.value = rainNow;
+    ext.atmosphereMoments.setSnowStrength(snowNow);
     ext.foliageUniforms.wind.value = weatherState.windScale;
     radianceUniforms.uProbeField.value = lightState.probeChoice === 'dusk' && duskField ? duskField : probeField;
     for (const [mat, base] of indoorEmissive) {
@@ -380,6 +461,10 @@ async function boot(): Promise<void> {
       tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x091122 : 0x5c6876);
       fog.color.lerp(tmpTintColor, stormNow * 0.65);
     }
+    if (snowNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x101828 : 0xd0d8e2);
+      fog.color.lerp(tmpTintColor, snowNow * 0.78);
+    }
     fog.density = fogDensityNow;
     const lightningLift = skySystem.uniforms.uLightning.value * stormNow;
     sun.color.copy(lightState.sunColor);
@@ -398,16 +483,27 @@ async function boot(): Promise<void> {
       tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x263550 : 0xb4c0cd);
       ambient.color.lerp(tmpTintColor, overcastNow * 0.65);
     }
+    if (snowNow > 0.01) {
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x263650 : 0xd6dfe8);
+      ambient.color.lerp(tmpTintColor, snowNow * 0.75);
+      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x162234 : 0xbac4d2);
+      ambient.groundColor.lerp(tmpTintColor, snowNow * 0.85);
+    }
     const overcastFillLift = overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.7) * 0.24;
-    ambient.intensity = lightState.fillIntensity + overcastFillLift + lightningLift * 0.22;
+    const snowFillLift = snowNow * (1 - lightState.nightWeight) * 0.26;
+    ambient.intensity = lightState.fillIntensity + overcastFillLift + snowFillLift + lightningLift * 0.22;
     windowLight.intensity = 0.14 * (1 - 0.9 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
     ext.nightLights.setNightWeight(lightState.campusLights);
     updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
-    const weatherExposureScale = T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.65));
+    const weatherExposureScale = T.MathUtils.lerp(
+      T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.65)),
+      0.98,
+      snowNow * (1 - lightState.nightWeight),
+    );
     optics.light({
       sunDir: lightState.sunDir,
       exposure: lightState.exposure * weatherExposureScale,
-      shaftStrength: overcastNow > 0.35 || stormNow > 0.25 ? 0 : lightState.shaftStrength * sunAtten,
+      shaftStrength: overcastNow > 0.35 || stormNow > 0.25 || snowNow > 0.2 ? 0 : lightState.shaftStrength * sunAtten,
       duskWeight: lightState.duskWeight,
       nightWeight: lightState.nightWeight,
       overcastWeight: overcastNow,
@@ -451,10 +547,13 @@ async function boot(): Promise<void> {
     const spawn = resolveLandmarkSpawn(lm);
     controls.setPose(spawn.x, spawn.z, spawn.yaw, spawn.pitch, spawn.seated);
     const p = controls.getPosition();
+    arrivalTracker.seedInside(p.x, p.y, p.z, performance.now());
     outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
     frameShadow(p.x, p.z);
     applyContinuousTime(true);
     stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+    snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+    ext.atmosphereMoments.update(elapsed);
     campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
     people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
     optics.render(elapsed);
@@ -476,6 +575,10 @@ async function boot(): Promise<void> {
   if (clockBtn) clockBtn.onclick = cycleClock;
   timeButton.onclick = cycleClock;
   await setTime(initialIsDusk);
+  if (Number.isFinite(initialClockMinutes)) {
+    worldClock.setMinutes(initialClockMinutes);
+    applyContinuousTime(true);
+  }
   void loadOfflineProbes('dusk').then((f) => { duskField = f; }).catch(() => {});
 
   const view = document.getElementById('btn-view')!;
@@ -599,7 +702,13 @@ async function boot(): Promise<void> {
     lake.visible = Math.hypot(p.x + 34, p.z + 100) < 260 && (p.z < -20 || p.x < -9 || p.y > 10);
     const [pe, pv] = worldToPlan(p.x, p.z);
     mapUI?.updatePlayer(pe, pv, worldYawToPlanHeading(controls.getAngles().yaw));
+    const arrival = arrivalTracker.update(p.x, p.y, p.z, now);
+    if (arrival) {
+      showLandmarkArrival(arrival.zone.name, arrival.zone.subtitle);
+    }
     stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+    snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+    ext.atmosphereMoments.update(elapsed);
     audio.setFanPower(!(lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7));
     audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight, weatherState.rainStrength);
     updateDust(elapsed);
@@ -630,10 +739,19 @@ async function boot(): Promise<void> {
       weatherState = weatherEngine.setWeather(id, options);
       applyContinuousTime(true);
       stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+      snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+      ext.atmosphereMoments.update(elapsed);
       campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
       optics.render(elapsed);
       return weatherEngine.snapshot();
     },
+    setMoment: (id) => {
+      activeMomentId = id;
+      ext.atmosphereMoments.setActiveMoment(id);
+      ext.atmosphereMoments.update(elapsed);
+      optics.render(elapsed);
+    },
+    getMoment: () => activeMomentId,
     teleportTo,
     getStats() {
       const p = controls.getPosition();

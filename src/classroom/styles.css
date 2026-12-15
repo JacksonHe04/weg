@@ -312,3 +312,51 @@ body.ready .controls-corner {
     padding: 6px 12px;
   }
 }
+
+.landmark-arrival {
+  position: fixed;
+  top: max(28px, calc(env(safe-area-inset-top) + 14px));
+  left: 50%;
+  z-index: 24;
+  transform: translate(-50%, 6px);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 18px 8px;
+  pointer-events: none;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+  text-shadow: 0 2px 14px rgba(6, 10, 16, 0.72);
+}
+.landmark-arrival.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.landmark-arrival[hidden] {
+  display: none;
+}
+.landmark-arrival-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 240, 206, 0.84);
+}
+.landmark-arrival-title {
+  font: 500 clamp(19px, 2.2vw, 25px)/1.35 "Songti SC", "STSong", serif;
+  letter-spacing: 0.16em;
+  color: #fffdf6;
+}
+.landmark-arrival::after {
+  content: "";
+  width: 34px;
+  height: 1px;
+  margin-top: 3px;
+  background: linear-gradient(90deg, transparent, rgba(255, 232, 178, 0.78), transparent);
+}
+
+body.hud-hidden :is(#reticle, #hud-minimap, #place-tag, #world-clock, #action-prompt, #hints, .controls-corner, #touch-pad, #landmark-arrival) {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}

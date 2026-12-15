@@ -38,6 +38,7 @@ export interface School extends Stage {
   playOpening(context?: AudioContext): void
   returnToPresent(): void
   onTimelineChange(cb: (timeline: TimelineMode, reason?: TimelineExitReason) => void): () => void
+  onLandmarkArrival(cb: (name: string, subtitle?: string) => void): () => void
   getMomentProgress(): MomentProgressSnapshot
   getWorldTime(): WorldTimeSnapshot
   setWorldTime(minutes: number): void
@@ -111,6 +112,7 @@ export function mount(host: Host): Stage {
   let hudRaf = 0
   let unsubSchoolModes: (() => void) | undefined
   let unsubSchoolTimeline: (() => void) | undefined
+  let unsubSchoolArrival: (() => void) | undefined
   const modeListeners = new Set<(state: MovementModes) => void>()
   const timelineListeners = new Set<(timeline: TimelineMode, reason?: TimelineExitReason) => void>()
 
@@ -302,6 +304,10 @@ export function mount(host: Host): Stage {
           unsubSchoolModes = school.onMovementModeChange(notifyModeListeners)
           unsubSchoolTimeline?.()
           unsubSchoolTimeline = school.onTimelineChange(notifyTimelineListeners)
+          unsubSchoolArrival?.()
+          unsubSchoolArrival = school.onLandmarkArrival((name, subtitle) => {
+            host.hud.showLandmarkArrival?.(name, subtitle)
+          })
           notifyModeListeners(school.getMovementModes())
           if (!hudRaf) hudRaf = requestAnimationFrame(syncHud)
           if (current) apply()
@@ -365,6 +371,8 @@ export function mount(host: Host): Stage {
       unsubSchoolModes = undefined
       unsubSchoolTimeline?.()
       unsubSchoolTimeline = undefined
+      unsubSchoolArrival?.()
+      unsubSchoolArrival = undefined
       modeListeners.clear()
       timelineListeners.clear()
       mapUI.dispose()

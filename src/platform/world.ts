@@ -1,6 +1,6 @@
 export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
-export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm'
+export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm' | 'snow'
 export type RarePhenomenonId = 'none' | 'dramatic-sunset' | 'clear-milkyway'
 
 export interface MomentSpaceBounds {
@@ -72,6 +72,7 @@ export interface HostHud {
   setControlsReady?(ready: boolean): void
   setMovementModes?(state: MovementModes): void
   setTimeline?(timeline: TimelineMode, onReturnPresent?: () => void): void
+  showLandmarkArrival?(name: string, subtitle?: string): void
 }
 
 export interface Host {

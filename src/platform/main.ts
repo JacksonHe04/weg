@@ -55,12 +55,21 @@ const sceneProgress = el<HTMLProgressElement>('#loading-scene')
 const pictureProgress = el<HTMLProgressElement>('#loading-picture')
 const loadingAudio = el<HTMLButtonElement>('#loading-audio')
 const retry = el<HTMLButtonElement>('#retry')
+const landmarkArrival = el('#landmark-arrival')
+const landmarkArrivalEyebrow = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-eyebrow')!
+const landmarkArrivalTitle = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-title')!
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const arrows = document.querySelectorAll<HTMLButtonElement>('nav [data-axis]')
 
+const initialParams = new URLSearchParams(location.search)
+const hudHidden = initialParams.get('hud') === '0'
+const openingSuppressed = initialParams.get('opening') === '0'
+if (hudHidden) document.body.classList.add('hud-hidden')
+if (openingSuppressed) document.body.dataset.opening = '0'
+
 // Always play the overview opening camera on initial page load / reload;
-// only skip it during subsequent in-session timeline switches.
-let opening = true
+// only skip it if explicitly disabled with ?opening=0 or during in-session switches.
+let opening = !openingSuppressed
 let timeline: TimelineMode = 'present'
 let active: Moment = first
 let world: World = worlds[0]
@@ -73,6 +82,8 @@ let fade: Animation | undefined
 let deadline = 0
 let toastTimer = 0
 let toastHideTimer = 0
+let arrivalTimer = 0
+let arrivalHideTimer = 0
 let lastToastMessage = ''
 let lastToastAt = 0
 let pendingAudio: AudioContext | undefined
@@ -277,11 +288,41 @@ const hud: HostHud = {
   setMapModalOpen(open) {
     mapModalOpen = open
   },
+  showLandmarkArrival(name, subtitle) {
+    showLandmarkArrival(name, subtitle)
+  },
 }
 
 function releaseLoadingAudio() {
   void pendingAudio?.close().catch(() => {})
   pendingAudio = undefined
+}
+
+function clearLandmarkArrival() {
+  clearTimeout(arrivalTimer)
+  clearTimeout(arrivalHideTimer)
+  landmarkArrival.classList.remove('visible')
+  landmarkArrival.hidden = true
+  landmarkArrivalTitle.textContent = ''
+  landmarkArrivalEyebrow.textContent = ''
+}
+
+function showLandmarkArrival(name: string, subtitle?: string) {
+  if (hudHidden || !loading.hidden || dialog.open || timeline === 'returning') return
+  clearTimeout(arrivalTimer)
+  clearTimeout(arrivalHideTimer)
+  landmarkArrivalEyebrow.textContent = subtitle ?? '青阳中学'
+  landmarkArrivalTitle.textContent = name
+  landmarkArrival.hidden = false
+  // Trigger layout before class toggle for smooth fade/rise entrance
+  void landmarkArrival.offsetWidth
+  landmarkArrival.classList.add('visible')
+  arrivalTimer = window.setTimeout(() => {
+    landmarkArrival.classList.remove('visible')
+    arrivalHideTimer = window.setTimeout(() => {
+      if (!landmarkArrival.classList.contains('visible')) landmarkArrival.hidden = true
+    }, 520)
+  }, 2800)
 }
 
 loadingAudio.onclick = () => {
@@ -385,6 +426,7 @@ function leave(preservePreload = false) {
   unsubModes = undefined
   unsubTimeline?.()
   unsubTimeline = undefined
+  clearLandmarkArrival()
   stage?.dispose()
   stage = undefined
   customReturnPresent = undefined
@@ -471,9 +513,14 @@ async function start() {
 retry.onclick = () => void start()
 
 function linkForCurrent() {
-  return timeline === 'moment'
+  const base = timeline === 'moment'
     ? '/?world=' + active.world + '&moment=' + active.id
     : '/?world=' + world.id
+  const extras: string[] = []
+  if (hudHidden) extras.push('hud=0')
+  const weather = initialParams.get('weather')
+  if (weather) extras.push('weather=' + encodeURIComponent(weather))
+  return extras.length ? base + '&' + extras.join('&') : base
 }
 
 function updateHeart() {

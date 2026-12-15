@@ -144,6 +144,10 @@
         momentEl.textContent = '2022.06.05 · 午后操场';
       } else if (moment === 'lights-out') {
         momentEl.textContent = '2022.05.28 · 晚自习停电';
+      } else if (moment === 'national-day') {
+        momentEl.textContent = '2022.10.01 · 国庆黄昏 · 满校红旗';
+      } else if (moment === 'gaokao-eve') {
+        momentEl.textContent = '2022.06.06 · 六月六日 · 高考前夜';
       } else if (!moment && hasPresent) {
         momentEl.textContent = '青阳中学 · 现实世界';
       } else if (!moment) {
@@ -165,6 +169,10 @@
       });
     }
   </script>
+  <div id="landmark-arrival" class="landmark-arrival" aria-live="polite" hidden>
+    <span class="landmark-arrival-eyebrow"></span>
+    <strong class="landmark-arrival-title"></strong>
+  </div>
   <output aria-live="polite"></output>
   <div id="hud-modal"></div>
   <dialog>
