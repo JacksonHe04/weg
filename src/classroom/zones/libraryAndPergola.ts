@@ -328,6 +328,8 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
   // Warm chestnut-mahogany pergola timber & olive-moss bench paint (#025/#026/#048/#094)
   const pergolaWood = makeTexturedMaterial(0xbf6e46, tex.doorWood, 0.72, 0.03, 0.46);
   const benchGreen = makeTexturedMaterial(0x889948, tex.deskWood, 0.76, 0.02, 0.42);
+  pergolaWood.userData.finish = 'pergola-wood';
+  benchGreen.userData.finish = 'pergola-bench';
   // Crisp weathered grey-white concrete facade for Library courtyard & M1 curved shell (#115/#094)
   const courtyardConcrete = makeTexturedMaterial(
     0xe2e0da,
@@ -356,6 +358,111 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     0.0,
     0.58,
   );
+  pergolaFloorMat.userData.finish = 'pergola-floor';
+
+  // Night-only analytical golden downlight pools for pergola-north (#021; uses radiance.ts uNight & vWorldPos, strictly 0 in daytime)
+  const pergolaNorthLamps: T.Vector4[] = Array.from({ length: 16 }, () => new T.Vector4(0, -100, 0, 1));
+  const installPergolaNightShader = (mat: T.MeshStandardMaterial, role: 'wood' | 'bench' | 'floor') => {
+    const prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      if (prev) prev(shader, renderer);
+      shader.uniforms.uPergolaLamps = { value: pergolaNorthLamps };
+      const roleBlock =
+        role === 'floor'
+          ? `
+            float ambKeep = 0.012;
+            diffuseColor.rgb *= mix(1.0, ambKeep, uNight * nMask);
+            float tileLuma = clamp(dot(baseCol, vec3(0.3, 0.58, 0.12)) * 2.0, 0.16, 0.94);
+            vec3 pgPool = vec3(0.0);
+            vec3 pgV = normalize(cameraPosition - vWorldPos);
+            for (int k = 0; k < 16; k++) {
+              vec4 lp = uPergolaLamps[k];
+              vec3 ld = vWorldPos - lp.xyz;
+              float dd = -ld.y;
+              if (dd > 0.25) {
+                float h2 = ld.x * ld.x + ld.z * ld.z;
+                float cone = exp(-h2 * 1.45);
+                float wash = exp(-h2 * 0.40) * 0.22;
+                vec3 Ldir = normalize(-ld);
+                vec3 Hvec = normalize(Ldir + pgV);
+                float spec = pow(max(Hvec.y, 0.0), 22.0) * exp(-h2 * 0.70) * 0.26;
+                vec3 gold = mix(vec3(1.52, 0.54, 0.001), vec3(2.26, 1.22, 0.004), smoothstep(0.30, 0.88, cone));
+                pgPool += lp.w * tileLuma * gold * (cone * 1.12 + wash + spec);
+              }
+            }
+            totalEmissiveRadiance += pgPool * uNight * nMask;`
+          : role === 'bench'
+            ? `
+            float ambKeep = 0.010;
+            diffuseColor.rgb *= mix(1.0, ambKeep, uNight * nMask);
+            float woodGrain = clamp(dot(baseCol, vec3(0.35, 0.55, 0.10)) * 3.0, 0.24, 1.05);
+            vec3 pgPool = vec3(0.0);
+            for (int k = 0; k < 16; k++) {
+              vec4 lp = uPergolaLamps[k];
+              vec3 ld = vWorldPos - lp.xyz;
+              float dd = -ld.y;
+              if (dd > 0.32) {
+                float h2 = ld.x * ld.x + ld.z * ld.z;
+                float cone = exp(-h2 * 2.25);
+                float wash = exp(-h2 * 0.45) * 0.08;
+                vec3 gold = mix(vec3(1.38, 0.42, 0.001), vec3(2.05, 0.94, 0.004), smoothstep(0.35, 0.92, cone));
+                pgPool += lp.w * woodGrain * gold * (cone * 1.08 + wash);
+              }
+            }
+            totalEmissiveRadiance += pgPool * uNight * nMask;`
+            : `
+            float roofFade = smoothstep(${(grade + 1.05).toFixed(2)}, ${(grade + 1.75).toFixed(2)}, vWorldPos.y);
+            vec3 woodNightTint = mix(vec3(0.010, 0.0025, 0.0012), vec3(0.005, 0.0012, 0.0008), roofFade);
+            diffuseColor.rgb *= mix(vec3(1.0), woodNightTint, uNight * nMask);
+            float woodTex = clamp(dot(baseCol, vec3(0.5, 0.35, 0.15)) * 2.6, 0.22, 0.94);
+            vec3 pgPool = vec3(0.0);
+            for (int k = 0; k < 16; k++) {
+              vec4 lp = uPergolaLamps[k];
+              vec3 ld = vWorldPos - lp.xyz;
+              float dd = -ld.y;
+              float h2 = ld.x * ld.x + ld.z * ld.z;
+              if (dd > 1.15 && roofFade < 0.55) {
+                float cone = exp(-h2 * 2.25);
+                float notPost = smoothstep(0.04, 0.18, h2);
+                pgPool += lp.w * woodTex * vec3(1.42, 0.38, 0.001) * cone * notPost * 0.78 * (1.0 - roofFade);
+              } else if (dd <= 0.15) {
+                float bounce = exp(-h2 * 0.42);
+                pgPool += lp.w * woodTex * vec3(0.44, 0.08, 0.002) * bounce * (0.09 + 0.08 * (1.0 - roofFade));
+              }
+              if (abs(ld.y) < 0.16 && h2 < 0.09) {
+                float halo = exp(-dot(ld, ld) * 34.0);
+                pgPool += lp.w * vec3(1.15, 0.50, 0.01) * halo * 0.18;
+              }
+            }
+            totalEmissiveRadiance += pgPool * uNight * nMask;`;
+      shader.fragmentShader =
+        `uniform vec4 uPergolaLamps[16];\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+           if (uNight > 0.005) {
+             float nMask = 1.0 - smoothstep(-132.5, -129.0, vWorldPos.x);
+             if (nMask > 0.005) {
+               vec3 baseCol = diffuseColor.rgb;
+               ${roleBlock}
+             }
+           }`,
+          )
+          .replace(
+            '#include <lights_fragment_end>',
+            `#include <lights_fragment_end>
+           if (uNight > 0.005) {
+             float nMaskSpec = 1.0 - smoothstep(-132.5, -129.0, vWorldPos.x);
+             reflectedLight.indirectSpecular *= mix(1.0, ${role === 'floor' ? '0.28' : '0.03'}, uNight * nMaskSpec);
+             reflectedLight.directSpecular *= mix(1.0, ${role === 'floor' ? '0.65' : '0.08'}, uNight * nMaskSpec);
+           }`,
+          );
+    };
+  };
+  installPergolaNightShader(pergolaWood, 'wood');
+  installPergolaNightShader(benchGreen, 'bench');
+  installPergolaNightShader(pergolaFloorMat, 'floor');
   const brickPlazaMat = makeTexturedMaterial(
     0xb6aaa4,
     {
@@ -765,6 +872,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       }
     };
 
+    let northLampIdx = 0;
     for (let segIdx = 0; segIdx < PERGOLA_SEGMENTS.length; segIdx++) {
       const seg = PERGOLA_SEGMENTS[segIdx];
       const wa = locate(seg.a);
@@ -841,7 +949,11 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
           const lx = ox - nx * s * 0.13;
           const lz = oz - nz * s * 0.13;
           addCylinder(g, bronze, lx, deckY + 2.55, lz, 0.052, 0.058, 0.08, 10);
-          addCylinder(g, nightLampMat, lx, deckY + 2.505, lz, 0.044, 0.044, 0.02, 10);
+          addCylinder(g, nightLampMat, lx, deckY + 2.505, lz, 0.048, 0.048, 0.025, 10);
+          if (seg.id === 'pergola-north' && northLampIdx < 14) {
+            const w = i === 0 ? 0.0 : i === 1 ? 1.15 : i === 2 ? 0.90 : i === 3 ? 1.25 : i === 4 ? 0.85 : i === 5 ? 1.15 : 0.95;
+            pergolaNorthLamps[northLampIdx++].set(lx, deckY + 2.505, lz, w);
+          }
         }
 
         addBox(g, pergolaWood, px, deckY + 2.79, pz, corrW + 0.64, 0.17, 0.10, 0, yaw, 0);
@@ -992,6 +1104,9 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       }
 
       if (isMid) {
+        const [stepFx, stepFz] = locate([215.0, 272.5]);
+        pergolaNorthLamps[14].set(stepFx - 0.85, deckY + 2.45, stepFz, 1.15);
+        pergolaNorthLamps[15].set(stepFx + 0.85, deckY + 2.45, stepFz, 1.15);
         for (const [gt, hasPlaque] of [
           [0.05, true],
           [0.36, false],
@@ -1006,27 +1121,94 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       }
     }
 
-    // 4 pergola night-lighting anchor points so main.ts streetLights illuminate pergola warmly (#021)
+    // Pergola & right-lawn night-lighting anchor points (kept away from pergola-north roof & right lawn grass)
     for (const pt of [
-      [215.7, 260.0],
-      [215.3, 268.0],
       [216.6, 280.0],
       [213.0, 298.0],
     ] as const) {
       lampPositions.push(locate([pt[0], pt[1]]));
     }
 
-    // Bollard lawn lamps east of pergola (#021 right / #094 center-right lawn)
+    // Bollard lawn lamps east & west of pergola (#021 right-grass bright bollard + #094 lawn)
     for (const pt of [
+      [207.3, 264.8],
       [221.2, 270.0],
       [223.2, 286.0],
       [218.6, 311.6],
     ] as const) {
       const [bx, bz] = locate([pt[0], pt[1]]);
+      const isRightBollard = pt[0] < 210.5;
       addBox(g, bronze, bx, grade + 0.28, bz, 0.14, 0.56, 0.14);
-      addBox(g, nightLampMat, bx, grade + 0.44, bz, 0.115, 0.16, 0.115);
+      if (isRightBollard) {
+        const bollardHeadMat = new T.MeshBasicMaterial({ color: 0xfff8dc });
+        const headMesh = new T.Mesh(new T.BoxGeometry(0.16, 0.24, 0.16), bollardHeadMat);
+        headMesh.position.set(bx, grade + 0.44, bz);
+        headMesh.onBeforeRender = () => {
+          const nw = T.MathUtils.clamp(nightLampMat.emissiveIntensity / 5.2, 0, 1);
+          bollardHeadMat.color.setRGB(0.65 + 2.8 * nw, 0.62 + 2.6 * nw, 0.54 + 2.1 * nw);
+        };
+        g.add(headMesh);
+
+        // Soft radial gradient grass glow pool under the #021 right-lawn bollard
+        const c = document.createElement('canvas');
+        c.width = c.height = 128;
+        const gctx = c.getContext('2d')!;
+        const rg = gctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        rg.addColorStop(0, 'rgba(232,248,128,0.96)');
+        rg.addColorStop(0.36, 'rgba(132,168,54,0.62)');
+        rg.addColorStop(1, 'rgba(24,38,10,0)');
+        gctx.fillStyle = rg;
+        gctx.fillRect(0, 0, 128, 128);
+        const poolTex = new T.CanvasTexture(c);
+        poolTex.colorSpace = T.SRGBColorSpace;
+        const bollardPoolMat = new T.MeshBasicMaterial({
+          map: poolTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const poolGeo = new T.CircleGeometry(3.4, 28);
+        poolGeo.rotateX(-Math.PI * 0.5);
+        const poolMesh = new T.Mesh(poolGeo, bollardPoolMat);
+        poolMesh.position.set(bx, grade + 0.025, bz);
+        poolMesh.onBeforeRender = () => {
+          bollardPoolMat.opacity = T.MathUtils.clamp(nightLampMat.emissiveIntensity / 5.2, 0, 1) * 0.94;
+        };
+        g.add(poolMesh);
+
+        // Soft night-only warm roadside curb light wash visible across the right lawn in #021
+        const rc = document.createElement('canvas');
+        rc.width = rc.height = 128;
+        const rctx = rc.getContext('2d')!;
+        const rrg = rctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        rrg.addColorStop(0, 'rgba(255,204,88,0.88)');
+        rrg.addColorStop(0.45, 'rgba(204,132,36,0.48)');
+        rrg.addColorStop(1, 'rgba(40,26,8,0)');
+        rctx.fillStyle = rrg;
+        rctx.fillRect(0, 0, 128, 128);
+        const roadTex = new T.CanvasTexture(rc);
+        roadTex.colorSpace = T.SRGBColorSpace;
+        const roadGlowMat = new T.MeshBasicMaterial({
+          map: roadTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const [rx, rz] = locate([201.8, 269.6]);
+        const roadGlowGeo = new T.PlaneGeometry(5.6, 2.2);
+        roadGlowGeo.rotateX(-Math.PI * 0.5);
+        const roadGlowMesh = new T.Mesh(roadGlowGeo, roadGlowMat);
+        roadGlowMesh.position.set(rx, grade + 0.03, rz);
+        roadGlowMesh.rotation.y = Math.PI * 0.5;
+        roadGlowMesh.onBeforeRender = () => {
+          roadGlowMat.opacity = T.MathUtils.clamp(nightLampMat.emissiveIntensity / 5.2, 0, 1) * 0.78;
+        };
+        g.add(roadGlowMesh);
+      } else {
+        addBox(g, nightLampMat, bx, grade + 0.44, bz, 0.135, 0.20, 0.135);
+        lampPositions.push([bx, bz]);
+      }
       addBox(g, bronze, bx, grade + 0.56, bz, 0.16, 0.04, 0.16);
-      lampPositions.push([bx, bz]);
     }
 
     // Hemispherical trimmed evergreen & dark winter shrubs near Library forecourt & pergola courtyard (#025/#094)
@@ -1251,6 +1433,78 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
         addRod(g, trunkMat, tx, grade + th * 0.76, tz, bx, grade + th + 0.9 * hs, bz, 0.042 * hs, 6);
       }
       pushLeafCluster(tx, grade + th + 1.15 * hs, tz, 36, 2.7 * hs, 1.9 * hs, 2.7 * hs, 0.82, 1.38);
+    }
+
+    // Night-only foliage screening around pergola-north (placed after R1B/R2C clusters so vineRng stays identical!)
+    for (const [pe, pv, r, h, yBase] of [
+      [217.2, 258.5, 1.35, 3.8, 0.0],
+      [217.4, 261.2, 1.45, 4.0, 0.0],
+      [217.5, 264.0, 1.45, 4.2, 0.0],
+      [217.4, 266.8, 1.40, 3.9, 0.0],
+      [213.3, 259.6, 0.92, 1.4, 1.85],
+      [213.4, 262.4, 0.85, 1.3, 1.85],
+      [211.8, 260.4, 1.15, 1.1, 2.05],
+      [211.6, 263.2, 1.25, 1.2, 1.80],
+    ] as const) {
+      const [sx, sz] = locate([pe, pv]);
+      pushLeafCluster(sx, grade + yBase + h * 0.48, sz, 48, r * 1.25, h * 0.85, r * 1.25, 0.46, 0.82, 0.05);
+      pushFineVineCluster(sx, grade + yBase + h * 0.52, sz, 32, r * 1.15, h * 0.82, r * 1.15, 0.46, 0.84);
+    }
+    for (const [pe, pv, hs] of [
+      [205.5, 262.0, 1.38],
+      [208.2, 266.8, 1.42],
+      [203.0, 267.5, 1.55],
+      [206.5, 272.0, 1.45],
+      [211.2, 269.2, 1.12],
+      [220.4, 259.5, 1.35],
+    ] as const) {
+      const [tx, tz] = locate([pe, pv]);
+      addObstacle(tx, tz, 0.3, 0.3, 'pergola-lawn-tree');
+      const th = 2.7 * hs;
+      addCylinder(g, trunkMat, tx, grade + th * 0.5, tz, 0.08 * hs, 0.145 * hs, th, 9);
+      for (let b = 0; b < 5; b++) {
+        const ang = b * 1.25 + pe * 0.3;
+        addRod(g, trunkMat, tx, grade + th * 0.76, tz, tx + Math.cos(ang) * 0.85 * hs, grade + th + 0.9 * hs, tz + Math.sin(ang) * 0.85 * hs, 0.042 * hs, 6);
+      }
+      pushLeafCluster(tx, grade + th + 1.1 * hs, tz, 52, 3.2 * hs, 2.3 * hs, 3.2 * hs, 0.85, 1.45);
+    }
+
+    // Night-illuminated foreground-right overhanging leaves (#021 upper-right warm-green branch)
+    {
+      const nLeafMat = new T.MeshStandardMaterial({
+        map: tex.leafCluster,
+        alphaTest: 0.45,
+        color: 0x456628,
+        emissive: new T.Color(0x9cb836),
+        emissiveIntensity: 0,
+        roughness: 0.82,
+        metalness: 0.0,
+        side: T.DoubleSide,
+      });
+      nLeafMat.userData.organic = true;
+      nLeafMat.userData.finish = 'canopy';
+      const [lx, lz] = locate([211.4, 265.2]);
+      const leafRng = seededRandom(20260219);
+      const nGeo = new T.PlaneGeometry(0.46, 0.34);
+      const nInst = new T.InstancedMesh(nGeo, nLeafMat, 40);
+      const nd = new T.Object3D();
+      for (let i = 0; i < 40; i++) {
+        nd.position.set(
+          lx + (leafRng() - 0.5) * 1.55,
+          grade + 1.08 + leafRng() * 0.82,
+          lz + (leafRng() - 0.5) * 1.65,
+        );
+        nd.rotation.set((leafRng() - 0.5) * 1.3, leafRng() * Math.PI * 2, (leafRng() - 0.5) * 1.1);
+        const s = 0.72 + leafRng() * 0.65;
+        nd.scale.set(s, s, s);
+        nd.updateMatrix();
+        nInst.setMatrixAt(i, nd.matrix);
+      }
+      nInst.instanceMatrix.needsUpdate = true;
+      nInst.onBeforeRender = () => {
+        nLeafMat.emissiveIntensity = T.MathUtils.clamp(nightLampMat.emissiveIntensity / 5.2, 0, 1) * 1.05;
+      };
+      g.add(nInst);
     }
 
     if (leafMatrices.length > 0) {

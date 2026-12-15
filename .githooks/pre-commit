@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+if [ "${SKIP_VERSION_BUMP:-0}" = "1" ]; then
+  exit 0
+fi
+
+GIT_DIR="$(git rev-parse --git-dir)"
+if [ -d "$GIT_DIR/rebase-merge" ] || [ -d "$GIT_DIR/rebase-apply" ] || [ -f "$GIT_DIR/MERGE_HEAD" ] || [ -f "$GIT_DIR/CHERRY_PICK_HEAD" ] || [ -f "$GIT_DIR/REVERT_HEAD" ]; then
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -f "$ROOT/tools/bump-version.mjs" ]; then
+  node "$ROOT/tools/bump-version.mjs"
+fi

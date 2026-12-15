@@ -161,23 +161,31 @@ function makePondAlgaeGlazeTexture(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(2017074);
-      ctx.fillStyle = '#4d5c24';
+      ctx.fillStyle = '#7c7e57';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 520; i++) {
+      for (let i = 0; i < 220; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 14 + rng() * 56;
-        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-        const deep = rng() < 0.55;
-        g.addColorStop(0, deep ? `rgba(42,56,16,${0.18 + rng() * 0.16})` : `rgba(104,118,52,${0.14 + rng() * 0.14})`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
+        const r = 36 + rng() * 88;
+        const deep = rng() < 0.50;
+        const c0 = deep ? `rgba(92,95,62,${0.04 + rng() * 0.04})` : `rgba(138,140,102,${0.04 + rng() * 0.04})`;
+        for (const ox of [0, x < r ? w : x > w - r ? -w : 0]) {
+          for (const oy of [0, y < r ? h : y > h - r ? -h : 0]) {
+            if (ox !== 0 && oy !== 0 && ox === 0) continue;
+            const cx = x + ox;
+            const cy = y + oy;
+            const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+            g.addColorStop(0, c0);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
     },
-    { repeat: [6, 6] },
+    { repeat: [2, 2] },
   );
 }
 
@@ -813,9 +821,9 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   const pondAlgaeTex = makePondAlgaeGlazeTexture();
   const pondAlgaeMat = new T.MeshBasicMaterial({
     map: pondAlgaeTex,
-    color: 0x829132,
+    color: 0xbcbe90,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.76,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -1357,6 +1365,14 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       [263.8, 327.5, 0.85, 0.56, 1.2, 34, 0.05],
       [263.6, 323.5, 0.85, 0.56, 1.2, 34, 0.05],
       [263.5, 319.5, 0.85, 0.56, 1.2, 34, 0.05],
+      // East & West bridge-corner lush green boxwood bank shrubs (#041 bottom-right foreground)
+      [283.2, 357.6, 1.35, 1.18, 1.35, 58, 0.42],
+      [284.6, 359.2, 1.42, 1.24, 1.42, 62, 0.40],
+      [286.0, 360.8, 1.32, 1.15, 1.32, 56, 0.38],
+      [282.4, 356.2, 1.15, 0.95, 1.15, 44, 0.44],
+      [272.2, 360.4, 1.15, 0.88, 1.15, 48, 0.38],
+      [273.6, 361.4, 1.18, 0.92, 1.18, 50, 0.36],
+      [270.8, 359.6, 1.05, 0.82, 1.05, 42, 0.40],
     ] as const) {
       const [wx, wz] = locate([pe, pv]);
       pushLeafShrub(wx, grade, wz, rxS, ryS, rzS, cards, yt);
@@ -1498,8 +1514,8 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
           // Carved granite relief balustrade panel (#020)
           addBox(bg, reliefPanelMat, sx, my + 0.64, mz, 0.16, 0.74, spanLen + 0.06, -tiltX, 0, 0);
           // Weathered granite broad top stone handrail (#040/#041)
-          addBox(bg, dirtyConcreteMat, sx, my + 1.04, mz, 0.30, 0.10, spanLen + 0.1, -tiltX, 0, 0);
-          addBox(bg, sootCopingMat, sx, my + 1.11, mz, 0.28, 0.075, spanLen + 0.1, -tiltX, 0, 0);
+          addBox(bg, dirtyConcreteMat, sx, my + 1.03, mz, 0.38, 0.125, spanLen + 0.1, -tiltX, 0, 0);
+          addBox(bg, sootCopingMat, sx, my + 1.12, mz, 0.35, 0.105, spanLen + 0.1, -tiltX, 0, 0);
         }
       }
 
@@ -1595,6 +1611,51 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     addWeepingWillow(213.5, 371.5, 1.2, 406);
     addWeepingWillow(229.0, 360.5, 1.12, 407);
 
+    // Tall leafless winter deciduous tree with tripod props behind Z-walkway corner (#041 upper-left center)
+    {
+      const [btx, btz] = locate([278.5, 404.5]);
+      const bareRng = seededRandom(2026041);
+      const bareBarkMat = makePaint(0x3f372e, 0.95, 0.0, { finish: 'pond-bark' });
+      addCylinder(g, pal.wallStucco, btx, grade + 0.48, btz, 0.17, 0.22, 0.96, 9);
+      addCylinder(g, bareBarkMat, btx, grade + 3.8, btz, 0.12, 0.17, 5.7, 9);
+      for (const [ox, oz] of [
+        [0.95, 0.4],
+        [-0.75, 0.72],
+        [0.15, -0.95],
+      ] as const) {
+        addRod(g, bareBarkMat, btx + ox, grade, btz + oz, btx + ox * 0.18, grade + 2.55, btz + oz * 0.18, 0.044, 6);
+      }
+      for (let b = 0; b < 7; b++) {
+        const ang = (b / 7) * Math.PI * 2 + bareRng() * 0.25;
+        const bx = btx + Math.cos(ang) * (1.25 + bareRng() * 0.5);
+        const by = grade + 9.2 + bareRng() * 1.5;
+        const bz = btz + Math.sin(ang) * (1.25 + bareRng() * 0.5);
+        addRod(g, bareBarkMat, btx, grade + 6.3, btz, bx, by, bz, 0.052, 6);
+        for (const s of [-0.42, 0.42]) {
+          const sa = ang + s;
+          addRod(
+            g,
+            bareBarkMat,
+            bx * 0.65 + btx * 0.35,
+            grade + 7.9,
+            bz * 0.65 + btz * 0.35,
+            bx + Math.cos(sa) * 0.92,
+            by + 1.25 + bareRng() * 0.75,
+            bz + Math.sin(sa) * 0.92,
+            0.024,
+            5,
+          );
+        }
+      }
+      addObstacle(btx, btz, 0.35, 0.35, 'pond-bare-tree');
+    }
+
+    // Slender galvanized bank utility pole behind bridge handrail (#041 right foreground)
+    {
+      const [px, pz] = locate([273.0, 359.5]);
+      addRod(g, pal.mullion, px, grade + 0.1, pz, px - 0.55, grade + 4.4, pz + 0.35, 0.026, 6);
+    }
+
     // Organic leaf-textured trimmed shrub mounds (NO boxy rectangles!)
     const addHedgeRun = (pts: readonly SitePoint[], h: number, w: number, mat: T.Material, seedBase = 5200) => {
       let idx = 0;
@@ -1622,7 +1683,7 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     // Bridge-side lush tall hedges (#020 left maroon/green, right green)
     addHedgeRun([locate([263.5, 359.5]), locate([270.0, 358.2]), locate([272.0, 357.5])], 1.48, 1.75, hedgeGreenMat, 5210);
     addHedgeRun([locate([255.0, 362.5]), locate([264.0, 360.8])], 1.25, 1.6, hedgeMaroonMat, 5240);
-    addHedgeRun([locate([284.2, 357.2]), locate([289.8, 359.5]), locate([294.2, 365.5])], 1.12, 1.45, hedgeGreenMat, 5270);
+    addHedgeRun([locate([284.2, 357.2]), locate([289.8, 359.5]), locate([294.2, 365.5])], 1.12, 1.45, hedgeBrightMat, 5270);
 
     // Curved south-pond peninsula maroon photinia hedge (#074 right bank)
     addHedgeRun(
