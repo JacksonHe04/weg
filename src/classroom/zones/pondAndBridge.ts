@@ -11,9 +11,9 @@ import {
 } from '../campusPlan';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
 import type { CampusZoneContext } from '../campusLandmarks3d';
-import { addBall, addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
+import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { plan } from '../plan';
-import { bank, creek, edges, grade, jetty, locate, type SitePoint } from '../site';
+import { bank, creek, edges, grade, jetty, locate, POND_WATER_Y, type SitePoint } from '../site';
 
 // --- Procedural Canvas Textures (zero external binary assets, 100% audit-safe) ---
 
@@ -1167,6 +1167,37 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         addBox(g, dirtyConcreteMat, cx, grade + 0.38, cz, 0.22, 0.68, 0.22, 0, yaw, 0);
         addBox(g, sootCopingMat, cx, grade + 0.74, cz, 0.26, 0.08, 0.26, 0, yaw, 0);
       }
+
+      // Low 3D balustrade rail collider along sides only (corner turns & walkway ends stay 100% passable!)
+      const segDistToAdj = (pt: SitePoint, seg: readonly [SitePoint, SitePoint]) => {
+        const vx = seg[1][0] - seg[0][0];
+        const vz = seg[1][1] - seg[0][1];
+        const l2 = vx * vx + vz * vz || 1;
+        const t = Math.max(0, Math.min(1, ((pt[0] - seg[0][0]) * vx + (pt[1] - seg[0][1]) * vz) / l2));
+        return Math.hypot(pt[0] - (seg[0][0] + vx * t), pt[1] - (seg[0][1] + vz * t));
+      };
+      const trimA = segIdx > 0 ? (segDistToAdj(sa, jetty[segIdx - 1]) < 0.55 ? 1.14 : -1.04) : 0.16;
+      const trimB = segIdx < jetty.length - 1 ? (segDistToAdj(sb, jetty[segIdx + 1]) < 0.55 ? 1.14 : -1.04) : 0.16;
+      const ux = dx / len;
+      const uz = dz / len;
+      const rAx = sa[0] + ux * trimA;
+      const rAz = sa[1] + uz * trimA;
+      const rBx = sb[0] - ux * trimB;
+      const rBz = sb[1] - uz * trimB;
+      const railLen = Math.hypot(rBx - rAx, rBz - rAz);
+      if (railLen > 0.2) {
+        addCollider3D({
+          x: (rAx + rBx) * 0.5,
+          z: (rAz + rBz) * 0.5,
+          hw: 0.12,
+          hd: railLen * 0.5,
+          minY: grade + 0.02,
+          maxY: grade + 0.88,
+          rotY: yaw,
+          kind: 'railing',
+          tag: 'pond-jetty-rail',
+        });
+      }
     }
 
     // Rusted square utility drain hatches on concrete deck (#017 top-right corner turn)
@@ -1524,6 +1555,29 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         const ez = end * (halfL + 0.52);
         addBox(bg, coping, sx, 0.34, ez, 0.36, 0.68, 1.04);
         addCylinder(bg, cloudPostMat, sx, 0.56, ez + end * 0.1, 0.44, 0.44, 0.3, 20, 0, 0, Math.PI * 0.5);
+      }
+
+      // Side balustrade 3D colliders along Zhuangyuan Bridge (bridge ends & under-arch water stay open!)
+      const brRot = bg.rotation.y;
+      const brCos = Math.cos(brRot);
+      const brSin = Math.sin(brRot);
+      for (let pi = 0; pi < postUs.length - 1; pi++) {
+        const uMid = (postUs[pi] + postUs[pi + 1]) * 0.5;
+        const mz = (uMid - 0.5) * br.length;
+        const spanLen = (postUs[pi + 1] - postUs[pi]) * br.length;
+        const archMinY = grade + Math.min(archHeightAt(postUs[pi]), archHeightAt(postUs[pi + 1]));
+        const archMaxY = grade + archHeightAt(uMid) + 1.25;
+        addCollider3D({
+          x: bg.position.x + sx * brCos + mz * brSin,
+          z: bg.position.z - sx * brSin + mz * brCos,
+          hw: 0.2,
+          hd: spanLen * 0.5 + 0.14,
+          minY: archMinY,
+          maxY: archMaxY,
+          rotY: brRot,
+          kind: 'railing',
+          tag: 'pond-bridge-rail',
+        });
       }
     }
 
@@ -2195,4 +2249,250 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   patch(officeFloorTile, BINGGONG_BLDG.poly.map(locate), grade + 0.04, 4.0);
   mountBuildingInteriorVisuals(ADMIN_OFFICE.id, g, tex, pal);
   mountBuildingInteriorVisuals(BINGGONG_BLDG.id, g, tex, pal);
+}
+
+// ============================================================================
+// Live Pond Swim Ripples & Splash Particle System
+// ============================================================================
+
+interface SwimRippleSlot {
+  active: boolean;
+  age: number;
+  maxAge: number;
+  x: number;
+  z: number;
+  startR: number;
+  endR: number;
+}
+
+interface SwimSplashSlot {
+  active: boolean;
+  age: number;
+  maxAge: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  scale: number;
+}
+
+const RIPPLE_COUNT = 22;
+const SPLASH_COUNT = 48;
+
+interface SwimFxSystem {
+  host: T.Object3D;
+  rippleInst: T.InstancedMesh;
+  splashInst: T.InstancedMesh;
+  ripples: SwimRippleSlot[];
+  splashes: SwimSplashSlot[];
+  rippleCursor: number;
+  splashCursor: number;
+  rippleCooldown: number;
+  splashCooldown: number;
+  dummy: T.Object3D;
+}
+
+let swimFx: SwimFxSystem | null = null;
+
+function ensureSwimFx(host: T.Object3D): SwimFxSystem {
+  if (swimFx && swimFx.host === host) return swimFx;
+
+  const rippleGeo = new T.RingGeometry(0.72, 1.0, 28);
+  rippleGeo.rotateX(-Math.PI * 0.5);
+  const rippleMat = new T.MeshBasicMaterial({
+    color: 0xdff6ff,
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const rippleInst = new T.InstancedMesh(rippleGeo, rippleMat, RIPPLE_COUNT);
+  rippleInst.frustumCulled = false;
+  rippleInst.renderOrder = 3;
+
+  const splashGeo = new T.SphereGeometry(0.055, 7, 6);
+  const splashMat = new T.MeshStandardMaterial({
+    color: 0xe6f9ff,
+    emissive: 0x3b8fa8,
+    emissiveIntensity: 0.25,
+    roughness: 0.16,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+  });
+  const splashInst = new T.InstancedMesh(splashGeo, splashMat, SPLASH_COUNT);
+  splashInst.frustumCulled = false;
+  splashInst.renderOrder = 4;
+
+  const dummy = new T.Object3D();
+  dummy.position.set(0, -100, 0);
+  dummy.scale.set(0.0001, 0.0001, 0.0001);
+  dummy.updateMatrix();
+  for (let i = 0; i < RIPPLE_COUNT; i++) rippleInst.setMatrixAt(i, dummy.matrix);
+  for (let i = 0; i < SPLASH_COUNT; i++) splashInst.setMatrixAt(i, dummy.matrix);
+  rippleInst.instanceMatrix.needsUpdate = true;
+  splashInst.instanceMatrix.needsUpdate = true;
+  host.add(rippleInst, splashInst);
+
+  swimFx = {
+    host,
+    rippleInst,
+    splashInst,
+    ripples: Array.from({ length: RIPPLE_COUNT }, () => ({
+      active: false,
+      age: 0,
+      maxAge: 1.35,
+      x: 0,
+      z: 0,
+      startR: 0.3,
+      endR: 1.8,
+    })),
+    splashes: Array.from({ length: SPLASH_COUNT }, () => ({
+      active: false,
+      age: 0,
+      maxAge: 0.65,
+      x: 0,
+      y: -100,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      scale: 1,
+    })),
+    rippleCursor: 0,
+    splashCursor: 0,
+    rippleCooldown: 0,
+    splashCooldown: 0,
+    dummy,
+  };
+  return swimFx;
+}
+
+function spawnSwimRipple(fx: SwimFxSystem, x: number, z: number, startR: number, endR: number, maxAge: number): void {
+  const slot = fx.ripples[fx.rippleCursor];
+  fx.rippleCursor = (fx.rippleCursor + 1) % RIPPLE_COUNT;
+  slot.active = true;
+  slot.age = 0;
+  slot.maxAge = maxAge;
+  slot.x = x;
+  slot.z = z;
+  slot.startR = startR;
+  slot.endR = endR;
+}
+
+function spawnSwimSplashBurst(fx: SwimFxSystem, x: number, z: number, count: number, impulse: number): void {
+  for (let i = 0; i < count; i++) {
+    const slot = fx.splashes[fx.splashCursor];
+    fx.splashCursor = (fx.splashCursor + 1) % SPLASH_COUNT;
+    const ang = Math.random() * Math.PI * 2;
+    const hSpd = (0.45 + Math.random() * 1.45) * impulse;
+    slot.active = true;
+    slot.age = 0;
+    slot.maxAge = 0.42 + Math.random() * 0.34;
+    slot.x = x + Math.cos(ang) * (0.18 + Math.random() * 0.28);
+    slot.y = POND_WATER_Y + 0.04;
+    slot.z = z + Math.sin(ang) * (0.18 + Math.random() * 0.28);
+    slot.vx = Math.cos(ang) * hSpd;
+    slot.vy = (1.35 + Math.random() * 1.9) * impulse;
+    slot.vz = Math.sin(ang) * hSpd;
+    slot.scale = 0.65 + Math.random() * 0.95;
+  }
+}
+
+export function updatePondSwimEffects(
+  dt: number,
+  host: T.Object3D | null,
+  opts: {
+    swimming: boolean;
+    submerged: boolean;
+    x: number;
+    z: number;
+    speed: number;
+    splashImpulse?: number;
+  },
+): void {
+  if (!host) return;
+  const fx = ensureSwimFx(host);
+  const safeDt = Math.min(Math.max(dt, 0), 0.06);
+
+  if (opts.splashImpulse && opts.splashImpulse > 0) {
+    spawnSwimRipple(fx, opts.x, opts.z, 0.35, 2.35, 1.55);
+    spawnSwimSplashBurst(fx, opts.x, opts.z, 16, Math.min(1.8, opts.splashImpulse));
+  }
+
+  if (opts.swimming) {
+    fx.rippleCooldown -= safeDt;
+    if (fx.rippleCooldown <= 0) {
+      const fast = opts.speed > 1.2;
+      spawnSwimRipple(
+        fx,
+        opts.x + (Math.random() - 0.5) * 0.22,
+        opts.z + (Math.random() - 0.5) * 0.22,
+        fast ? 0.28 : 0.24,
+        fast ? 1.95 : 1.35,
+        fast ? 1.25 : 1.65,
+      );
+      fx.rippleCooldown = fast ? 0.16 : 0.42;
+    }
+
+    if (!opts.submerged && opts.speed > 0.8) {
+      fx.splashCooldown -= safeDt;
+      if (fx.splashCooldown <= 0) {
+        spawnSwimSplashBurst(fx, opts.x, opts.z, 4, 0.72 + Math.min(0.65, opts.speed * 0.12));
+        fx.splashCooldown = 0.14;
+      }
+    }
+  }
+
+  let anyRippleChanged = false;
+  for (let i = 0; i < RIPPLE_COUNT; i++) {
+    const r = fx.ripples[i];
+    if (!r.active) continue;
+    anyRippleChanged = true;
+    r.age += safeDt;
+    const t = r.age / r.maxAge;
+    if (t >= 1) {
+      r.active = false;
+      fx.dummy.position.set(0, -100, 0);
+      fx.dummy.scale.set(0.0001, 0.0001, 0.0001);
+    } else {
+      const ease = 1 - Math.pow(1 - t, 2.2);
+      const rad = T.MathUtils.lerp(r.startR, r.endR, ease);
+      const thick = (1 - t) * 0.9 + 0.06;
+      fx.dummy.position.set(r.x, POND_WATER_Y + 0.022, r.z);
+      fx.dummy.rotation.set(0, 0, 0);
+      fx.dummy.scale.set(rad, 1, rad * (0.85 + 0.15 * thick));
+    }
+    fx.dummy.updateMatrix();
+    fx.rippleInst.setMatrixAt(i, fx.dummy.matrix);
+  }
+  if (anyRippleChanged) fx.rippleInst.instanceMatrix.needsUpdate = true;
+
+  let anySplashChanged = false;
+  for (let i = 0; i < SPLASH_COUNT; i++) {
+    const s = fx.splashes[i];
+    if (!s.active) continue;
+    anySplashChanged = true;
+    s.age += safeDt;
+    if (s.age >= s.maxAge || s.y < POND_WATER_Y - 0.12) {
+      s.active = false;
+      fx.dummy.position.set(0, -100, 0);
+      fx.dummy.scale.set(0.0001, 0.0001, 0.0001);
+    } else {
+      s.vy -= 9.8 * safeDt;
+      s.x += s.vx * safeDt;
+      s.y += s.vy * safeDt;
+      s.z += s.vz * safeDt;
+      const shrink = 1 - s.age / s.maxAge;
+      fx.dummy.position.set(s.x, s.y, s.z);
+      fx.dummy.rotation.set(0, 0, 0);
+      fx.dummy.scale.setScalar(Math.max(0.05, s.scale * shrink));
+    }
+    fx.dummy.updateMatrix();
+    fx.splashInst.setMatrixAt(i, fx.dummy.matrix);
+  }
+  if (anySplashChanged) fx.splashInst.instanceMatrix.needsUpdate = true;
 }

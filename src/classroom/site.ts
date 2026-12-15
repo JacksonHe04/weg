@@ -359,7 +359,6 @@ export const annex = plan.annex.map(locate),
 export const jetty = edges(plan.jetty.map(locate), false);
 const bankEdges = edges(bank);
 const walls = edges(plan.stone.map(locate));
-const allEdges = [...walls, ...bankEdges];
 
 export type WallSegment = readonly [SitePoint, SitePoint];
 export interface CampusInteriorProvider {
@@ -475,19 +474,110 @@ export function sampleGarageFloorY(x: number, z: number, refFootY: number): numb
   return null;
 }
 
-function onArchBridge(x: number, z: number): boolean {
-  const dx = x - bridgeCenter[0];
-  const dz = z - bridgeCenter[1];
-  if (dx * dx + dz * dz > 64) return false;
-  // Convert to bridge local frame (length along local Z/E, width along local X/S)
-  const localAcross = dx * bridgeCos + dz * bridgeSin;
-  const localAlong = -dx * bridgeSin + dz * bridgeCos;
-  return Math.abs(localAlong) <= WATER_FEATURES.archBridgeSpec.length * 0.54 &&
-    Math.abs(localAcross) <= WATER_FEATURES.archBridgeSpec.width * 0.52;
+export const POND_WATER_Y = grade - 0.21;
+
+export interface PondWaterSample {
+  inWater: boolean;
+  surfaceY: number;
+  bedY: number;
+  shoreDist: number;
 }
 
-// A narrow deck crosses the bank. Treat its entire width as walkable, but
-// keep a walker who steps sideways off the deck from entering the pond.
+const jettyApronPoints: readonly SitePoint[] = [
+  locate([282.98, 382.45]),
+  locate([263.83, 400.53]),
+];
+
+function pointInPoly(x: number, z: number, poly: Outline): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const zi = poly[i][1];
+    const xj = poly[j][0];
+    const zj = poly[j][1];
+    const intersect = zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function minDistToSegments(x: number, z: number, segs: readonly WallSegment[]): number {
+  let minSq = Infinity;
+  for (const [[ax, az], [bx, bz]] of segs) {
+    const vx = bx - ax;
+    const vz = bz - az;
+    const lenSq = vx * vx + vz * vz;
+    const t = lenSq > 1e-8 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / lenSq)) : 0;
+    const dx = x - (ax + vx * t);
+    const dz = z - (az + vz * t);
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
+
+export function onJettyDeck(x: number, z: number): boolean {
+  if (x >= -21.6 && x <= -0.4 && z >= -133.0 && z <= -109.5) {
+    if (minDistToSegments(x, z, jetty) <= 1.24) return true;
+  }
+  for (const [ax, az] of jettyApronPoints) {
+    if (Math.abs(x - ax) <= 1.36 && Math.abs(z - az) <= 1.36) return true;
+  }
+  return false;
+}
+
+function getArchBridgeDeckY(x: number, z: number): number | null {
+  const dx = x - bridgeCenter[0];
+  const dz = z - bridgeCenter[1];
+  if (dx * dx + dz * dz > 64) return null;
+  const localAcross = dx * bridgeCos + dz * bridgeSin;
+  const localAlong = Math.abs(-dx * bridgeSin + dz * bridgeCos);
+  const halfLen = WATER_FEATURES.archBridgeSpec.length * 0.5;
+  if (localAlong <= halfLen * 1.12 && Math.abs(localAcross) <= WATER_FEATURES.archBridgeSpec.width * 0.52) {
+    const t = Math.max(0, 1 - localAlong / halfLen);
+    return grade + 0.14 + 2.52 * Math.sin(t * Math.PI * 0.5);
+  }
+  return null;
+}
+
+export function onArchBridge(x: number, z: number): boolean {
+  return getArchBridgeDeckY(x, z) !== null;
+}
+
+/**
+ * Samples whether (x, z, footY) is inside the central pond or creek water body.
+ * Excludes dry Z-walkway concrete deck and upper arch bridge deck (while allowing
+ * swimming underneath the high bridge arch).
+ */
+export function getPondWaterSample(x: number, z: number, footY = grade - 0.5): PondWaterSample | null {
+  if (onJettyDeck(x, z)) return null;
+  const bridgeY = getArchBridgeDeckY(x, z);
+  if (bridgeY !== null && footY >= POND_WATER_Y + 0.25) return null;
+
+  const inBank =
+    x >= -43.5 && x <= 2.2 && z >= -144.0 && z <= -57.5 && pointInPoly(x, z, bank);
+  const inCreek =
+    !inBank &&
+    x >= creekCollider.minX &&
+    x <= creekCollider.maxX &&
+    z >= creekCollider.minZ &&
+    z <= creekCollider.maxZ &&
+    pointInPoly(x, z, creek);
+  if (!inBank && !inCreek) return null;
+
+  const shoreDist = inBank
+    ? minDistToSegments(x, z, bankEdges)
+    : minDistToSegments(x, z, creekCollider.segments);
+  const depth = 0.34 + Math.min(1, shoreDist / 1.75) * 1.85;
+  return {
+    inWater: true,
+    surfaceY: POND_WATER_Y,
+    bedY: POND_WATER_Y - depth,
+    shoreDist,
+  };
+}
+
+// Exposes active campus walls & interior boundaries without blocking entry into pond water or Z-walkway.
 export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[] {
   const x = pos.x,
     z = pos.y;
@@ -504,10 +594,6 @@ export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[
     const interiorSegs = interiorProvider.getWallSegments(x, z, activeFootY);
     if (interiorSegs.length > 0) extra.push(...interiorSegs);
   }
-  const bridge = onArchBridge(x, z);
-  if (activeFootY < 2.2 && !bridge && x >= creekCollider.minX && x <= creekCollider.maxX && z >= creekCollider.minZ && z <= creekCollider.maxZ) {
-    extra.push(...creekCollider.segments);
-  }
   const activeStone = activeFootY < 3.6 ? walls : [];
   if (activeFootY >= 2.2) {
     return extra;
@@ -516,39 +602,7 @@ export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[
     const base = x > 18 ? activeStone : [];
     return extra.length ? [...base, ...extra] : base;
   }
-  if (bridge) return extra.length ? [...activeStone, ...extra] : activeStone;
-  if (x > 1 || z < -134 || z > -108) {
-    return extra.length ? [...activeStone, ...bankEdges, ...extra] : [...activeStone, ...bankEdges];
-  }
-  let closest = Infinity,
-    cx = x,
-    cz = z;
-  for (const [[ax, az], [bx, bz]] of jetty) {
-    const u = bx - ax,
-      v = bz - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v)));
-    const dx = ax + u * t - x,
-      dz = az + v * t - z;
-    const d = Math.hypot(dx, dz);
-    if (d < closest) {
-      closest = d;
-      cx = x + dx;
-      cz = z + dz;
-    }
-  }
-  if (closest <= 0.96) return extra.length ? [...activeStone, ...extra] : activeStone;
-  if (closest < 1.29) {
-    let wet = false;
-    for (const [[ax, az], [bx, bz]] of bankEdges) {
-      if (az > z !== bz > z && x < ax + ((z - az) * (bx - ax)) / (bz - az)) wet = !wet;
-    }
-    if (wet) {
-      pos.x = cx + ((x - cx) * 0.952) / closest;
-      pos.y = cz + ((z - cz) * 0.952) / closest;
-      return extra.length ? [...activeStone, ...extra] : activeStone;
-    }
-  }
-  return extra.length ? [...allEdges, ...extra] : allEdges;
+  return extra.length ? [...activeStone, ...extra] : activeStone;
 }
 export const tread = 0.4,
   rise = 0.145,
@@ -556,12 +610,17 @@ export const tread = 0.4,
 export const stepLevel = (distance: number) => galleryY - rise * Math.min(3, Math.max(0, Math.ceil(distance / tread)));
 
 function baseTerrainLevel(x: number, z: number): number {
-  if (onArchBridge(x, z)) {
-    const dx = x - bridgeCenter[0];
-    const dz = z - bridgeCenter[1];
-    const localAlong = Math.abs(-dx * bridgeSin + dz * bridgeCos);
-    const t = Math.max(0, 1 - localAlong / (WATER_FEATURES.archBridgeSpec.length * 0.5));
-    return grade + 0.1 + 0.85 * Math.sin(t * Math.PI * 0.5);
+  const activeFootY = getActiveFootY(x, z);
+  const bridgeY = getArchBridgeDeckY(x, z);
+  if (bridgeY !== null && activeFootY >= POND_WATER_Y + 0.25) {
+    return bridgeY;
+  }
+  if (onJettyDeck(x, z)) {
+    return grade + 0.062;
+  }
+  const water = getPondWaterSample(x, z, activeFootY);
+  if (water) {
+    return water.bedY;
   }
   const garageEntryY = sampleGarageEntryY(x, z);
   if (garageEntryY !== null) return garageEntryY;
