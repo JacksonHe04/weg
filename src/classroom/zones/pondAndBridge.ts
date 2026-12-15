@@ -101,9 +101,9 @@ function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
         ctx.fill();
       }
       for (let i = 0; i < 6500; i++) {
-        const v = rng() > 0.45 ? 32 + Math.floor(rng() * 54) : 196 + Math.floor(rng() * 48);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.3)`;
-        ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.2, 1 + rng() * 2.2);
+        const v = rng() > 0.45 ? 58 + Math.floor(rng() * 54) : 186 + Math.floor(rng() * 44);
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.22)`;
+        ctx.fillRect(rng() * w, rng() * h, 1.2, 1.2);
       }
       ctx.strokeStyle = 'rgba(34,32,28,0.34)';
       ctx.lineWidth = 2;
@@ -127,25 +127,25 @@ function makeSootCopingTexture(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(17999);
-      ctx.fillStyle = '#4e504a';
+      ctx.fillStyle = '#92938e';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 1100; i++) {
         const x = rng() * w;
         const y = rng() * h;
         const r = 8 + rng() * 38;
         const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-        const dark = rng() < 0.56;
-        g.addColorStop(0, dark ? `rgba(18,20,17,${0.2 + rng() * 0.26})` : `rgba(212,210,202,${0.14 + rng() * 0.22})`);
+        const dark = rng() < 0.48;
+        g.addColorStop(0, dark ? `rgba(52,54,49,${0.16 + rng() * 0.22})` : `rgba(226,225,218,${0.18 + rng() * 0.24})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      for (let i = 0; i < 6000; i++) {
-        const v = rng() < 0.6 ? 24 + Math.floor(rng() * 44) : 148 + Math.floor(rng() * 58);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.32)`;
-        ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.5, 1 + rng() * 2.5);
+      for (let i = 0; i < 7500; i++) {
+        const v = rng() < 0.5 ? 58 + Math.floor(rng() * 44) : 184 + Math.floor(rng() * 48);
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.28)`;
+        ctx.fillRect(rng() * w, rng() * h, 1.3, 1.3);
       }
     },
     { repeat: [1, 1] },
@@ -185,42 +185,64 @@ function makePondAlgaeGlazeTexture(): T.CanvasTexture {
  * Dense chiselled speckled granite auspicious-cloud carving texture for Zhuangyuan Bridge post capitals (#040/#041).
  */
 function makeCloudPostTexture(): T.CanvasTexture {
-  return makeCanvasTex(512, 256, (ctx, w, h) => {
-    const rng = seededRandom(4041);
-    ctx.fillStyle = '#9fa09b';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 16000; i++) {
-      const v = rng() < 0.45 ? 52 + Math.floor(rng() * 44) : rng() < 0.8 ? 132 + Math.floor(rng() * 38) : 196 + Math.floor(rng() * 40);
-      ctx.fillStyle = `rgba(${v},${v},${v - 2},0.36)`;
-      ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2, 1 + rng() * 2);
-    }
-    const cols = 13;
-    const rows = 6;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cx = ((c + (r % 2) * 0.5) * w) / cols + (rng() - 0.5) * 6;
-        const cy = ((r + 0.5) * h) / rows + (rng() - 0.5) * 4;
-        ctx.strokeStyle = 'rgba(62,63,58,0.52)';
-        ctx.lineWidth = 3.0;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 13 + rng() * 4, Math.PI * 0.15, Math.PI * 1.35);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(cx + 8, cy + 4, 9 + rng() * 3, Math.PI * 0.85, Math.PI * 2.1);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(218,217,211,0.42)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(cx - 1.5, cy - 1.5, 12 + rng() * 3, Math.PI * 0.25, Math.PI * 1.25);
-        ctx.stroke();
+  return makeCanvasTex(
+    512,
+    256,
+    (ctx, w, h) => {
+      const rng = seededRandom(4041);
+      ctx.fillStyle = '#b4b5b0';
+      ctx.fillRect(0, 0, w, h);
+      // Fine salt-and-pepper granite mineral speckle
+      for (let i = 0; i < 24000; i++) {
+        const pick = rng();
+        const v =
+          pick < 0.34
+            ? 44 + Math.floor(rng() * 42)
+            : pick < 0.72
+              ? 148 + Math.floor(rng() * 36)
+              : 212 + Math.floor(rng() * 34);
+        ctx.fillStyle = `rgba(${v},${v},${v - 1},0.42)`;
+        const sz = 1 + rng() * 1.6;
+        ctx.fillRect(rng() * w, rng() * h, sz, sz);
       }
-    }
-    const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.26);
-    topGrad.addColorStop(0, 'rgba(42,44,40,0.48)');
-    topGrad.addColorStop(1, 'rgba(42,44,40,0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, w, h * 0.26);
-  });
+      // Organic overlapping Chinese auspicious cloud reliefs (祥云朵瓣，非同心圆靶心)
+      const cols = 6;
+      const rows = 4;
+      for (let r = 0; r < rows; r++) {
+        for (let c = -1; c <= cols; c++) {
+          const cx = ((c + (r % 2) * 0.5) * w) / cols + (rng() - 0.5) * 10;
+          const cy = ((r + 0.52) * h) / rows + (rng() - 0.5) * 6;
+          const drawCloudCluster = (ox: number, oy: number, strokeCol: string, lw: number) => {
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            // Flowing undulating scalloped cloud crest + trailing hook
+            ctx.beginPath();
+            ctx.moveTo(ox - 34, oy + 12);
+            ctx.quadraticCurveTo(ox - 24, oy - 16, ox - 4, oy - 10);
+            ctx.quadraticCurveTo(ox + 12, oy - 22, ox + 26, oy - 4);
+            ctx.quadraticCurveTo(ox + 42, oy - 8, ox + 38, oy + 12);
+            ctx.quadraticCurveTo(ox + 16, oy + 20, ox - 2, oy + 14);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ox - 12, oy + 4, 11, Math.PI * 0.3, Math.PI * 1.45);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ox + 14, oy + 3, 9, Math.PI * 1.2, Math.PI * 2.35);
+            ctx.stroke();
+          };
+          drawCloudCluster(cx + 1.5, cy + 1.5, 'rgba(46,48,44,0.62)', 3.6);
+          drawCloudCluster(cx - 1.5, cy - 1.5, 'rgba(232,231,226,0.52)', 2.0);
+        }
+      }
+      const topGrad = ctx.createLinearGradient(0, 0, 0, h * 0.18);
+      topGrad.addColorStop(0, 'rgba(42,44,40,0.44)');
+      topGrad.addColorStop(1, 'rgba(42,44,40,0)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, w, h * 0.18);
+    },
+    { repeat: [2, 1] },
+  );
 }
 
 /**
@@ -365,50 +387,69 @@ function makeBridgeNameTexture(): T.CanvasTexture {
 }
 
 /**
- * Natural weathered dark boulder with carved crimson-red 「涌泉池」 calligraphy (#042).
+ * Natural mossy olive-grey weathered boulder with carved crimson-red 「涌泉池」 calligraphy (#042).
+ * Uses elliptical alpha-feathered edges so it blends seamlessly onto the curved boulder mesh.
  */
 function makeYongquanBoulderTexture(): T.CanvasTexture {
   return makeCanvasTex(768, 512, (ctx, w, h) => {
     const rng = seededRandom(4201);
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#363226');
-    grad.addColorStop(0.55, '#4c4334');
-    grad.addColorStop(1, '#3f382c');
+    grad.addColorStop(0, '#534f38');
+    grad.addColorStop(0.45, '#7c7356');
+    grad.addColorStop(1, '#6a6148');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 750; i++) {
       const x = rng() * w;
       const y = rng() * h;
-      const r = 8 + rng() * 44;
+      const r = 8 + rng() * 42;
       const rg = ctx.createRadialGradient(x, y, 1, x, y, r);
-      const moss = y < h * 0.35 && rng() < 0.55;
-      rg.addColorStop(0, moss ? 'rgba(54,68,36,0.22)' : 'rgba(30,26,20,0.18)');
+      const moss = y < h * 0.42 && rng() < 0.55;
+      const lightLichen = rng() < 0.28;
+      rg.addColorStop(
+        0,
+        moss
+          ? 'rgba(62,76,36,0.25)'
+          : lightLichen
+            ? 'rgba(162,155,130,0.22)'
+            : 'rgba(48,42,32,0.18)',
+      );
       rg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = rg;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
-    for (let i = 0; i < 4800; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(92,82,64,0.18)' : 'rgba(24,20,16,0.22)';
-      ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.5, 1 + rng() * 2.5);
+    for (let i = 0; i < 5500; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(156,148,120,0.22)' : 'rgba(38,33,26,0.20)';
+      ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.2, 1 + rng() * 2.2);
     }
-    // Engraved shadow under letters, then bold crimson red paint
-    ctx.font = 'bold 142px "Kaiti SC", "STKaiti", "Songti SC", serif';
+    // Deeply engraved shadow groove + bright crimson-vermilion 「涌 泉 池」 calligraphy
+    ctx.font = 'bold 148px "Kaiti SC", "STKaiti", "Songti SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(22,8,6,0.88)';
-    ctx.fillText('涌 泉 池', w * 0.5 + 3, h * 0.54 + 4);
-    ctx.fillStyle = '#b42b24';
+    ctx.fillStyle = 'rgba(26,10,8,0.88)';
+    ctx.fillText('涌 泉 池', w * 0.5 + 4, h * 0.54 + 5);
+    ctx.fillStyle = '#c43228';
     ctx.fillText('涌 泉 池', w * 0.5, h * 0.54);
-    ctx.strokeStyle = '#701815';
+    ctx.strokeStyle = '#751814';
     ctx.lineWidth = 3;
     ctx.strokeText('涌 泉 池', w * 0.5, h * 0.54);
+
+    // Soft elliptical edge feather so decal blends cleanly into stone belly without rectangular outline
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(w * 0.5, h * 0.52, w * 0.22, w * 0.5, h * 0.52, w * 0.48);
+    mask.addColorStop(0, 'rgba(255,255,255,1)');
+    mask.addColorStop(0.7, 'rgba(255,255,255,0.94)');
+    mask.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
   });
 }
 
 /**
- * Red-and-gray herringbone brick footpath texture (#042/#055).
+ * True 45-degree herringbone dark charcoal concrete brick footpath texture (#042/#055).
  */
 function makeHerringboneBrickTexture(): T.CanvasTexture {
   return makeCanvasTex(
@@ -416,32 +457,101 @@ function makeHerringboneBrickTexture(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(4255);
-      ctx.fillStyle = '#383430';
+      ctx.fillStyle = '#2c2b29';
       ctx.fillRect(0, 0, w, h);
-      const bw = 48;
-      const bh = 24;
-      for (let row = -2; row < h / bh + 4; row++) {
-        for (let col = -2; col < w / bw + 4; col++) {
-          const isRed = (row + col * 2) % 5 === 0 || (row * 3 + col) % 7 === 0;
-          const baseR = isRed ? 116 : 86;
-          const baseG = isRed ? 74 : 83;
-          const baseB = isRed ? 66 : 80;
-          const jit = Math.floor((rng() - 0.5) * 18);
-          ctx.fillStyle = `rgb(${baseR + jit},${baseG + jit},${baseB + jit})`;
-          const x = col * bw + (row % 2) * (bw * 0.5);
-          const y = row * bh;
-          ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.rotate(Math.PI * 0.25);
+      const cell = 32;
+      for (let gy = -14; gy < 14; gy++) {
+        for (let gx = -14; gx < 14; gx++) {
+          const horiz = (gx + gy) % 2 === 0;
+          if (!horiz) continue;
+          // Draw pair of interlocking 2:1 pavers
+          for (const [ox, oy, pw, ph] of [
+            [gx * cell, gy * cell, cell * 1.92, cell * 0.92],
+            [gx * cell, (gy + 1) * cell, cell * 0.92, cell * 1.92],
+          ] as const) {
+            const v = 72 + Math.floor((rng() - 0.5) * 20);
+            const warm = Math.floor(rng() * 8);
+            ctx.fillStyle = `rgb(${v + warm},${v + 2},${v})`;
+            ctx.fillRect(ox + 1.5, oy + 1.5, pw - 3, ph - 3);
+          }
         }
       }
-      // Footpath moss & soil weathering
-      for (let i = 0; i < 420; i++) {
-        ctx.fillStyle = rng() < 0.3 ? 'rgba(64,82,40,0.14)' : 'rgba(24,22,20,0.14)';
+      ctx.restore();
+      // Subtle moss & soil weathering in joints
+      for (let i = 0; i < 480; i++) {
+        ctx.fillStyle = rng() < 0.28 ? 'rgba(64,82,42,0.16)' : 'rgba(22,21,20,0.16)';
         ctx.beginPath();
-        ctx.arc(rng() * w, rng() * h, 4 + rng() * 18, 0, Math.PI * 2);
+        ctx.arc(rng() * w, rng() * h, 3 + rng() * 14, 0, Math.PI * 2);
         ctx.fill();
       }
     },
-    { repeat: [1, 6] },
+    { repeat: [1, 1] },
+  );
+}
+
+/**
+ * Alpha-tested natural broadleaf shrub spray texture for organic non-spherical campus bushes (#042/#040).
+ */
+function makeShrubLeafSprayTexture(): T.CanvasTexture {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    const rng = seededRandom(42991);
+    ctx.clearRect(0, 0, w, h);
+    for (let i = 0; i < 120; i++) {
+      const a = rng() * Math.PI * 2;
+      const dist = Math.sqrt(rng()) * (w * 0.43);
+      const x = w * 0.5 + Math.cos(a) * dist;
+      const y = h * 0.5 + Math.sin(a) * dist;
+      const rx = 10 + rng() * 11;
+      const ry = 5.5 + rng() * 5.5;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a + (rng() - 0.5) * 0.9);
+      const shade = 0.65 + rng() * 0.5;
+      ctx.fillStyle = `rgb(${Math.round(88 * shade)},${Math.round(126 * shade)},${Math.round(52 * shade)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(42,64,24,0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.7, 0);
+      ctx.lineTo(rx * 0.7, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  });
+}
+
+/**
+ * Porous weathered pale-grey Taihu limestone texture for Yongquan Pond rockery (#042).
+ */
+function makeTaihuRockTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rng = seededRandom(42888);
+      ctx.fillStyle = '#92918a';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 520; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const r = 4 + rng() * 20;
+        const dark = rng() < 0.52;
+        ctx.fillStyle = dark ? `rgba(54,56,50,${0.18 + rng() * 0.24})` : `rgba(182,181,174,${0.16 + rng() * 0.22})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 2200; i++) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(44,46,40,0.22)' : 'rgba(202,200,192,0.18)';
+        ctx.fillRect(rng() * w, rng() * h, 1.5, 1.5);
+      }
+    },
+    { repeat: [1, 1] },
   );
 }
 
@@ -683,13 +793,13 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       roughness: 0.91,
       metalness: 0.02,
     }),
-    0.42,
+    1.05,
     'pond-dirty-concrete',
   );
   const sootCopingTex = makeSootCopingTexture();
   const sootCopingMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
-      color: 0xa4a69e,
+      color: 0xc2c3bd,
       map: sootCopingTex,
       bumpMap: sootCopingTex,
       bumpScale: 0.032,
@@ -697,7 +807,7 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       roughness: 0.94,
       metalness: 0.02,
     }),
-    0.55,
+    1.35,
     'pond-soot-coping',
   );
   const pondAlgaeTex = makePondAlgaeGlazeTexture();
@@ -739,30 +849,71 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     map: yongquanTex,
     bumpMap: yongquanTex,
     bumpScale: 0.04,
+    transparent: true,
+    alphaTest: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
     roughness: 0.94,
     metalness: 0.01,
   });
   const brickPathTex = makeHerringboneBrickTexture();
-  const brickPathMat = new T.MeshStandardMaterial({
-    map: brickPathTex,
-    bumpMap: brickPathTex,
-    bumpScale: 0.022,
-    roughness: 0.92,
-    metalness: 0.02,
-  });
+  const brickPathMat = makeTriplanarMaterial(
+    new T.MeshStandardMaterial({
+      map: brickPathTex,
+      bumpMap: brickPathTex,
+      bumpScale: 0.022,
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+    0.72,
+    'pond-herringbone-brick',
+  );
   const boulderRockMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
-      color: 0x4b4437,
+      color: 0x696149,
       map: dirtyConcreteTex,
       bumpMap: dirtyConcreteTex,
-      bumpScale: 0.035,
-      roughness: 0.95,
+      bumpScale: 0.03,
+      roughness: 0.94,
       metalness: 0.01,
     }),
     0.55,
     'pond-boulder',
   );
-  const limestoneRockMat = makePaint(0x88867e, 0.92, 0.02, { finish: 'pond-limestone' });
+  const taihuRockTex = makeTaihuRockTexture();
+  const limestoneRockMat = makeTriplanarMaterial(
+    new T.MeshStandardMaterial({
+      color: 0x9b9a92,
+      map: taihuRockTex,
+      bumpMap: taihuRockTex,
+      bumpScale: 0.045,
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+    0.65,
+    'pond-limestone',
+  );
+  const shrubSprayTex = makeShrubLeafSprayTexture();
+  const shrubSprayMat = new T.MeshStandardMaterial({
+    map: shrubSprayTex,
+    alphaTest: 0.42,
+    roughness: 0.82,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+  shrubSprayMat.userData.organic = true;
+  shrubSprayMat.userData.finish = 'pond-hedge-g';
+  const redBrickCurbMat = makePaint(0x7c4034, 0.92, 0.02, { finish: 'ground' });
+  const canalBankGrassMat = makeTriplanarMaterial(
+    new T.MeshStandardMaterial({
+      color: 0x556a32,
+      map: makeShrubTexture('#465b26', 'rgba(86,114,44,0.65)', 'rgba(54,74,28,0.65)', 5109),
+      roughness: 0.94,
+      metalness: 0.0,
+    }),
+    0.45,
+    'ground',
+  );
   const shrubGreenTex = makeShrubTexture('#2c4720', 'rgba(68,104,42,0.75)', 'rgba(32,56,22,0.75)', 5101);
   const shrubBrightTex = makeShrubTexture('#446427', 'rgba(104,138,52,0.78)', 'rgba(54,84,32,0.75)', 5102);
   const shrubMaroonTex = makeShrubTexture('#3b2022', 'rgba(84,36,42,0.78)', 'rgba(46,20,24,0.78)', 5103);
@@ -781,7 +932,7 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     1.1,
     'pond-hedge-m',
   );
-  const willowBarkMat = makePaint(0x4b4236, 0.95, 0.0, { finish: 'pond-bark' });
+  const willowBarkMat = makePaint(0x63594a, 0.95, 0.0, { finish: 'pond-bark' });
   const willowFrondTex = makeWillowFrondTexture();
   const willowLeafMat = new T.MeshStandardMaterial({
     map: willowFrondTex,
@@ -831,14 +982,87 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   sedge.computeVertexNormals();
   g.add(new T.Mesh(sedge, makePaint(0x94a250, 0.91, 0, { side: T.DoubleSide })));
 
-  // Yongquan Pond / Creek concrete retaining walls + weathered stone cap coping (skip open mouth under bridge!)
-  const bridgeMouthCenter = locate([278.0, 355.2]);
-  for (const [a, b] of edges(creek)) {
-    const mx = (a[0] + b[0]) * 0.5;
-    const mz = (a[1] + b[1]) * 0.5;
-    if (Math.hypot(mx - bridgeMouthCenter[0], mz - bridgeMouthCenter[1]) < 5.6) continue;
-    strip(slate, a, b, 0.34, grade - 0.24, 0.52, 0.08);
-    strip(dirtyConcreteMat, a, b, 0.42, grade - 0.015, 0.14, 0.08);
+  // Yongquan Pond / Narrowed Canal concrete retaining walls + weathered stone cap coping (#040/#042)
+  // Narrow the overly wide campusPlan pondCreek polygon with sloped grass banks + inner concrete canal curbs
+  const innerWestPlan: readonly [number, number][] = [
+    [274.8, 355.2],
+    [271.5, 349.5],
+    [268.6, 343.0],
+    [266.8, 334.0],
+    [266.0, 322.0],
+    [265.4, 308.0],
+    [264.2, 293.0],
+    [262.0, 274.5],
+  ];
+  const innerEastPlan: readonly [number, number][] = [
+    [280.4, 355.2],
+    [279.6, 349.5],
+    [280.5, 343.0],
+    [280.6, 334.0],
+    [278.4, 321.5],
+    [275.4, 308.0],
+    [272.2, 293.0],
+    [269.0, 274.5],
+  ];
+  const innerWest = innerWestPlan.map(locate);
+  const innerEast = innerEastPlan.map(locate);
+  const outerWestPlan: readonly [number, number][] = [
+    [273.5, 355.2],
+    [268.5, 346.5],
+    [264.0, 338.0],
+    [262.0, 315.0],
+    [263.5, 294.0],
+    [257.45, 273.94],
+  ];
+  const outerEastPlan: readonly [number, number][] = [
+    [282.5, 355.2],
+    [283.2, 346.5],
+    [283.5, 338.0],
+    [281.5, 318.0],
+    [275.5, 297.0],
+    [270.21, 275.0],
+  ];
+  // Fill sloped grass embankments between campusPlan creek boundary and narrowed canal curbs
+  patch(canalBankGrassMat, [...outerWestPlan.map(locate), ...[...innerWest].reverse()], grade - 0.08, 3.0);
+  patch(canalBankGrassMat, [...innerEast, ...[...outerEastPlan.map(locate)].reverse()], grade - 0.08, 3.0);
+  // Concrete canal retaining walls & weathered coping along narrowed inner canal edges
+  for (const chain of [innerWest, innerEast]) {
+    for (const [a, b] of edges(chain, false)) {
+      strip(slate, a, b, 0.3, grade - 0.22, 0.48, 0.08);
+      strip(dirtyConcreteMat, a, b, 0.36, grade - 0.03, 0.13, 0.08);
+    }
+  }
+  // Distant low concrete footbridge spanning the far north end of the canal (#040 vanishing point)
+  {
+    const fbA = locate([261.2, 274.5]);
+    const fbB = locate([269.6, 274.5]);
+    strip(dirtyConcreteMat, fbA, fbB, 1.8, grade + 0.35, 0.42, 0.1);
+    strip(sootCopingMat, fbA, fbB, 1.9, grade + 0.95, 0.18, 0.1);
+    strip(dirtyConcreteMat, fbA, fbB, 1.6, grade + 0.68, 0.48, 0.1);
+  }
+  // Floating circular ecological planter rings receding down the canal (#040 center)
+  {
+    const planterRimMat = makePaint(0x3a372f, 0.92, 0.04, { finish: 'pond-hatch' });
+    const planterLeafMat = makePaint(0x465827, 0.9, 0.0, { finish: 'pond-hedge-g' });
+    const planterPts: readonly [number, number, number][] = [
+      [275.6, 349.8, 0.44],
+      [274.2, 346.8, 0.42],
+      [275.4, 343.6, 0.4],
+      [273.8, 339.8, 0.44],
+      [274.8, 335.4, 0.4],
+      [273.5, 330.6, 0.42],
+      [272.8, 325.2, 0.4],
+    ];
+    const pRingGeo = new T.TorusGeometry(1, 0.12, 7, 18);
+    pRingGeo.rotateX(Math.PI * 0.5);
+    for (const [pe, pv, r] of planterPts) {
+      const [px, pz] = locate([pe, pv]);
+      const ring = new T.Mesh(pRingGeo, planterRimMat);
+      ring.position.set(px, grade - 0.18, pz);
+      ring.scale.set(r, 1, r);
+      g.add(ring);
+      addCylinder(g, planterLeafMat, px, grade - 0.14, pz, r * 0.72, r * 0.8, 0.14, 10);
+    }
   }
   const creekWater = makePaint(0x2d421e, 0.28, 0.16);
   strip(creekWater, locate([278.0, 354.8]), locate([278.0, 359.0]), 7.2, grade - 0.21, 0.04, 0.5);
@@ -850,16 +1074,17 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   patch(pondAlgaeMat, bank, grade - 0.206, 8.0);
   patch(pondAlgaeMat, creek, grade - 0.206, 8.0);
 
-  // Herringbone red/gray brick footpath along East bank of Yongquan Pond (#042/#055)
+  // Herringbone dark-charcoal brick footpath along East bank of Yongquan Pond (#042/#055)
   const yongquanPathPts: SitePoint[] = [
-    locate([286.6, 355.5]),
-    locate([287.4, 345.0]),
-    locate([285.8, 329.0]),
+    locate([286.8, 355.5]),
+    locate([287.6, 346.8]),
+    locate([287.8, 342.4]),
+    locate([286.0, 329.0]),
     locate([280.2, 305.0]),
     locate([271.5, 275.0]),
   ];
   for (const [a, b] of edges(yongquanPathPts, false)) {
-    patch(brickPathMat, ribbon(a, b, 2.3), grade + 0.015, 2.2);
+    patch(brickPathMat, ribbon(a, b, 2.5), grade + 0.015, 2.4);
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1;
@@ -867,13 +1092,13 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     const nz = dx / len;
     for (const s of [-1, 1]) {
       strip(
-        gateRed,
-        [a[0] + nx * s * 1.18, a[1] + nz * s * 1.18],
-        [b[0] + nx * s * 1.18, b[1] + nz * s * 1.18],
-        0.16,
+        redBrickCurbMat,
+        [a[0] + nx * s * 1.28, a[1] + nz * s * 1.28],
+        [b[0] + nx * s * 1.28, b[1] + nz * s * 1.28],
+        0.18,
         grade + 0.032,
         0.06,
-        0.14,
+        0.16,
       );
     }
   }
@@ -1017,66 +1242,137 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   // --- 4. Yongquan Pond Multi-Boulder Rockery & Carved Boulder Monument ("涌泉池", #042) ---
   {
     const [rx, rz] = locate(WATER_FEATURES.yongquanPond.rockery);
-    // Submerged footing + multi-tier jagged Taihu-style pale limestone rockery island
-    addBox(g, dampBase, rx, grade - 0.24, rz, 5.2, 0.36, 4.2, 0, 0.28, 0);
+    // Submerged dark wet footing + multi-tier porous pale-grey Taihu limestone rockery island (#042)
+    addBox(g, dampBase, rx, grade - 0.24, rz, 6.4, 0.36, 4.8, 0, 0.22, 0);
     const rockSpecs: readonly [number, number, number, number, number, number, number][] = [
-      [-1.1, 0.35, 0.5, 0.95, 0.85, 0.85, 11],
-      [0.2, 0.42, -0.3, 1.15, 0.95, 1.0, 22],
-      [1.3, 0.3, 0.4, 0.85, 0.75, 0.8, 33],
-      [-0.4, 0.85, 0.2, 0.85, 0.95, 0.75, 44],
-      [0.7, 0.78, -0.1, 0.78, 0.88, 0.72, 55],
-      [0.1, 1.38, 0.05, 0.62, 0.82, 0.56, 66],
-      [-1.6, 0.15, -0.6, 0.68, 0.52, 0.64, 77],
-      [1.8, 0.12, -0.5, 0.64, 0.48, 0.6, 88],
-      [-0.8, 0.22, -1.1, 0.72, 0.58, 0.68, 99],
-      [0.9, 0.24, 1.1, 0.74, 0.55, 0.66, 110],
+      [-1.55, 0.32, 0.55, 1.05, 0.72, 0.92, 11],
+      [0.05, 0.42, -0.35, 1.28, 0.86, 1.08, 22],
+      [1.45, 0.34, 0.35, 1.02, 0.68, 0.88, 33],
+      [-0.65, 0.88, 0.18, 0.92, 0.85, 0.82, 44],
+      [0.68, 0.82, -0.12, 0.86, 0.78, 0.76, 55],
+      [0.02, 1.38, 0.05, 0.76, 0.74, 0.64, 66],
+      [-0.35, 1.72, 0.02, 0.52, 0.48, 0.46, 68],
+      [-2.15, 0.14, -0.45, 0.82, 0.48, 0.72, 77],
+      [2.15, 0.14, -0.35, 0.86, 0.44, 0.72, 88],
+      [-0.95, 0.2, -1.15, 0.84, 0.54, 0.74, 99],
+      [1.05, 0.22, 1.05, 0.82, 0.5, 0.74, 110],
+      // Low satellite water-edge boulders extending toward right bank (#042)
+      [2.85, 0.08, 0.6, 0.78, 0.42, 0.68, 121],
+      [3.45, 0.06, 1.2, 0.65, 0.34, 0.58, 132],
     ];
     for (const [ox, oy, oz, sx, sy, sz, seed] of rockSpecs) {
-      const m = new T.Mesh(createBoulderGeometry(sx, sy, sz, 4200 + seed, 1), limestoneRockMat);
+      const m = new T.Mesh(createBoulderGeometry(sx, sy, sz, 4200 + seed, 2), limestoneRockMat);
       m.position.set(rx + ox, grade + oy - 0.12, rz + oz);
-      m.rotation.set(seed * 0.13, seed * 0.47, seed * 0.09);
+      m.rotation.set(seed * 0.11, seed * 0.47, seed * 0.07);
       m.castShadow = true;
       m.receiveShadow = true;
       g.add(m);
     }
 
-    // Natural dark weathered carved boulder monument ("涌泉池", #042)
+    // Natural weathered mossy olive-grey river boulder monument ("涌泉池", #042)
     const st = WATER_FEATURES.yongquanPond.stoneTablet;
-    const sg = placeAtPlan(st[0], st[1], -8, grade);
-    const boulderMain = new T.Mesh(createBoulderGeometry(0.72, 0.88, 1.36, 4299, 3), boulderRockMat);
-    boulderMain.position.set(-0.18, 0.56, 0);
+    const sg = placeAtPlan(st[0], st[1], -10, grade);
+    const boulderGeo = createBoulderGeometry(0.72, 0.84, 1.46, 4299, 3);
+    // Smoothly flatten +X belly where carved inscription sits so faceMesh matches curvature with zero shadow ridge
+    const bPos = boulderGeo.attributes.position;
+    for (let i = 0; i < bPos.count; i++) {
+      const bx = bPos.getX(i);
+      if (bx > 0.25) bPos.setX(i, 0.25 + (bx - 0.25) * 0.35);
+    }
+    boulderGeo.computeVertexNormals();
+    const boulderMain = new T.Mesh(boulderGeo, boulderRockMat);
+    boulderMain.position.set(-0.08, 0.52, 0);
     boulderMain.castShadow = true;
     boulderMain.receiveShadow = true;
     sg.add(boulderMain);
-    // Gently curved south-facing carved face (+X local) sitting cleanly outside boulder belly
-    const faceGeo = new T.PlaneGeometry(1.66, 0.96, 10, 4);
+    // Curved south-facing carved calligraphy skin hugging the boulder smoothly
+    const faceGeo = new T.PlaneGeometry(1.98, 0.96, 16, 6);
     const fPos = faceGeo.attributes.position;
     for (let i = 0; i < fPos.count; i++) {
       const fx = fPos.getX(i);
       const fy = fPos.getY(i);
-      const curveZ = -0.075 * (fx * fx) - 0.09 * (fy * fy);
+      const curveZ = -0.055 * (fx * fx) - 0.09 * (fy * fy);
       fPos.setZ(i, curveZ);
     }
     faceGeo.computeVertexNormals();
-    faceGeo.rotateY(Math.PI * 0.5); // +Z front -> +X (South toward viewer)
+    faceGeo.rotateY(Math.PI * 0.5);
     const faceMesh = new T.Mesh(faceGeo, yongquanMat);
-    faceMesh.position.set(0.62, 0.64, 0);
-    faceMesh.rotation.z = 0.22; // lean top back slightly (-X)
-    faceMesh.castShadow = true;
+    faceMesh.position.set(0.49, 0.54, 0);
+    faceMesh.rotation.z = 0.16;
+    faceMesh.castShadow = false;
     faceMesh.receiveShadow = true;
     sg.add(faceMesh);
-    // Flanking organic shrubs around boulder base (#042)
-    for (const [bx, bz, r, mat, sd] of [
-      [-0.25, -1.28, 0.54, hedgeBrightMat, 1],
-      [0.35, -1.35, 0.44, hedgeGreenMat, 2],
-      [-0.2, 1.32, 0.52, hedgeBrightMat, 3],
-      [0.35, 1.18, 0.42, hedgeGreenMat, 4],
+
+    // Leaf-card shrub clusters around boulder & tall rounded east-bank bush screening dorms (#042)
+    const sprayGeo = new T.PlaneGeometry(0.46, 0.46);
+    const sprayMats: T.Matrix4[] = [];
+    const sprayCols: T.Color[] = [];
+    const sprayRng = seededRandom(42992);
+    const sprayDummy = new T.Object3D();
+    const pushLeafShrub = (parentX: number, parentY: number, parentZ: number, rx: number, ry: number, rz: number, cards: number, yellowTint = 0) => {
+      const totalCards = Math.round(cards * 1.55);
+      for (let i = 0; i < totalCards; i++) {
+        const u = (i + 0.5) / totalCards;
+        const phi = i * 2.3999632;
+        const elev = (u - 0.42) * 1.85;
+        const radScale = 0.25 + Math.sqrt(Math.max(0.06, 1 - elev * elev * 0.45)) * (0.68 + sprayRng() * 0.48);
+        sprayDummy.position.set(
+          parentX + Math.cos(phi) * rx * radScale,
+          parentY + ry * 0.52 + elev * ry * 0.72,
+          parentZ + Math.sin(phi) * rz * radScale,
+        );
+        sprayDummy.rotation.set((sprayRng() - 0.5) * 1.5, sprayRng() * Math.PI, sprayRng() * Math.PI * 2);
+        const s = 0.78 + sprayRng() * 0.72;
+        sprayDummy.scale.set(s, s, s);
+        sprayDummy.updateMatrix();
+        sprayMats.push(sprayDummy.matrix.clone());
+        const br = 0.68 + u * 0.44 + sprayRng() * 0.24;
+        sprayCols.push(new T.Color(br * (0.95 + yellowTint * 0.35), br * (1.02 + yellowTint * 0.18), br * (0.76 - yellowTint * 0.25)));
+      }
+    };
+    const [stWx, stWz] = locate(st);
+    // Natural grass/soil planting bed separating boulder from brick walkway (#042)
+    addCylinder(g, canalBankGrassMat, stWx - 0.12, grade + 0.02, stWz, 1.15, 1.55, 0.06, 12);
+    for (const [pe, pv, rxS, ryS, rzS, cards, yt] of [
+      // Left-foreground yellow-green glossy shrub flanking boulder (#042 bottom-left)
+      [283.4, 346.4, 0.85, 0.62, 0.85, 42, 0.85],
+      [282.6, 345.2, 0.75, 0.56, 0.75, 36, 0.75],
+      // Right-foreground dense green leafy hedge flanking boulder (#042 right-mid)
+      [285.4, 342.4, 0.95, 0.72, 0.95, 48, 0.15],
+      [285.6, 341.0, 0.95, 0.76, 0.95, 48, 0.12],
+      [285.6, 339.4, 0.98, 0.82, 0.98, 52, 0.1],
+      // Tall rounded green shrub mound & extra east-bank screen bushes (#042 right-center screening dorm E2/E3!)
+      [285.6, 336.5, 2.25, 3.65, 2.35, 160, 0.08],
+      [287.8, 338.2, 2.15, 3.45, 2.15, 140, 0.05],
+      [289.2, 340.5, 1.95, 2.85, 1.95, 110, 0.05],
+      [286.6, 334.2, 2.05, 3.55, 2.05, 125, 0.06],
+      // Additional bank bushes along canal (#040/#042)
+      [284.6, 348.2, 0.88, 0.68, 0.88, 38, 0.25],
+      [284.4, 350.4, 0.92, 0.75, 0.92, 38, 0.15],
+      // Left-bank low trimmed hedge along M1 East Wing (#040/#042 left bank)
+      [265.2, 343.0, 0.85, 0.56, 1.15, 34, 0.05],
+      [264.6, 339.5, 0.85, 0.56, 1.2, 34, 0.05],
+      [264.2, 335.5, 0.85, 0.56, 1.2, 34, 0.05],
+      [264.0, 331.5, 0.85, 0.56, 1.2, 34, 0.05],
+      [263.8, 327.5, 0.85, 0.56, 1.2, 34, 0.05],
+      [263.6, 323.5, 0.85, 0.56, 1.2, 34, 0.05],
+      [263.5, 319.5, 0.85, 0.56, 1.2, 34, 0.05],
     ] as const) {
-      const m = new T.Mesh(createBoulderGeometry(r, r * 0.78, r, 4310 + sd, 2), mat);
-      m.position.set(bx, r * 0.48, bz);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      sg.add(m);
+      const [wx, wz] = locate([pe, pv]);
+      pushLeafShrub(wx, grade, wz, rxS, ryS, rzS, cards, yt);
+    }
+    if (sprayMats.length > 0) {
+      const shrubInst = new T.InstancedMesh(sprayGeo, shrubSprayMat, sprayMats.length);
+      for (let i = 0; i < sprayMats.length; i++) {
+        shrubInst.setMatrixAt(i, sprayMats[i]);
+        shrubInst.setColorAt(i, sprayCols[i]);
+      }
+      shrubInst.instanceMatrix.needsUpdate = true;
+      if (shrubInst.instanceColor) shrubInst.instanceColor.needsUpdate = true;
+      shrubInst.castShadow = true;
+      shrubInst.receiveShadow = true;
+      shrubInst.computeBoundingSphere();
+      g.add(shrubInst);
     }
     addObstacle(locate(st)[0], locate(st)[1], 1.7, 2.4, 'yongquan-stone');
   }
@@ -1180,12 +1476,13 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         const u = postUs[pi];
         const pz = (u - 0.5) * br.length;
         const baseY = archHeightAt(u);
-        // Tall square granite post shaft
-        addBox(bg, rock, sx, baseY + 0.62, pz, 0.3, 1.22, 0.3);
-        addBox(bg, coping, sx, baseY + 1.24, pz, 0.35, 0.09, 0.35);
+        // Tall square granite post shaft + stout auspicious-cloud carved cylindrical wangzhu (#040/#041)
+        addBox(bg, rock, sx, baseY + 0.62, pz, 0.31, 1.22, 0.31);
+        addBox(bg, coping, sx, baseY + 1.22, pz, 0.38, 0.1, 0.38);
+        addCylinder(bg, coping, sx, baseY + 1.29, pz, 0.172, 0.178, 0.045, 20);
         // Iconic cylindrical auspicious-cloud carved post capital (#040/#041 close-up)
-        addCylinder(bg, cloudPostMat, sx, baseY + 1.41, pz, 0.168, 0.168, 0.28, 20);
-        addCylinder(bg, coping, sx, baseY + 1.57, pz, 0.135, 0.168, 0.055, 20);
+        addCylinder(bg, cloudPostMat, sx, baseY + 1.49, pz, 0.202, 0.202, 0.38, 24);
+        addCylinder(bg, coping, sx, baseY + 1.70, pz, 0.165, 0.204, 0.055, 24);
 
         if (pi < postUs.length - 1) {
           const uNext = postUs[pi + 1];
@@ -1200,9 +1497,9 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
           addBox(bg, coping, sx, my + 0.18, mz, 0.24, 0.18, spanLen + 0.08, -tiltX, 0, 0);
           // Carved granite relief balustrade panel (#020)
           addBox(bg, reliefPanelMat, sx, my + 0.64, mz, 0.16, 0.74, spanLen + 0.06, -tiltX, 0, 0);
-          // Weathered granite rounded top stone handrail (#040/#041)
-          addBox(bg, dirtyConcreteMat, sx, my + 1.04, mz, 0.27, 0.09, spanLen + 0.1, -tiltX, 0, 0);
-          addBox(bg, coping, sx, my + 1.11, mz, 0.25, 0.07, spanLen + 0.1, -tiltX, 0, 0);
+          // Weathered granite broad top stone handrail (#040/#041)
+          addBox(bg, dirtyConcreteMat, sx, my + 1.04, mz, 0.30, 0.10, spanLen + 0.1, -tiltX, 0, 0);
+          addBox(bg, sootCopingMat, sx, my + 1.11, mz, 0.28, 0.075, spanLen + 0.1, -tiltX, 0, 0);
         }
       }
 
@@ -1240,7 +1537,7 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
 
   // --- 6. Pond & Creek Weeping Willows + Organic Trimmed Shrubs/Hedges (#020/#040/#041/#042/#074) ---
   {
-    const addWeepingWillow = (pe: number, pv: number, scale = 1, seed = 1) => {
+    const addWeepingWillow = (pe: number, pv: number, scale = 1, seed = 1, winterSparse = false) => {
       const [wx, wz] = locate([pe, pv]);
       const r = seededRandom(seed);
       const wg = new T.Group();
@@ -1259,20 +1556,23 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         const bx = leanX + Math.cos(ang) * 1.18 * scale;
         const by = trunkH + (0.7 + r() * 0.55) * scale;
         const bz = leanZ + Math.sin(ang) * 1.18 * scale;
-        addRod(wg, willowBarkMat, leanX, trunkH * 0.85, leanZ, bx, by, bz, 0.065 * scale, 6);
+        addRod(wg, willowBarkMat, leanX, trunkH * 0.85, leanZ, bx, by, bz, 0.055 * scale, 6);
 
-        // Rounded upper willow crown dome + staggered cascading willow frond curtains
-        const crown = new T.Mesh(createBoulderGeometry(0.95 * scale, 0.68 * scale, 0.95 * scale, seed + b * 17, 1), hedgeBrightMat);
-        crown.position.set(bx * 0.82, by + 0.35 * scale, bz * 0.82);
-        crown.castShadow = true;
-        wg.add(crown);
+        if (!winterSparse) {
+          // Softer willow foliage crown
+          const crown = new T.Mesh(createBoulderGeometry(0.62 * scale, 0.48 * scale, 0.62 * scale, seed + b * 17, 2), hedgeBrightMat);
+          crown.position.set(bx * 0.82, by + 0.24 * scale, bz * 0.82);
+          crown.castShadow = true;
+          wg.add(crown);
+        }
 
-        for (let f = 0; f < 5; f++) {
-          const fa = ang + (f - 2) * 0.34;
-          const fr = (1.1 + (f % 3) * 0.44) * scale;
+        const frondLoops = winterSparse ? 3 : 5;
+        for (let f = 0; f < frondLoops; f++) {
+          const fa = ang + (f - (frondLoops - 1) * 0.5) * 0.4;
+          const fr = (1.1 + (f % 3) * 0.48) * scale;
           const fx = leanX + Math.cos(fa) * fr;
           const fz = leanZ + Math.sin(fa) * fr;
-          const fy = by - (0.95 + r() * 0.72) * scale;
+          const fy = by - (winterSparse ? 0.55 + r() * 0.85 : 0.95 + r() * 0.72) * scale;
           const frond = new T.Mesh(frondGeo, willowLeafMat);
           frond.position.set(fx, fy, fz);
           frond.rotation.set((r() - 0.5) * 0.16, fa + (f % 2) * Math.PI * 0.5, (r() - 0.5) * 0.14);
@@ -1285,13 +1585,13 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     };
 
     // Weeping willows around Zhuangyuan Bridge, Yongquan Creek & NW/NE pond edge
-    addWeepingWillow(273.2, 351.8, 1.22, 401);
-    addWeepingWillow(284.2, 350.5, 1.12, 402);
+    addWeepingWillow(267.5, 353.8, 0.96, 401, true);
+    addWeepingWillow(281.4, 349.0, 1.18, 402, true);
     addWeepingWillow(263.8, 354.8, 1.16, 408);
     addWeepingWillow(288.2, 385.5, 1.04, 409);
-    addWeepingWillow(265.2, 336.0, 1.1, 403);
-    addWeepingWillow(283.8, 333.5, 1.05, 404);
-    addWeepingWillow(284.0, 314.0, 1.15, 405);
+    addWeepingWillow(269.5, 338.0, 1.04, 403, true);
+    addWeepingWillow(283.8, 333.5, 1.18, 404, true);
+    addWeepingWillow(283.0, 314.0, 1.15, 405, true);
     addWeepingWillow(213.5, 371.5, 1.2, 406);
     addWeepingWillow(229.0, 360.5, 1.12, 407);
 
@@ -1341,23 +1641,16 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       5350,
     );
 
-    // Yongquan Creek flanking hedges (#040/#042 — split cleanly around the 涌泉池 boulder at [285.2, 344.5]!)
+    // Far-north Yongquan Creek hedges beyond #042/#040 foreground leaf clusters
     addHedgeRun(
-      [locate([270.0, 351.0]), locate([262.0, 336.0]), locate([260.4, 315.0]), locate([261.8, 294.0])],
+      [locate([263.8, 315.0]), locate([261.8, 294.0])],
       0.84,
       1.15,
       hedgeGreenMat,
       5410,
     );
     addHedgeRun(
-      [locate([284.8, 353.5]), locate([285.0, 347.8])],
-      0.84,
-      1.15,
-      hedgeBrightMat,
-      5460,
-    );
-    addHedgeRun(
-      [locate([285.3, 341.0]), locate([285.4, 336.0]), locate([283.2, 318.0]), locate([277.6, 298.0])],
+      [locate([282.5, 318.0]), locate([277.6, 298.0])],
       0.86,
       1.2,
       hedgeBrightMat,
