@@ -4,6 +4,7 @@ import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
 import {
+  getBuildingInteractionsSceneRoot,
   queryBuildingInteraction,
   triggerBuildingInteraction,
   updateBuildingInteractions,
@@ -17,11 +18,12 @@ import {
   type PlayerAvatarPosture,
 } from './playerAvatar';
 import {
-  bank,
   clampToOuterRoadBoundary,
-  edges,
+  getPondWaterSample,
   grade,
   isInsideOuterRoadBoundary,
+  onJettyDeck,
+  POND_WATER_Y,
   resolveCampus3DCollision,
   sampleCampusFloorY,
   shoreLimit,
@@ -30,7 +32,14 @@ import {
   updateTrackedPlayerPose,
 } from './site';
 import type { VehicleCollisionChecker, VehicleInstance, VehicleSystem } from './vehicles';
-import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
+import {
+  BUILDING_FLOORS,
+  BUILDING_STOREY_H,
+  SKYWALK_LAYOUT,
+  getBuildingObstacles,
+  sampleBuildingFloorY,
+} from './teachingBuildings';
+import { updatePondSwimEffects } from './zones/pondAndBridge';
 import {
   computeOverviewPose,
   createSweepingArcTrajectory,
@@ -68,6 +77,8 @@ export interface MovementModes {
   cameraMode?: CameraMode;
   driving?: boolean;
   vehicleLabel?: string;
+  swimming?: boolean;
+  submerged?: boolean;
 }
 
 export interface CameraStateSnapshot {
@@ -85,6 +96,8 @@ export interface CameraStateSnapshot {
   cameraMode?: CameraMode;
   noclip?: boolean;
   driving?: boolean;
+  swimming?: boolean;
+  submerged?: boolean;
 }
 
 export interface FloorNavProvider {
@@ -143,11 +156,60 @@ export interface ControlsAPI {
 
 type LayeredStaticObstacle = StaticObstacle & { minY?: number; maxY?: number };
 
-function segKey(ax: number, az: number, bx: number, bz: number): string {
-  return `${ax.toFixed(2)},${az.toFixed(2)}|${bx.toFixed(2)},${bz.toFixed(2)}`;
-}
+const skywalkEastRailPosts: readonly StaticObstacle[] = (() => {
+  const posts: StaticObstacle[] = [];
+  for (const sw of SKYWALK_LAYOUT) {
+    const wZ = sw.z1 - sw.z0;
+    const eastEdgeZ = sw.zMid - (wZ * 0.5 - 0.18);
+    const spanX = sw.xb - sw.xa;
+    for (let bj = 0; bj <= 6; bj++) {
+      posts.push({
+        x: sw.xa + (bj * spanX) / 6,
+        z: eastEdgeZ,
+        hw: 0.14,
+        hd: 0.14,
+        tag: 'tb-skywalk-post-1f',
+      });
+    }
+  }
+  return posts;
+})();
 
-const pondBankSegmentKeys = new Set(edges(bank).map(([[ax, az], [bx, bz]]) => segKey(ax, az, bx, bz)));
+const filteredBuildingObsBuf: StaticObstacle[] = [];
+
+function getFilteredBuildingObstacles(
+  x: number,
+  z: number,
+  sampleFootY: number,
+  floorNav: FloorNavProvider | null,
+): readonly StaticObstacle[] | undefined {
+  const raw = floorNav?.getObstacles?.(x, z, sampleFootY);
+  if (!raw) return undefined;
+  if (sampleFootY >= 2.2) return raw;
+  let strippedEastRail = false;
+  filteredBuildingObsBuf.length = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const obs = raw[i];
+    if (obs.tag === 'tb-skywalk-rail') {
+      const isOpenEastColonnade = SKYWALK_LAYOUT.some(
+        (sw) => Math.abs(obs.z - (sw.zMid - ((sw.z1 - sw.z0) * 0.5 - 0.18))) < 0.28,
+      );
+      if (isOpenEastColonnade) {
+        strippedEastRail = true;
+        continue;
+      }
+    }
+    filteredBuildingObsBuf.push(obs);
+  }
+  if (!strippedEastRail) return raw;
+  for (let i = 0; i < skywalkEastRailPosts.length; i++) {
+    const post = skywalkEastRailPosts[i];
+    if (Math.abs(x - post.x) <= 2.5 && Math.abs(z - post.z) <= 2.5) {
+      filteredBuildingObsBuf.push(post);
+    }
+  }
+  return filteredBuildingObsBuf;
+}
 
 function resolveStaticObstacleBounds(obs: LayeredStaticObstacle): [number, number] {
   if (typeof obs.minY === 'number' && typeof obs.maxY === 'number') {
@@ -244,15 +306,13 @@ function constrainPosition(
   clampToOuterRoadBoundary(pos, r);
   updateTrackedPlayerPose(pos.x, currentFootY, pos.y);
   const boundaries = shoreLimit(pos);
-  const floorObsLow = floorNav?.getObstacles ? floorNav.getObstacles(pos.x, pos.y, currentFootY) : undefined;
-  const floorObsHigh =
-    flying && floorNav?.getObstacles
-      ? floorNav.getObstacles(pos.x, pos.y, Math.max(currentFootY, currentEyeY - 0.12))
-      : undefined;
+  const floorObsLow = getFilteredBuildingObstacles(pos.x, pos.y, currentFootY, floorNav);
+  const floorObsHigh = flying
+    ? getFilteredBuildingObstacles(pos.x, pos.y, Math.max(currentFootY, currentEyeY - 0.12), floorNav)
+    : undefined;
   const spanMinY = currentFootY;
   const spanMaxY = currentEyeY + 0.16;
   const applyDoors = spanMaxY >= -0.4 && spanMinY <= 2.35;
-  const skipPondShore = flying && currentFootY > 0.25;
   const applyShoreWalls = currentFootY < 18.5;
 
   // Two solver iterations prevent corner tunneling when sliding along desk + wall + human figures simultaneously
@@ -280,7 +340,6 @@ function constrainPosition(
 
     if (applyShoreWalls) {
       for (const [[ax, az], [bx, bz]] of boundaries) {
-        if (skipPondShore && pondBankSegmentKeys.has(segKey(ax, az, bx, bz))) continue;
         pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.095);
       }
     }
@@ -384,12 +443,169 @@ export function createClassroomControls(
   let targetYaw: number = yaw;
   let targetPitch: number = pitch;
   let footY = 0;
+  let visualFootY = 0;
+  let stairClimbWeight = 0;
+  let stairClimbDir = 0;
   let eyeY: number = PLAYER_SEAT.seatEyeY;
   let roll = 0;
   let walkCycle = 0;
   let walkWeight = 0;
+  let isSwimming = false;
+  let swimSubmerged = false;
+  let swimCycle = 0;
+  let swimDiveWeight = 0;
+  let virtualSwimUp = false;
+  let virtualSwimDown = false;
+  let lastSwimEventSentAt = 0;
+  let lastSwimEventSwimming = false;
+  let lastSwimEventSubmerged = false;
+  let lastSwimEventSpeed = -1;
   const modeListeners = new Set<(state: MovementModes) => void>();
   const cameraModeListeners = new Set<(mode: CameraMode) => void>();
+
+  // Underwater blue-green light tint overlay (fades in smoothly when camera dips under pond surface)
+  let underwaterTintEl: HTMLDivElement | null = typeof document !== 'undefined' ? (document.getElementById('weg-underwater-tint') as HTMLDivElement | null) : null;
+  const setUnderwaterTint = (depth01: number) => {
+    if (typeof document === 'undefined') return;
+    if (depth01 <= 0.005) {
+      if (underwaterTintEl && underwaterTintEl.style.opacity !== '0') {
+        underwaterTintEl.style.opacity = '0';
+      }
+      return;
+    }
+    if (!underwaterTintEl) {
+      underwaterTintEl = document.createElement('div');
+      underwaterTintEl.id = 'weg-underwater-tint';
+      underwaterTintEl.setAttribute('aria-hidden', 'true');
+      underwaterTintEl.style.cssText =
+        'position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity 120ms ease-out;' +
+        'background:radial-gradient(circle at 50% 38%, rgba(44,172,184,0.26) 0%, rgba(16,104,124,0.54) 68%, rgba(6,52,72,0.74) 100%);' +
+        'backdrop-filter:blur(1.2px) saturate(1.16);';
+      document.body.appendChild(underwaterTintEl);
+    }
+    underwaterTintEl.style.opacity = clamp(depth01, 0, 1).toFixed(3);
+  };
+
+  // First-person webbed paddling hands shown cleanly when swimming in 1P view
+  let fpSwimArmsGroup: T.Group | null = null;
+  let fpLeftArm: T.Group | null = null;
+  let fpRightArm: T.Group | null = null;
+  const updateFirstPersonSwimArms = (active: boolean, phase: number, speedVal: number) => {
+    if (!active || cameraMode !== 'first') {
+      if (fpSwimArmsGroup) fpSwimArmsGroup.visible = false;
+      return;
+    }
+    if (!fpSwimArmsGroup) {
+      fpSwimArmsGroup = new T.Group();
+      fpSwimArmsGroup.name = 'weg-fp-swim-arms';
+      const armMat = new T.MeshStandardMaterial({ color: 0xf7f2e7, roughness: 0.72, metalness: 0.02 });
+      const flipperMat = new T.MeshStandardMaterial({ color: 0xe8983e, roughness: 0.54, metalness: 0.04 });
+      const buildArm = (side: -1 | 1) => {
+        const arm = new T.Group();
+        arm.position.set(side * 0.25, -0.31, -0.34);
+        const sleeve = new T.Mesh(new T.CapsuleGeometry(0.052, 0.16, 4, 8), armMat);
+        sleeve.rotation.x = Math.PI * 0.44;
+        sleeve.position.set(0, 0, -0.08);
+        const paw = new T.Mesh(new T.BoxGeometry(0.115, 0.032, 0.14), flipperMat);
+        paw.position.set(0, -0.015, -0.22);
+        arm.add(sleeve, paw);
+        return arm;
+      };
+      fpLeftArm = buildArm(-1);
+      fpRightArm = buildArm(1);
+      fpSwimArmsGroup.add(fpLeftArm, fpRightArm);
+      camera.add(fpSwimArmsGroup);
+    }
+    fpSwimArmsGroup.visible = true;
+    const strokeAmp = clamp(0.35 + speedVal * 0.22, 0.35, 1.0);
+    const lPhase = phase;
+    const rPhase = phase + Math.PI;
+    if (fpLeftArm) {
+      fpLeftArm.position.set(-0.26 - Math.sin(lPhase) * 0.05 * strokeAmp, -0.31 + Math.cos(lPhase) * 0.045 * strokeAmp, -0.34 - Math.cos(lPhase) * 0.09 * strokeAmp);
+      fpLeftArm.rotation.set(0.28 + Math.sin(lPhase) * 0.36 * strokeAmp, 0.22 - Math.cos(lPhase) * 0.24 * strokeAmp, 0.15);
+    }
+    if (fpRightArm) {
+      fpRightArm.position.set(0.26 + Math.sin(rPhase) * 0.05 * strokeAmp, -0.31 + Math.cos(rPhase) * 0.045 * strokeAmp, -0.34 - Math.cos(rPhase) * 0.09 * strokeAmp);
+      fpRightArm.rotation.set(0.28 + Math.sin(rPhase) * 0.36 * strokeAmp, -0.22 + Math.cos(rPhase) * 0.24 * strokeAmp, -0.15);
+    }
+  };
+
+  // Cached FatGuga skeleton bones for cute 3P breaststroke/paddle swimming animation
+  type SwimBoneSet = {
+    rootGroup: T.Group;
+    bones: Record<string, T.Object3D | undefined>;
+  };
+  let cachedSwimBones: SwimBoneSet | null = null;
+  const swimTmpQ = new T.Quaternion();
+  const swimTmpE = new T.Euler();
+  const applySwimAvatarPose = (avatar: PlayerAvatarBuild, swimmingNow: boolean, speedVal: number, phase: number, timeVal: number) => {
+    if (!swimmingNow || cameraMode !== 'third') return;
+    if (!cachedSwimBones || cachedSwimBones.rootGroup !== avatar.group) {
+      const bones: Record<string, T.Object3D | undefined> = {};
+      const want = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+      avatar.group.traverse((obj) => {
+        for (const w of want) {
+          if (obj.name === w || obj.name.endsWith(w)) {
+            if (!bones[w]) bones[w] = obj;
+          }
+        }
+      });
+      cachedSwimBones = { rootGroup: avatar.group, bones };
+    }
+    const b = cachedSwimBones.bones;
+    const strokeWeight = clamp(speedVal / 2.2, 0.22, 1.0);
+    const s = Math.sin(phase);
+    const c = Math.cos(phase);
+    const bob = Math.sin(timeVal * 2.2) * 0.03;
+
+    // Tilt FatGuga prone into water & animate breaststroke paddles + webbed kicks
+    const horizTilt = T.MathUtils.lerp(0.32, 0.92, strokeWeight);
+    avatar.group.position.y += 0.38 + bob;
+    avatar.group.rotateX(-horizTilt);
+
+    const rotBone = (name: string, rx: number, ry: number, rz: number) => {
+      const obj = b[name];
+      if (!obj) return;
+      swimTmpE.set(rx, ry, rz, 'XYZ');
+      swimTmpQ.setFromEuler(swimTmpE);
+      obj.quaternion.multiply(swimTmpQ);
+    };
+    rotBone('Head', horizTilt * 0.68, Math.sin(timeVal * 1.6) * 0.05, 0);
+    rotBone('Neck', horizTilt * 0.22, 0, 0);
+    rotBone('LeftArm', -0.45 + c * 0.65 * strokeWeight, 0.35 + s * 0.55 * strokeWeight, 0.55);
+    rotBone('RightArm', -0.45 - c * 0.65 * strokeWeight, -0.35 - s * 0.55 * strokeWeight, -0.55);
+    rotBone('LeftForeArm', -0.55 + Math.max(0, s) * 0.45 * strokeWeight, 0, 0.18);
+    rotBone('RightForeArm', -0.55 + Math.max(0, -s) * 0.45 * strokeWeight, 0, -0.18);
+    rotBone('LeftUpLeg', s * 0.52 * strokeWeight, 0, 0.14);
+    rotBone('RightUpLeg', -s * 0.52 * strokeWeight, 0, -0.14);
+    rotBone('LeftLeg', Math.max(0, -c) * 0.58 * strokeWeight, 0, 0);
+    rotBone('RightLeg', Math.max(0, c) * 0.58 * strokeWeight, 0, 0);
+  };
+
+  const emitSwimStateEvent = (swimmingNow: boolean, submergedNow: boolean, speedVal: number, force = false) => {
+    if (typeof window === 'undefined') return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const stateChanged =
+      swimmingNow !== lastSwimEventSwimming ||
+      submergedNow !== lastSwimEventSubmerged ||
+      (!swimmingNow && lastSwimEventSpeed > 0);
+    if (!force && !stateChanged && (!swimmingNow || (now - lastSwimEventSentAt < 65 && Math.abs(speedVal - lastSwimEventSpeed) < 0.08))) {
+      return;
+    }
+    lastSwimEventSentAt = now;
+    lastSwimEventSwimming = swimmingNow;
+    lastSwimEventSubmerged = submergedNow;
+    lastSwimEventSpeed = +speedVal.toFixed(2);
+    window.dispatchEvent(
+      new CustomEvent('weg:swim-state', {
+        detail: {
+          swimming: swimmingNow,
+          submerged: submergedNow,
+          speed: lastSwimEventSpeed,
+        },
+      }),
+    );
+  };
 
   const resolveGroundBelow = (x: number, z: number, refFootY: number, isGrounded: boolean): number => {
     const bldgY = floorNav?.sampleFloorY(x, z, refFootY);
@@ -409,7 +625,7 @@ export function createClassroomControls(
 
   const computeAirborne = (): boolean => {
     if (flyMode || activeArc) return true;
-    if (seated || grounded) return false;
+    if (seated || grounded || isSwimming) return false;
     const groundY = resolveGroundBelow(pos.x, pos.y, footY, false);
     return footY - groundY > 0.18;
   };
@@ -425,6 +641,8 @@ export function createClassroomControls(
       cameraMode,
       driving: Boolean(mounted),
       vehicleLabel: mounted?.spec.label,
+      swimming: isSwimming,
+      submerged: swimSubmerged,
     };
   };
 
@@ -1156,6 +1374,10 @@ export function createClassroomControls(
         standUp();
         return;
       }
+      if (isSwimming) {
+        keys.add(e.code);
+        return;
+      }
       // Single physics jump only when grounded (strictly no mid-air double jump!)
       if (grounded) {
         verticalVel = JUMP_VELOCITY;
@@ -1180,10 +1402,58 @@ export function createClassroomControls(
 
   window.addEventListener('blur', () => {
     keys.clear();
+    virtualSwimUp = false;
+    virtualSwimDown = false;
     dragging = false;
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
     audio.pause();
+  });
+
+  // Decoupled touch-action bridge for S4 mobile HUD (jump / interact / fly / vehicle / swim-up / swim-down)
+  window.addEventListener('weg:touch-action', (evt: Event) => {
+    const detail = (evt as CustomEvent<{ action?: string; pressed?: boolean }>).detail;
+    if (!detail || typeof detail.action !== 'string') return;
+    const pressed = Boolean(detail.pressed);
+    markInteracted();
+    switch (detail.action) {
+      case 'jump':
+        if (pressed) {
+          keys.add('Space');
+          if (seated) standUp();
+          else if (grounded && !flyMode && !isSwimming) {
+            verticalVel = JUMP_VELOCITY;
+            grounded = false;
+          }
+        } else {
+          keys.delete('Space');
+        }
+        break;
+      case 'swim-up':
+        virtualSwimUp = pressed;
+        if (pressed) keys.add('Space');
+        else keys.delete('Space');
+        break;
+      case 'swim-down':
+        virtualSwimDown = pressed;
+        break;
+      case 'interact':
+        if (pressed) toggleTarget();
+        break;
+      case 'fly':
+        if (pressed) setFlyMode(!flyMode);
+        break;
+      case 'vehicle':
+        if (pressed) {
+          if (vehicleSystem?.isMounted()) {
+            exitMountedVehicle();
+          } else if (vehicleSystem) {
+            const nearby = vehicleSystem.getNearbyVehicle({ x: pos.x, y: eyeY, z: pos.y });
+            if (nearby) enterMountedVehicle(nearby.vehicle);
+          }
+        }
+        break;
+    }
   });
 
   window.addEventListener('focus', () => {
@@ -1369,6 +1639,8 @@ export function createClassroomControls(
       cameraMode,
       noclip: globalAllowNoclip,
       driving: Boolean(vehicleSystem?.isMounted()),
+      swimming: isSwimming,
+      submerged: swimSubmerged,
     };
   };
 
@@ -1401,7 +1673,7 @@ export function createClassroomControls(
     return minFoot;
   };
 
-  const isCameraProbeBlocked = (sx: number, sy: number, sz: number, refFootY: number): boolean => {
+  const isCameraProbeBlocked = (sx: number, sy: number, sz: number): boolean => {
     if (!isInsideOuterRoadBoundary(sx, sz)) return true;
     const probeR = 0.22;
     for (let i = 0; i < staticObstacles.length; i++) {
@@ -1412,7 +1684,7 @@ export function createClassroomControls(
         return true;
       }
     }
-    const bldgObs = floorNav?.getObstacles ? floorNav.getObstacles(sx, sz, sy - 0.35) : undefined;
+    const bldgObs = getFilteredBuildingObstacles(sx, sz, sy - 0.35, floorNav);
     if (bldgObs) {
       for (const obs of bldgObs) {
         if (Math.abs(sx - obs.x) < obs.hw + probeR && Math.abs(sz - obs.z) < obs.hd + probeR) {
@@ -1435,9 +1707,7 @@ export function createClassroomControls(
     }
     if (sy < 18.5) {
       const boundaries = shoreLimit({ x: sx, y: sz });
-      const skipPond = sy > refFootY + 0.35;
       for (const [[ax, az], [bx, bz]] of boundaries) {
-        if (skipPond && pondBankSegmentKeys.has(segKey(ax, az, bx, bz))) continue;
         const vx = bx - ax;
         const vz = bz - az;
         const lenSq = vx * vx + vz * vz;
@@ -1467,9 +1737,10 @@ export function createClassroomControls(
     }
 
     const pivotX = pos.x;
-    const pivotY = footY + (seated ? 1.02 : 1.24);
+    const activeFootForCam = isSwimming || flyMode ? footY : visualFootY;
+    const pivotY = activeFootForCam + (seated ? 1.02 : isSwimming ? 1.32 : 1.24);
     const pivotZ = pos.y;
-    const armDist = 3.85;
+    const armDist = isSwimming ? 3.55 : 3.85;
     const camPitch = clamp(pitch - 0.35, -1.18, 0.62);
     const cosCamP = Math.cos(camPitch);
     const backX = Math.sin(yaw) * cosCamP * armDist;
@@ -1491,7 +1762,7 @@ export function createClassroomControls(
       const sx = T.MathUtils.lerp(pivotX, desiredX, t);
       const sy = T.MathUtils.lerp(pivotY, desiredY, t);
       const sz = T.MathUtils.lerp(pivotZ, desiredZ, t);
-      if (isCameraProbeBlocked(sx, sy, sz, footY)) {
+      if (isCameraProbeBlocked(sx, sy, sz)) {
         hitT = Math.max(0.18, (s - 0.9) / samples);
         break;
       }
@@ -1543,19 +1814,23 @@ export function createClassroomControls(
       posture = 'stand';
     }
 
+    const avatarFootY = isSwimming || flyMode ? footY : visualFootY;
     avatar.update(dt, time, {
       x: pos.x,
-      footY,
+      footY: avatarFootY,
       z: pos.y,
       yaw,
       pitch,
-      speed: lastMovedSpeed,
+      speed: isSwimming ? 0 : lastMovedSpeed,
       walkCycle,
-      walkWeight,
-      posture,
+      walkWeight: isSwimming ? 0 : walkWeight,
+      posture: isSwimming ? 'stand' : posture,
       cameraMode,
       hidden,
     });
+    if (isSwimming && !hidden) {
+      applySwimAvatarPose(avatar, true, lastMovedSpeed, swimCycle, time);
+    }
   };
 
   syncPostureButton();
@@ -1728,8 +2003,15 @@ export function createClassroomControls(
       const targetStand = seated && !flyMode ? 0 : 1;
       const prevTransition = seatTransition;
       seatTransition = damp(seatTransition, targetStand, 6.8, dt);
+      let pondSplashImpulse = 0;
 
       if (flyMode) {
+        if (isSwimming) {
+          isSwimming = false;
+          swimSubmerged = false;
+          emitSwimStateEvent(false, false, 0, true);
+          emitModeChange();
+        }
         // Strictly horizontal WASD along camera yaw ONLY (pitch never alters altitude!)
         const forward = isDown('KeyW') - isDown('KeyS') + (joyActive ? joyY : 0);
         const strafe = isDown('KeyD') - isDown('KeyA') + (joyActive ? joyX : 0);
@@ -1800,6 +2082,7 @@ export function createClassroomControls(
           }
         }
         footY = globalAllowNoclip ? curFootY : Math.max(grade, curFootY);
+        visualFootY = footY;
         eyeY = footY + PLAYER_SEAT.standEyeY;
 
         lastMovedSpeed = pos.distanceTo(prevPos) / Math.max(dt, 0.0001);
@@ -1811,10 +2094,16 @@ export function createClassroomControls(
 
         applySharedCameraPose(dt, pos.x, eyeY, pos.y, pitch, yaw, roll);
       } else if (seated) {
+        if (isSwimming) {
+          isSwimming = false;
+          swimSubmerged = false;
+          emitSwimStateEvent(false, false, 0, true);
+        }
         // Smoothly glide back onto the window-side seat
         pos.x = damp(pos.x, PLAYER_SEAT.seatEyeX, 6.5, dt);
         pos.y = damp(pos.y, PLAYER_SEAT.seatEyeZ, 6.5, dt);
         footY = 0;
+        visualFootY = 0;
         lastMovedSpeed = 0;
         grounded = true;
         verticalVel = 0;
@@ -1833,160 +2122,357 @@ export function createClassroomControls(
 
         const forward = isDown('KeyW') - isDown('KeyS') + (joyActive ? joyY : 0);
         const strafe = isDown('KeyD') - isDown('KeyA') + (joyActive ? joyX : 0);
-        const outdoors = footY < -0.1 || Math.abs(pos.x) > 7.5;
-        const baseWalk = outdoors ? 2.45 : 1.75;
-        const pace =
-          (boostMode && shiftHeld
-            ? outdoors
-              ? 9.2
-              : 5.4
-            : boostMode || shiftHeld
-              ? outdoors
-                ? 6.8
-                : 4.4
-              : baseWalk) * speedMultiplier;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
 
-        desiredVel.set(strafe * cosY - forward * sinY, -forward * cosY - strafe * sinY);
-        if (desiredVel.lengthSq() > 1) desiredVel.normalize();
-        desiredVel.multiplyScalar(pace * clamp(seatTransition * 1.4, 0, 1));
+        const waterSample = getPondWaterSample(pos.x, pos.y, footY);
+        const shouldSwim =
+          !globalAllowNoclip &&
+          Boolean(
+            waterSample &&
+              (isSwimming ||
+                footY <= waterSample.surfaceY - 0.34 ||
+                (!grounded && verticalVel < 0.2 && footY <= waterSample.surfaceY - 0.14)),
+          );
 
-        velocity.lerp(desiredVel, 1 - Math.exp(-dt * (desiredVel.lengthSq() > 0.01 ? 10 : 14)));
-        prevPos.copy(pos);
-        const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
-        for (let i = 0; i < steps; i++) {
-          const prevSubX = pos.x;
-          const prevSubZ = pos.y;
-          const prevSubFootY = footY;
-          pos.addScaledVector(velocity, dt / steps);
-          if (grounded) {
-            const candFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
-            if (candFloor >= footY - 0.55 && candFloor <= footY + 0.55) {
-              footY = candFloor;
-            }
+        if (shouldSwim && waterSample) {
+          if (!isSwimming) {
+            isSwimming = true;
+            grounded = false;
+            stairClimbWeight = 0;
+            pondSplashImpulse = clamp(Math.abs(verticalVel) * 0.25 + 0.9, 0.9, 1.8);
+            verticalVel *= 0.35;
+            emitModeChange();
           }
-          if (seatTransition > 0.62 && !globalAllowNoclip) {
+
+          const swimUp = spaceHeld || virtualSwimUp;
+          const swimDown = shiftHeld || virtualSwimDown;
+          swimDiveWeight = damp(swimDiveWeight, swimDown && !swimUp ? 1 : 0, 7.5, dt);
+          const swimEyeOffset = T.MathUtils.lerp(PLAYER_SEAT.standEyeY, 0.64, swimDiveWeight);
+          const swimPace = (swimDown || boostMode ? 4.8 : 3.25) * speedMultiplier;
+          desiredVel.set(strafe * cosY - forward * sinY, -forward * cosY - strafe * sinY);
+          if (desiredVel.lengthSq() > 1) desiredVel.normalize();
+          desiredVel.multiplyScalar(swimPace);
+          velocity.lerp(desiredVel, 1 - Math.exp(-dt * (desiredVel.lengthSq() > 0.01 ? 5.2 : 3.6)));
+
+          const surfaceEquilibriumFootY = Math.max(waterSample.bedY, waterSample.surfaceY - 1.12);
+          let targetVertVel = (surfaceEquilibriumFootY - footY) * 4.2;
+          if (swimDown && !swimUp) {
+            targetVertVel = -2.25;
+          } else if (swimUp) {
+            targetVertVel = 2.45;
+          } else {
+            targetVertVel = clamp(targetVertVel, -1.75, 2.35);
+          }
+          verticalVel = damp(verticalVel, targetVertVel, 8.5, dt);
+
+          prevPos.copy(pos);
+          const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
+          for (let i = 0; i < steps; i++) {
+            const prevSubX = pos.x;
+            const prevSubZ = pos.y;
+            pos.addScaledVector(velocity, dt / steps);
+            footY += (verticalVel * dt) / steps;
+            const liveWater = getPondWaterSample(pos.x, pos.y, footY);
+            const floorLimit = liveWater ? liveWater.bedY : resolveGroundBelow(pos.x, pos.y, footY, true);
+            if (footY < floorLimit) {
+              footY = floorLimit;
+              if (verticalVel < 0) verticalVel = 0;
+            }
+            const maxSwimFootY = waterSample.surfaceY - 0.65;
+            if (!swimUp && footY > maxSwimFootY) {
+              footY = maxSwimFootY;
+            }
             updateTrackedPlayerPose(pos.x, footY, pos.y);
             const res3d = resolveCampus3DCollision(
               { x: pos.x, footY, z: pos.y },
-              { x: prevSubX, footY: prevSubFootY, z: prevSubZ },
+              { x: prevSubX, footY, z: prevSubZ },
               PLAYER_SEAT.radius,
               1.66,
               { flying: false },
             );
             pos.set(res3d.x, res3d.z);
-            constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+            constrainPosition(pos, footY, footY + swimEyeOffset, doors, floorNav, false, vehicleSystem);
           }
-          if (grounded) {
-            const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
-            if (nextFloor < footY - 0.55) {
-              // Stepped off a ledge/balcony -> enter real gravitational fall
-              grounded = false;
-              verticalVel = 0;
-            } else {
-              footY = nextFloor;
+
+          // Smooth climb-out onto shore / Z-walkway / arch bridge when pressing Space or wading onto dry edge
+          const afterWater = getPondWaterSample(pos.x, pos.y, footY);
+          let exitedWater = false;
+          if (!afterWater) {
+            const dryY = resolveGroundBelow(pos.x, pos.y, Math.max(grade, footY + 0.45), true);
+            footY = dryY;
+            exitedWater = true;
+          } else if (swimUp && afterWater.shoreDist < 1.05 && footY >= afterWater.surfaceY - 1.38) {
+            // Probe short step forward (or toward closest bank/deck) to smoothly hop up onto the bank or Z-walkway
+            const dirX = desiredVel.lengthSq() > 0.04 ? desiredVel.x / desiredVel.length() : -sinY;
+            const dirZ = desiredVel.lengthSq() > 0.04 ? desiredVel.y / desiredVel.length() : -cosY;
+            for (const stepDist of [0.65, 1.05, 1.38]) {
+              const probeX = pos.x + dirX * stepDist;
+              const probeZ = pos.y + dirZ * stepDist;
+              const wCheck = getPondWaterSample(probeX, probeZ, footY + 0.85);
+              if (!wCheck) {
+                const dryFloor = resolveGroundBelow(probeX, probeZ, POND_WATER_Y + 0.6, true);
+                if (dryFloor >= POND_WATER_Y - 0.1 && dryFloor <= POND_WATER_Y + 1.05) {
+                  pos.set(probeX, probeZ);
+                  footY = dryFloor;
+                  exitedWater = true;
+                  break;
+                }
+              }
             }
           }
-        }
 
-        // Vertical jump & gravitational free-fall integration
-        if (!grounded) {
-          const prevFootY = footY;
-          verticalVel = Math.max(verticalVel - GRAVITY * dt, -40);
-          footY += verticalVel * dt;
-
-          // Prevent head-clipping into indoor ceilings when jumping
-          if (verticalVel > 0 && !globalAllowNoclip) {
-            const ceilMax = resolveCeilingFootMaxY(pos.x, pos.y, prevFootY);
-            if (ceilMax !== null && footY > ceilMax) {
-              footY = ceilMax;
-              verticalVel = 0;
-            }
-          }
-
-          if (!globalAllowNoclip) {
-            updateTrackedPlayerPose(pos.x, footY, pos.y);
-            const airRes3d = resolveCampus3DCollision(
-              { x: pos.x, footY, z: pos.y },
-              { x: pos.x, footY: prevFootY, z: pos.y },
-              PLAYER_SEAT.radius,
-              1.66,
-              { flying: false },
+          if (exitedWater) {
+            isSwimming = false;
+            swimSubmerged = false;
+            swimDiveWeight = 0;
+            grounded = true;
+            verticalVel = 0;
+            visualFootY = footY;
+            pondSplashImpulse = 1.05;
+            audio.playStep(2.2, true);
+            emitSwimStateEvent(false, false, 0, true);
+            emitModeChange();
+          } else {
+            const swimMoved = pos.distanceTo(prevPos);
+            const swimSpeed = swimMoved / Math.max(dt, 0.0001);
+            lastMovedSpeed = swimSpeed;
+            swimCycle += dt * (2.6 + swimSpeed * 1.45);
+            walkWeight = damp(walkWeight, clamp(swimSpeed / 2.2, 0.15, 1.0), 8, dt);
+            visualFootY = footY;
+            const buoyBob = Math.sin(time * 2.15) * 0.032 + Math.sin(swimCycle * 2) * 0.014 * walkWeight;
+            const targetSwimEyeY = footY + swimEyeOffset + buoyBob;
+            eyeY = damp(eyeY, targetSwimEyeY, 14, dt);
+            roll = damp(roll, clamp((yaw - targetYaw) * 0.09, -0.05, 0.05) - 0.018 * strafe, 8, dt);
+            applySharedCameraPose(
+              dt,
+              pos.x,
+              eyeY,
+              pos.y,
+              pitch + Math.sin(swimCycle * 2) * 0.006 * walkWeight,
+              yaw,
+              roll,
             );
-            pos.set(airRes3d.x, airRes3d.z);
-            if (airRes3d.hitVertical && airRes3d.groundedY === null && verticalVel > 0) {
-              footY = airRes3d.footY;
-              verticalVel = 0;
-            } else if (airRes3d.groundedY !== null && verticalVel <= 0 && footY <= airRes3d.groundedY + 0.02) {
-              footY = airRes3d.groundedY;
+          }
+        } else {
+          if (isSwimming) {
+            isSwimming = false;
+            swimSubmerged = false;
+            swimDiveWeight = 0;
+            emitSwimStateEvent(false, false, 0, true);
+            emitModeChange();
+          }
+
+          const outdoors = footY < -0.1 || Math.abs(pos.x) > 7.5;
+          const baseWalk = outdoors ? 2.45 : 1.75;
+          const stairPaceFactor =
+            stairClimbWeight > 0.1 ? (stairClimbDir > 0 ? 0.88 : stairClimbDir < 0 ? 0.94 : 1.0) : 1.0;
+          const pace =
+            (boostMode && shiftHeld
+              ? outdoors
+                ? 9.2
+                : 5.4
+              : boostMode || shiftHeld
+                ? outdoors
+                  ? 6.8
+                  : 4.4
+                : baseWalk) *
+            stairPaceFactor *
+            speedMultiplier;
+
+          desiredVel.set(strafe * cosY - forward * sinY, -forward * cosY - strafe * sinY);
+          if (desiredVel.lengthSq() > 1) desiredVel.normalize();
+          desiredVel.multiplyScalar(pace * clamp(seatTransition * 1.4, 0, 1));
+
+          velocity.lerp(desiredVel, 1 - Math.exp(-dt * (desiredVel.lengthSq() > 0.01 ? 10 : 14)));
+          prevPos.copy(pos);
+          const prevFrameFootY = footY;
+          const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
+          for (let i = 0; i < steps; i++) {
+            const prevSubX = pos.x;
+            const prevSubZ = pos.y;
+            const prevSubFootY = footY;
+            pos.addScaledVector(velocity, dt / steps);
+            if (grounded) {
+              const candFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
+              if (candFloor >= footY - 0.58 && candFloor <= footY + 0.62) {
+                footY = candFloor;
+              }
+            }
+            if (seatTransition > 0.62 && !globalAllowNoclip) {
+              updateTrackedPlayerPose(pos.x, footY, pos.y);
+              const res3d = resolveCampus3DCollision(
+                { x: pos.x, footY, z: pos.y },
+                { x: prevSubX, footY: prevSubFootY, z: prevSubZ },
+                PLAYER_SEAT.radius,
+                1.66,
+                { flying: false },
+              );
+              pos.set(res3d.x, res3d.z);
+              constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+            }
+            if (grounded) {
+              const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
+              if (nextFloor < footY - 0.62) {
+                // Stepped off a ledge/balcony -> enter real gravitational fall
+                grounded = false;
+                verticalVel = 0;
+              } else {
+                footY = nextFloor;
+              }
             }
           }
 
-          if (verticalVel <= 0) {
-            const midFootY = (prevFootY + footY) * 0.5;
-            const groundMid = resolveGroundBelow(pos.x, pos.y, midFootY, false);
-            const groundNow = resolveGroundBelow(pos.x, pos.y, footY, false);
-            const catchFloor = groundMid <= prevFootY + 0.3 && groundMid >= footY ? groundMid : groundNow;
-            if (footY <= catchFloor) {
-              const impact = Math.abs(verticalVel);
-              footY = catchFloor;
-              verticalVel = 0;
-              grounded = true;
-              if (!globalAllowNoclip) {
-                constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+          // Track stair slope & smooth visual riser steps without foot snagging or discrete step snapping
+          const frameFloorDelta = footY - prevFrameFootY;
+          const onStepSlope = grounded && Math.abs(frameFloorDelta) > 0.004 && Math.abs(frameFloorDelta) < 0.64;
+          stairClimbWeight = damp(stairClimbWeight, onStepSlope ? 1 : 0, onStepSlope ? 12 : 7, dt);
+          if (onStepSlope) {
+            stairClimbDir = frameFloorDelta > 0 ? 1 : -1;
+          } else if (stairClimbWeight < 0.08) {
+            stairClimbDir = 0;
+          }
+
+          // Vertical jump & gravitational free-fall integration
+          if (!grounded) {
+            const prevFootY = footY;
+            verticalVel = Math.max(verticalVel - GRAVITY * dt, -40);
+            footY += verticalVel * dt;
+
+            // Prevent head-clipping into indoor ceilings when jumping
+            if (verticalVel > 0 && !globalAllowNoclip) {
+              const ceilMax = resolveCeilingFootMaxY(pos.x, pos.y, prevFootY);
+              if (ceilMax !== null && footY > ceilMax) {
+                footY = ceilMax;
+                verticalVel = 0;
               }
-              if (impact > 2.2) {
-                audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
+            }
+
+            if (!globalAllowNoclip) {
+              updateTrackedPlayerPose(pos.x, footY, pos.y);
+              const airRes3d = resolveCampus3DCollision(
+                { x: pos.x, footY, z: pos.y },
+                { x: pos.x, footY: prevFootY, z: pos.y },
+                PLAYER_SEAT.radius,
+                1.66,
+                { flying: false },
+              );
+              pos.set(airRes3d.x, airRes3d.z);
+              if (airRes3d.hitVertical && airRes3d.groundedY === null && verticalVel > 0) {
+                footY = airRes3d.footY;
+                verticalVel = 0;
+              } else if (airRes3d.groundedY !== null && verticalVel <= 0 && footY <= airRes3d.groundedY + 0.02) {
+                footY = airRes3d.groundedY;
+              }
+            }
+
+            if (verticalVel <= 0) {
+              const midFootY = (prevFootY + footY) * 0.5;
+              const groundMid = resolveGroundBelow(pos.x, pos.y, midFootY, false);
+              const groundNow = resolveGroundBelow(pos.x, pos.y, footY, false);
+              const catchFloor = groundMid <= prevFootY + 0.3 && groundMid >= footY ? groundMid : groundNow;
+              const jumpWater = getPondWaterSample(pos.x, pos.y, footY);
+              if (jumpWater && footY <= jumpWater.surfaceY - 0.14) {
+                isSwimming = true;
+                grounded = false;
+                visualFootY = footY;
+                pondSplashImpulse = clamp(Math.abs(verticalVel) * 0.28 + 0.9, 0.95, 1.85);
+                verticalVel *= 0.32;
+                emitModeChange();
+              } else if (footY <= catchFloor) {
+                const impact = Math.abs(verticalVel);
+                footY = catchFloor;
+                visualFootY = catchFloor;
+                verticalVel = 0;
+                grounded = true;
+                if (!globalAllowNoclip) {
+                  constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+                }
+                if (impact > 2.2) {
+                  audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
+                }
               }
             }
           }
-        }
 
-        const moved = pos.distanceTo(prevPos);
-        const speed = moved / Math.max(dt, 0.0001);
-        lastMovedSpeed = speed;
-        const stride = 0.64 + 0.07 * speed;
-        const prevStepIdx = Math.floor(walkCycle / Math.PI);
-        if (grounded) {
-          walkCycle += (moved * Math.PI) / stride;
-          if (Math.floor(walkCycle / Math.PI) !== prevStepIdx && speed > 0.25) {
-            audio.playStep(speed, outdoors || pos.x > ROOM.halfW + 0.15);
+          if (!isSwimming) {
+            if (!grounded || Math.abs(visualFootY - footY) > 0.65) {
+              visualFootY = footY;
+            } else {
+              visualFootY = damp(visualFootY, footY, stairClimbWeight > 0.15 ? 16 : 24, dt);
+            }
+
+            const moved = pos.distanceTo(prevPos);
+            const speed = moved / Math.max(dt, 0.0001);
+            lastMovedSpeed = speed;
+            const stride = stairClimbWeight > 0.2 ? 0.54 + 0.05 * speed : 0.64 + 0.07 * speed;
+            const prevStepIdx = Math.floor(walkCycle / Math.PI);
+            if (grounded) {
+              walkCycle += (moved * Math.PI) / stride;
+              if (Math.floor(walkCycle / Math.PI) !== prevStepIdx && speed > 0.25) {
+                audio.playStep(speed, outdoors || pos.x > ROOM.halfW + 0.15);
+              }
+            }
+
+            walkWeight = damp(walkWeight, grounded ? clamp(speed / 1.72, 0, 1.3) : 0, 11, dt);
+            const shift = Math.sin(walkCycle);
+            const bob = -Math.cos(walkCycle * 2);
+            const stairStepBob = stairClimbWeight * Math.sin(walkCycle * 2) * 0.014 * clamp(walkWeight, 0, 1);
+            const sway =
+              cameraMode === 'first'
+                ? walkWeight * 0.032 * shift + (grounded ? 0.0018 * Math.sin(time * 1.3) : 0)
+                : 0;
+            const breath = grounded ? 0.0036 * Math.sin(time * 1.7) : 0;
+            const targetEyeY =
+              visualFootY +
+              T.MathUtils.lerp(PLAYER_SEAT.seatEyeY, PLAYER_SEAT.standEyeY, seatTransition) +
+              walkWeight * (bob * 0.024 + Math.sin(walkCycle * 4) * 0.0035) +
+              stairStepBob +
+              breath;
+            // Direct physics eyeY while airborne so jump arc & gravitational free-fall feel razor-sharp
+            eyeY = grounded ? damp(eyeY, targetEyeY, stairClimbWeight > 0.15 ? 18 : 24, dt) : footY + PLAYER_SEAT.standEyeY;
+            roll = damp(
+              roll,
+              clamp((yaw - targetYaw) * 0.075, -0.042, 0.042) - 0.011 * strafe - 0.012 * walkWeight * shift,
+              11,
+              dt,
+            );
+
+            applySharedCameraPose(
+              dt,
+              pos.x + cosY * sway,
+              eyeY,
+              pos.y - sinY * sway,
+              pitch + walkWeight * (bob * 0.0048) + stairClimbWeight * 0.006 * stairClimbDir + breath * 0.35,
+              yaw + 0.006 * shift * walkWeight,
+              roll + 0.0014 * Math.cos(time * 0.85),
+            );
           }
         }
-
-        walkWeight = damp(walkWeight, grounded ? clamp(speed / 1.72, 0, 1.3) : 0, 11, dt);
-        const shift = Math.sin(walkCycle);
-        const bob = -Math.cos(walkCycle * 2);
-        const sway =
-          cameraMode === 'first'
-            ? walkWeight * 0.032 * shift + (grounded ? 0.0018 * Math.sin(time * 1.3) : 0)
-            : 0;
-        const breath = grounded ? 0.0036 * Math.sin(time * 1.7) : 0;
-        const targetEyeY =
-          footY +
-          T.MathUtils.lerp(PLAYER_SEAT.seatEyeY, PLAYER_SEAT.standEyeY, seatTransition) +
-          walkWeight * (bob * 0.024 + Math.sin(walkCycle * 4) * 0.0035) +
-          breath;
-        // Direct physics eyeY while airborne so jump arc & gravitational free-fall feel razor-sharp
-        eyeY = grounded ? damp(eyeY, targetEyeY, 24, dt) : footY + PLAYER_SEAT.standEyeY;
-        roll = damp(
-          roll,
-          clamp((yaw - targetYaw) * 0.075, -0.042, 0.042) - 0.011 * strafe - 0.012 * walkWeight * shift,
-          11,
-          dt,
-        );
-
-        applySharedCameraPose(
-          dt,
-          pos.x + cosY * sway,
-          eyeY,
-          pos.y - sinY * sway,
-          pitch + walkWeight * (bob * 0.0048) + breath * 0.35,
-          yaw + 0.006 * shift * walkWeight,
-          roll + 0.0014 * Math.cos(time * 0.85),
-        );
       }
+
+      // Pond ripples/splashes, underwater light filter, 1P paddle arms & decoupled swim events
+      const camWaterSample = getPondWaterSample(camera.position.x, camera.position.z, footY);
+      const camSubDepth =
+        camWaterSample && !onJettyDeck(camera.position.x, camera.position.z)
+          ? clamp((POND_WATER_Y + 0.03 - camera.position.y) / 0.45, 0, 1)
+          : 0;
+      const submergedNow = Boolean(isSwimming && camSubDepth > 0.06);
+      if (submergedNow !== swimSubmerged) {
+        swimSubmerged = submergedNow;
+        emitModeChange();
+      }
+      setUnderwaterTint(camSubDepth);
+      updateFirstPersonSwimArms(isSwimming, swimCycle, lastMovedSpeed);
+      updatePondSwimEffects(dt, camera.parent ?? getBuildingInteractionsSceneRoot(), {
+        swimming: isSwimming,
+        submerged: swimSubmerged,
+        x: pos.x,
+        z: pos.y,
+        speed: lastMovedSpeed,
+        splashImpulse: pondSplashImpulse,
+      });
+      emitSwimStateEvent(isSwimming, swimSubmerged, isSwimming ? lastMovedSpeed : 0);
 
       syncPlayerAvatar(dt, time, false);
 
@@ -2116,6 +2602,13 @@ export function createClassroomControls(
         typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)
           ? Math.max(grade, explicitEyeY - PLAYER_SEAT.standEyeY)
           : 0;
+      isSwimming = false;
+      swimSubmerged = false;
+      swimDiveWeight = 0;
+      stairClimbWeight = 0;
+      stairClimbDir = 0;
+      setUnderwaterTint(0);
+      emitSwimStateEvent(false, false, 0, true);
       footY = isSeat ? 0 : flyMode ? refFoot : resolveGroundBelow(pos.x, pos.y, refFoot, true);
       if (!isSeat && !flyMode && !globalAllowNoclip) {
         updateTrackedPlayerPose(pos.x, footY, pos.y);
@@ -2130,6 +2623,7 @@ export function createClassroomControls(
         constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
         footY = resolveGroundBelow(pos.x, pos.y, footY, true);
       }
+      visualFootY = footY;
       grounded = !flyMode;
       verticalVel = 0;
       velocity.set(0, 0);
