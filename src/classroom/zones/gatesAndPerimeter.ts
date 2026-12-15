@@ -45,12 +45,11 @@ export function takeLastBuiltGateSystem(): CampusGateSystem | null {
  */
 export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   lastBuiltGateSystem = null;
-  const { group: g, tex, pal, nightWindowMat, placeAtPlan, strip, patch, makePlaqueTexture } = ctx;
+  const { group: g, tex, pal, nightWindowMat, placeAtPlan, strip, patch, ribbon, makePlaqueTexture } = ctx;
   const {
     wallWarmStone: warmStone,
     wallGateRed: gateRed,
     wallDampBase: dampBase,
-    lawn,
     rock,
     coping,
     slate,
@@ -243,20 +242,47 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   const whiteTrunkMat = makePaint(0xd8d8d3, 0.92, 0.0);
   const trunkMat = makePaint(0x52463a, 0.95, 0.0);
   const hedgeMat = makePaint(0x314a27, 0.94, 0.0);
-  const darkCarMat = makePaint(0x161b22, 0.24, 0.72);
-  const silverCarMat = makePaint(0xb6bcc4, 0.35, 0.62);
-  const whiteCarMat = makePaint(0xe4e6e8, 0.42, 0.35);
-  const redScooterMat = makePaint(0x9a2e28, 0.46, 0.25);
-  const blueScooterMat = makePaint(0x284e7a, 0.46, 0.25);
-  const ponchoMat = makePaint(0xc4bfb2, 0.78, 0.05);
-  // Crisp clean white PTFE tensile membrane & bright steel masts (#140)
-  const canopyCleanWhite = makePaint(0xf5f7fb, 0.54, 0.04, {
-    side: T.DoubleSide,
-    emissive: 0x242c3a,
-    emissiveIntensity: 0.22,
-  });
+  // Crisp PTFE tensile membrane textures with subtle architectural bay seams (#140 / #139 / #054)
+  const makePtfeCanopyMat = (baseHex: string, seamHex: string, seed: number): T.MeshStandardMaterial => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const c2d = c.getContext('2d')!;
+    const rng = seededRandom(seed);
+    c2d.fillStyle = baseHex;
+    c2d.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) {
+      c2d.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(40,42,48,0.04)';
+      c2d.fillRect(rng() * 256, rng() * 256, 2 + rng() * 4, 2 + rng() * 4);
+    }
+    const grad = c2d.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, 'rgba(38,42,48,0.16)');
+    grad.addColorStop(0.16, 'rgba(255,255,255,0.04)');
+    grad.addColorStop(0.84, 'rgba(255,255,255,0.04)');
+    grad.addColorStop(1, 'rgba(38,42,48,0.20)');
+    c2d.fillStyle = grad;
+    c2d.fillRect(0, 0, 256, 256);
+    c2d.fillStyle = seamHex;
+    c2d.fillRect(0, 0, 6, 256);
+    c2d.fillRect(250, 0, 6, 256);
+    c2d.fillRect(126, 0, 3, 256);
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.wrapS = T.RepeatWrapping;
+    map.wrapT = T.ClampToEdgeWrapping;
+    map.anisotropy = 8;
+    return new T.MeshStandardMaterial({
+      map,
+      roughness: 0.72,
+      metalness: 0.04,
+      side: T.DoubleSide,
+    });
+  };
+  const canopyCleanWhite = makePtfeCanopyMat('#eef2f7', 'rgba(130,140,155,0.42)', 1409);
+  const carportTanMat = makePtfeCanopyMat('#b8ab94', 'rgba(54,48,40,0.52)', 1399);
+  const carportRibSteelMat = makePaint(0x6e757e, 0.45, 0.55);
   const mastWhiteMat = makePaint(0xeef1f5, 0.48, 0.22);
-  // Warm clean pale-ivory concrete stucco with subtle architectural joint lines for SW corner (#142)
+  // Warm clean pale-ivory concrete stucco with subtle architectural joint lines for SE corner (#142)
   const makeSwStuccoMat = (): T.MeshStandardMaterial => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -292,51 +318,172 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   const swBrickRedMat = makePaint(0xb65238, 0.84, 0.02);
   const swDarkGlassMat = makePaint(0x202a36, 0.18, 0.65);
   const telecomSilverMat = makePaint(0xe6e9ee, 0.42, 0.38);
-  // Fine high-frequency procedural autumn leaf cluster texture for glowing backlit autumn trees (#019)
-  const makeAutumnLeafClusterTex = (): T.CanvasTexture => {
+  // Organic fine-twigged deciduous leaf spray texture (no flat star cutouts or spoke fans!) (#019 / #054 / #139)
+  const makeNaturalLeafSprayTex = (): T.CanvasTexture => {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 256;
     const c2d = c.getContext('2d')!;
-    const rng = seededRandom(192026);
+    const rng = seededRandom(192028);
     c2d.clearRect(0, 0, 256, 256);
-    const palette = ['#e88a22', '#d65218', '#b83210', '#f0aa38', '#8f260c', '#621c08', '#dc6a1c'];
-    for (let i = 0; i < 4200; i++) {
-      const ang = rng() * Math.PI * 2;
-      const lobe = 70 + 30 * Math.sin(ang * 5.0 + 0.7) * Math.cos(ang * 2.0);
-      const dist = Math.pow(rng(), 0.78) * lobe;
-      const cx = 128 + Math.cos(ang) * dist;
-      const cy = 128 + Math.sin(ang) * dist;
-      const rx = 1.8 + rng() * 2.6;
-      const ry = 1.2 + rng() * 1.8;
-      c2d.save();
-      c2d.translate(cx, cy);
-      c2d.rotate(rng() * Math.PI);
-      c2d.fillStyle = palette[Math.floor(rng() * palette.length)];
+    c2d.strokeStyle = 'rgba(62,44,28,0.48)';
+    c2d.lineCap = 'round';
+    const twigTips: [number, number][] = [];
+    for (let b = 0; b < 5; b++) {
+      const a0 = -Math.PI * 0.5 + (b - 2) * 0.38 + (rng() - 0.5) * 0.16;
+      const len1 = 36 + rng() * 24;
+      const mx = 128 + Math.cos(a0) * len1;
+      const my = 164 + Math.sin(a0) * len1;
+      c2d.lineWidth = 1.6;
       c2d.beginPath();
-      c2d.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      c2d.fill();
-      c2d.restore();
+      c2d.moveTo(128, 198);
+      c2d.quadraticCurveTo(128 + (rng() - 0.5) * 14, 180, mx, my);
+      c2d.stroke();
+      for (const sgn of [-0.5, 0.0, 0.5]) {
+        const a1 = a0 + sgn + (rng() - 0.5) * 0.25;
+        const len2 = 22 + rng() * 22;
+        const tx = mx + Math.cos(a1) * len2;
+        const ty = my + Math.sin(a1) * len2;
+        c2d.lineWidth = 0.9;
+        c2d.beginPath();
+        c2d.moveTo(mx, my);
+        c2d.lineTo(tx, ty);
+        c2d.stroke();
+        twigTips.push([tx, ty], [(mx + tx) * 0.5, (my + ty) * 0.5]);
+      }
+    }
+    const palette = ['#e69a28', '#d4681c', '#b54212', '#eab33e', '#9c320e', '#c97c22', '#7d280b'];
+    for (const [bx, by] of twigTips) {
+      const clusterCount = 24 + Math.floor(rng() * 16);
+      for (let i = 0; i < clusterCount; i++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = Math.pow(rng(), 0.72) * 32;
+        const lx = bx + Math.cos(ang) * rad;
+        const ly = by + Math.sin(ang) * rad;
+        if (lx < 6 || lx > 250 || ly < 6 || ly > 250) continue;
+        const rx = 2.6 + rng() * 3.2;
+        const ry = 1.5 + rng() * 2.1;
+        c2d.save();
+        c2d.translate(lx, ly);
+        c2d.rotate(rng() * Math.PI);
+        c2d.fillStyle = palette[Math.floor(rng() * palette.length)];
+        c2d.beginPath();
+        c2d.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        c2d.fill();
+        c2d.restore();
+      }
     }
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     return map;
   };
   const autumnLeafMat = new T.MeshStandardMaterial({
-    map: makeAutumnLeafClusterTex(),
-    alphaTest: 0.45,
-    roughness: 0.84,
+    map: makeNaturalLeafSprayTex(),
+    alphaTest: 0.36,
+    roughness: 0.86,
     metalness: 0.0,
-    emissive: new T.Color(0x3a1404),
-    emissiveIntensity: 0.18,
     side: T.DoubleSide,
   });
-  const canteenSunCreamMat = makePaint(0xf5ead2, 0.76, 0.03, {
-    finish: 'canteen-cream',
-    emissive: 0x382810,
-    emissiveIntensity: 0.14,
-  });
-  const canteenDayGlassMat = makePaint(0xc2c6cc, 0.24, 0.4, { emissive: 0x36322c, emissiveIntensity: 0.18 });
+  // Weathered architectural stone/concrete for Canteen exposed vertical columns & sky-reflecting glass (#019)
+  const makeCanteenStoneMat = (): T.MeshStandardMaterial => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 512;
+    const c2d = c.getContext('2d')!;
+    const rng = seededRandom(19019);
+    c2d.fillStyle = '#e8decb';
+    c2d.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 2400; i++) {
+      c2d.fillStyle = rng() > 0.5 ? 'rgba(255,252,244,0.06)' : 'rgba(68,58,44,0.05)';
+      c2d.fillRect(rng() * 256, rng() * 512, 2 + rng() * 3, 3 + rng() * 8);
+    }
+    for (let s = 0; s < 32; s++) {
+      const sx = rng() * 256;
+      c2d.fillStyle = `rgba(60,52,42,${0.035 + rng() * 0.045})`;
+      c2d.fillRect(sx, 0, 2 + rng() * 5, 160 + rng() * 240);
+    }
+    const grad = c2d.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, 'rgba(42,38,32,0.12)');
+    grad.addColorStop(0.14, 'rgba(0,0,0,0)');
+    grad.addColorStop(0.88, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(42,38,32,0.18)');
+    c2d.fillStyle = grad;
+    c2d.fillRect(0, 0, 256, 512);
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.wrapS = T.RepeatWrapping;
+    map.wrapT = T.ClampToEdgeWrapping;
+    return new T.MeshStandardMaterial({
+      map,
+      normalMap: tex.exteriorBaseConcrete.normalMap,
+      normalScale: new T.Vector2(0.32, 0.32),
+      roughness: 0.82,
+      metalness: 0.02,
+    });
+  };
+  const canteenStoneMat = makeCanteenStoneMat();
+  const canteenSunCreamMat = canteenStoneMat;
+  const canteenDayGlassMat = makePaint(0x6e8296, 0.18, 0.52, { emissive: 0x222c36, emissiveIntensity: 0.14 });
+  const canteenMullionMat = makePaint(0x282f38, 0.52, 0.45);
+  const canteenRecessMat = makePaint(0x26292e, 0.88, 0.06);
+  // Coarse weathered asphalt road overlay (#139 / #054 / #019)
+  const makeCoarseAsphaltMat = (): T.MeshStandardMaterial => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const c2d = c.getContext('2d')!;
+    const rng = seededRandom(1392026);
+    c2d.fillStyle = '#535860';
+    c2d.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 18000; i++) {
+      const v = 64 + Math.floor(rng() * 54);
+      c2d.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+      c2d.fillRect(rng() * 512, rng() * 512, 1.2 + rng() * 1.8, 1.2 + rng() * 1.8);
+    }
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.wrapS = T.RepeatWrapping;
+    map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    return new T.MeshStandardMaterial({
+      map,
+      normalMap: tex.exteriorBaseConcrete.normalMap,
+      normalScale: new T.Vector2(0.45, 0.45),
+      roughness: 0.9,
+      metalness: 0.02,
+    });
+  };
+  const coarseAsphaltMat = makeCoarseAsphaltMat();
+  // Natural grass slope texture with fallen dry leaves (#054)
+  const makeGrassLitterMat = (): T.MeshStandardMaterial => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const c2d = c.getContext('2d')!;
+    const rng = seededRandom(540026);
+    c2d.fillStyle = '#5b7828';
+    c2d.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 9000; i++) {
+      const gVal = 96 + Math.floor(rng() * 44);
+      c2d.fillStyle = `rgb(${Math.floor(gVal * 0.78)},${gVal},${Math.floor(gVal * 0.34)})`;
+      c2d.fillRect(rng() * 512, rng() * 512, 2 + rng() * 3, 2 + rng() * 4);
+    }
+    for (let i = 0; i < 480; i++) {
+      c2d.fillStyle = rng() > 0.35 ? 'rgba(92,66,32,0.52)' : 'rgba(138,104,42,0.48)';
+      c2d.fillRect(rng() * 512, rng() * 512, 2 + rng() * 4, 1.5 + rng() * 2.5);
+    }
+    const map = new T.CanvasTexture(c);
+    map.colorSpace = T.SRGBColorSpace;
+    map.wrapS = T.RepeatWrapping;
+    map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 8;
+    return new T.MeshStandardMaterial({
+      map,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+  };
+  const grassLitterMat = makeGrassLitterMat();
   const darkShedRoofMat = makePaint(0x52555a, 0.76, 0.18, { side: T.DoubleSide });
   const flagColors = [
     makePaint(0xd9342a, 0.85, 0.0, { side: T.DoubleSide }),
@@ -868,6 +1015,87 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     },
   };
 
+  // Helper: Smooth parametric multi-bay arched tensile membrane roof + curved steel arch ribs (#140 / #139 / #054)
+  const addSculptedTensileRoof = (
+    parent: T.Group,
+    lenAlong: number,
+    spanAcross: number,
+    bays: number,
+    roofMat: T.Material,
+    ribMat: T.Material,
+    alongX: boolean,
+    opts: {
+      eaveLowY: number;
+      eaveHighY: number;
+      archLift: number;
+      scallopDip: number;
+      edgePull: number;
+      ribRadius?: number;
+    },
+  ) => {
+    const uSegs = 14;
+    const segsPerBay = 8;
+    const vSegs = bays * segsPerBay;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    const evalPoint = (u: number, v: number): [number, number, number] => {
+      const bayPos = (v * bays) % 1;
+      const bayWave = Math.sin(bayPos * Math.PI);
+      const pull = 1 - opts.edgePull * bayWave * (2 * Math.abs(u));
+      const across = u * spanAcross * pull;
+      const along = (v - 0.5) * lenAlong;
+      const baseY = opts.eaveLowY + (0.5 - u) * (opts.eaveHighY - opts.eaveLowY);
+      const y = baseY + opts.archLift * (1 - 4 * u * u) - opts.scallopDip * bayWave;
+      return alongX ? [along, y, across] : [across, y, along];
+    };
+
+    for (let iv = 0; iv <= vSegs; iv++) {
+      const v = iv / vSegs;
+      for (let iu = 0; iu <= uSegs; iu++) {
+        const u = iu / uSegs - 0.5;
+        const [px, py, pz] = evalPoint(u, v);
+        positions.push(px, py, pz);
+        uvs.push(v * bays, iu / uSegs);
+      }
+    }
+    const stride = uSegs + 1;
+    for (let iv = 0; iv < vSegs; iv++) {
+      for (let iu = 0; iu < uSegs; iu++) {
+        const a = iv * stride + iu;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new T.Mesh(geo, roofMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+
+    const ribRadius = opts.ribRadius ?? 0.055;
+    for (let b = 0; b <= bays; b++) {
+      const v = b / bays;
+      const ribPts: T.Vector3[] = [];
+      for (let iu = 0; iu <= 8; iu++) {
+        const u = (iu / 8 - 0.5) * 0.96;
+        const [rx, ry, rz] = evalPoint(u, v);
+        ribPts.push(new T.Vector3(rx, ry - 0.055, rz));
+      }
+      const ribGeo = new T.TubeGeometry(new T.CatmullRomCurve3(ribPts), 12, ribRadius, 6, false);
+      const ribMesh = new T.Mesh(ribGeo, ribMat);
+      ribMesh.castShadow = true;
+      parent.add(ribMesh);
+    }
+  };
+
   // Helper: Multi-bay sculpted arched white tensile membrane carport with masts & V-stay cables (#140 / #139)
   const addTensileCarport = (
     parent: T.Group,
@@ -878,73 +1106,32 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     postMat: T.Material,
     alongX: boolean,
     mastSide: -1 | 1,
-    roofBaseY = 2.85,
+    roofBaseY = 2.74,
   ) => {
+    addSculptedTensileRoof(parent, lenAlong, spanAcross, bays, roofMat, postMat, alongX, {
+      eaveLowY: roofBaseY,
+      eaveHighY: roofBaseY,
+      archLift: 0.92,
+      scallopDip: 0.08,
+      edgePull: 0.045,
+      ribRadius: 0.052,
+    });
     const bayLen = lenAlong / bays;
-    const archSteps = 12;
-    const baySlices = 10;
-    for (let b = 0; b < bays; b++) {
-      const bayCenter = -lenAlong * 0.5 + (b + 0.5) * bayLen;
-      for (let s = 0; s < baySlices; s++) {
-        const sv = (s + 0.5) / baySlices - 0.5;
-        const posL = bayCenter + sv * bayLen;
-        const scallopLift = Math.cos(sv * Math.PI) * 0.26;
-        for (let a = 0; a < archSteps; a++) {
-          const u = (a + 0.5) / archSteps - 0.5;
-          const offset = u * spanAcross;
-          const archRise = Math.cos(u * Math.PI) * 0.92 + scallopLift;
-          const tilt = -Math.sin(u * Math.PI) * 0.38;
-          if (alongX) {
-            addBox(
-              parent,
-              roofMat,
-              posL,
-              roofBaseY + archRise,
-              offset,
-              bayLen / baySlices + 0.24,
-              0.09,
-              spanAcross / archSteps + 0.22,
-              tilt,
-              0,
-              0,
-            );
-          } else {
-            addBox(
-              parent,
-              roofMat,
-              offset,
-              roofBaseY + archRise,
-              posL,
-              spanAcross / archSteps + 0.22,
-              0.09,
-              bayLen / baySlices + 0.24,
-              0,
-              0,
-              -tilt,
-            );
-          }
-        }
-      }
-    }
     const mastEdge = mastSide * (spanAcross * 0.44);
     for (let i = 0; i <= bays; i++) {
       const posAlong = -lenAlong * 0.5 + i * bayLen;
       const px = alongX ? posAlong : mastEdge;
       const pz = alongX ? mastEdge : posAlong;
       addBox(parent, dampBase, px, 0.16, pz, 0.32, 0.32, 0.32);
-      addCylinder(parent, postMat, px, 2.7, pz, 0.075, 0.105, 5.4, 8);
-      const topY = 5.32;
-      const ribY = roofBaseY + 0.12;
+      addCylinder(parent, postMat, px, 2.65, pz, 0.075, 0.105, 5.3, 8);
+      const topY = 5.22;
+      const ribY = roofBaseY + 0.06;
       if (alongX) {
-        addRod(parent, postMat, px, topY, pz, px, ribY, -spanAcross * 0.47, 0.034, 6);
-        addRod(parent, postMat, px, topY, pz, px, ribY, spanAcross * 0.47, 0.034, 6);
-        addRod(parent, postMat, px, ribY + 0.55, 0, px, ribY, -spanAcross * 0.48, 0.052, 6);
-        addRod(parent, postMat, px, ribY + 0.55, 0, px, ribY, spanAcross * 0.48, 0.052, 6);
+        addRod(parent, postMat, px, topY, pz, px, ribY, -spanAcross * 0.46, 0.032, 6);
+        addRod(parent, postMat, px, topY, pz, px, ribY, spanAcross * 0.46, 0.032, 6);
       } else {
-        addRod(parent, postMat, px, topY, pz, -spanAcross * 0.47, ribY, pz, 0.034, 6);
-        addRod(parent, postMat, px, topY, pz, spanAcross * 0.47, ribY, pz, 0.034, 6);
-        addRod(parent, postMat, 0, ribY + 0.55, pz, -spanAcross * 0.48, ribY, pz, 0.052, 6);
-        addRod(parent, postMat, 0, ribY + 0.55, pz, spanAcross * 0.48, ribY, pz, 0.052, 6);
+        addRod(parent, postMat, px, topY, pz, -spanAcross * 0.46, ribY, pz, 0.032, 6);
+        addRod(parent, postMat, px, topY, pz, spanAcross * 0.46, ribY, pz, 0.032, 6);
       }
     }
   };
@@ -985,10 +1172,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     for (let pe = 172.5; pe <= 192.5; pe += 2.6) {
       strip(lineWhite, locate([pe, 444.5]), locate([pe, 449.8]), 0.09, grade + 0.028, 0.008);
     }
-    // Prominent 5-bay white tensile membrane carport crowning north-east road edge of A1 plaza (#140)
-    const a1Carport = placeAtPlan(181.0, 446.5, -2.0, grade);
-    addTensileCarport(a1Carport, 27.5, 6.2, 5, canopyCleanWhite, mastWhiteMat, false, -1, 2.86);
-    // Low landscaped hedge planter behind A1 plaza carport bordering road (#140)
+    // Low landscaped hedge planter bordering road north edge of A1 plaza (#140 — no extra north carport!)
     const hedgeBand = placeAtPlan(180.5, 441.5, -2.0, grade);
     addBox(hedgeBand, rock, 0, 0.14, 0, 1.35, 0.28, 27.2);
     addBox(hedgeBand, hedgeMat, 0, 0.62, 0, 1.05, 0.86, 26.8);
@@ -1009,7 +1193,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
   }
 
-  // --- 4. Southwest Corner Irregular Building (#142) ---
+  // --- 4. Southeast Corner Binggong Building (#142, moved from SW to SE corner) ---
   {
     const sw = SW_CORNER_BLDG;
     const sg = placeAtPlan(sw.cx, sw.cy, sw.deg, grade);
@@ -1171,61 +1355,8 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addCylinder(sg, telecomSilverMat, 6.4, 31.4, 2.2, 0.02, 0.06, 3.2, 6);
   }
 
-  // --- 5. Sculpted Parked Cars & Scooters + Campus Tensile Carports & Scooter Sheds ---
-  const addParkedCar = (parent: T.Group, cx: number, cz: number, yaw: number, mat: T.Material) => {
-    const cg = new T.Group();
-    cg.position.set(cx, 0, cz);
-    cg.rotation.y = yaw;
-    // SUV/sedan silhouette with sloped glasshouse, rear/front lamps, and alloy wheels
-    addBox(cg, mat, 0, 0.54, 0, 1.82, 0.58, 4.42);
-    addBox(cg, mat, 0, 0.76, 1.48, 1.74, 0.24, 1.24, 0.08, 0, 0);
-    addBox(cg, mat, 0, 1.14, -0.32, 1.54, 0.58, 2.38);
-    // Front & rear sloped windshields + side window band
-    addBox(cg, glass, 0, 1.1, 0.96, 1.46, 0.5, 0.14, 0.56, 0, 0);
-    addBox(cg, glass, 0, 1.1, -1.52, 1.46, 0.46, 0.14, -0.34, 0, 0);
-    addBox(cg, glass, 0, 1.14, -0.28, 1.58, 0.4, 2.05);
-    // Rear red tail lamps & license plate (visible on parked SUVs in #139!)
-    addBox(cg, redScooterMat, -0.68, 0.74, -2.22, 0.34, 0.13, 0.05);
-    addBox(cg, redScooterMat, 0.68, 0.74, -2.22, 0.34, 0.13, 0.05);
-    addBox(cg, blueScooterMat, 0, 0.52, -2.22, 0.42, 0.14, 0.04);
-    // Bumpers & wheels with silver rims
-    addBox(cg, fenceIron, 0, 0.26, 2.2, 1.76, 0.18, 0.12);
-    addBox(cg, fenceIron, 0, 0.26, -2.2, 1.76, 0.18, 0.12);
-    for (const wx of [-0.88, 0.88]) {
-      for (const wz of [-1.34, 1.34]) {
-        addCylinder(cg, slate, wx, 0.34, wz, 0.34, 0.34, 0.22, 12, 0, 0, Math.PI * 0.5);
-        addCylinder(cg, trim, wx + (wx > 0 ? 0.02 : -0.02), 0.34, wz, 0.2, 0.2, 0.2, 10, 0, 0, Math.PI * 0.5);
-      }
-    }
-    parent.add(cg);
-  };
-
-  const addParkedScooter = (
-    parent: T.Group,
-    cx: number,
-    cz: number,
-    yaw: number,
-    mat: T.Material,
-    withApron = false,
-  ) => {
-    const sc = new T.Group();
-    sc.position.set(cx, 0, cz);
-    sc.rotation.y = yaw;
-    addBox(sc, fenceIron, 0, 0.2, 0, 0.22, 0.1, 1.02);
-    addBox(sc, mat, 0, 0.48, -0.22, 0.26, 0.22, 0.56);
-    addBox(sc, slate, 0, 0.61, -0.24, 0.24, 0.08, 0.46); // dark padded seat
-    addBox(sc, mat, 0, 0.56, 0.36, 0.28, 0.46, 0.2, -0.22, 0, 0);
-    addBox(sc, fenceIron, 0, 0.86, 0.42, 0.46, 0.04, 0.045);
-    addBox(sc, glass, 0, 0.96, 0.44, 0.3, 0.18, 0.025, -0.18, 0, 0); // compact windshield
-    if (withApron) {
-      addBox(sc, ponchoMat, 0, 0.62, 0.2, 0.34, 0.34, 0.28, -0.18, 0, 0);
-    }
-    addCylinder(sc, slate, 0, 0.18, -0.4, 0.17, 0.17, 0.08, 8, 0, 0, Math.PI * 0.5);
-    addCylinder(sc, slate, 0, 0.18, 0.4, 0.17, 0.17, 0.08, 8, 0, 0, Math.PI * 0.5);
-    parent.add(sc);
-  };
-
-  const carportTanMat = makePaint(0xc2b6a2, 0.84, 0.04, { finish: 'carport-tan', side: T.DoubleSide });
+  // --- 5. Campus Tensile Carports & Scooter Sheds (#140 / #139 / #054 / #019) ---
+  // (All parked sedans & scooters are spawned via authentic GLBs in vehicles.ts)
   for (const shed of CAMPUS_SHEDS) {
     const sg = placeAtPlan(shed.cx, shed.cy, shed.deg, grade);
     const isWestRow = shed.id.startsWith('shed-west-');
@@ -1239,23 +1370,24 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
 
     if (isTensileCarport && shed.id !== 'shed-e5-s') {
       const bays = Math.max(3, Math.round(lenAlong / 5.2));
-      addTensileCarport(sg, lenAlong, spanAcross, bays, canopyCleanWhite, mastWhiteMat, alongX, 1, 2.84);
+      addTensileCarport(sg, lenAlong, spanAcross, bays, canopyCleanWhite, mastWhiteMat, alongX, 1, 2.74);
     } else if (shed.id === 'shed-e5-s') {
-      // Smooth sculpted warm-beige curved tensile canopy arching OVER parked SUVs (#054 / #139)
-      const cylGeo = new T.CylinderGeometry(6.4, 6.4, lenAlong, 24, 1, true, Math.PI - 0.62, 1.24);
-      cylGeo.rotateX(Math.PI * 0.5);
-      const roofMesh = new T.Mesh(cylGeo, carportTanMat);
-      roofMesh.position.set(0.25, -2.95, 0);
-      roofMesh.castShadow = true;
-      roofMesh.receiveShadow = true;
-      sg.add(roofMesh);
+      // Sculpted continuous multi-bay arched tensile membrane carport with steel arch ribs (#054 / #139)
+      addSculptedTensileRoof(sg, lenAlong, spanAcross + 0.9, 7, carportTanMat, carportRibSteelMat, false, {
+        eaveLowY: 2.15,
+        eaveHighY: 2.68,
+        archLift: 1.02,
+        scallopDip: 0.11,
+        edgePull: 0.06,
+        ribRadius: 0.075,
+      });
       const mastEdge = -(spanAcross * 0.42);
       for (let b = 0; b <= 7; b++) {
         const posZ = -lenAlong * 0.5 + (b / 7) * lenAlong;
         addBox(sg, dampBase, mastEdge, 0.16, posZ, 0.3, 0.32, 0.3);
-        addCylinder(sg, fenceIron, mastEdge, 2.55, posZ, 0.07, 0.095, 5.1, 8);
-        addRod(sg, fenceIron, mastEdge, 4.95, posZ, spanAcross * 0.44, 2.82, posZ, 0.032, 6);
-        addRod(sg, fenceIron, mastEdge, 2.65, posZ, spanAcross * 0.44, 2.75, posZ, 0.055, 6);
+        addCylinder(sg, fenceIron, mastEdge, 2.55, posZ, 0.075, 0.1, 5.1, 8);
+        addRod(sg, fenceIron, mastEdge, 4.95, posZ, spanAcross * 0.44, 2.38, posZ, 0.032, 6);
+        addRod(sg, fenceIron, mastEdge, 2.68, posZ, -0.2, 3.25, posZ, 0.048, 6);
       }
     } else {
       const effSpan = isCanteenShed ? spanAcross * 0.86 : spanAcross;
@@ -1276,37 +1408,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         }
       }
       if (isCanteenShed) {
-        // Slim pale fascia along road-facing (+Z local, west) eave of shed-canteen-w (#019)
         addBox(sg, trim, 0, 2.06, effSpan * 0.49, lenAlong, 0.06, 0.06);
       }
 
-      const bayStep = isTensileCarport ? 5.8 : 6.2;
-      const posts = Math.max(2, Math.round(lenAlong / bayStep));
+      const posts = Math.max(2, Math.round(lenAlong / 6.2));
       for (let i = 0; i <= posts; i++) {
         const t = i / posts - 0.5;
         const posAlong = t * (lenAlong - 1.4);
-        const colEdge = isTensileCarport ? (shed.id === 'shed-e5-s' ? -spanAcross * 0.42 : spanAcross * 0.42) : 0;
-        const px = alongX ? posAlong : colEdge;
-        const pz = alongX ? colEdge : posAlong;
+        const px = alongX ? posAlong : 0;
+        const pz = alongX ? 0 : posAlong;
         addBox(sg, dampBase, px, 0.16, pz, 0.28, 0.32, 0.28);
-        if (isTensileCarport) {
-          addCylinder(sg, postMat, px, 2.55, pz, 0.07, 0.095, 5.1, 8);
-          const topY = 5.05;
-          const ribY = shed.id === 'shed-e5-s' ? 2.72 : 2.85;
-          if (alongX) {
-            addRod(sg, postMat, px, topY, pz, px, ribY, -spanAcross * 0.46, 0.032, 6);
-            addRod(sg, postMat, px, topY, pz, px, ribY, spanAcross * 0.46, 0.032, 6);
-            addRod(sg, postMat, px, ribY + 0.5, 0, px, ribY, -spanAcross * 0.48, 0.055, 6);
-            addRod(sg, postMat, px, ribY + 0.5, 0, px, ribY, spanAcross * 0.48, 0.055, 6);
-          } else {
-            addRod(sg, postMat, px, topY, pz, -spanAcross * 0.46, ribY, pz, 0.032, 6);
-            addRod(sg, postMat, px, topY, pz, spanAcross * 0.46, ribY, pz, 0.032, 6);
-            addRod(sg, postMat, 0, ribY + 0.5, pz, -spanAcross * 0.48, ribY, pz, 0.055, 6);
-            addRod(sg, postMat, 0, ribY + 0.5, pz, spanAcross * 0.48, ribY, pz, 0.055, 6);
-          }
-        } else {
-          addCylinder(sg, postMat, px, 1.25, pz, 0.065, 0.075, 2.42, 6);
-        }
+        addCylinder(sg, postMat, px, 1.25, pz, 0.065, 0.075, 2.42, 6);
       }
     }
 
@@ -1315,92 +1427,57 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     } else if (shed.id === 'shed-gate-w1') {
       addBox(sg, hedgeMat, spanAcross * 0.58, 0.46, 0, 0.85, 0.9, lenAlong);
     }
-
-    // Properly oriented parked vehicles strictly along the shed's long axis
-    if (shed.id === 'shed-e5-s') {
-      // alongX === false -> long axis is Z_local (E-W), SUVs facing north (-Math.PI/2) show sloped rear hatches/taillights to #139
-      const carSpecs: readonly [number, T.Material, number][] = [
-        [-16.0, silverCarMat, Math.PI * 0.5],
-        [-9.0, darkCarMat, Math.PI * 0.5],
-        [-2.0, darkCarMat, -Math.PI * 0.5],
-        [6.5, darkCarMat, -Math.PI * 0.5],
-        [12.5, darkCarMat, -Math.PI * 0.5],
-        [17.5, darkCarMat, -Math.PI * 0.5],
-        [21.6, whiteCarMat, -Math.PI * 0.5],
-      ];
-      for (const [cz, cmat, cyaw] of carSpecs) {
-        addParkedCar(sg, 0.35, cz, cyaw, cmat);
-      }
-      addParkedScooter(sg, 0.2, -21.0, Math.PI * 0.5, whiteCarMat);
-      addParkedScooter(sg, 0.2, -19.8, Math.PI * 0.5, darkCarMat);
-    } else if (shed.id === 'shed-gate-w2') {
-      // alongX === true -> long axis is X_local (N-S), cars face East (-Z_local)
-      addParkedCar(sg, -8.2, 0.2, -Math.PI * 0.5, silverCarMat);
-      addParkedCar(sg, -2.5, 0.2, -Math.PI * 0.5, darkCarMat);
-      addParkedCar(sg, 3.2, 0.2, -Math.PI * 0.5, whiteCarMat);
-    } else if (isCanteenShed || shed.id === 'shed-west-3' || shed.id === 'shed-west-4') {
-      const count = isCanteenShed ? 42 : 7;
-      const scooterPalette = [whiteCarMat, darkCarMat, silverCarMat, redScooterMat, blueScooterMat];
-      for (let k = 0; k < count; k++) {
-        const px = -lenAlong * 0.47 + (k / (count - 1)) * (lenAlong * 0.94);
-        addParkedScooter(
-          sg,
-          px,
-          k % 2 === 0 ? 1.55 : -1.25,
-          Math.PI * 0.5 + ((k % 3) - 1) * 0.14,
-          scooterPalette[k % scooterPalette.length],
-          isCanteenShed && k % 3 === 0,
-        );
-      }
-    }
   }
 
-  // --- 5B. Canteen South-Plaza Scooter Curb Overflow, Sunlit Canteen West/South Facade & West Bike Shelter (#019) ---
+  // --- 5B. Canteen Symmetrical Exposed Vertical Piers + Recessed Curtain Wall (#019) & West Bike Shelter ---
   {
-    const scooterPalette = [whiteCarMat, darkCarMat, silverCarMat, redScooterMat, blueScooterMat, whiteCarMat];
     // NOTE: Canteen west wall (v=104..162) stays completely clear of scooter sheds;
     // the real scooter shed is shed-canteen-w (v=167..213) on the west side of Canteen South Plaza!
-    // Dense double-row roadside scooters along east curb apron in front of shed-canteen-w (v=167..212)
-    const curbScooterGrp = placeAtPlan(233.3, 189.5, -2.0, grade);
-    for (let k = 0; k < 42; k++) {
-      const sx = -21.5 + k * 1.04;
-      addParkedScooter(
-        curbScooterGrp,
-        sx,
-        (k % 2) * 0.52,
-        Math.PI * 0.55 + ((k % 3) - 1) * 0.1,
-        scooterPalette[k % scooterPalette.length],
-        k % 4 === 0,
-      );
-    }
-
-    // Bright sunlit cream Canteen west facade cladding & glazed bays (v=104..162, skipping door at v=139..143) (#019 right)
+    // Canteen WEST facade (v=104..162, skipping door at v=139..143 -> local X [+6, +10]) (#019 right)
     const cg = placeAtPlan(235.05, 133.0, -2.0, grade);
     for (const [z0, z1] of [
-      [-26.0, 5.5],
-      [10.5, 26.0],
+      [-27.5, 5.5],
+      [10.5, 27.5],
     ] as const) {
-      addBox(cg, canteenDayGlassMat, (z0 + z1) * 0.5, 6.2, 0.05, z1 - z0, 9.6, 0.08);
+      addBox(cg, canteenDayGlassMat, (z0 + z1) * 0.5, 6.4, 0.16, z1 - z0, 10.6, 0.08);
     }
-    for (const vx of [-25.0, -19.0, -13.0, -7.0, -1.0, 5.0, 11.0, 17.0, 23.0, 25.5]) {
-      addBox(cg, canteenSunCreamMat, vx, 6.2, 0.14, 1.35, 12.4, 0.48);
+    for (const fy of [3.75, 7.6]) {
+      addBox(cg, canteenRecessMat, -11.0, fy, 0.2, 33.0, 0.28, 0.1);
+      addBox(cg, canteenRecessMat, 19.0, fy, 0.2, 17.0, 0.28, 0.1);
     }
-    for (const py of [3.75, 7.6, 11.8]) {
-      addBox(cg, canteenSunCreamMat, 0, py, 0.16, 52.0, 1.15, 0.42);
+    for (let mx = -26.0; mx <= 26.0; mx += 2.6) {
+      if (mx >= 5.6 && mx <= 10.4) continue;
+      addBox(cg, canteenMullionMat, mx, 6.4, 0.22, 0.08, 10.6, 0.09);
     }
+    // Symmetrical full-height EXPOSED vertical structural piers proud of the glass wall (NO horizontal cross-grid!)
+    for (const vx of [-27.0, -16.2, -5.4, 5.4, 16.2, 27.0]) {
+      addBox(cg, dampBase, vx, 0.44, 0.72, 1.12, 0.88, 1.24);
+      addBox(cg, canteenStoneMat, vx, 6.3, 0.72, 0.96, 12.6, 1.06);
+    }
+    addBox(cg, canteenStoneMat, 0, 12.42, 0.68, 55.6, 0.78, 1.24);
+    addBox(cg, slate, 0, 12.88, 0.68, 55.9, 0.14, 1.36);
 
-    // Crisp sunlit cream Canteen SOUTH facade & south-door portico (v=162.0, aligned with Sports East Gate!)
+    // Canteen SOUTH facade (v=162.12, aligned with Sports East Gate, skipping south door [-1.8, +1.8]) (#019)
     const cs = placeAtPlan(261.7, 162.12, -2.0, grade);
-    addBox(cs, canteenDayGlassMat, 0, 6.8, -11.5, 0.1, 7.2, 22.0);
-    addBox(cs, canteenDayGlassMat, 0, 6.8, 12.5, 0.1, 7.2, 22.0);
-    for (const sz of [-25.0, -18.5, -12.0, -5.5, 5.5, 12.0, 18.5, 25.0]) {
-      addBox(cs, canteenSunCreamMat, 0.14, 6.2, sz, 0.46, 12.4, 1.35);
+    addBox(cs, canteenDayGlassMat, 0.16, 6.4, -13.6, 0.08, 10.6, 22.8);
+    addBox(cs, canteenDayGlassMat, 0.16, 6.4, 13.6, 0.08, 10.6, 22.8);
+    addBox(cs, canteenDayGlassMat, 0.16, 8.2, 0, 0.08, 7.2, 4.4);
+    for (const fy of [3.75, 7.6]) {
+      addBox(cs, canteenRecessMat, 0.2, fy, -13.6, 0.1, 0.28, 22.8);
+      addBox(cs, canteenRecessMat, 0.2, fy, 13.6, 0.1, 0.28, 22.8);
     }
-    for (const py of [4.2, 7.8, 11.8]) {
-      addBox(cs, canteenSunCreamMat, 0.16, py, 0, 0.42, 1.05, 52.0);
+    for (let mz = -25.0; mz <= 25.0; mz += 2.5) {
+      if (Math.abs(mz) < 2.2) continue;
+      addBox(cs, canteenMullionMat, 0.22, 6.4, mz, 0.09, 10.6, 0.08);
     }
+    for (const sz of [-25.0, -15.0, -5.0, 5.0, 15.0, 25.0]) {
+      addBox(cs, dampBase, 0.72, 0.44, sz, 1.24, 0.88, 1.12);
+      addBox(cs, canteenStoneMat, 0.72, 6.3, sz, 1.06, 12.6, 0.96);
+    }
+    addBox(cs, canteenStoneMat, 0.68, 12.42, 0, 1.24, 0.78, 51.8);
+    addBox(cs, slate, 0.68, 12.88, 0, 1.36, 0.14, 52.1);
 
-    // West-side white-post shaded bike shelter (clear of moved eastGate v=158.5..165.5, no solid wall blocking scooters!) (#019 left)
+    // West-side white-post shaded bike shelter (clear of moved eastGate v=158.5..165.5, scooters from vehicles.ts) (#019 left)
     for (const [segV0, segV1] of [
       [112.0, 144.0],
       [166.5, 202.0],
@@ -1415,11 +1492,6 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         const px = -segLen * 0.46 + (p / nPosts) * (segLen * 0.92);
         addCylinder(wg, mastWhiteMat, px, 1.3, -1.15, 0.095, 0.105, 2.6, 8);
         addRod(wg, mastWhiteMat, px, 1.45, -1.15, px, 2.52, 0.4, 0.045, 6);
-      }
-      const nBikes = Math.floor(segLen * 0.85);
-      for (let k = 0; k < nBikes; k++) {
-        const bx = -segLen * 0.45 + (k / Math.max(1, nBikes - 1)) * (segLen * 0.9);
-        addParkedScooter(wg, bx, -0.35, -Math.PI * 0.48, scooterPalette[(k + 2) % scooterPalette.length], false);
       }
     }
     // Low curb shrubs behind west roadside trees (skipping eastGate v=158.5..165.5)
@@ -1474,11 +1546,14 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     [[311.17, 242.02], [350.0, 253.1]],
   ];
   for (const [sa, sb] of midSegments) {
-    // Preserve textured road asphalt underneath; crisp yellow dashed centerline + solid white north edge line (#139)
+    // Crisp world-tiled coarse-aggregate asphalt surface + yellow dashed centerline + white edge line (#139 / #054)
+    patch(coarseAsphaltMat, ribbon(locate(sa), locate(sb), 8.2), grade + 0.011, 4.5);
     addMidRoadStrip(sa, sb, 0, 0.14, grade + 0.017, lineYellow, true);
     addMidRoadStrip(sa, sb, -3.9, 0.16, grade + 0.017, lineWhite, false);
   }
-  // Red-grey herringbone brick sidewalk & sloped green lawn berm along south side of [264, 240.8] -> [350, 253] (#054)
+  patch(coarseAsphaltMat, ribbon(locate([227.66, 244.0]), locate([227.66, 63.0]), 8.2), grade + 0.009, 4.5);
+
+  // Wide continuous grassy slope south of east road + foreground transverse brick walkway ONLY (#054)
   {
     const sa: readonly [number, number] = [264.0, 240.8];
     const sb: readonly [number, number] = [350.0, 253.0];
@@ -1488,12 +1563,12 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const ne = -dv / len;
     const nv = de / len;
     const pt = (t: number, off: number): SitePoint => locate([sa[0] + de * t + ne * off, sa[1] + dv * t + nv * off]);
-    patch(redBrickSidewalkMat, [pt(0, 10.2), pt(1, 10.2), pt(1, 14.0), pt(0, 14.0)], grade + 0.42, 2.2);
-    // Gentle sloped lawn berm rising from road edge (off=4.1, grade+0.04) up to sidewalk (off=10.2, grade+0.42)
+
+    // Continuous green grassy slope from road curb (off=4.1) across full lawn south to off=19.5 (NO road slicing middle!)
     const p00 = pt(0, 4.1);
     const p10 = pt(1, 4.1);
-    const p11 = pt(1, 10.2);
-    const p01 = pt(0, 10.2);
+    const p11 = pt(1, 19.5);
+    const p01 = pt(0, 19.5);
     const slopeGeo = new T.BufferGeometry();
     slopeGeo.setAttribute(
       'position',
@@ -1501,18 +1576,26 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         [
           p00[0], grade + 0.04, p00[1],
           p10[0], grade + 0.04, p10[1],
-          p11[0], grade + 0.42, p11[1],
-          p01[0], grade + 0.42, p01[1],
+          p11[0], grade + 0.58, p11[1],
+          p01[0], grade + 0.58, p01[1],
         ],
         3,
       ),
     );
-    slopeGeo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 18, 0, 18, 1.6, 0, 1.6], 2));
+    slopeGeo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 34, 0, 34, 7.2, 0, 7.2], 2));
     slopeGeo.setIndex([0, 1, 2, 0, 2, 3]);
     slopeGeo.computeVertexNormals();
-    const slopeMesh = new T.Mesh(slopeGeo, lawn);
+    const slopeMesh = new T.Mesh(slopeGeo, grassLitterMat);
     slopeMesh.receiveShadow = true;
     g.add(slopeMesh);
+
+    // Foreground transverse herringbone brick walkway along WEST edge (e=273..279, horizontal across bottom of #054!)
+    patch(
+      redBrickSidewalkMat,
+      [locate([273.5, 246.5]), locate([278.5, 246.8]), locate([279.6, 266.0]), locate([274.6, 265.8])],
+      grade + 0.42,
+      2.2,
+    );
   }
   // North parking apron brick curb under E5 carport
   patch(
@@ -1535,67 +1618,73 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     tv: number,
     scale: number,
     autumnMix = 0,
-    opts?: { branches?: boolean; autumnTone?: 'red' | 'gold' | 'green'; leanOut?: number; sparseTop?: boolean; lowCanopy?: boolean; bareWinter?: boolean },
+    opts?: {
+      branches?: boolean;
+      autumnTone?: 'red' | 'gold' | 'green';
+      leanOut?: number;
+      sparseTop?: boolean;
+      lowCanopy?: boolean;
+      bareWinter?: boolean;
+      highTrunk?: boolean;
+    },
   ) => {
     const [tx, tz] = locate([te, tv]);
     // Chalk-white lower trunk + upper dark bark + stone pit ring
     addCylinder(g, rock, tx, grade + 0.05, tz, 0.56, 0.6, 0.1, 10);
     const trunkScale = Math.min(scale, 1.15);
     addCylinder(g, whiteTrunkMat, tx, grade + 0.62, tz, 0.095 * trunkScale, 0.125 * trunkScale, 1.24, 8);
-    const upperH = (opts?.lowCanopy ? 1.75 : 2.45) * scale;
+    const upperH = (opts?.highTrunk ? 2.95 : opts?.lowCanopy ? 1.75 : 2.45) * scale;
     addCylinder(g, trunkMat, tx, grade + 1.24 + upperH * 0.5, tz, 0.062 * trunkScale, 0.095 * trunkScale, upperH, 8);
 
-    // Organic multi-segment deciduous branches (#019)
+    // Organic 3-level deciduous branching skeleton (#019)
     if (opts?.branches) {
-      const forkY = grade + 1.24 + upperH * 0.72;
-      const limbCount = opts?.bareWinter ? 7 : 5;
+      const forkY = grade + 1.24 + upperH * 0.68;
+      const limbCount = opts?.bareWinter ? 7 : 6;
       for (let b = 0; b < limbCount; b++) {
         const ang = (b / limbCount) * Math.PI * 2 + treeRng() * 0.5;
-        const midX = tx + Math.cos(ang) * (0.52 + treeRng() * 0.35) * scale;
-        const midZ = tz + Math.sin(ang) * (0.52 + treeRng() * 0.35) * scale + (opts?.leanOut ?? 0) * 0.25;
-        const midY = forkY + (0.8 + treeRng() * 0.45) * scale;
-        addRod(g, trunkMat, tx, forkY, tz, midX, midY, midZ, 0.018 * trunkScale, 5);
-        for (const sgn of [-0.45, 0.42]) {
-          const tipX = midX + Math.cos(ang + sgn) * (0.48 + treeRng() * 0.35) * scale;
-          const tipZ = midZ + Math.sin(ang + sgn) * (0.48 + treeRng() * 0.35) * scale + (opts?.leanOut ?? 0) * 0.2;
-          const tipY = midY + (0.52 + treeRng() * 0.38) * scale;
-          addRod(g, trunkMat, midX, midY, midZ, tipX, tipY, tipZ, 0.009 * trunkScale, 4);
-          if (opts?.bareWinter) {
-            for (const sub of [-0.45, 0.45]) {
-              const twX = tipX + Math.cos(ang + sgn + sub) * 0.34 * scale;
-              const twZ = tipZ + Math.sin(ang + sgn + sub) * 0.34 * scale;
-              addRod(g, trunkMat, tipX, tipY, tipZ, twX, tipY + 0.36 * scale, twZ, 0.004 * trunkScale, 3);
-            }
+        const midX = tx + Math.cos(ang) * (0.58 + treeRng() * 0.36) * scale;
+        const midZ = tz + Math.sin(ang) * (0.58 + treeRng() * 0.36) * scale + (opts?.leanOut ?? 0) * 0.25;
+        const midY = forkY + (0.95 + treeRng() * 0.5) * scale;
+        addRod(g, trunkMat, tx, forkY, tz, midX, midY, midZ, 0.022 * trunkScale, 5);
+        for (const sgn of [-0.46, 0.44]) {
+          const tipX = midX + Math.cos(ang + sgn) * (0.52 + treeRng() * 0.36) * scale;
+          const tipZ = midZ + Math.sin(ang + sgn) * (0.52 + treeRng() * 0.36) * scale + (opts?.leanOut ?? 0) * 0.2;
+          const tipY = midY + (0.62 + treeRng() * 0.42) * scale;
+          addRod(g, trunkMat, midX, midY, midZ, tipX, tipY, tipZ, 0.011 * trunkScale, 4);
+          for (const sub of [-0.48, 0.48]) {
+            const twX = tipX + Math.cos(ang + sgn + sub) * (opts?.bareWinter ? 0.42 : 0.3) * scale;
+            const twZ = tipZ + Math.sin(ang + sgn + sub) * (opts?.bareWinter ? 0.42 : 0.3) * scale;
+            addRod(g, trunkMat, tipX, tipY, tipZ, twX, tipY + (0.38 + treeRng() * 0.22) * scale, twZ, 0.0045 * trunkScale, 3);
           }
         }
       }
     }
 
-    const crownBaseY = grade + 1.24 + upperH + (opts?.sparseTop ? 0.4 : opts?.lowCanopy ? 0.35 : 1.05) * scale;
+    const crownBaseY = grade + 1.24 + upperH + (opts?.sparseTop ? 0.45 : opts?.lowCanopy ? 0.35 : 1.05) * scale;
     const isAutumn = opts?.autumnTone === 'red' || opts?.autumnTone === 'gold';
-    const cardsPerTree = opts?.bareWinter ? 8 : opts?.sparseTop ? 7 : isAutumn ? 34 : scale >= 1.8 ? 84 : 52;
+    const cardsPerTree = opts?.bareWinter ? 24 : opts?.sparseTop ? 10 : isAutumn ? 60 : scale >= 1.8 ? 84 : 52;
     const leanZ = opts?.leanOut ?? 0;
     for (let k = 0; k < cardsPerTree; k++) {
       const u = (k + 0.5) / cardsPerTree;
       const golden = k * 2.3999632;
       const elev = (u - 0.5) * (isAutumn ? 1.85 : 2.25);
-      const rad = (0.28 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.44)) * (0.92 + treeRng() * 0.5)) * scale;
-      const s = (isAutumn ? 0.92 + treeRng() * 0.58 : 0.94 + treeRng() * 0.7) * Math.min(scale, 2.05);
+      const rad = (opts?.bareWinter ? 0.25 + treeRng() * 0.65 : 0.3 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.42)) * (0.95 + treeRng() * 0.52)) * scale;
+      const s = (opts?.bareWinter ? 0.54 + treeRng() * 0.28 : isAutumn ? 0.88 + treeRng() * 0.42 : 0.94 + treeRng() * 0.7) * Math.min(scale, 2.05);
       dummyLeaf.position.set(
         tx + Math.cos(golden) * rad,
-        crownBaseY + elev * (isAutumn ? 1.35 : 1.75) * scale,
+        crownBaseY + elev * (isAutumn ? 1.4 : 1.75) * scale,
         tz + Math.sin(golden) * rad + leanZ * (0.4 + u * 0.6),
       );
       dummyLeaf.rotation.set((treeRng() - 0.5) * 1.4, treeRng() * Math.PI, treeRng() * Math.PI * 2);
       dummyLeaf.scale.set(s, s, s);
       dummyLeaf.updateMatrix();
-      const shade = 0.78 + treeRng() * 0.35;
+      const shade = (0.68 + 0.32 * u) * (0.82 + treeRng() * 0.32);
       if (opts?.autumnTone === 'red') {
         autumnLeafCards.push(dummyLeaf.matrix.clone());
-        autumnLeafColors.push(new T.Color(shade * 1.08, shade * 0.62, shade * 0.45));
+        autumnLeafColors.push(new T.Color(shade * 1.08, shade * 0.68, shade * 0.46));
       } else if (opts?.autumnTone === 'gold') {
         autumnLeafCards.push(dummyLeaf.matrix.clone());
-        autumnLeafColors.push(new T.Color(shade * 1.15, shade * 1.02, shade * 0.72));
+        autumnLeafColors.push(new T.Color(shade * 1.14, shade * 1.0, shade * 0.68));
       } else {
         const gShade = 0.74 + treeRng() * 0.46;
         leafCards.push(dummyLeaf.matrix.clone());
@@ -1660,13 +1749,13 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addRoadTree(te, tv, sc, 0.0, { autumnTone: 'green' });
   }
   // East gate road south lawn & dense multi-tier green wall hiding E5 completely (#054 / #139)
-  const eastRoadTrees: readonly [number, number, number, boolean?][] = [
-    [284.0, 250.2, 1.38],
-    [297.0, 250.0, 1.48],
-    [309.5, 251.2, 1.4],
-    [319.5, 253.0, 1.32],
-    [335.5, 254.6, 1.25],
-    [344.0, 256.4, 1.2],
+  const eastRoadTrees: readonly [number, number, number, boolean?, boolean?][] = [
+    [284.0, 250.2, 1.32, false, true],
+    [297.0, 250.0, 1.42, false, true],
+    [309.5, 251.2, 1.35, false, true],
+    [319.5, 253.0, 1.28, false, true],
+    [335.5, 254.6, 1.22, false, true],
+    [344.0, 256.4, 1.18, false, true],
     [275.0, 238.5, 1.15],
     // Multi-tier dense green tree wall strictly north of shed-e5-s (v <= 230.5 so cars stay bright and E5 stays hidden!)
     [279.0, 229.8, 1.55, true],
@@ -1708,18 +1797,23 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     [330.0, 262.2, 1.4, true],
     [339.0, 262.8, 1.35, true],
     [346.5, 263.6, 1.3, true],
-    // SW corner forecourt young camphor trees (#142 — compact & flanking so portico colonnade stays clear)
-    [74.5, 440.5, 0.56],
-    [78.5, 467.5, 0.58],
-    [82.5, 466.5, 0.56],
+    // SE corner forecourt young camphor trees (#142 — moved from SW to SE flanking portico steps!)
+    [358.8, 456.2, 0.58],
+    [362.8, 454.8, 0.56],
+    [378.2, 455.2, 0.6],
+    [382.2, 456.6, 0.56],
   ];
-  for (const [te, tv, sc, lowCanopy] of eastRoadTrees) {
-    addRoadTree(te, tv, sc, 0.05, lowCanopy ? { lowCanopy: true } : undefined);
+  for (const [te, tv, sc, lowCanopy, highTrunk] of eastRoadTrees) {
+    addRoadTree(te, tv, sc, 0.05, {
+      ...(lowCanopy ? { lowCanopy: true } : {}),
+      ...(highTrunk ? { highTrunk: true, branches: true } : {}),
+    });
   }
 
   // Ornamental shrubs as dense low leaf-card clusters (#054)
   for (const [be, bv] of [
-    [283.5, 259.0],
+    [296.0, 258.8],
+    [298.5, 259.6],
     [314.0, 254.6],
     [322.0, 255.8],
     [328.0, 259.5],
@@ -1744,7 +1838,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   }
 
   if (autumnLeafCards.length > 0) {
-    const cardGeo = new T.PlaneGeometry(1.18, 1.18);
+    const cardGeo = new T.PlaneGeometry(1.04, 1.04);
     const aInst = new T.InstancedMesh(cardGeo, autumnLeafMat, autumnLeafCards.length);
     for (let i = 0; i < autumnLeafCards.length; i++) {
       aInst.setMatrixAt(i, autumnLeafCards[i]);
@@ -1752,8 +1846,8 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
     aInst.instanceMatrix.needsUpdate = true;
     if (aInst.instanceColor) aInst.instanceColor.needsUpdate = true;
-    aInst.castShadow = false;
-    aInst.receiveShadow = false;
+    aInst.castShadow = true;
+    aInst.receiveShadow = true;
     aInst.computeBoundingSphere();
     g.add(aInst);
   }
