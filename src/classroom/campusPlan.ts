@@ -413,7 +413,7 @@ export const SPORTS_COMPLEX = {
     deg: -1.5,
   },
   flagpole: [173.4, 151.0] as PlanPoint,
-  eastGate: { cx: 221.5, cy: 150.0, w: 6.5, deg: -1.5 },
+  eastGate: { cx: 221.5, cy: 162.0, w: 6.5, deg: -1.5 },
   southGate: { cx: 171.5, cy: 242.5, w: 6.5, deg: -2.0 },
   basketball: {
     cx: 189.25,
@@ -438,16 +438,16 @@ export const SPORTS_COMPLEX = {
   },
   basketballSouth: {
     cx: 199.0,
-    cy: 173.0,
+    cy: 182.5,
     w: 44.0,
-    h: 36.0,
+    h: 32.0,
     deg: -1.5,
   },
   badminton: {
     cx: 189.5,
-    cy: 201.5,
+    cy: 208.0,
     w: 23.0,
-    h: 17.5,
+    h: 16.0,
     deg: -1.5,
   },
 } as const;

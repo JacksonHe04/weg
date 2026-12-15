@@ -20,10 +20,8 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   const { group: g, tex, pal, nightWindowMat, placeAtPlan, strip, patch, makePlaqueTexture } = ctx;
   const {
     wallWarmStone: warmStone,
-    wallDorm: dormWall,
     wallGateRed: gateRed,
     wallDampBase: dampBase,
-    asphalt,
     lawn,
     rock,
     coping,
@@ -207,12 +205,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   const plaqueBlueTex = makePlaqueTexture('安徽省示范高中', { bg: '#1e4268', fg: '#eef4fa', border: '#c4d2e0', fontSize: 54 });
   const plaqueBlueMat = new T.MeshStandardMaterial({ map: plaqueBlueTex, roughness: 0.55, metalness: 0.1 });
 
-  // Pure white architectural LED strip material (#114)
-  const whiteLedMat = makePaint(0xf6f8fc, 0.25, 0.05, { emissive: 0xe6eefc, emissiveIntensity: 0.92 });
+  // Pure white architectural LED strip & cool-blue-tinted night stucco (neutralizes #ffb454 orange streetlamps!) (#114)
+  const whiteLedMat = makePaint(0xffffff, 0.16, 0.02, { emissive: 0xf4f9ff, emissiveIntensity: 2.9 });
+  const southGateWallMat = makePaint(0xd2e0f6, 0.78, 0.02, { emissive: 0x9ab4da, emissiveIntensity: 0.2 });
+  const southApronMat = makePaint(0x202530, 0.34, 0.16, { emissive: 0x0c121c, emissiveIntensity: 0.14 });
+  const southSphereMat = makePaint(0xc8d6ec, 0.38, 0.08, { emissive: 0x344256, emissiveIntensity: 0.24 });
+  const southLawnMat = makePaint(0x476b2d, 0.88, 0.0, { emissive: 0x16240c, emissiveIntensity: 0.28 });
+  const gateRedLedMat = makePaint(0xff2b26, 0.25, 0.05, { emissive: 0xff2222, emissiveIntensity: 2.8 });
   const whiteTrunkMat = makePaint(0xd8d8d3, 0.92, 0.0);
   const trunkMat = makePaint(0x52463a, 0.95, 0.0);
   const hedgeMat = makePaint(0x314a27, 0.94, 0.0);
-  const darkCarMat = makePaint(0x1f2630, 0.38, 0.55);
+  const darkCarMat = makePaint(0x161b22, 0.24, 0.72);
   const silverCarMat = makePaint(0xb6bcc4, 0.35, 0.62);
   const whiteCarMat = makePaint(0xe4e6e8, 0.42, 0.35);
   const redScooterMat = makePaint(0x9a2e28, 0.46, 0.25);
@@ -269,15 +272,15 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const c2d = c.getContext('2d')!;
     const rng = seededRandom(192026);
     c2d.clearRect(0, 0, 256, 256);
-    const palette = ['#f4ba42', '#e87624', '#d84a1c', '#f8d264', '#b84214', '#7a2c0c', '#e89628'];
-    for (let i = 0; i < 2400; i++) {
+    const palette = ['#e88a22', '#d65218', '#b83210', '#f0aa38', '#8f260c', '#621c08', '#dc6a1c'];
+    for (let i = 0; i < 4200; i++) {
       const ang = rng() * Math.PI * 2;
-      const lobe = 74 + 34 * Math.sin(ang * 5.0 + 0.7) * Math.cos(ang * 2.0);
-      const dist = Math.pow(rng(), 0.72) * lobe;
+      const lobe = 70 + 30 * Math.sin(ang * 5.0 + 0.7) * Math.cos(ang * 2.0);
+      const dist = Math.pow(rng(), 0.78) * lobe;
       const cx = 128 + Math.cos(ang) * dist;
       const cy = 128 + Math.sin(ang) * dist;
-      const rx = 2.0 + rng() * 3.2;
-      const ry = 1.3 + rng() * 2.1;
+      const rx = 1.8 + rng() * 2.6;
+      const ry = 1.2 + rng() * 1.8;
       c2d.save();
       c2d.translate(cx, cy);
       c2d.rotate(rng() * Math.PI);
@@ -293,15 +296,19 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   };
   const autumnLeafMat = new T.MeshStandardMaterial({
     map: makeAutumnLeafClusterTex(),
-    alphaTest: 0.35,
-    roughness: 0.82,
+    alphaTest: 0.45,
+    roughness: 0.84,
     metalness: 0.0,
-    emissive: new T.Color(0x421c06),
-    emissiveIntensity: 0.24,
+    emissive: new T.Color(0x3a1404),
+    emissiveIntensity: 0.18,
     side: T.DoubleSide,
   });
-  const canteenSunCreamMat = makePaint(0xf2ece0, 0.78, 0.03, { finish: 'canteen-cream' });
-  const canteenDayGlassMat = makePaint(0x88a0b8, 0.22, 0.54);
+  const canteenSunCreamMat = makePaint(0xf5ead2, 0.76, 0.03, {
+    finish: 'canteen-cream',
+    emissive: 0x382810,
+    emissiveIntensity: 0.14,
+  });
+  const canteenDayGlassMat = makePaint(0xc2c6cc, 0.24, 0.4, { emissive: 0x36322c, emissiveIntensity: 0.18 });
   const darkShedRoofMat = makePaint(0x52555a, 0.76, 0.18, { side: T.DoubleSide });
   const flagColors = [
     makePaint(0xd9342a, 0.85, 0.0, { side: T.DoubleSide }),
@@ -383,15 +390,15 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         const pierMidZ = s * (portalHalfW + (pierOuterZ - portalHalfW) * 0.5);
         const pierW = pierOuterZ - portalHalfW;
         addBox(rotGroup, slate, 0, 0.38, pierMidZ, wallD + 0.22, 0.76, pierW + 0.18);
-        addBox(rotGroup, dormWall, 0, headerTop * 0.5, pierMidZ, wallD, headerTop, pierW);
+        addBox(rotGroup, southGateWallMat, 0, headerTop * 0.5, pierMidZ, wallD, headerTop, pierW);
 
         // Stepped Hui-style horse-head shoulders outside ±13.6m
         addBox(rotGroup, slate, 0, 0.38, s * 14.4, wallD + 0.16, 0.76, 1.65);
-        addBox(rotGroup, dormWall, 0, 4.2, s * 14.4, wallD - 0.12, 8.4, 1.6);
+        addBox(rotGroup, southGateWallMat, 0, 4.2, s * 14.4, wallD - 0.12, 8.4, 1.6);
         addBox(rotGroup, slate, 0, 8.48, s * 14.4, wallD + 0.2, 0.16, 1.78);
 
         addBox(rotGroup, slate, 0, 0.38, s * 15.95, wallD + 0.12, 0.76, 1.55);
-        addBox(rotGroup, dormWall, 0, 3.7, s * 15.95, wallD - 0.24, 7.4, 1.5);
+        addBox(rotGroup, southGateWallMat, 0, 3.7, s * 15.95, wallD - 0.24, 7.4, 1.5);
         addBox(rotGroup, slate, 0, 7.48, s * 15.95, wallD + 0.14, 0.16, 1.68);
 
         // Twin tall narrow Hui decorative lattice windows per pier (#114)
@@ -418,34 +425,34 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
             addBox(rotGroup, bronze, fx, 1.8, wz + 0.34, 0.07, 0.85, 0.055);
 
             // Crisp pure white LED contour rectangle around each tall window (#114)
-            const ledX = fx + (fx > 0 ? 0.04 : -0.04);
-            addBox(rotGroup, whiteLedMat, ledX, 0.76, wz, 0.05, 0.06, winW + 0.12);
-            addBox(rotGroup, whiteLedMat, ledX, 0.76 + winH + 0.03, wz, 0.05, 0.06, winW + 0.12);
-            addBox(rotGroup, whiteLedMat, ledX, winCy, wz - winW * 0.52, 0.05, winH + 0.08, 0.06);
-            addBox(rotGroup, whiteLedMat, ledX, winCy, wz + winW * 0.52, 0.05, winH + 0.08, 0.06);
+            const ledX = fx + (fx > 0 ? 0.045 : -0.045);
+            addBox(rotGroup, whiteLedMat, ledX, 0.76, wz, 0.065, 0.08, winW + 0.14);
+            addBox(rotGroup, whiteLedMat, ledX, 0.76 + winH + 0.03, wz, 0.065, 0.08, winW + 0.14);
+            addBox(rotGroup, whiteLedMat, ledX, winCy, wz - winW * 0.52, 0.065, winH + 0.1, 0.08);
+            addBox(rotGroup, whiteLedMat, ledX, winCy, wz + winW * 0.52, 0.065, winH + 0.1, 0.08);
           }
         }
       }
 
       // Main continuous header frieze over central portal
       const headerH = headerTop - portalH;
-      addBox(rotGroup, dormWall, 0, portalH + headerH * 0.5, 0, wallD, headerH, portalHalfW * 2 + 0.4);
+      addBox(rotGroup, southGateWallMat, 0, portalH + headerH * 0.5, 0, wallD, headerH, portalHalfW * 2 + 0.4);
       addBox(rotGroup, slate, 0, headerTop + 0.1, 0, wallD + 0.34, 0.2, pierOuterZ * 2 + 0.25);
 
       // Coffered soffit ceiling beams
       for (const bx of [-0.95, 0.95]) {
-        addBox(rotGroup, coping, bx, portalH - 0.16, 0, 0.34, 0.32, portalHalfW * 2);
+        addBox(rotGroup, southGateWallMat, bx, portalH - 0.16, 0, 0.34, 0.32, portalHalfW * 2);
       }
       for (const bz of [-4.6, 0, 4.6]) {
-        addBox(rotGroup, coping, 0, portalH - 0.16, bz, wallD, 0.32, 0.34);
+        addBox(rotGroup, southGateWallMat, 0, portalH - 0.16, bz, wallD, 0.32, 0.34);
       }
 
       // 4 Tall Cylindrical Columns inside Portal Opening (#114)
       for (const cz of [-5.1, 5.1]) {
         for (const cx of [-1.05, 1.05]) {
           addCylinder(rotGroup, slate, cx, 0.32, cz, 0.46, 0.5, 0.64, 16);
-          addCylinder(rotGroup, dormWall, cx, portalH * 0.5 + 0.1, cz, 0.38, 0.41, portalH - 0.5, 18);
-          addCylinder(rotGroup, coping, cx, portalH - 0.18, cz, 0.46, 0.41, 0.22, 16);
+          addCylinder(rotGroup, southGateWallMat, cx, portalH * 0.5 + 0.1, cz, 0.38, 0.41, portalH - 0.5, 18);
+          addCylinder(rotGroup, southGateWallMat, cx, portalH - 0.18, cz, 0.46, 0.41, 0.22, 16);
         }
       }
 
@@ -470,17 +477,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       addBox(rotGroup, coping, wallD * 0.5 + 0.04, 1.75, -portalHalfW - 0.46, 0.06, 0.85, 0.62);
 
       // Crisp pure white LED contour light strips (#114)
-      for (const lx of [wallD * 0.5 + 0.08, -wallD * 0.5 - 0.08]) {
-        addBox(rotGroup, whiteLedMat, lx, headerTop + 0.04, 0, 0.065, 0.065, pierOuterZ * 2 + 0.1);
+      for (const lx of [wallD * 0.5 + 0.085, -wallD * 0.5 - 0.085]) {
+        addBox(rotGroup, whiteLedMat, lx, headerTop + 0.04, 0, 0.075, 0.085, pierOuterZ * 2 + 0.12);
         for (const s of [-1, 1]) {
-          addBox(rotGroup, whiteLedMat, lx, 8.9, s * pierOuterZ, 0.065, 1.04, 0.065);
-          addBox(rotGroup, whiteLedMat, lx, 8.42, s * 14.4, 0.065, 0.065, 1.65);
-          addBox(rotGroup, whiteLedMat, lx, 7.9, s * 15.2, 0.065, 1.04, 0.065);
-          addBox(rotGroup, whiteLedMat, lx, 7.42, s * 15.95, 0.065, 0.065, 1.55);
-          addBox(rotGroup, whiteLedMat, lx, 4.1, s * 16.7, 0.065, 6.7, 0.065);
-          addBox(rotGroup, whiteLedMat, lx, portalH * 0.5, s * portalHalfW, 0.065, portalH, 0.065);
+          addBox(rotGroup, whiteLedMat, lx, 8.9, s * pierOuterZ, 0.075, 1.06, 0.085);
+          addBox(rotGroup, whiteLedMat, lx, 8.42, s * 14.4, 0.075, 0.085, 1.68);
+          addBox(rotGroup, whiteLedMat, lx, 7.9, s * 15.2, 0.075, 1.06, 0.085);
+          addBox(rotGroup, whiteLedMat, lx, 7.42, s * 15.95, 0.075, 0.085, 1.58);
+          addBox(rotGroup, whiteLedMat, lx, 4.1, s * 16.7, 0.075, 6.72, 0.085);
+          addBox(rotGroup, whiteLedMat, lx, portalH * 0.5, s * portalHalfW, 0.075, portalH, 0.085);
         }
-        addBox(rotGroup, whiteLedMat, lx, portalH + 0.02, 0, 0.065, 0.065, portalHalfW * 2 + 0.08);
+        addBox(rotGroup, whiteLedMat, lx, portalH + 0.02, 0, 0.075, 0.085, portalHalfW * 2 + 0.1);
       }
 
       // 14 Colorful pennant flags along top cornice (#114 / #140)
@@ -493,20 +500,24 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
 
       // Left lower tiled wing wall + campus notice showcase + lawn verge (#114)
       addBox(rotGroup, slate, 0, 0.36, 22.0, 0.8, 0.72, 10.6);
-      addBox(rotGroup, warmStone, 0, 2.35, 22.0, 0.65, 3.4, 10.6);
-      addBox(rotGroup, whiteLedMat, 0.36, 4.08, 22.0, 0.06, 0.06, 10.6);
-      addBox(rotGroup, lawn, 6.2, 0.09, 22.0, 11.8, 0.06, 11.2);
+      addBox(rotGroup, southGateWallMat, 0, 2.35, 22.0, 0.65, 3.4, 10.6);
+      addBox(rotGroup, whiteLedMat, 0.36, 4.08, 22.0, 0.075, 0.08, 10.6);
+      addBox(rotGroup, southLawnMat, 6.2, 0.09, 22.0, 11.8, 0.06, 11.2);
       addBox(rotGroup, slate, 2.6, 1.35, 21.8, 0.32, 2.4, 4.6);
       addBox(rotGroup, noticeBoardMat, 2.78, 1.48, 21.8, 0.04, 1.55, 4.2);
       addBox(rotGroup, trim, 2.78, 2.45, 21.8, 0.55, 0.12, 4.75);
       addBox(rotGroup, coping, 2.8, 0.68, 17.9, 0.08, 1.25, 0.85, 0, 0.25, -0.14);
       addBox(rotGroup, noticeBoardMat, 2.84, 0.72, 17.9, 0.04, 0.95, 0.72, 0, 0.25, -0.14);
 
-      // Guide track for interactive [E] retractable gate across South Gate opening (#114)
+      // Guide track + 3 glowing red gate-head lights inside portal (#114)
       addGateTrack(rotGroup, 0.35, 0, portalHalfW * 2 - 0.5);
+      for (const gz of [-6.9, -1.6, 6.9]) {
+        addBox(rotGroup, slate, 0.45, 0.78, gz, 0.22, 1.26, 0.36);
+        addBox(rotGroup, gateRedLedMat, 0.57, 1.15, gz, 0.05, 0.18, 0.24);
+      }
 
-      // Continuous raised dark asphalt forecourt overriding road curbs across full 28m gate apron (#114)
-      addBox(rotGroup, asphalt, 7.6, 0.105, 0, 15.0, 0.03, 30.0);
+      // Continuous raised dark semi-gloss asphalt forecourt overriding road curbs across full 28m gate apron (#114)
+      addBox(rotGroup, southApronMat, 7.6, 0.105, 0, 15.0, 0.03, 30.0);
       addBox(rotGroup, lineYellow, 1.8, 0.123, 0, 0.16, 0.008, 23.0);
       addBox(rotGroup, lineYellow, 11.4, 0.123, 0, 0.16, 0.008, 23.0);
       for (const gz of [-11.5, 11.5]) {
@@ -523,9 +534,9 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       // 6 Large Light-Grey Granite Stone Spheres on Circular Stepped Bases (#114)
       for (let i = 0; i < 6; i++) {
         const sz = -10.0 + i * 4.0;
-        addCylinder(rotGroup, coping, 12.3, 0.17, sz, 0.48, 0.52, 0.14, 16);
-        addCylinder(rotGroup, rock, 12.3, 0.28, sz, 0.4, 0.44, 0.1, 16);
-        addBall(rotGroup, coping, 12.3, 0.7, sz, 0.42, 0.42, 0.42);
+        addCylinder(rotGroup, southSphereMat, 12.3, 0.17, sz, 0.48, 0.52, 0.14, 16);
+        addCylinder(rotGroup, slate, 12.3, 0.28, sz, 0.4, 0.44, 0.1, 16);
+        addBall(rotGroup, southSphereMat, 12.3, 0.7, sz, 0.42, 0.42, 0.42);
         addWorldObstacle(gate.pos[0] - sz, gate.pos[1] + 12.3, 0.98, 0.98, 'south-gate-sphere');
       }
     } else if (isEast) {
@@ -600,7 +611,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
   }
 
-  // Helper: Multi-bay sculpted arched white tensile membrane carport with masts & V-stay cables (#140)
+  // Helper: Multi-bay sculpted arched white tensile membrane carport with masts & V-stay cables (#140 / #139)
   const addTensileCarport = (
     parent: T.Group,
     lenAlong: number,
@@ -613,8 +624,8 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     roofBaseY = 2.85,
   ) => {
     const bayLen = lenAlong / bays;
-    const archSteps = 10;
-    const baySlices = 6;
+    const archSteps = 12;
+    const baySlices = 10;
     for (let b = 0; b < bays; b++) {
       const bayCenter = -lenAlong * 0.5 + (b + 0.5) * bayLen;
       for (let s = 0; s < baySlices; s++) {
@@ -908,21 +919,25 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const cg = new T.Group();
     cg.position.set(cx, 0, cz);
     cg.rotation.y = yaw;
-    // Lower chassis + slightly sloped hood & trunk + sculpted greenhouse cabin
-    addBox(cg, mat, 0, 0.48, 0, 1.78, 0.52, 4.32);
-    addBox(cg, mat, 0, 0.72, 1.48, 1.72, 0.26, 1.25, 0.08, 0, 0);
-    addBox(cg, mat, 0, 1.04, -0.22, 1.48, 0.52, 2.05);
+    // SUV/sedan silhouette with sloped glasshouse, rear/front lamps, and alloy wheels
+    addBox(cg, mat, 0, 0.54, 0, 1.82, 0.58, 4.42);
+    addBox(cg, mat, 0, 0.76, 1.48, 1.74, 0.24, 1.24, 0.08, 0, 0);
+    addBox(cg, mat, 0, 1.14, -0.32, 1.54, 0.58, 2.38);
     // Front & rear sloped windshields + side window band
-    addBox(cg, glass, 0, 1.0, 0.92, 1.42, 0.48, 0.14, 0.56, 0, 0);
-    addBox(cg, glass, 0, 1.0, -1.28, 1.42, 0.44, 0.14, -0.52, 0, 0);
-    addBox(cg, glass, 0, 1.05, -0.22, 1.52, 0.38, 1.85);
+    addBox(cg, glass, 0, 1.1, 0.96, 1.46, 0.5, 0.14, 0.56, 0, 0);
+    addBox(cg, glass, 0, 1.1, -1.52, 1.46, 0.46, 0.14, -0.34, 0, 0);
+    addBox(cg, glass, 0, 1.14, -0.28, 1.58, 0.4, 2.05);
+    // Rear red tail lamps & license plate (visible on parked SUVs in #139!)
+    addBox(cg, redScooterMat, -0.68, 0.74, -2.22, 0.34, 0.13, 0.05);
+    addBox(cg, redScooterMat, 0.68, 0.74, -2.22, 0.34, 0.13, 0.05);
+    addBox(cg, blueScooterMat, 0, 0.52, -2.22, 0.42, 0.14, 0.04);
     // Bumpers & wheels with silver rims
-    addBox(cg, fenceIron, 0, 0.26, 2.15, 1.74, 0.18, 0.12);
-    addBox(cg, fenceIron, 0, 0.26, -2.15, 1.74, 0.18, 0.12);
-    for (const wx of [-0.86, 0.86]) {
-      for (const wz of [-1.32, 1.32]) {
-        addCylinder(cg, slate, wx, 0.31, wz, 0.31, 0.31, 0.22, 12, 0, 0, Math.PI * 0.5);
-        addCylinder(cg, trim, wx + (wx > 0 ? 0.02 : -0.02), 0.31, wz, 0.18, 0.18, 0.2, 10, 0, 0, Math.PI * 0.5);
+    addBox(cg, fenceIron, 0, 0.26, 2.2, 1.76, 0.18, 0.12);
+    addBox(cg, fenceIron, 0, 0.26, -2.2, 1.76, 0.18, 0.12);
+    for (const wx of [-0.88, 0.88]) {
+      for (const wz of [-1.34, 1.34]) {
+        addCylinder(cg, slate, wx, 0.34, wz, 0.34, 0.34, 0.22, 12, 0, 0, Math.PI * 0.5);
+        addCylinder(cg, trim, wx + (wx > 0 ? 0.02 : -0.02), 0.34, wz, 0.2, 0.2, 0.2, 10, 0, 0, Math.PI * 0.5);
       }
     }
     parent.add(cg);
@@ -939,19 +954,21 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const sc = new T.Group();
     sc.position.set(cx, 0, cz);
     sc.rotation.y = yaw;
-    addBox(sc, fenceIron, 0, 0.2, 0, 0.22, 0.12, 1.05);
-    addBox(sc, mat, 0, 0.5, -0.22, 0.24, 0.24, 0.6);
-    addBox(sc, mat, 0, 0.58, 0.38, 0.26, 0.5, 0.22, -0.22, 0, 0);
-    addBox(sc, fenceIron, 0, 0.88, 0.44, 0.48, 0.045, 0.05);
+    addBox(sc, fenceIron, 0, 0.2, 0, 0.22, 0.1, 1.02);
+    addBox(sc, mat, 0, 0.48, -0.22, 0.26, 0.22, 0.56);
+    addBox(sc, slate, 0, 0.61, -0.24, 0.24, 0.08, 0.46); // dark padded seat
+    addBox(sc, mat, 0, 0.56, 0.36, 0.28, 0.46, 0.2, -0.22, 0, 0);
+    addBox(sc, fenceIron, 0, 0.86, 0.42, 0.46, 0.04, 0.045);
+    addBox(sc, glass, 0, 0.96, 0.44, 0.3, 0.18, 0.025, -0.18, 0, 0); // compact windshield
     if (withApron) {
-      addBox(sc, ponchoMat, 0, 0.64, 0.2, 0.34, 0.36, 0.28, -0.18, 0, 0);
+      addBox(sc, ponchoMat, 0, 0.62, 0.2, 0.34, 0.34, 0.28, -0.18, 0, 0);
     }
-    addCylinder(sc, slate, 0, 0.18, -0.42, 0.17, 0.17, 0.09, 8, 0, 0, Math.PI * 0.5);
-    addCylinder(sc, slate, 0, 0.18, 0.42, 0.17, 0.17, 0.09, 8, 0, 0, Math.PI * 0.5);
+    addCylinder(sc, slate, 0, 0.18, -0.4, 0.17, 0.17, 0.08, 8, 0, 0, Math.PI * 0.5);
+    addCylinder(sc, slate, 0, 0.18, 0.4, 0.17, 0.17, 0.08, 8, 0, 0, Math.PI * 0.5);
     parent.add(sc);
   };
 
-  const carportTanMat = makePaint(0xd0c6b4, 0.82, 0.04, { finish: 'carport-tan' });
+  const carportTanMat = makePaint(0xc2b6a2, 0.84, 0.04, { finish: 'carport-tan', side: T.DoubleSide });
   for (const shed of CAMPUS_SHEDS) {
     const sg = placeAtPlan(shed.cx, shed.cy, shed.deg, grade);
     const isWestRow = shed.id.startsWith('shed-west-');
@@ -966,23 +983,44 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     if (isTensileCarport && shed.id !== 'shed-e5-s') {
       const bays = Math.max(3, Math.round(lenAlong / 5.2));
       addTensileCarport(sg, lenAlong, spanAcross, bays, canopyCleanWhite, mastWhiteMat, alongX, 1, 2.84);
+    } else if (shed.id === 'shed-e5-s') {
+      // Smooth sculpted warm-beige curved tensile canopy arching OVER parked SUVs (#054 / #139)
+      const cylGeo = new T.CylinderGeometry(6.4, 6.4, lenAlong, 24, 1, true, Math.PI - 0.62, 1.24);
+      cylGeo.rotateX(Math.PI * 0.5);
+      const roofMesh = new T.Mesh(cylGeo, carportTanMat);
+      roofMesh.position.set(0.25, -2.95, 0);
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      sg.add(roofMesh);
+      const mastEdge = -(spanAcross * 0.42);
+      for (let b = 0; b <= 7; b++) {
+        const posZ = -lenAlong * 0.5 + (b / 7) * lenAlong;
+        addBox(sg, dampBase, mastEdge, 0.16, posZ, 0.3, 0.32, 0.3);
+        addCylinder(sg, fenceIron, mastEdge, 2.55, posZ, 0.07, 0.095, 5.1, 8);
+        addRod(sg, fenceIron, mastEdge, 4.95, posZ, spanAcross * 0.44, 2.82, posZ, 0.032, 6);
+        addRod(sg, fenceIron, mastEdge, 2.65, posZ, spanAcross * 0.44, 2.75, posZ, 0.055, 6);
+      }
     } else {
-      const effSpan = isCanteenShed ? spanAcross * 0.52 : spanAcross;
-      const archSteps = isTensileCarport ? 9 : isWestRow ? 5 : 4;
-      const roofMat = shed.id === 'shed-e5-s' ? carportTanMat : darkShedRoofMat;
-      const postMat = isTensileCarport ? trim : fenceIron;
+      const effSpan = isCanteenShed ? spanAcross * 0.86 : spanAcross;
+      const archSteps = isWestRow ? 5 : 4;
+      const roofMat = darkShedRoofMat;
+      const postMat = fenceIron;
 
       for (let a = 0; a < archSteps; a++) {
         const u = (a + 0.5) / archSteps - 0.5;
         const offset = u * effSpan;
-        const archRise = Math.cos(u * Math.PI) * (isTensileCarport ? 0.74 : isCanteenShed ? 0.14 : 0.44);
-        const tilt = -Math.sin(u * Math.PI) * (isTensileCarport ? 0.34 : isCanteenShed ? 0.08 : 0.22);
-        const roofY = shed.id === 'shed-e5-s' ? 2.65 : isTensileCarport ? 2.75 : isCanteenShed ? 2.02 : 2.35;
+        const archRise = Math.cos(u * Math.PI) * (isCanteenShed ? 0.16 : 0.44);
+        const tilt = -Math.sin(u * Math.PI) * (isCanteenShed ? 0.08 : 0.22);
+        const roofY = isCanteenShed ? 2.08 : 2.35;
         if (alongX) {
           addBox(sg, roofMat, 0, roofY + archRise, offset, lenAlong, 0.08, effSpan / archSteps + 0.1, tilt, 0, 0);
         } else {
           addBox(sg, roofMat, offset, roofY + archRise, 0, effSpan / archSteps + 0.1, 0.08, lenAlong, 0, 0, -tilt);
         }
+      }
+      if (isCanteenShed) {
+        // Slim pale fascia along road-facing (+Z local, west) eave of shed-canteen-w (#019)
+        addBox(sg, trim, 0, 2.06, effSpan * 0.49, lenAlong, 0.06, 0.06);
       }
 
       const bayStep = isTensileCarport ? 5.8 : 6.2;
@@ -1023,28 +1061,35 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
 
     // Properly oriented parked vehicles strictly along the shed's long axis
     if (shed.id === 'shed-e5-s') {
-      // alongX === false -> long axis is Z_local (E-W), cars face South (+X_local)
-      const carMats = [darkCarMat, whiteCarMat, silverCarMat, darkCarMat, whiteCarMat];
-      for (let cIdx = 0; cIdx < 5; cIdx++) {
-        const cz = -15.5 + cIdx * 7.6;
-        addParkedCar(sg, 0.35, cz, Math.PI * 0.5, carMats[cIdx % carMats.length]);
+      // alongX === false -> long axis is Z_local (E-W), SUVs facing north (-Math.PI/2) show sloped rear hatches/taillights to #139
+      const carSpecs: readonly [number, T.Material, number][] = [
+        [-16.0, silverCarMat, Math.PI * 0.5],
+        [-9.0, darkCarMat, Math.PI * 0.5],
+        [-2.0, darkCarMat, -Math.PI * 0.5],
+        [6.5, darkCarMat, -Math.PI * 0.5],
+        [12.5, darkCarMat, -Math.PI * 0.5],
+        [17.5, darkCarMat, -Math.PI * 0.5],
+        [21.6, whiteCarMat, -Math.PI * 0.5],
+      ];
+      for (const [cz, cmat, cyaw] of carSpecs) {
+        addParkedCar(sg, 0.35, cz, cyaw, cmat);
       }
-      addParkedScooter(sg, 0.2, -20.5, Math.PI * 0.5, whiteCarMat);
-      addParkedScooter(sg, 0.2, -19.5, Math.PI * 0.5, darkCarMat);
+      addParkedScooter(sg, 0.2, -21.0, Math.PI * 0.5, whiteCarMat);
+      addParkedScooter(sg, 0.2, -19.8, Math.PI * 0.5, darkCarMat);
     } else if (shed.id === 'shed-gate-w2') {
       // alongX === true -> long axis is X_local (N-S), cars face East (-Z_local)
       addParkedCar(sg, -8.2, 0.2, -Math.PI * 0.5, silverCarMat);
       addParkedCar(sg, -2.5, 0.2, -Math.PI * 0.5, darkCarMat);
       addParkedCar(sg, 3.2, 0.2, -Math.PI * 0.5, whiteCarMat);
     } else if (isCanteenShed || shed.id === 'shed-west-3' || shed.id === 'shed-west-4') {
-      const count = isCanteenShed ? 28 : 7;
+      const count = isCanteenShed ? 42 : 7;
       const scooterPalette = [whiteCarMat, darkCarMat, silverCarMat, redScooterMat, blueScooterMat];
       for (let k = 0; k < count; k++) {
-        const px = -lenAlong * 0.46 + (k / (count - 1)) * (lenAlong * 0.92);
+        const px = -lenAlong * 0.47 + (k / (count - 1)) * (lenAlong * 0.94);
         addParkedScooter(
           sg,
           px,
-          k % 2 === 0 ? 1.15 : -1.15,
+          k % 2 === 0 ? 1.55 : -1.25,
           Math.PI * 0.5 + ((k % 3) - 1) * 0.14,
           scooterPalette[k % scooterPalette.length],
           isCanteenShed && k % 3 === 0,
@@ -1053,54 +1098,26 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
   }
 
-  // --- 5B. North Road Continuous Low Scooter Sheds, Packed Scooter Row, Canteen Sunlit Colonnade & West Bike Shelter (#019) ---
+  // --- 5B. Canteen South-Plaza Scooter Curb Overflow, Sunlit Canteen West/South Facade & West Bike Shelter (#019) ---
   {
     const scooterPalette = [whiteCarMat, darkCarMat, silverCarMat, redScooterMat, blueScooterMat, whiteCarMat];
-    // Sleek low flat-eave scooter shed along east side of North Road in front of Canteen (v=114..167, skipping west door v=139..143)
-    for (const [segV0, segV1] of [
-      [114.0, 138.0],
-      [144.0, 167.0],
-    ] as const) {
-      const midV = (segV0 + segV1) * 0.5;
-      const segLen = segV1 - segV0;
-      const cg = placeAtPlan(234.15, midV, -2.0, grade);
-      addBox(cg, darkShedRoofMat, 0, 2.04, 0, segLen, 0.07, 2.45, -0.04, 0, 0);
-      addBox(cg, trim, 0, 2.02, 1.2, segLen, 0.06, 0.06);
-      const nPosts = Math.max(3, Math.round(segLen / 5.5));
-      for (let p = 0; p <= nPosts; p++) {
-        const px = -segLen * 0.46 + (p / nPosts) * (segLen * 0.92);
-        addCylinder(cg, trim, px, 1.02, 1.12, 0.045, 0.055, 2.04, 6);
-        addCylinder(cg, trim, px, 1.04, -1.0, 0.045, 0.055, 2.08, 6);
-      }
-      const nScooters = Math.floor(segLen * 1.45);
-      for (let k = 0; k < nScooters; k++) {
-        const sx = -segLen * 0.47 + (k / Math.max(1, nScooters - 1)) * (segLen * 0.94);
-        const sz = k % 2 === 0 ? 0.35 : -0.35;
-        addParkedScooter(
-          cg,
-          sx,
-          sz,
-          Math.PI * 0.5 + ((k % 5) - 2) * 0.08,
-          scooterPalette[k % scooterPalette.length],
-          k % 3 === 1,
-        );
-      }
-    }
-    // Dense double-row roadside scooters along east curb apron (v=167..196)
-    const curbScooterGrp = placeAtPlan(233.6, 181.5, -2.0, grade);
-    for (let k = 0; k < 28; k++) {
-      const sx = -13.5 + k * 0.98;
+    // NOTE: Canteen west wall (v=104..162) stays completely clear of scooter sheds;
+    // the real scooter shed is shed-canteen-w (v=167..213) on the west side of Canteen South Plaza!
+    // Dense double-row roadside scooters along east curb apron in front of shed-canteen-w (v=167..212)
+    const curbScooterGrp = placeAtPlan(233.3, 189.5, -2.0, grade);
+    for (let k = 0; k < 42; k++) {
+      const sx = -21.5 + k * 1.04;
       addParkedScooter(
         curbScooterGrp,
         sx,
-        (k % 2) * 0.45,
-        Math.PI * 0.52 + ((k % 3) - 1) * 0.1,
+        (k % 2) * 0.52,
+        Math.PI * 0.55 + ((k % 3) - 1) * 0.1,
         scooterPalette[k % scooterPalette.length],
         k % 4 === 0,
       );
     }
 
-    // Bright sunlit cream Canteen west facade cladding & glazed bays (skipping door at v=139..143) (#019 right)
+    // Bright sunlit cream Canteen west facade cladding & glazed bays (v=104..162, skipping door at v=139..143) (#019 right)
     const cg = placeAtPlan(235.05, 133.0, -2.0, grade);
     for (const [z0, z1] of [
       [-26.0, 5.5],
@@ -1115,16 +1132,27 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       addBox(cg, canteenSunCreamMat, 0, py, 0.16, 52.0, 1.15, 0.42);
     }
 
-    // West-side white-post shaded bike shelter & evergreen hedge screen hiding bare sports fence (#019 left)
+    // Crisp sunlit cream Canteen SOUTH facade & south-door portico (v=162.0, aligned with Sports East Gate!)
+    const cs = placeAtPlan(261.7, 162.12, -2.0, grade);
+    addBox(cs, canteenDayGlassMat, 0, 6.8, -11.5, 0.1, 7.2, 22.0);
+    addBox(cs, canteenDayGlassMat, 0, 6.8, 12.5, 0.1, 7.2, 22.0);
+    for (const sz of [-25.0, -18.5, -12.0, -5.5, 5.5, 12.0, 18.5, 25.0]) {
+      addBox(cs, canteenSunCreamMat, 0.14, 6.2, sz, 0.46, 12.4, 1.35);
+    }
+    for (const py of [4.2, 7.8, 11.8]) {
+      addBox(cs, canteenSunCreamMat, 0.16, py, 0, 0.42, 1.05, 52.0);
+    }
+
+    // West-side white-post shaded bike shelter (clear of moved eastGate v=158.5..165.5, no solid wall blocking scooters!) (#019 left)
     for (const [segV0, segV1] of [
       [112.0, 144.0],
-      [156.0, 192.0],
+      [166.5, 202.0],
     ] as const) {
       const midV = (segV0 + segV1) * 0.5;
       const segLen = segV1 - segV0;
       const wg = placeAtPlan(220.6, midV, -1.5, grade);
       addBox(wg, darkShedRoofMat, 0, 2.58, 0, segLen, 0.09, 2.7, -0.08, 0, 0);
-      addBox(wg, hedgeMat, 0, 0.65, 1.25, segLen, 1.3, 0.65);
+      addBox(wg, hedgeMat, 0, 0.24, 1.25, segLen, 0.48, 0.48);
       const nPosts = Math.max(3, Math.round(segLen / 5.5));
       for (let p = 0; p <= nPosts; p++) {
         const px = -segLen * 0.46 + (p / nPosts) * (segLen * 0.92);
@@ -1137,13 +1165,13 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         addParkedScooter(wg, bx, -0.35, -Math.PI * 0.48, scooterPalette[(k + 2) % scooterPalette.length], false);
       }
     }
-    // Evergreen screen buffer behind west roadside trees (v=66..112 & v=156..196)
+    // Low curb shrubs behind west roadside trees (skipping eastGate v=158.5..165.5)
     for (const [hv0, hv1] of [
       [66.0, 112.0],
-      [156.0, 196.0],
+      [166.5, 202.0],
     ] as const) {
       const hg = placeAtPlan(221.1, (hv0 + hv1) * 0.5, -1.5, grade);
-      addBox(hg, hedgeMat, 0, 0.68, 0, hv1 - hv0, 1.35, 0.72);
+      addBox(hg, hedgeMat, 0, 0.26, 0, hv1 - hv0, 0.52, 0.55);
     }
   }
 
@@ -1189,9 +1217,9 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     [[311.17, 242.02], [350.0, 253.1]],
   ];
   for (const [sa, sb] of midSegments) {
-    // Yellow dashed centerline + solid white north edge line (#139)
-    addMidRoadStrip(sa, sb, 0, 0.14, grade + 0.015, lineYellow, true);
-    addMidRoadStrip(sa, sb, -3.9, 0.16, grade + 0.015, lineWhite, false);
+    // Preserve textured road asphalt underneath; crisp yellow dashed centerline + solid white north edge line (#139)
+    addMidRoadStrip(sa, sb, 0, 0.14, grade + 0.017, lineYellow, true);
+    addMidRoadStrip(sa, sb, -3.9, 0.16, grade + 0.017, lineWhite, false);
   }
   // Red-grey herringbone brick sidewalk & sloped green lawn berm along south side of [264, 240.8] -> [350, 253] (#054)
   {
@@ -1250,7 +1278,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     tv: number,
     scale: number,
     autumnMix = 0,
-    opts?: { branches?: boolean; autumnTone?: 'red' | 'gold' | 'green'; leanOut?: number; sparseTop?: boolean; lowCanopy?: boolean },
+    opts?: { branches?: boolean; autumnTone?: 'red' | 'gold' | 'green'; leanOut?: number; sparseTop?: boolean; lowCanopy?: boolean; bareWinter?: boolean },
   ) => {
     const [tx, tz] = locate([te, tv]);
     // Chalk-white lower trunk + upper dark bark + stone pit ring
@@ -1260,30 +1288,35 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const upperH = (opts?.lowCanopy ? 1.75 : 2.45) * scale;
     addCylinder(g, trunkMat, tx, grade + 1.24 + upperH * 0.5, tz, 0.062 * trunkScale, 0.095 * trunkScale, upperH, 8);
 
-    // Organic multi-segment deciduous branches tapering gracefully skyward (#019)
+    // Organic multi-segment deciduous branches (#019)
     if (opts?.branches) {
       const forkY = grade + 1.24 + upperH * 0.72;
-      for (let b = 0; b < 5; b++) {
-        const ang = (b / 5) * Math.PI * 2 + treeRng() * 0.5;
-        const midX = tx + Math.cos(ang) * (0.55 + treeRng() * 0.4) * scale;
-        const midZ = tz + Math.sin(ang) * (0.55 + treeRng() * 0.4) * scale + (opts?.leanOut ?? 0) * 0.2;
-        const midY = forkY + (1.35 + treeRng() * 0.85) * scale;
-        addRod(g, trunkMat, tx, forkY, tz, midX, midY, midZ, 0.022 * trunkScale, 5);
+      const limbCount = opts?.bareWinter ? 7 : 5;
+      for (let b = 0; b < limbCount; b++) {
+        const ang = (b / limbCount) * Math.PI * 2 + treeRng() * 0.5;
+        const midX = tx + Math.cos(ang) * (0.52 + treeRng() * 0.35) * scale;
+        const midZ = tz + Math.sin(ang) * (0.52 + treeRng() * 0.35) * scale + (opts?.leanOut ?? 0) * 0.25;
+        const midY = forkY + (0.8 + treeRng() * 0.45) * scale;
+        addRod(g, trunkMat, tx, forkY, tz, midX, midY, midZ, 0.018 * trunkScale, 5);
         for (const sgn of [-0.45, 0.42]) {
-          const tipX = midX + Math.cos(ang + sgn) * (0.65 + treeRng() * 0.55) * scale;
-          const tipZ = midZ + Math.sin(ang + sgn) * (0.65 + treeRng() * 0.55) * scale + (opts?.leanOut ?? 0) * 0.2;
-          const tipY = midY + (1.25 + treeRng() * 0.95) * scale;
-          addRod(g, trunkMat, midX, midY, midZ, tipX, tipY, tipZ, 0.011 * trunkScale, 4);
-          const twX = tipX + Math.cos(ang + sgn * 1.5) * 0.45 * scale;
-          const twZ = tipZ + Math.sin(ang + sgn * 1.5) * 0.45 * scale;
-          addRod(g, trunkMat, tipX, tipY, tipZ, twX, tipY + 0.75 * scale, twZ, 0.006 * trunkScale, 3);
+          const tipX = midX + Math.cos(ang + sgn) * (0.48 + treeRng() * 0.35) * scale;
+          const tipZ = midZ + Math.sin(ang + sgn) * (0.48 + treeRng() * 0.35) * scale + (opts?.leanOut ?? 0) * 0.2;
+          const tipY = midY + (0.52 + treeRng() * 0.38) * scale;
+          addRod(g, trunkMat, midX, midY, midZ, tipX, tipY, tipZ, 0.009 * trunkScale, 4);
+          if (opts?.bareWinter) {
+            for (const sub of [-0.45, 0.45]) {
+              const twX = tipX + Math.cos(ang + sgn + sub) * 0.34 * scale;
+              const twZ = tipZ + Math.sin(ang + sgn + sub) * 0.34 * scale;
+              addRod(g, trunkMat, tipX, tipY, tipZ, twX, tipY + 0.36 * scale, twZ, 0.004 * trunkScale, 3);
+            }
+          }
         }
       }
     }
 
     const crownBaseY = grade + 1.24 + upperH + (opts?.sparseTop ? 0.4 : opts?.lowCanopy ? 0.35 : 1.05) * scale;
     const isAutumn = opts?.autumnTone === 'red' || opts?.autumnTone === 'gold';
-    const cardsPerTree = opts?.sparseTop ? 16 : isAutumn ? 34 : scale >= 1.8 ? 84 : 52;
+    const cardsPerTree = opts?.bareWinter ? 8 : opts?.sparseTop ? 7 : isAutumn ? 34 : scale >= 1.8 ? 84 : 52;
     const leanZ = opts?.leanOut ?? 0;
     for (let k = 0; k < cardsPerTree; k++) {
       const u = (k + 0.5) / cardsPerTree;
@@ -1307,38 +1340,47 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         autumnLeafCards.push(dummyLeaf.matrix.clone());
         autumnLeafColors.push(new T.Color(shade * 1.15, shade * 1.02, shade * 0.72));
       } else {
-        const gShade = 0.64 + treeRng() * 0.46;
+        const gShade = 0.74 + treeRng() * 0.46;
         leafCards.push(dummyLeaf.matrix.clone());
         leafColors.push(
           new T.Color(
-            gShade * (1.0 + autumnMix * 0.42),
-            gShade * (1.02 - autumnMix * 0.18),
-            gShade * (0.78 - autumnMix * 0.45),
+            gShade * (1.02 + autumnMix * 0.36),
+            gShade * (1.1 - autumnMix * 0.18),
+            gShade * (0.72 - autumnMix * 0.42),
           ),
         );
       }
     }
   };
 
-  // North road dense autumn avenue trees every ~7m (#019 — open center sky wedge + fiery red left + golden mid-tunnel)
-  for (const tv of [190, 182, 174, 166, 158, 150, 142, 134, 126, 118, 110, 102, 94, 86, 78, 70]) {
+  // North road dense autumn avenue trees every ~7-8m extending south to v=230 (#019 — fiery red left + sparse winter branches right!)
+  for (const tv of [230, 222, 214, 206, 198, 190, 182, 174, 166, 158, 150, 142, 134, 126, 118, 110, 102, 94, 86, 78, 70]) {
     const isNear = tv >= 134;
-    const isRightForeground = tv >= 152;
-    addRoadTree(222.0, tv, isNear ? 1.25 : 1.4, 0.85, {
+    const isRightForeground = tv >= 170;
+    if (tv !== 166 && tv !== 158) {
+      addRoadTree(222.0, tv, isNear ? 1.28 : 1.4, 0.85, {
+        branches: true,
+        autumnTone: tv >= 122 ? 'red' : 'gold',
+        leanOut: 0.7,
+        lowCanopy: true,
+      });
+    } else {
+      addRoadTree(222.0, tv === 166 ? 167.2 : 156.8, 1.25, 0.85, {
+        branches: true,
+        autumnTone: 'red',
+        leanOut: 0.7,
+        lowCanopy: true,
+      });
+    }
+    addRoadTree(232.3, tv - 1.5, isRightForeground ? 1.38 : 1.38, 0.72, {
       branches: true,
-      autumnTone: tv >= 122 ? 'red' : 'gold',
-      leanOut: 0.7,
-      lowCanopy: true,
-    });
-    addRoadTree(232.3, tv - 1.5, isRightForeground ? 1.32 : 1.38, 0.72, {
-      branches: true,
-      autumnTone: tv >= 156 ? 'red' : 'gold',
+      autumnTone: tv >= 170 ? 'red' : 'gold',
       leanOut: -0.7,
-      sparseTop: isRightForeground,
+      bareWinter: isRightForeground,
     });
   }
   // Low autumn-toned foliage screen behind left curb trees blocking pink sports track without green top blobs (#019 left)
-  for (const tv of [186, 174, 162, 138, 126, 114, 102, 90, 78]) {
+  for (const tv of [200, 186, 174, 138, 126, 114, 102, 90, 78]) {
     addRoadTree(219.2, tv, 0.78, 0.85, { autumnTone: 'red', lowCanopy: true });
   }
 
@@ -1360,46 +1402,62 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   ] as const) {
     addRoadTree(te, tv, sc, 0.0, { autumnTone: 'green' });
   }
-  // East gate road south lawn & tall dense canopy screens hiding E5 & E4 (#054 / #139)
-  for (const [te, tv, sc] of [
-    [284.0, 248.8, 1.12],
-    [299.0, 249.6, 1.16],
-    [313.5, 250.8, 1.1],
-    [325.5, 252.8, 1.06],
-    [335.5, 254.6, 1.08],
-    [344.0, 256.4, 1.15],
-    [275.0, 238.5, 1.1],
-    // Tall dense multi-row green forest behind shed-e5-s carport hiding E5 (#054)
-    [280.0, 228.5, 2.95],
-    [287.0, 229.0, 3.1],
-    [295.0, 229.2, 3.05],
-    [303.0, 229.5, 3.0],
-    [311.0, 230.0, 2.95],
-    [319.0, 230.8, 2.85],
-    [327.0, 232.0, 2.65],
-    [335.0, 235.5, 2.25],
-    [328.0, 243.0, 1.15],
+  // East gate road south lawn & dense multi-tier green wall hiding E5 completely (#054 / #139)
+  const eastRoadTrees: readonly [number, number, number, boolean?][] = [
+    [284.0, 250.2, 1.38],
+    [297.0, 250.0, 1.48],
+    [309.5, 251.2, 1.4],
+    [319.5, 253.0, 1.32],
+    [335.5, 254.6, 1.25],
+    [344.0, 256.4, 1.2],
+    [275.0, 238.5, 1.15],
+    // Multi-tier dense green tree wall strictly north of shed-e5-s (v <= 230.5 so cars stay bright and E5 stays hidden!)
+    [279.0, 229.8, 1.55, true],
+    [287.0, 230.0, 1.6, true],
+    [295.0, 230.2, 1.6, true],
+    [303.0, 230.2, 1.65, true],
+    [311.0, 230.4, 1.65, true],
+    [319.0, 230.5, 1.7, true],
+    [327.0, 230.5, 1.65, true],
+    [279.0, 228.2, 2.3, true],
+    [287.0, 228.5, 2.4, true],
+    [295.0, 228.8, 2.4, true],
+    [303.0, 229.0, 2.4, true],
+    [311.0, 229.2, 2.5, true],
+    [319.0, 229.4, 2.5, true],
+    [327.0, 229.6, 2.4, true],
+    [279.0, 226.8, 3.5],
+    [287.0, 227.0, 3.7],
+    [295.0, 227.2, 3.8],
+    [303.0, 227.4, 3.8],
+    [311.0, 227.6, 3.9],
+    [319.0, 227.8, 4.3],
+    [327.0, 228.2, 4.3],
+    [335.0, 229.8, 3.8],
+    [324.5, 230.8, 2.2],
+    [331.5, 233.0, 1.9],
     [339.5, 245.5, 1.1],
-    // Lush south tree screen strictly BEHIND brick sidewalk (v>=258.5) + mid-height understory hiding E4 (#054 right)
-    [296.0, 258.8, 2.55],
-    [305.0, 259.2, 2.75],
-    [314.0, 259.8, 2.85],
-    [323.0, 260.4, 2.85],
-    [332.0, 261.2, 2.75],
+    // Lush south tree screen strictly BEHIND brick sidewalk (v>=258.5) + mid-height understory hiding E4 (#054 / #139)
+    [296.0, 258.8, 2.85],
+    [305.0, 259.2, 3.05],
+    [314.0, 259.8, 3.15],
+    [323.0, 260.4, 3.15],
+    [332.0, 261.2, 2.95],
     [340.0, 262.0, 2.65],
     [347.5, 263.0, 2.45],
-    [300.0, 260.2, 1.25],
-    [310.0, 260.8, 1.3],
-    [320.0, 261.4, 1.3],
-    [330.0, 262.2, 1.35],
-    [339.0, 262.8, 1.35],
-    [346.5, 263.6, 1.3],
+    [300.0, 260.2, 1.35, true],
+    [310.0, 260.8, 1.4, true],
+    [320.0, 261.4, 1.4, true],
+    [330.0, 262.2, 1.4, true],
+    [339.0, 262.8, 1.35, true],
+    [346.5, 263.6, 1.3, true],
     // SW corner forecourt young camphor trees (#142 — compact & flanking so portico colonnade stays clear)
     [74.5, 440.5, 0.56],
     [78.5, 467.5, 0.58],
     [82.5, 466.5, 0.56],
-  ] as const) {
-    addRoadTree(te, tv, sc, 0.05);
+  ];
+  for (const [te, tv, sc, lowCanopy] of eastRoadTrees) {
+    addRoadTree(te, tv, sc, 0.05, lowCanopy ? { lowCanopy: true } : undefined);
   }
 
   // Ornamental shrubs as dense low leaf-card clusters (#054)
@@ -1466,14 +1524,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
 
   // Dual Vertical Campus Banners on North Road (#019) & East Road (#054/#139) Streetlights
   const bannerPoles: readonly [number, number, number, boolean][] = [
-    [223.1, 160.0, Math.PI * 0.5, true],
-    [223.1, 144.0, Math.PI * 0.5, true],
-    [223.1, 128.0, Math.PI * 0.5, true],
-    [223.1, 112.0, Math.PI * 0.5, true],
-    [223.1, 96.0, Math.PI * 0.5, true],
-    [223.1, 78.0, Math.PI * 0.5, true],
-    [296.0, 246.8, Math.PI * 0.5, false],
-    [320.0, 250.2, Math.PI * 0.5, false],
+    [223.1, 208.0, Math.PI * 0.5, true],
+    [223.1, 192.0, Math.PI * 0.5, true],
+    [223.1, 176.0, Math.PI * 0.5, true],
+    [223.1, 155.0, Math.PI * 0.5, true],
+    [223.1, 140.0, Math.PI * 0.5, true],
+    [223.1, 124.0, Math.PI * 0.5, true],
+    [223.1, 108.0, Math.PI * 0.5, true],
+    [223.1, 92.0, Math.PI * 0.5, true],
+    [223.1, 76.0, Math.PI * 0.5, true],
+    [288.0, 246.6, Math.PI * 0.5, false],
+    [309.0, 249.4, Math.PI * 0.5, false],
   ];
   for (const [pe, pv, rot, allRed] of bannerPoles) {
     const [lx, lz] = locate([pe, pv]);

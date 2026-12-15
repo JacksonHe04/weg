@@ -979,14 +979,19 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       addBox(eastGateGroup, dampBase, s * (eg.w * 0.5 + 0.35), 0.35, 0, 0.72, 0.7, 0.72);
       addBox(eastGateGroup, warmStone, s * (eg.w * 0.5 + 0.35), 1.65, 0, 0.58, 2.4, 0.58);
       addBox(eastGateGroup, coping, s * (eg.w * 0.5 + 0.35), 2.92, 0, 0.7, 0.14, 0.7);
-      // Open gate leaves swung inward
-      addBox(eastGateGroup, fenceIron, s * (eg.w * 0.5 - 0.12), 1.25, 1.45, 0.08, 2.1, 2.7);
+      // Open iron picket gate leaves swung inward
+      const leafZ = 1.45;
+      addBox(eastGateGroup, fenceIron, s * (eg.w * 0.5 - 0.12), 2.24, leafZ, 0.06, 0.06, 2.7);
+      addBox(eastGateGroup, fenceIron, s * (eg.w * 0.5 - 0.12), 0.24, leafZ, 0.06, 0.06, 2.7);
+      for (const lz of [-1.25, -0.62, 0, 0.62, 1.25]) {
+        addBox(eastGateGroup, fenceIron, s * (eg.w * 0.5 - 0.12), 1.24, leafZ + lz, 0.04, 2.0, 0.04);
+      }
     }
     addBox(eastGateGroup, gateRed, 0, 3.05, 0, eg.w + 1.4, 0.54, 0.56);
     addBox(eastGateGroup, coping, 0, 3.36, 0, eg.w + 1.6, 0.12, 0.68);
-    // Paved east-west entry passage from East Gate toward track flagpole + mowed grass lawn strip along north fence (#043!)
-    patch(paving, [locate([222.0, 150.2]), locate([176.5, 150.2]), locate([176.5, 154.2]), locate([222.0, 154.2])], grade + 0.016, 2.4);
-    patch(fenceLawnMat, [locate([221.0, 145.1]), locate([176.8, 145.1]), locate([176.8, 150.3]), locate([221.0, 150.3])], grade + 0.02, 0.5);
+    // Paved east-west entry passage from East Gate (aligned with Canteen south edge v~162) + mowed grass lawn strip (#043!)
+    patch(paving, [locate([222.2, 159.8]), locate([176.5, 159.8]), locate([176.5, 164.2]), locate([222.2, 164.2])], grade + 0.016, 2.4);
+    patch(fenceLawnMat, [locate([221.0, 145.1]), locate([176.8, 145.1]), locate([176.8, 159.8]), locate([221.0, 159.8])], grade + 0.02, 0.5);
 
     // Athletics South Gate (#077)
     const sgSpec = SPORTS_COMPLEX.southGate;
@@ -1011,13 +1016,14 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
 
     // Perimeter chain-link fence segments framing courts & track (strictly NO fence between basketballNorth & tableTennis!)
     const fenceSegments: readonly [readonly [number, number], readonly [number, number]][] = [
-      [[176.8, 59.5], [176.8, 145.5]],
-      [[176.8, 154.5], [176.8, 238.5]],
-      [[221.4, 59.5], [221.4, 146.5]],
-      [[221.4, 153.5], [221.4, 202.0]],
+      [[176.8, 59.5], [176.8, 158.5]],
+      [[176.8, 165.5], [176.8, 238.5]],
+      [[221.4, 59.5], [221.4, 158.5]],
+      [[221.4, 165.5], [221.4, 202.0]],
       [[176.8, 59.5], [221.4, 59.5]],
       [[176.8, 145.5], [221.4, 145.5]],
-      [[176.8, 154.5], [221.4, 154.5]],
+      [[176.8, 158.5], [221.4, 158.5]],
+      [[176.8, 165.5], [221.4, 165.5]],
       [[176.8, 241.5], [206.3, 241.5]], // South fence bordering road west of glass stair house (#027/#138)
     ];
     for (const [pa, pb] of fenceSegments) {
@@ -1154,7 +1160,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       [223.8, 127.0, 1.46],
       [223.8, 136.5, 1.42],
       [216.5, 62.0, 1.38],
-      [223.8, 162.0, 1.2],
+      [223.8, 155.5, 1.2],
       [223.8, 180.0, 1.22],
     ] as const) {
       addZoneTree(te, tv, sc, false, Math.round(te * 10 + tv));
@@ -1234,7 +1240,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     const bgS = placeAtPlan(bbs.cx, bbs.cy, bbs.deg, grade + 0.02);
     addBox(bgS, courtApron, 0, -0.005, 0, bbs.h, 0.015, bbs.w);
     for (const col of [-1, 1]) {
-      buildBasketballCourt(bgS, 0, col * 10.5, 29, 16);
+      buildBasketballCourt(bgS, 0, col * 10.5, 28, 16);
     }
 
     const bd = SPORTS_COMPLEX.badminton;

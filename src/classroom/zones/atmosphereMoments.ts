@@ -437,11 +437,11 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   const flagUniforms = { uTime: { value: 0 } };
   const flagMat = new T.MeshStandardMaterial({
     map: flagTex,
-    roughness: 0.64,
+    roughness: 0.54,
     metalness: 0.02,
-    emissive: new T.Color(0xffffff),
+    emissive: new T.Color(0xff4c36),
     emissiveMap: flagTex,
-    emissiveIntensity: 0.36,
+    emissiveIntensity: 0.66,
     side: T.DoubleSide,
   });
   flagMat.userData.finish = 'moment-prop';
@@ -477,8 +477,8 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   ropeMat.userData.finish = 'moment-prop';
   disposableMats.push(ropeMat);
 
-  const flagW = 0.8;
-  const flagH = 0.54;
+  const flagW = 0.54;
+  const flagH = 0.37;
   const flagGeo = new T.PlaneGeometry(flagW, flagH, 6, 4);
   flagGeo.translate(0, -flagH * 0.5, 0);
   disposableGeos.push(flagGeo);
@@ -504,8 +504,8 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     const yaw = Math.atan2(dx, dz) + Math.PI * 0.5;
     const midX = (x0 + x1) * 0.5;
     const midZ = (z0 + z1) * 0.5;
-    addRod(nationalDayFlagsGroup, ropeMat, x0, y, z0, midX, y - sag, midZ, 0.011, 5);
-    addRod(nationalDayFlagsGroup, ropeMat, midX, y - sag, midZ, x1, y, z1, 0.011, 5);
+    addRod(nationalDayFlagsGroup, ropeMat, x0, y, z0, midX, y - sag, midZ, 0.004, 5);
+    addRod(nationalDayFlagsGroup, ropeMat, midX, y - sag, midZ, x1, y, z1, 0.004, 5);
     if (addPoles) {
       for (const [px, pz] of [
         [x0, z0],
@@ -524,9 +524,9 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       dummy.position.set(fx, dropY, fz);
       if (flutter) {
         dummy.rotation.set(
-          (flagRng() - 0.35) * 0.44,
-          yaw + (flagRng() - 0.5) * 0.46,
-          (flagRng() - 0.5) * 0.22,
+          0.18 + flagRng() * 0.55,
+          yaw + (flagRng() - 0.5) * 0.85,
+          (flagRng() - 0.5) * 0.32,
         );
       } else {
         dummy.rotation.set(0, yaw, 0);
@@ -537,23 +537,20 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     }
   };
 
-  // North Gate Main Avenue (#075): dense overhead red flag canopy spanning v = 56 .. 127.2
-  for (let i = 0; i < 52; i++) {
-    const vPos = 56 + i * 1.39;
+  // North Gate Main Avenue (#075): airy sunlit overhead five-star red flag canopy spanning v = 56 .. 236
+  for (let i = 0; i < 120; i++) {
+    const vPos = 56 + i * 1.5;
     const tier = i % 3;
-    const rampT = Math.max(0, Math.min(1, (vPos - 115.5) / 11.5));
-    const baseY = tier === 0 ? 2.48 : tier === 1 ? 2.98 : 3.5;
-    const hY = grade + baseY + rampT * 0.92;
-    addFlagRopeSpan([221.3, vPos], [234.1, vPos], hY, 18, 0.28 - rampT * 0.1, i % 7 === 0, true);
+    const baseY = tier === 0 ? 2.7 : tier === 1 ? 3.2 : 3.72;
+    addFlagRopeSpan([221.3, vPos], [234.1, vPos], grade + baseY, 12, 0.25, i % 10 === 0, true);
   }
-  // Extra low mid-distance flag canopy rows (v = 68..121) so dense small red flags fill horizon (#075)
-  for (let vPos = 68; vPos <= 121; vPos += 2.05) {
-    const rampT = Math.max(0, (vPos - 114) / 8);
-    addFlagRopeSpan([222.0, vPos], [233.4, vPos], grade + 2.26 + rampT * 0.65, 17, 0.22, false, true);
+  // Extra mid-distance canopy rows (v = 68..232)
+  for (let vPos = 68; vPos <= 232; vPos += 2.15) {
+    addFlagRopeSpan([222.0, vPos], [233.4, vPos], grade + 2.5, 11, 0.21, false, true);
   }
   // Longitudinal flanking rows along North Avenue sidewalks (#075)
   for (const sideE of [221.7, 233.7]) {
-    addFlagRopeSpan([sideE, 58], [sideE, 127], grade + 3.15, 42, 0.14, false, true);
+    addFlagRopeSpan([sideE, 58], [sideE, 236], grade + 3.3, 64, 0.14, false, true);
   }
 
   // Moment-only overarching green avenue tree canopies framing flanks & upper arch (#075)
@@ -600,9 +597,11 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       ndLeafCols.push(new T.Color(br * 0.72, br * 0.96, br * 0.44));
     }
   };
-  for (let pv = 58; pv <= 162; pv += 4.6) {
-    addNorthMomentTree(220.6, pv, 1.55, 1.15);
-    addNorthMomentTree(234.8, pv + 2.0, -1.75, 1.18);
+  for (let pv = 58; pv <= 236; pv += 4.4) {
+    if (pv < 157.5 || pv > 166.5) {
+      addNorthMomentTree(220.6, pv, 2.2, 1.25);
+    }
+    addNorthMomentTree(234.8, pv + 2.0, -2.35, 1.28);
   }
   if (ndLeafMats.length > 0) {
     const ndFoliageInst = new T.InstancedMesh(ndLeafGeo, ndLeafMat, ndLeafMats.length);
@@ -630,14 +629,14 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     disposableMats.push(hairMat, shirtMat);
 
     const crowdSpecs: [number, number, number][] = [];
-    // Dense overlapping foreground crowd heads & broad dark shoulders in bottom ~24% (v = 124.7..126.5)
-    for (let row = 0; row < 4; row++) {
-      const pvBase = 124.7 + row * 0.54;
-      const cols = 34;
+    // Subtle low-profile foreground student silhouettes 7-10m ahead of #075 south camera (v = 208..211)
+    for (let row = 0; row < 2; row++) {
+      const pvBase = 208.5 + row * 1.4;
+      const cols = 16;
       for (let i = 0; i < cols; i++) {
-        const pe = 221.8 + (i / (cols - 1)) * 11.8 + (row % 2) * 0.16 + (ndRng() - 0.5) * 0.12;
-        const pv = pvBase + (ndRng() - 0.5) * 0.18;
-        const hScale = 0.76 + ndRng() * 0.15;
+        const pe = 223.0 + (i / (cols - 1)) * 9.4 + (row % 2) * 0.25 + (ndRng() - 0.5) * 0.25;
+        const pv = pvBase + (ndRng() - 0.5) * 0.3;
+        const hScale = 0.58 + ndRng() * 0.1;
         crowdSpecs.push([pe, pv, hScale]);
       }
     }
@@ -661,14 +660,14 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     ];
     crowdSpecs.forEach(([pe, pv, sc], idx) => {
       const [wx, wz] = locate([pe, pv]);
-      dummy.position.set(wx, grade + 1.2 * sc, wz);
+      dummy.position.set(wx, grade + 1.04 * sc, wz);
       dummy.rotation.set(0, (ndRng() - 0.5) * 0.5, 0);
-      dummy.scale.set(sc * 1.32, sc * 1.36, sc * 1.2);
+      dummy.scale.set(sc * 0.92, sc * 0.96, sc * 0.92);
       dummy.updateMatrix();
       headInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(wx, grade + 0.74 * sc, wz);
-      dummy.scale.set(sc * 2.15, sc * 1.65, sc * 1.0);
+      dummy.position.set(wx, grade + 0.72 * sc, wz);
+      dummy.scale.set(sc * 1.45, sc * 1.15, sc * 0.72);
       dummy.updateMatrix();
       torsoInst.setMatrixAt(idx, dummy.matrix);
       torsoInst.setColorAt(idx, shirtPalette[idx % shirtPalette.length]);
