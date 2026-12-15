@@ -364,19 +364,18 @@ export const PERGOLA_SEGMENTS: readonly { id: string; a: PlanPoint; b: PlanPoint
 
 export const SW_CORNER_BLDG = {
   id: 'bldg-sw-corner',
-  name: '西南角建筑',
-  cx: 67.0,
-  cy: 456.0,
-  deg: -6.0,
-  frontPortico: makeRect('bldg-sw-front', 'SW_FRONT', '西南角前廊', 72.5, 455.0, 10.5, 23.0, -6.0, 2),
-  rearMain: makeRect('bldg-sw-rear', 'SW_REAR', '西南角主翼', 61.5, 457.5, 11.5, 26.0, -6.0, 4),
-  domeCenter: [72.5, 455.0] as PlanPoint,
+  name: '东南角秉公楼',
+  cx: 371.0,
+  cy: 469.0,
+  deg: -90.0,
+  frontPortico: makeRect('bldg-sw-front', 'SW_FRONT', '东南角前廊', 370.6, 465.6, 10.5, 23.0, -90.0, 2),
+  rearMain: makeRect('bldg-sw-rear', 'SW_REAR', '东南角主翼', 371.8, 474.2, 11.5, 26.0, -90.0, 4),
+  domeCenter: [370.4, 465.3] as PlanPoint,
   poly: [
-    [55.5, 443.0],
-    [77.5, 441.5],
-    [79.5, 467.5],
-    [65.0, 472.5],
-    [56.5, 469.5],
+    [358.2, 460.0],
+    [383.8, 460.0],
+    [383.8, 479.0],
+    [358.2, 479.0],
   ] as PlanPoly,
 } as const;
 
@@ -499,7 +498,7 @@ export const CAMPUS_SHEDS: readonly PlanRectBuilding[] = [
   makeRect('shed-gate-w1', '', '车棚', 182.0, 474.5, 24.0, 4.8, 0.0, 1),
   makeRect('shed-gate-w2', '', '车棚', 209.04, 457.98, 5.5, 27.0, 0.0, 1),
   makeRect('shed-gate-e', '', '车棚', 262.77, 470.21, 23.0, 5.0, 0.0, 1),
-  makeRect('shed-se-e', '', '车棚', 367.02, 463.83, 5.0, 28.0, 0.0, 1),
+  makeRect('shed-se-e', '', '车棚', 391.5, 474.0, 5.0, 20.0, 0.0, 1),
 ];
 
 export const CAMPUS_PLAN_TREES: readonly PlanPoint[] = [
@@ -510,7 +509,7 @@ export const CAMPUS_PLAN_TREES: readonly PlanPoint[] = [
   [55.85, 311.17], [55.85, 353.72], [55.85, 396.28], [87.77, 434.57],
   [111.7, 434.57], [164.89, 436.17], [211.7, 420.21], [217.02, 429.26],
   [288.3, 288.83], [292.55, 325.0], [296.81, 361.17], [301.06, 397.34],
-  [368.09, 444.15], [381.91, 464.36], [281.91, 429.26], [239.36, 65.43],
+  [355.0, 448.0], [385.5, 443.5], [281.91, 429.26], [239.36, 65.43],
   [289.89, 66.49], [316.49, 183.51],
 ];
 

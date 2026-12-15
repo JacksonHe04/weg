@@ -198,6 +198,20 @@ const SEDAN_COLORS = [0xb6bcc5, 0x1b1e24, 0xf2f4f7, 0x233857] as const;
 
 const GARAGE_FLOOR_Y = grade + UNDERGROUND_GARAGE.hall.floorYOffset;
 
+function shedLocalToPlan(
+  cx: number,
+  cy: number,
+  deg: number,
+  lx: number,
+  lz: number,
+): [number, number] {
+  const rad = (deg * Math.PI) / 180;
+  const sinR = Math.sin(rad);
+  const cosR = Math.cos(rad);
+  // +X_local = [-sinR, cosR] (South at deg=0), +Z_local = [-cosR, -sinR] (West at deg=0)
+  return [cx - lx * sinR - lz * cosR, cy + lx * cosR - lz * sinR];
+}
+
 function buildCampusSpawns(): VehicleSpawnDef[] {
   const spawns: VehicleSpawnDef[] = [];
 
@@ -275,6 +289,50 @@ function buildCampusSpawns(): VehicleSpawnDef[] {
     { id: 'sedan-garage-1', kind: 'sedan', plan: [204.5, 226.5], planDeg: 0, y: GARAGE_FLOOR_Y, color: SEDAN_COLORS[2] },
     { id: 'sedan-garage-2', kind: 'sedan', plan: [211.0, 226.5], planDeg: 0, y: GARAGE_FLOOR_Y, color: SEDAN_COLORS[1] },
     { id: 'sedan-garage-3', kind: 'sedan', plan: [210.5, 212.5], planDeg: 180, y: GARAGE_FLOOR_Y, color: SEDAN_COLORS[0] },
+  );
+
+  // 7. East Gate E5 South Carport (shed-e5-s: [300.0, 233.51], deg=-2.5) (#054 / #139)
+  const e5CarSpecs: readonly [number, number, number][] = [
+    [-19.5, SEDAN_COLORS[2], 177.5],
+    [-14.2, SEDAN_COLORS[1], -2.5],
+    [-9.0, SEDAN_COLORS[1], -2.5],
+    [-3.5, SEDAN_COLORS[3], -2.5],
+    [3.8, SEDAN_COLORS[0], -2.5],
+    [10.8, SEDAN_COLORS[2], -2.5],
+    [16.8, SEDAN_COLORS[1], -2.5],
+  ];
+  e5CarSpecs.forEach(([cz, color, planDeg], idx) => {
+    spawns.push({
+      id: `sedan-e5-${idx + 1}`,
+      kind: 'sedan',
+      plan: shedLocalToPlan(300.0, 233.51, -2.5, 0.35, cz),
+      planDeg,
+      color,
+    });
+  });
+
+  // 8. South Gate West Carport (shed-gate-w2: [209.04, 457.98], deg=0) (#140)
+  const gateW2Specs: readonly [number, number][] = [
+    [-8.2, SEDAN_COLORS[0]],
+    [-2.5, SEDAN_COLORS[1]],
+    [3.2, SEDAN_COLORS[2]],
+  ];
+  gateW2Specs.forEach(([lx, color], idx) => {
+    spawns.push({
+      id: `sedan-gatew2-${idx + 1}`,
+      kind: 'sedan',
+      plan: shedLocalToPlan(209.04, 457.98, 0, lx, 0.2),
+      planDeg: 90,
+      color,
+    });
+  });
+
+  // 9. Accessible scooters at canteen south-plaza shed & east road shelter (#019 / #054)
+  spawns.push(
+    { id: 'scooter-canteen-south-1', kind: 'scooter', plan: shedLocalToPlan(233.3, 189.5, -2.0, 23.2, 0.2), planDeg: 94, color: SCOOTER_COLORS[0] },
+    { id: 'scooter-canteen-north-1', kind: 'scooter', plan: shedLocalToPlan(233.3, 189.5, -2.0, -23.0, 0.2), planDeg: 88, color: SCOOTER_COLORS[2] },
+    { id: 'scooter-e5-1', kind: 'scooter', plan: shedLocalToPlan(300.0, 233.51, -2.5, 0.2, 20.6), planDeg: 0, color: SCOOTER_COLORS[0] },
+    { id: 'scooter-e5-2', kind: 'scooter', plan: shedLocalToPlan(300.0, 233.51, -2.5, 0.2, 21.8), planDeg: 175, color: SCOOTER_COLORS[1] },
   );
 
   return spawns;
@@ -404,11 +462,20 @@ function setupRigFromPrototype(proto: T.Group, kind: VehicleKind, paintColor: nu
   const root = proto.clone(true);
   root.updateMatrixWorld(true);
 
-  const paintMat = new T.MeshStandardMaterial({
-    color: paintColor,
-    roughness: kind === 'sedan' ? 0.26 : 0.36,
-    metalness: kind === 'sedan' ? 0.64 : 0.36,
-  });
+  const paintMat =
+    kind === 'sedan'
+      ? new T.MeshPhysicalMaterial({
+          color: paintColor,
+          roughness: 0.22,
+          metalness: 0.68,
+          clearcoat: 0.78,
+          clearcoatRoughness: 0.12,
+        })
+      : new T.MeshStandardMaterial({
+          color: paintColor,
+          roughness: 0.3,
+          metalness: 0.35,
+        });
 
   const headlightMats: T.MeshStandardMaterial[] = [];
   const taillightMats: T.MeshStandardMaterial[] = [];
@@ -436,8 +503,11 @@ function setupRigFromPrototype(proto: T.Group, kind: VehicleKind, paintColor: nu
         return cloned;
       }
       if (m.name === 'auto_glass') {
+        m.color.setHex(0x101822);
+        m.roughness = 0.08;
+        m.metalness = 0.72;
         m.transparent = true;
-        m.opacity = 0.26;
+        m.opacity = 0.56;
         m.depthWrite = false;
         m.side = T.DoubleSide;
       }
@@ -857,6 +927,123 @@ function sampleVehicleGroundY(x: number, z: number, refY: number): number {
   return siteLevel(x, z);
 }
 
+interface ParkedScooterSlot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  color: number;
+}
+
+function buildParkedScooterSlots(): ParkedScooterSlot[] {
+  const slots: ParkedScooterSlot[] = [];
+  const pushPlan = (plan: [number, number], planDeg: number, colorIdx: number) => {
+    const [wx, wz] = locate(plan);
+    slots.push({
+      x: wx,
+      y: sampleVehicleGroundY(wx, wz, grade),
+      z: wz,
+      yaw: planDegToWorldYaw(plan, planDeg),
+      color: SCOOTER_COLORS[Math.abs(colorIdx) % SCOOTER_COLORS.length],
+    });
+  };
+
+  // 1. Canteen South-Plaza West Shed (shed-canteen-w: [237.5, 190.0], deg=-2.0, 42 scooters in 2 rows) (#019)
+  const canteenLen = 46.0;
+  for (let k = 0; k < 42; k++) {
+    const px = -canteenLen * 0.47 + (k / 41) * (canteenLen * 0.94);
+    const pz = k % 2 === 0 ? 1.55 : -1.25;
+    const deg = 88 + ((k % 3) - 1) * 8;
+    pushPlan(shedLocalToPlan(237.5, 190.0, -2.0, px, pz), deg, k);
+  }
+
+  // 2. Dense double-row roadside scooters along east curb apron in front of shed-canteen-w (#019)
+  for (let k = 0; k < 42; k++) {
+    const sx = -21.5 + k * 1.04;
+    const sz = (k % 2) * 0.52;
+    const deg = -96 + ((k % 3) - 1) * 6;
+    pushPlan(shedLocalToPlan(233.3, 189.5, -2.0, sx, sz), deg, k + 1);
+  }
+
+  // 3. West-side white-post shaded bike/scooter shelter (#019 left)
+  for (const [segV0, segV1] of [
+    [112.0, 144.0],
+    [166.5, 202.0],
+  ] as const) {
+    const midV = (segV0 + segV1) * 0.5;
+    const segLen = segV1 - segV0;
+    const nBikes = Math.floor(segLen * 0.85);
+    for (let k = 0; k < nBikes; k++) {
+      const bx = -segLen * 0.45 + (k / Math.max(1, nBikes - 1)) * (segLen * 0.9);
+      pushPlan(shedLocalToPlan(220.6, midV, -1.5, bx, -0.35), 92 + ((k % 3) - 1) * 6, k + 2);
+    }
+  }
+
+  // 4. Teaching building West sheds (shed-west-3 & shed-west-4)
+  for (const [ce, cv, off] of [
+    [63.8, 342.0, 3],
+    [64.4, 374.0, 4],
+  ] as const) {
+    for (let k = 0; k < 7; k++) {
+      const px = -26.0 * 0.47 + (k / 6) * (26.0 * 0.94);
+      const pz = k % 2 === 0 ? 1.55 : -1.25;
+      pushPlan(shedLocalToPlan(ce, cv, -2.5, px, pz), 88 + ((k % 3) - 1) * 7, k + off);
+    }
+  }
+
+  return slots;
+}
+
+function addInstancedScooterPark(
+  parent: T.Group,
+  scooterProto: T.Group,
+  slots: readonly ParkedScooterSlot[],
+): void {
+  if (slots.length === 0) return;
+  scooterProto.updateMatrixWorld(true);
+  const yAxis = new T.Vector3(0, 1, 0);
+  const oneScale = new T.Vector3(1, 1, 1);
+  const posVec = new T.Vector3();
+  const quat = new T.Quaternion();
+  const instMat = new T.Matrix4();
+  const finalMat = new T.Matrix4();
+  const colorObj = new T.Color();
+
+  scooterProto.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    if (!srcMat) return;
+    const isPaint = srcMat.name === 'body_paint';
+    let mat: T.Material = srcMat;
+    if (isPaint && srcMat instanceof T.MeshStandardMaterial) {
+      const cloned = srcMat.clone();
+      cloned.color.setHex(0xffffff);
+      cloned.roughness = 0.3;
+      cloned.metalness = 0.35;
+      mat = cloned;
+    }
+    const inst = new T.InstancedMesh(obj.geometry, mat, slots.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      posVec.set(s.x, s.y, s.z);
+      quat.setFromAxisAngle(yAxis, s.yaw);
+      instMat.compose(posVec, quat, oneScale);
+      finalMat.multiplyMatrices(instMat, obj.matrixWorld);
+      inst.setMatrixAt(i, finalMat);
+      if (isPaint) {
+        colorObj.setHex(s.color);
+        inst.setColorAt(i, colorObj);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.computeBoundingSphere();
+    parent.add(inst);
+  });
+}
+
 export interface CreateVehicleSystemOptions {
   prototypes?: Map<VehicleKind, T.Group>;
   spawns?: readonly VehicleSpawnDef[];
@@ -885,6 +1072,9 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
     group.add(inst.group);
     return inst;
   });
+
+  const parkedScooters = opts.spawns ? [] : buildParkedScooterSlots();
+  addInstancedScooterPark(group, resolvedProtos.scooter, parkedScooters);
 
   // Single active dynamic headlight beam attached only while riding/driving at dusk/night
   const activeBeam = new T.SpotLight(0xfff1d2, 0, 34, Math.PI * 0.24, 0.55, 1.35);
@@ -935,6 +1125,24 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
           }
           hit = true;
         }
+      }
+
+      for (const s of parkedScooters) {
+        if (footY > s.y + 1.25 || eyeY < s.y - 0.2) continue;
+        const dx = curX - s.x;
+        const dz = curZ - s.z;
+        const minDist = 0.44 + playerRadius;
+        const dSq = dx * dx + dz * dz;
+        if (dSq >= minDist * minDist) continue;
+        if (dSq < 1e-8) {
+          curX += minDist;
+        } else {
+          const d = Math.sqrt(dSq);
+          const scale = minDist / d;
+          curX = s.x + dx * scale;
+          curZ = s.z + dz * scale;
+        }
+        hit = true;
       }
     }
 
