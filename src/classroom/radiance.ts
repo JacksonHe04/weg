@@ -33,18 +33,12 @@ export interface RadianceUniforms {
   uRareSunset: { value: number };
 }
 
-export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTexture> {
-  const { cells } = PROBE_GRID;
-  const expected = cells.x * cells.y * cells.z * 24;
-  const url = `${import.meta.env.BASE_URL}classroom/${moment}-probes.bin`;
-  const resp = await fetch(url);
-  if (!resp.ok) {
-    throw new Error(`Failed to load offline irradiance probes (${resp.status}): ${url}`);
-  }
-  const data = new Uint16Array(await resp.arrayBuffer());
-  if (data.length !== expected) {
-    throw new Error(`Probe buffer mismatch: got ${data.length}, expected ${expected}`);
-  }
+function buildProceduralProbeFallback(moment: string, cells: { x: number; y: number; z: number }): T.Data3DTexture {
+  const bytes = cells.x * cells.y * cells.z * 24;
+  const rgb = (moment === 'night' ? [0.004, 0.012, 0.038] : [0.27, 0.26, 0.25]).map((n) =>
+    T.DataUtils.toHalfFloat(n),
+  );
+  const data = Uint16Array.from({ length: bytes }, (_, i) => rgb[i % 4] ?? 0);
   const tex = new T.Data3DTexture(data, cells.x * 6, cells.y, cells.z);
   tex.format = T.RGBAFormat;
   tex.type = T.HalfFloatType;
@@ -52,6 +46,35 @@ export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTe
   tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
   return tex;
+}
+
+export async function loadOfflineProbes(moment = 'daylight'): Promise<T.Data3DTexture> {
+  const { cells } = PROBE_GRID;
+  const expected = cells.x * cells.y * cells.z * 24;
+  const envBase = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ASSET_BASE_URL?.trim().replace(/\/+$/, '');
+  const localUrl = `${import.meta.env.BASE_URL}classroom/${moment}-probes.bin`;
+  const urls = envBase ? [`${envBase}/worlds/school/${moment}-probes.bin`, localUrl] : [localUrl];
+
+  for (const url of urls) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+        if (!resp.ok) continue;
+        const data = new Uint16Array(await resp.arrayBuffer());
+        if (data.length !== expected) continue;
+        const tex = new T.Data3DTexture(data, cells.x * 6, cells.y, cells.z);
+        tex.format = T.RGBAFormat;
+        tex.type = T.HalfFloatType;
+        tex.minFilter = T.LinearFilter;
+        tex.magFilter = T.LinearFilter;
+        tex.needsUpdate = true;
+        return tex;
+      } catch {
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
+  return buildProceduralProbeFallback(moment, cells);
 }
 
 const PROBE_FIELD_GLSL = /* glsl */ `
@@ -322,6 +345,12 @@ function resolveSnowMode(finish: string): SnowSurfaceMode {
     default:
       return 'arch';
   }
+}
+
+let cachedSnowHelpersGLSL: string | null = null;
+function getSnowMaskHelpersGLSL(): string {
+  if (cachedSnowHelpersGLSL === null) cachedSnowHelpersGLSL = buildSnowMaskHelpersGLSL();
+  return cachedSnowHelpersGLSL;
 }
 
 function buildSnowMaskHelpersGLSL(): string {
@@ -667,7 +696,7 @@ export function injectClassroomRadiance(
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +
-          (snowCode ? buildSnowMaskHelpersGLSL() + '\n' : '') +
+          (snowCode ? getSnowMaskHelpersGLSL() + '\n' : '') +
           shader.fragmentShader
             .replace(
               '#include <normal_fragment_maps>',

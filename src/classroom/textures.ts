@@ -49,11 +49,48 @@ export interface ClassroomTextures {
 const loader = new T.TextureLoader();
 type LoadTexture = (url: string) => Promise<T.Texture>;
 
+const isConstrainedTexDevice =
+  typeof navigator !== 'undefined' &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 900) ||
+    ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4);
+
+const PROC_TEX_SCALE = isConstrainedTexDevice ? 0.5 : 1;
+const DEFAULT_ANISOTROPY = isConstrainedTexDevice ? 4 : 8;
+const yieldTexFrame = () => {
+  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve();
+  if (typeof MessageChannel !== 'undefined') {
+    return new Promise<void>((resolve) => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => resolve();
+      ch.port2.postMessage(null);
+    });
+  }
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
+};
+
+const defaultQueue: Array<() => void> = [];
+let defaultInFlight = 0;
+function loadWithBoundedConcurrency(url: string): Promise<T.Texture> {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      defaultInFlight++;
+      loader.loadAsync(url).then(resolve, reject).finally(() => {
+        defaultInFlight--;
+        const next = defaultQueue.shift();
+        if (next) next();
+      });
+    };
+    if (defaultInFlight < 6) start();
+    else defaultQueue.push(start);
+  });
+}
+
 function configureTex(tex: T.Texture, repeatX: number, repeatY: number, isColor: boolean): T.Texture {
   tex.wrapS = T.RepeatWrapping;
   tex.wrapT = T.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 8;
+  tex.anisotropy = DEFAULT_ANISOTROPY;
   tex.colorSpace = isColor ? T.SRGBColorSpace : T.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -84,15 +121,20 @@ function makeCanvasTex(
   h: number,
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
   repeat = false,
+  scaleOverride?: number,
 ): T.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  const scale = scaleOverride ?? (Math.max(w, h) >= 384 ? PROC_TEX_SCALE : 1);
+  const pw = Math.max(64, Math.round(w * scale));
+  const ph = Math.max(64, Math.round(h * scale));
+  c.width = pw;
+  c.height = ph;
   const ctx = c.getContext('2d')!;
+  if (pw !== w || ph !== h) ctx.scale(pw / w, ph / h);
   draw(ctx, w, h);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = DEFAULT_ANISOTROPY;
   if (repeat) {
     tex.wrapS = T.RepeatWrapping;
     tex.wrapT = T.RepeatWrapping;
@@ -102,8 +144,9 @@ function makeCanvasTex(
 }
 
 function createWhiteTileSet(): PBRSet {
-  const w = 1024;
-  const h = 1024;
+  const s = PROC_TEX_SCALE;
+  const w = Math.round(1024 * s);
+  const h = Math.round(1024 * s);
   const cols = 4;
   const rows = 5;
   const rng = seededRandom(260602);
@@ -134,7 +177,8 @@ function createWhiteTileSet(): PBRSet {
 
   const tw = w / cols;
   const th = h / rows;
-  const grout = 5;
+  const grout = Math.max(2, Math.round(5 * s));
+  const bevel = Math.max(2, Math.round(4 * s));
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -158,27 +202,28 @@ function createWhiteTileSet(): PBRSet {
 
       // Beveled edge normals around each tile
       nctx.fillStyle = 'rgb(128,128,255)';
-      nctx.fillRect(x + 4, y + 4, bw - 8, bh - 8);
+      nctx.fillRect(x + bevel, y + bevel, bw - bevel * 2, bh - bevel * 2);
       // Top bevel (+Y normal -> green > 128)
       nctx.fillStyle = 'rgb(128,185,235)';
-      nctx.fillRect(x, y, bw, 4);
+      nctx.fillRect(x, y, bw, bevel);
       // Bottom bevel
       nctx.fillStyle = 'rgb(128,70,235)';
-      nctx.fillRect(x, y + bh - 4, bw, 4);
+      nctx.fillRect(x, y + bh - bevel, bw, bevel);
       // Left bevel
       nctx.fillStyle = 'rgb(70,128,235)';
-      nctx.fillRect(x, y, 4, bh);
+      nctx.fillRect(x, y, bevel, bh);
       // Right bevel
       nctx.fillStyle = 'rgb(185,128,235)';
-      nctx.fillRect(x + bw - 4, y, 4, bh);
+      nctx.fillRect(x + bw - bevel, y, bevel, bh);
     }
   }
 
   // Subtle scuffing on glaze
-  for (let i = 0; i < 420; i++) {
+  const scuffCount = s < 1 ? 220 : 420;
+  for (let i = 0; i < scuffCount; i++) {
     const sx = rng() * w;
     const sy = rng() * h;
-    const sr = 8 + rng() * 28;
+    const sr = (8 + rng() * 28) * s;
     rctx.fillStyle = `rgba(110,110,110,${0.06 + rng() * 0.08})`;
     rctx.beginPath();
     rctx.arc(sx, sy, sr, 0, Math.PI * 2);
@@ -432,19 +477,26 @@ function createClockFaceTex(): T.CanvasTexture {
 }
 
 function createMottoPlaqueTex(text: string): T.CanvasTexture {
-  return makeCanvasTex(512 * text.length, 512, (c, w, h) => {
-    c.fillStyle = '#fffdf8';
-    c.fillRect(0, 0, w, h);
-    c.strokeStyle = c.fillStyle = '#a41128';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.lineWidth = 21;
-    c.font = 'bold 380px "Kaiti SC","STKaiti","Songti SC",serif';
-    [...text].forEach((ch, i) => {
-      c.strokeRect(i * 512 + 14, 14, 484, 484);
-      c.fillText(ch, i * 512 + 256, 264);
-    });
-  });
+  const scale = isConstrainedTexDevice ? 0.5 : 0.75;
+  return makeCanvasTex(
+    512 * text.length,
+    512,
+    (c, w, h) => {
+      c.fillStyle = '#fffdf8';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = c.fillStyle = '#a41128';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineWidth = 21;
+      c.font = 'bold 380px "Kaiti SC","STKaiti","Songti SC",serif';
+      [...text].forEach((ch, i) => {
+        c.strokeRect(i * 512 + 14, 14, 484, 484);
+        c.fillText(ch, i * 512 + 256, 264);
+      });
+    },
+    false,
+    scale,
+  );
 }
 
 function createNotice(title: string, warm: boolean) {
@@ -746,7 +798,7 @@ function makeNormalFromHeight(height: Float32Array, size: number, strength: numb
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.magFilter = T.LinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 8;
+  tex.anisotropy = DEFAULT_ANISOTROPY;
   tex.colorSpace = T.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -767,7 +819,7 @@ function makeRoughDataTex(values: Float32Array, size: number): T.DataTexture {
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.magFilter = T.LinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 8;
+  tex.anisotropy = DEFAULT_ANISOTROPY;
   tex.colorSpace = T.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -976,44 +1028,153 @@ function createPatinaNoise(): T.DataTexture {
   return tex;
 }
 
-export async function loadClassroomTextures(load: LoadTexture = url => loader.loadAsync(url)): Promise<ClassroomTextures> {
+async function buildProceduralTextures() {
+  const lawnTex = createLawnTex();
+  const whiteTile = createWhiteTileSet();
+  const rubberTrack = createRubberTrackPBR();
+  const turf = createTurfPBR();
+  await yieldTexFrame();
+  const court = createCourtPBR();
+  const lawn = createLawnPBR(lawnTex);
+  const blackboard = createBlackboardTex();
+  const rearBlackboard = createRearBlackboardTex();
+  const examPaper = createExamPaperTex();
+  const clockFace = createClockFaceTex();
+  await yieldTexFrame();
+  const campusSigns = ['格物楼', '艺术楼', '安徽省青阳中学'].map((name, i) =>
+    makeCanvasTex(i === 2 ? 2048 : 1024, 384, (c, w, h) => {
+      const random = seededRandom(307 + i);
+      const relief = i === 2;
+      c.fillStyle = relief ? '#777672' : '#414953';
+      c.fillRect(0, 0, w, h);
+      // Direct pixel buffer speckle replaces 44k fillRect draw calls per sign (<2ms vs ~400ms).
+      const pw = c.canvas.width;
+      const ph = c.canvas.height;
+      const img = c.getImageData(0, 0, pw, ph);
+      const buf = img.data;
+      const dots = Math.round(44000 * (pw / w) * (ph / h));
+      for (let k = 0; k < dots; k++) {
+        const px = Math.floor(random() * pw);
+        const py = Math.floor(random() * ph);
+        const idx = (py * pw + px) * 4;
+        if (random() > 0.5) {
+          buf[idx] = Math.min(255, Math.round(buf[idx] * 0.8 + 224 * 0.2));
+          buf[idx + 1] = Math.min(255, Math.round(buf[idx + 1] * 0.8 + 213 * 0.2));
+          buf[idx + 2] = Math.min(255, Math.round(buf[idx + 2] * 0.8 + 176 * 0.2));
+        } else {
+          buf[idx] = Math.round(buf[idx] * 0.85 + 38 * 0.15);
+          buf[idx + 1] = Math.round(buf[idx + 1] * 0.85 + 37 * 0.15);
+          buf[idx + 2] = Math.round(buf[idx + 2] * 0.85 + 35 * 0.15);
+        }
+      }
+      c.putImageData(img, 0, 0);
+      if (relief) {
+        for (let line = 0; line < 74; line++) {
+          c.strokeStyle = line % 2 ? '#aca69e' : '#494740';
+          c.beginPath();
+          for (let u = 0; u <= w; u += 4) {
+            const v =
+              385 -
+              line * 2.4 -
+              72 * Math.cos(0.011 * u + line * 0.008) -
+              13 * Math.sin(0.057 * u + line * 0.06) -
+              13 * random();
+            c.lineTo(u, v + 167 * Math.sin((u / w) * Math.PI));
+          }
+          c.stroke();
+        }
+      }
+      c.font = 'bold 233px "Kaiti SC","Songti SC",serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.shadowBlur = 4;
+      c.shadowOffsetY = 6;
+      c.shadowColor = '#191c1f';
+      c.fillStyle = relief ? '#e8d0a2' : '#eee7d5';
+      c.fillText(name, w / 2, h * 0.52, w * 0.85);
+    }),
+  );
+  await yieldTexFrame();
+  const plaques = ['欲戴王冠', '必承其重', ...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g, '')].map(
+    createMottoPlaqueTex,
+  );
+  const notices = [createNotice('通知栏', false), createNotice('高考加油', true), createNotice('考场安排', false)];
+  const banners = ['真抓实干  奋力突破', '直面问题  精学细研', '静心备考  全力以赴'].map(createBanner);
+  const broadcast = createBroadcast();
+  const roomPlates = ['602', '601', '603', '604', '605'].map(createClassPlaqueTex);
+  const wingSigns = ['教师办公室', '卫生间'].map(createClassPlaqueTex);
+  const bookCovers = createBookCovers();
+  await yieldTexFrame();
+  const leafCluster = createLeafClusterTex();
+  const pavingTex = createPavingTex();
+  const patinaNoise = createPatinaNoise();
+  return {
+    whiteTile,
+    rubberTrack,
+    turf,
+    court,
+    lawn,
+    blackboard,
+    rearBlackboard,
+    examPaper,
+    clockFace,
+    campusSigns,
+    plaques,
+    notices,
+    banners,
+    broadcast,
+    roomPlates,
+    wingSigns,
+    bookCovers,
+    leafCluster,
+    lawnTex,
+    pavingTex,
+    patinaNoise,
+  };
+}
+
+export async function loadClassroomTextures(load: LoadTexture = loadWithBoundedConcurrency): Promise<ClassroomTextures> {
   const surface = async (name: string) =>
     configureTex(await load(`${import.meta.env.BASE_URL}classroom/textures/${name}.webp`), 1, 1, true);
   const [
-    terrazzo,
-    deskWood,
-    doorWood,
-    plaster,
-    exteriorPlaster,
-    exteriorBaseConcrete,
-    beigeWall,
-    officeTile,
-    lecternMetal,
-    paintedMetal,
-    worn,
-    asphalt,
-    sky,
-    weathering,
-    soil,
+    [
+      terrazzo,
+      deskWood,
+      doorWood,
+      plaster,
+      exteriorPlaster,
+      exteriorBaseConcrete,
+      beigeWall,
+      officeTile,
+      lecternMetal,
+      paintedMetal,
+      worn,
+      asphalt,
+      sky,
+      weathering,
+      soil,
+    ],
+    procedural,
   ] = await Promise.all([
-    loadPBR(load, 'terrazzo_tiles', 6.5, 8.2),
-    loadPBR(load, 'plywood', 1.2, 1.0),
-    loadPBR(load, 'wood_table_worn', 1.5, 1.5),
-    loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
-    loadPBR(load, 'white_plaster_rough_02', 5.0, 2.5),
-    loadPBR(load, 'dirty_concrete', 4.0, 2.0),
-    loadPBR(load, 'beige_wall_001', 4.0, 2.2),
-    loadPBR(load, 'floor_tiles_08', 6.0, 6.0),
-    loadPBR(load, 'silver_iron_podium', 2.2, 1.1),
-    loadPBR(load, 'blue_metal_plate', 2.0, 1.2),
-    loadPBR(load, 'concrete_floor_worn_001', 1, 1),
-    loadPBR(load, 'asphalt_02', 1, 1),
-    Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
-    surface('weathering'),
-    surface('soil'),
+    Promise.all([
+      loadPBR(load, 'terrazzo_tiles', 6.5, 8.2),
+      loadPBR(load, 'plywood', 1.2, 1.0),
+      loadPBR(load, 'wood_table_worn', 1.5, 1.5),
+      loadPBR(load, 'painted_plaster_wall', 4.0, 2.2),
+      loadPBR(load, 'white_plaster_rough_02', 5.0, 2.5),
+      loadPBR(load, 'dirty_concrete', 4.0, 2.0),
+      loadPBR(load, 'beige_wall_001', 4.0, 2.2),
+      loadPBR(load, 'floor_tiles_08', 6.0, 6.0),
+      loadPBR(load, 'silver_iron_podium', 2.2, 1.1),
+      loadPBR(load, 'blue_metal_plate', 2.0, 1.2),
+      loadPBR(load, 'concrete_floor_worn_001', 1, 1),
+      loadPBR(load, 'asphalt_02', 1, 1),
+      Promise.all(['kloofendal_48d_partly_cloudy', 'qwantani_sunrise'].map(surface)),
+      surface('weathering'),
+      surface('soil'),
+    ]),
+    buildProceduralTextures(),
   ]);
-
-  const lawnTex = createLawnTex();
 
   return {
     terrazzo,
@@ -1031,63 +1192,6 @@ export async function loadClassroomTextures(load: LoadTexture = url => loader.lo
     sky,
     weathering,
     soil,
-    whiteTile: createWhiteTileSet(),
-    rubberTrack: createRubberTrackPBR(),
-    turf: createTurfPBR(),
-    court: createCourtPBR(),
-    lawn: createLawnPBR(lawnTex),
-    blackboard: createBlackboardTex(),
-    rearBlackboard: createRearBlackboardTex(),
-    examPaper: createExamPaperTex(),
-    clockFace: createClockFaceTex(),
-    campusSigns: ['格物楼', '艺术楼', '安徽省青阳中学'].map((name, i) =>
-      makeCanvasTex(i === 2 ? 2048 : 1024, 384, (c, w, h) => {
-        const random = seededRandom(307 + i);
-        const relief = i === 2;
-        c.fillStyle = relief ? '#777672' : '#414953';
-        c.fillRect(0, 0, w, h);
-        for (let k = 0; k < 44000; k++) {
-          c.fillStyle = random() > 0.5 ? '#e0d5b033' : '#26252326';
-          c.fillRect(random() * w, random() * h, random() * 4, random() * 3);
-        }
-        if (relief) {
-          for (let i = 0; i < 74; i++) {
-            c.strokeStyle = i % 2 ? '#aca69e' : '#494740';
-            c.beginPath();
-            for (let u = 0; u <= w; u += 4) {
-              const v =
-                385 -
-                i * 2.4 -
-                72 * Math.cos(0.011 * u + i * 0.008) -
-                13 * Math.sin(0.057 * u + i * 0.06) -
-                13 * random();
-              c.lineTo(u, v + 167 * Math.sin((u / w) * Math.PI));
-            }
-            c.stroke();
-          }
-        }
-        c.font = 'bold 233px "Kaiti SC","Songti SC",serif';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.shadowBlur = 4;
-        c.shadowOffsetY = 6;
-        c.shadowColor = '#191c1f';
-        c.fillStyle = relief ? '#e8d0a2' : '#eee7d5';
-        c.fillText(name, w / 2, h * 0.52, w * 0.85);
-      }),
-    ),
-    plaques: ['欲戴王冠', '必承其重', ...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g, '')].map(
-      createMottoPlaqueTex,
-    ),
-    notices: [createNotice('通知栏', false), createNotice('高考加油', true), createNotice('考场安排', false)],
-    banners: ['真抓实干  奋力突破', '直面问题  精学细研', '静心备考  全力以赴'].map(createBanner),
-    broadcast: createBroadcast(),
-    roomPlates: ['602', '601', '603', '604', '605'].map(createClassPlaqueTex),
-    wingSigns: ['教师办公室', '卫生间'].map(createClassPlaqueTex),
-    bookCovers: createBookCovers(),
-    leafCluster: createLeafClusterTex(),
-    lawnTex,
-    pavingTex: createPavingTex(),
-    patinaNoise: createPatinaNoise(),
+    ...procedural,
   };
 }

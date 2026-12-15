@@ -38,7 +38,19 @@ export default defineConfig(({ command, mode, isPreview }) => {
       outDir: demo ? 'dist-demo' : 'dist-platform',
       copyPublicDir: false,
       assetsInlineLimit: 0,
-      rolldownOptions: { input: ['index.html', 'about/index.html', 'school/index.html', 'classroom/index.html'].map(path) },
+      rolldownOptions: {
+        input: ['index.html', 'about/index.html', 'school/index.html', 'classroom/index.html'].map(path),
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'three-addons', test: /three[\\/]examples[\\/]/, priority: 30 },
+              { name: 'three-core', test: /three[\\/]build[\\/]/, priority: 20 },
+              { name: 'ui-icons', test: /lucide[\\/]/, priority: 15 },
+              { name: 'classroom-zones', test: /src[\\/]classroom[\\/]zones[\\/]/, priority: 5 },
+            ],
+          },
+        },
+      },
     },
     plugins: [{
       name: 'weg-boundary',

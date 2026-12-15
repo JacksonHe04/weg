@@ -6,6 +6,26 @@ import { resource, type ResourceKey } from '../../platform/storage'
 import { textures, characters, shared, dusk, daylight } from './keys'
 export { injectClassroomRadiance } from '../../classroom/radiance'
 
+const isMobileLike =
+  typeof navigator !== 'undefined' &&
+  (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 900))
+const lowMemDevice =
+  typeof navigator !== 'undefined' &&
+  (isMobileLike || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4)
+
+const yieldFrame = () => {
+  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve()
+  if (typeof MessageChannel !== 'undefined') {
+    return new Promise<void>(resolve => {
+      const ch = new MessageChannel()
+      ch.port1.onmessage = () => resolve()
+      ch.port2.postMessage(null)
+    })
+  }
+  return new Promise<void>(resolve => setTimeout(resolve, 0))
+}
+
 function paint(file: string) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 64
@@ -31,13 +51,32 @@ function paint(file: string) {
   return new T.CanvasTexture(canvas)
 }
 
-async function decode(data: Blob) {
+async function decode(data: Blob, maxEdge: number) {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(data, { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
       if (bitmap.width > 4096 || bitmap.height > 4096) {
         bitmap.close()
         return
+      }
+      const longest = Math.max(bitmap.width, bitmap.height)
+      if (longest > maxEdge) {
+        const scale = maxEdge / longest
+        const targetW = Math.max(16, Math.round(bitmap.width * scale))
+        const targetH = Math.max(16, Math.round(bitmap.height * scale))
+        try {
+          const resized = await createImageBitmap(bitmap, {
+            resizeWidth: targetW,
+            resizeHeight: targetH,
+            resizeQuality: 'medium',
+          })
+          bitmap.close()
+          const texture = new T.Texture(resized)
+          texture.flipY = false
+          return texture
+        } catch {
+          // Fall back to original bitmap if browser resize fails.
+        }
       }
       const texture = new T.Texture(bitmap)
       texture.flipY = false
@@ -62,7 +101,9 @@ export async function loadClassroomTextures(signal?: AbortSignal, settled?: () =
     if (!allowed.has(file)) throw Error('Unexpected school texture')
     const data = await resource(shared(file), signal)
     signal?.throwIfAborted()
-    const texture = data && await decode(data)
+    const isSky = file.includes('cloudy') || file.includes('sunrise')
+    const maxEdge = isSky ? (lowMemDevice ? 1024 : 2048) : (lowMemDevice ? 512 : 1024)
+    const texture = data && await decode(data, maxEdge)
     if (texture) distributed++
     signal?.throwIfAborted()
     settled?.()
@@ -97,6 +138,29 @@ export async function loadCharacterPrototypes(
 ): Promise<Map<string, T.Group>> {
   const result = new Map<string, T.Group>()
   const gltfLoader = new GLTFLoader()
+  let activeParses = 0
+  const parseWaiters: Array<() => void> = []
+  let lastYieldAt = performance.now()
+
+  const runParse = async <R>(fn: () => Promise<R>): Promise<R> => {
+    while (activeParses >= 3) {
+      await new Promise<void>(resolve => parseWaiters.push(resolve))
+    }
+    activeParses++
+    try {
+      const res = await fn()
+      if (performance.now() - lastYieldAt > 28) {
+        lastYieldAt = performance.now()
+        await yieldFrame()
+      }
+      return res
+    } finally {
+      activeParses--
+      const next = parseWaiters.shift()
+      if (next) next()
+    }
+  }
+
   await Promise.all(
     characters.map(async file => {
       const id = file.slice('characters/'.length, -'.glb'.length)
@@ -106,7 +170,10 @@ export async function loadCharacterPrototypes(
         if (blob) {
           const buf = await blob.arrayBuffer()
           signal?.throwIfAborted()
-          const parsed = await gltfLoader.parseAsync(buf, '')
+          const parsed = await runParse(() => {
+            signal?.throwIfAborted()
+            return gltfLoader.parseAsync(buf, '')
+          })
           result.set(id, parsed.scene)
         }
       } catch (err) {

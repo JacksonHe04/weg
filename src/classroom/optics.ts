@@ -153,6 +153,10 @@ const FILM_FRAG = /* glsl */ `
   uniform float uNight;
   uniform float uOvercast;
   uniform float uStorm;
+  uniform float uEnableAO;
+  uniform float uEnableBloom;
+  uniform float uEnableShafts;
+  uniform float uEnableGlare;
   // Estimate visible area of the sun through muntins, moving blades and leaves.
   vec3 veilingGlare(){
     if(uNight > 0.85 || uStorm > 0.78 || uOvercast > 0.72) return vec3(0.);
@@ -194,28 +198,37 @@ const FILM_FRAG = /* glsl */ `
       texture2D(uSceneHDR, vUv - ca).b
     );
 
-    vec3 vp = viewPoint(vUv);
-    float lumaPre = dot(col, vec3(0.3, 0.6, 0.1));
-    if (lumaPre < 1.8) {
-      float ao = horizonAO(vUv, vp);
-      col *= mix(ao, 1.0, smoothstep(0.55, 1.6, lumaPre));
+    if (uEnableAO > 0.5) {
+      vec3 vp = viewPoint(vUv);
+      float lumaPre = dot(col, vec3(0.3, 0.6, 0.1));
+      if (lumaPre < 1.8) {
+        float ao = horizonAO(vUv, vp);
+        col *= mix(ao, 1.0, smoothstep(0.55, 1.6, lumaPre));
+      }
     }
 
-    vec3 bloom =
-      0.24 * texture2D(uBlur0, vUv).rgb +
-      0.22 * texture2D(uBlur1, vUv).rgb +
-      0.20 * texture2D(uBlur2, vUv).rgb +
-      0.24 * texture2D(uBlur3, vUv).rgb +
-      0.26 * texture2D(uBlur4, vUv).rgb;
-    // Average jitter in the low-resolution volume before composing the shafts.
-    vec2 span=3.23*uPx;
-    vec3 beams=texture2D(uBeams,vUv).rgb*.24;
-    beams+=.19*(texture2D(uBeams,vUv+span).rgb+texture2D(uBeams,vUv-span).rgb+
-      texture2D(uBeams,vUv+vec2(span.x,-span.y)).rgb+texture2D(uBeams,vUv+vec2(-span.x,span.y)).rgb);
+    vec3 bloom = vec3(0.0);
+    if (uEnableBloom > 0.5) {
+      bloom =
+        0.24 * texture2D(uBlur0, vUv).rgb +
+        0.22 * texture2D(uBlur1, vUv).rgb +
+        0.20 * texture2D(uBlur2, vUv).rgb +
+        0.24 * texture2D(uBlur3, vUv).rgb +
+        0.26 * texture2D(uBlur4, vUv).rgb;
+    }
+    vec3 beams = vec3(0.0);
+    if (uEnableShafts > 0.5) {
+      // Average jitter in the low-resolution volume before composing the shafts.
+      vec2 span=3.23*uPx;
+      beams=texture2D(uBeams,vUv).rgb*.24;
+      beams+=.19*(texture2D(uBeams,vUv+span).rgb+texture2D(uBeams,vUv-span).rgb+
+        texture2D(uBeams,vUv+vec2(span.x,-span.y)).rgb+texture2D(uBeams,vUv+vec2(-span.x,span.y)).rgb);
+    }
 
     float sunnyDay = (1.0 - smoothstep(0.12, 0.75, uDusk)) * (1.0 - smoothstep(0.12, 0.72, uNight)) * (1.0 - 0.78 * uOvercast) * (1.0 - 0.85 * uStorm);
     float bloomGain = mix(mix(mix(0.14, 0.095, sunnyDay), 0.22, uDusk), 0.28, uNight);
-    col += bloom * bloomGain + beams * mix(vec3(.96,.95,.93),vec3(1.,.64,.32),uDusk)+veilingGlare();
+    vec3 glare = uEnableGlare > 0.5 ? veilingGlare() : vec3(0.0);
+    col += bloom * bloomGain + beams * mix(vec3(.96,.95,.93),vec3(1.,.64,.32),uDusk)+glare;
     // Gentle optical vignette
     col *= 1.0 - 0.07 * r2 - 0.075*r2*r2;
 
@@ -257,19 +270,54 @@ export interface OpticsPipeline {
   dispose: () => void;
 }
 
+interface QualityTier {
+  name: 'ultra' | 'high' | 'balanced' | 'low';
+  renderScale: number;
+  msaaSamples: number;
+  bloom: boolean;
+  shafts: boolean;
+  ao: boolean;
+  glare: boolean;
+  shadowMaxSize: number;
+}
+
+const QUALITY_TIERS: readonly QualityTier[] = [
+  { name: 'ultra', renderScale: 1.0, msaaSamples: 2, bloom: true, shafts: true, ao: true, glare: true, shadowMaxSize: 2048 },
+  { name: 'high', renderScale: 0.85, msaaSamples: 0, bloom: true, shafts: false, ao: true, glare: true, shadowMaxSize: 1536 },
+  { name: 'balanced', renderScale: 0.75, msaaSamples: 0, bloom: false, shafts: false, ao: false, glare: false, shadowMaxSize: 1024 },
+  { name: 'low', renderScale: 0.55, msaaSamples: 0, bloom: false, shafts: false, ao: false, glare: false, shadowMaxSize: 512 },
+];
+
 export function createOpticsPipeline(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   sun: T.DirectionalLight,
 ): OpticsPipeline {
-  const hdrTarget = new T.WebGLRenderTarget(1, 1, {
-    depthBuffer: true,
-    samples: 2,
-    format: T.RGBAFormat,
-    type: T.HalfFloatType,
-  });
-  hdrTarget.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
+  const maxTexSize = Math.max(1024, renderer.capabilities.maxTextureSize || 4096);
+  const maxSamples = renderer.capabilities.maxSamples ?? 0;
+  const isMobile =
+    typeof navigator !== 'undefined' &&
+    (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && Math.min(window.innerWidth, window.innerHeight) < 900));
+  const lowMem = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+  const lowTierDevice = isMobile || lowMem || maxTexSize <= 4096;
+  const minTierIndex = lowTierDevice ? 1 : 0;
+  let tierIndex = minTierIndex;
+
+  const makeHdrTarget = (samples: number) => {
+    const rt = new T.WebGLRenderTarget(1, 1, {
+      depthBuffer: true,
+      samples: Math.min(samples, maxSamples),
+      format: T.RGBAFormat,
+      type: T.HalfFloatType,
+    });
+    rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
+    return rt;
+  };
+
+  let currentSamples = Math.min(QUALITY_TIERS[tierIndex].msaaSamples, maxSamples);
+  let hdrTarget = makeHdrTarget(currentSamples);
 
   const makeHalfTarget = () =>
     new T.WebGLRenderTarget(1, 1, {
@@ -280,12 +328,12 @@ export function createOpticsPipeline(
       magFilter: T.LinearFilter,
     });
 
-  const beamsTarget = makeHalfTarget();
-  const blurTargets = Array.from({ length: 5 }, () => makeHalfTarget());
+  let beamsTarget = makeHalfTarget();
+  let blurTargets = Array.from({ length: 5 }, () => makeHalfTarget());
   const px = new T.Vector2(1 / 1280, 1 / 720);
 
   const commonUniforms = {
-    uDepthTex: { value: hdrTarget.depthTexture },
+    uDepthTex: { value: hdrTarget.depthTexture as T.DepthTexture },
     uInvProj: { value: camera.projectionMatrixInverse },
     uCamWorld: { value: camera.matrixWorld },
     uSunDir: { value: DAYTIME_PRESET.sunDir.clone() },
@@ -322,12 +370,17 @@ export function createOpticsPipeline(
   const downQuad = makeQuad(DOWNSAMPLE_FRAG, downUniforms);
 
   const sunScreen = new T.Vector3();
+  const initialTier = QUALITY_TIERS[tierIndex];
   const filmUniforms = {
     uSunScreen: { value: sunScreen },
     uDusk: { value: 0 },
     uNight: { value: 0 },
     uOvercast: { value: 0 },
     uStorm: { value: 0 },
+    uEnableAO: { value: initialTier.ao ? 1 : 0 },
+    uEnableBloom: { value: initialTier.bloom ? 1 : 0 },
+    uEnableShafts: { value: initialTier.shafts ? 1 : 0 },
+    uEnableGlare: { value: initialTier.glare ? 1 : 0 },
     ...commonUniforms,
     uPx: { value: px },
     uSceneHDR: { value: hdrTarget.texture },
@@ -345,6 +398,162 @@ export function createOpticsPipeline(
   let outdoorExposure = DAYTIME_PRESET.exposure;
   let lastSceneCalls = 0;
   let lastSceneTriangles = 0;
+  let lastCssW = Math.max(1, window.innerWidth || 1280);
+  let lastCssH = Math.max(1, window.innerHeight || 720);
+  let contextLost = renderer.getContext().isContextLost();
+
+  const applyShadowCap = (cap: number) => {
+    const targetShadow = Math.min(cap, maxTexSize, lowTierDevice ? 1024 : 2048);
+    if (sun.shadow.mapSize.x !== targetShadow || sun.shadow.mapSize.y !== targetShadow) {
+      sun.shadow.mapSize.set(targetShadow, targetShadow);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+      renderer.shadowMap.needsUpdate = true;
+    }
+  };
+  applyShadowCap(initialTier.shadowMaxSize);
+
+  const applySize = (cssW = lastCssW, cssH = lastCssH) => {
+    lastCssW = cssW;
+    lastCssH = cssH;
+    if (contextLost) return;
+    const tier = QUALITY_TIERS[tierIndex];
+    const maxDpr = isMobile ? 1.5 : 2.0;
+    const pixelBudget = isMobile ? 921600 : 1382400;
+    const baseDpr = Math.min(maxDpr, window.devicePixelRatio || 1, Math.sqrt(pixelBudget / Math.max(1, cssW * cssH)));
+    const maxRenderDim = Math.min(maxTexSize, 4096);
+    const w = Math.min(maxRenderDim, Math.max(2, Math.ceil(cssW * baseDpr * tier.renderScale)));
+    const h = Math.min(maxRenderDim, Math.max(2, Math.ceil(cssH * baseDpr * tier.renderScale)));
+    renderer.setSize(w, h, false);
+    px.set(1 / w, 1 / h);
+    hdrTarget.setSize(w, h);
+    beamsTarget.setSize(Math.max(2, Math.ceil(w / 3)), Math.max(2, Math.ceil(h / 3)));
+    blurTargets.forEach((rt, idx) => {
+      rt.setSize(Math.max(1, w >> (idx + 1)), Math.max(1, h >> (idx + 1)));
+    });
+    renderer.domElement.dataset.qualityLevel = `${tierIndex}:${tier.name}`;
+    renderer.domElement.dataset.renderScale = String(tier.renderScale);
+  };
+
+  const applyQualityTier = (nextIndex: number) => {
+    const clamped = Math.max(minTierIndex, Math.min(QUALITY_TIERS.length - 1, nextIndex));
+    if (clamped === tierIndex) return;
+    tierIndex = clamped;
+    const tier = QUALITY_TIERS[tierIndex];
+    const nextSamples = Math.min(tier.msaaSamples, maxSamples);
+    if (nextSamples !== currentSamples) {
+      currentSamples = nextSamples;
+      hdrTarget.dispose();
+      hdrTarget = makeHdrTarget(currentSamples);
+      commonUniforms.uDepthTex.value = hdrTarget.depthTexture as T.DepthTexture;
+      downUniforms.uSrc.value = hdrTarget.texture;
+      filmUniforms.uSceneHDR.value = hdrTarget.texture;
+    }
+    filmUniforms.uEnableAO.value = tier.ao ? 1 : 0;
+    filmUniforms.uEnableBloom.value = tier.bloom ? 1 : 0;
+    filmUniforms.uEnableGlare.value = tier.glare ? 1 : 0;
+    applyShadowCap(tier.shadowMaxSize);
+    applySize();
+  };
+
+  const canvas = renderer.domElement;
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    contextLost = true;
+    canvas.dataset.webglContext = 'lost';
+  };
+  const onContextRestored = () => {
+    contextLost = false;
+    canvas.dataset.webglContext = 'restored';
+    hdrTarget.dispose();
+    beamsTarget.dispose();
+    blurTargets.forEach((rt) => rt.dispose());
+    tierIndex = Math.min(QUALITY_TIERS.length - 1, Math.max(minTierIndex, tierIndex + 1));
+    const tier = QUALITY_TIERS[tierIndex];
+    currentSamples = Math.min(tier.msaaSamples, maxSamples);
+    hdrTarget = makeHdrTarget(currentSamples);
+    beamsTarget = makeHalfTarget();
+    blurTargets = Array.from({ length: 5 }, () => makeHalfTarget());
+    commonUniforms.uDepthTex.value = hdrTarget.depthTexture as T.DepthTexture;
+    downUniforms.uSrc.value = hdrTarget.texture;
+    filmUniforms.uSceneHDR.value = hdrTarget.texture;
+    filmUniforms.uBeams.value = beamsTarget.texture;
+    blurTargets.forEach((rt, i) => {
+      (filmUniforms as Record<string, T.IUniform>)[`uBlur${i}`].value = rt.texture;
+    });
+    filmUniforms.uEnableAO.value = tier.ao ? 1 : 0;
+    filmUniforms.uEnableBloom.value = tier.bloom ? 1 : 0;
+    filmUniforms.uEnableGlare.value = tier.glare ? 1 : 0;
+    applyShadowCap(tier.shadowMaxSize);
+    applySize();
+    renderer.shadowMap.needsUpdate = true;
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost);
+  canvas.addEventListener('webglcontextrestored', onContextRestored);
+
+  // 500ms sliding-window adaptive quality guard (with warmup grace & hysteresis recovery)
+  const createdAt = performance.now();
+  let lastTickMs = 0;
+  let winStartMs = 0;
+  let winFrames = 0;
+  let lowFpsStreak = 0;
+  let highFpsStreak = 0;
+  let lastDowngradeAt = 0;
+
+  const sampleAdaptiveFrame = () => {
+    if (document.hidden) {
+      winStartMs = 0;
+      winFrames = 0;
+      lastTickMs = 0;
+      return;
+    }
+    const now = performance.now();
+    if (!lastTickMs) {
+      lastTickMs = now;
+      winStartMs = now;
+      winFrames = 1;
+      return;
+    }
+    const gap = now - lastTickMs;
+    lastTickMs = now;
+    if (gap > 450) {
+      winStartMs = now;
+      winFrames = 1;
+      return;
+    }
+    winFrames++;
+    const winElapsed = now - winStartMs;
+    if (winElapsed < 500) return;
+
+    const fps = (winFrames * 1000) / winElapsed;
+    winStartMs = now;
+    winFrames = 0;
+
+    if (now - createdAt < 1200) return;
+
+    const targetLowFps = isMobile ? 28 : 32;
+    if (fps < targetLowFps) {
+      lowFpsStreak++;
+      highFpsStreak = 0;
+      if (lowFpsStreak >= 2 || fps < 18) {
+        lowFpsStreak = 0;
+        lastDowngradeAt = now;
+        applyQualityTier(tierIndex + 1);
+      }
+    } else if (fps >= 52 && tierIndex > minTierIndex && now - lastDowngradeAt >= 12_000) {
+      highFpsStreak++;
+      lowFpsStreak = 0;
+      if (highFpsStreak >= 8) {
+        highFpsStreak = 0;
+        applyQualityTier(tierIndex - 1);
+      }
+    } else {
+      lowFpsStreak = 0;
+      highFpsStreak = 0;
+    }
+  };
 
   return {
     light(moment: OpticsLightInput) {
@@ -362,18 +571,14 @@ export function createOpticsPipeline(
       strength.value = moment.shaftStrength;
     },
     resize(cssW: number, cssH: number) {
-      const dpr = Math.min(1.6, window.devicePixelRatio || 1, Math.sqrt(1382400 / Math.max(1, cssW * cssH)));
-      const w = Math.max(2, Math.ceil(cssW * dpr));
-      const h = Math.max(2, Math.ceil(cssH * dpr));
-      renderer.setSize(w, h, false);
-      px.set(1 / w, 1 / h);
-      hdrTarget.setSize(w, h);
-      beamsTarget.setSize(Math.max(2, Math.ceil(w / 3)), Math.max(2, Math.ceil(h / 3)));
-      blurTargets.forEach((rt, idx) => {
-        rt.setSize(Math.max(1, w >> (idx + 1)), Math.max(1, h >> (idx + 1)));
-      });
+      applySize(cssW, cssH);
     },
     render(time: number) {
+      if (contextLost || renderer.getContext().isContextLost()) return;
+      if (document.hidden && lastSceneCalls > 0) return;
+
+      sampleAdaptiveFrame();
+      const tier = QUALITY_TIERS[tierIndex];
       filmUniforms.uTime.value = time;
       // Compensate for the lower light level under the roof, fading out across
       // the gallery so sunlit paving keeps its contrast as we leave the room.
@@ -397,21 +602,25 @@ export function createOpticsPipeline(
         shadowTexUniform.value = sun.shadow.map.depthTexture;
       }
 
-      // 2. Volumetric sun shafts pass
-      if (shadowTexUniform.value) {
+      // 2. Volumetric sun shafts pass (skip cleanly when disabled by weather or adaptive quality)
+      const shaftsActive = tier.shafts && Boolean(shadowTexUniform.value) && strength.value > 0.005;
+      filmUniforms.uEnableShafts.value = shaftsActive ? 1 : 0;
+      if (shaftsActive) {
         renderer.setRenderTarget(beamsTarget);
         shaftsQuad.render(renderer);
       }
 
-      // 3. 5-level multi-tap bloom pyramid
-      let src = hdrTarget;
-      for (const rt of blurTargets) {
-        downUniforms.uTexel.value.set(1 / src.width, 1 / src.height);
-        downUniforms.uSrc.value = src.texture;
-        downUniforms.uFirst.value = src === hdrTarget ? 1 : 0;
-        renderer.setRenderTarget(rt);
-        downQuad.render(renderer);
-        src = rt;
+      // 3. 5-level multi-tap bloom pyramid (skipped when adaptive guard disables bloom)
+      if (tier.bloom) {
+        let src = hdrTarget;
+        for (const rt of blurTargets) {
+          downUniforms.uTexel.value.set(1 / src.width, 1 / src.height);
+          downUniforms.uSrc.value = src.texture;
+          downUniforms.uFirst.value = src === hdrTarget ? 1 : 0;
+          renderer.setRenderTarget(rt);
+          downQuad.render(renderer);
+          src = rt;
+        }
       }
 
       // 4. Final optical film composite (Contact AO + Bloom + Shafts + Filmic Tone Map + Grain)
@@ -422,6 +631,8 @@ export function createOpticsPipeline(
       return { calls: lastSceneCalls, triangles: lastSceneTriangles };
     },
     dispose() {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       hdrTarget.dispose();
       beamsTarget.dispose();
       blurTargets.forEach((rt) => rt.dispose());
