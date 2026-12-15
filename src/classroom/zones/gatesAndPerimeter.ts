@@ -7,7 +7,8 @@ import {
   SW_CORNER_BLDG,
 } from '../campusPlan';
 import type { CampusZoneContext } from '../campusLandmarks3d';
-import { addBall, addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
+import { mountBuildingInteriorVisuals } from '../buildingInteriors';
+import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, type SitePoint } from '../site';
 
 /**
@@ -210,7 +211,6 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
 
   // Pure white architectural LED strip material (#114)
   const whiteLedMat = makePaint(0xf6f8fc, 0.25, 0.05, { emissive: 0xe6eefc, emissiveIntensity: 0.92 });
-  const redLedMat = makePaint(0xee241c, 0.25, 0.08, { emissive: 0xff261b, emissiveIntensity: 1.8 });
   const whiteTrunkMat = makePaint(0xd8d8d3, 0.92, 0.0);
   const trunkMat = makePaint(0x52463a, 0.95, 0.0);
   const hedgeMat = makePaint(0x314a27, 0.94, 0.0);
@@ -229,30 +229,9 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addObstacle(wx, wz, w, d, tag);
   };
 
-  // Helper: Electric retractable scissor gate
-  const addRetractableGate = (parent: T.Group, x: number, zCenter: number, spanZ: number, height = 1.58) => {
-    const posts = Math.max(8, Math.round(spanZ / 0.55));
-    const zStart = zCenter - spanZ * 0.5;
-    addBox(parent, fenceIron, x, height - 0.06, zCenter, 0.14, 0.07, spanZ);
-    addBox(parent, fenceIron, x, 0.18, zCenter, 0.16, 0.08, spanZ);
-    for (let i = 0; i <= posts; i++) {
-      const z = zStart + (i / posts) * spanZ;
-      addBox(parent, mullion, x, height * 0.52, z, 0.055, height * 0.88, 0.055);
-      if (i < posts) {
-        const zNext = zStart + ((i + 1) / posts) * spanZ;
-        addRod(parent, trim, x, 0.28, z, x, height - 0.16, zNext, 0.018, 5);
-        addRod(parent, trim, x, height - 0.16, z, x, 0.28, zNext, 0.018, 5);
-      }
-    }
-    const heads =
-      spanZ > 10
-        ? [zStart + 0.35, zCenter - 1.2, zCenter + spanZ * 0.5 - 0.35]
-        : [zStart + 0.35, zCenter + spanZ * 0.5 - 0.35];
-    for (const hz of heads) {
-      addBox(parent, fenceIron, x, height * 0.54, hz, 0.34, height * 1.06, 0.38);
-      addBox(parent, redLedMat, x + 0.18, height * 0.72, hz, 0.03, 0.24, 0.24);
-      addBox(parent, redLedMat, x - 0.18, height * 0.72, hz, 0.03, 0.24, 0.24);
-    }
+  // Helper: Ground rail guide for interactive [E] retractable gates
+  const addGateTrack = (parent: T.Group, x: number, zCenter: number, spanZ: number) => {
+    addBox(parent, fenceIron, x, 0.025, zCenter, 0.14, 0.05, spanZ);
   };
 
   // --- 1. Campus Perimeter Wall with Weathered Concrete Plinth, Granite Coping & Iron Picket Fence ---
@@ -360,7 +339,6 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
             addBox(rotGroup, whiteLedMat, ledX, winCy, wz + winW * 0.52, 0.05, winH + 0.08, 0.06);
           }
         }
-        addWorldObstacle(gate.pos[0] + s * 10.6, gate.pos[1], 6.4, 3.8, 'south-gate-pier');
       }
 
       // Main continuous header frieze over central portal
@@ -438,8 +416,8 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       addBox(rotGroup, coping, 2.8, 0.68, 17.9, 0.08, 1.25, 0.85, 0, 0.25, -0.14);
       addBox(rotGroup, noticeBoardMat, 2.84, 0.72, 17.9, 0.04, 0.95, 0.72, 0, 0.25, -0.14);
 
-      // Electric retractable scissor gate across South Gate opening (#114)
-      addRetractableGate(rotGroup, 0.35, 0, portalHalfW * 2 - 0.5, 1.58);
+      // Guide track for interactive [E] retractable gate across South Gate opening (#114)
+      addGateTrack(rotGroup, 0.35, 0, portalHalfW * 2 - 0.5);
 
       // Continuous raised dark asphalt forecourt overriding road curbs across full 28m gate apron (#114)
       addBox(rotGroup, asphalt, 7.6, 0.105, 0, 15.0, 0.03, 30.0);
@@ -476,17 +454,22 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         addBox(rotGroup, slate, 0, pierH + 0.24, pz, 0.92, 0.08, 0.92);
       }
       const gz = -pierOff - 2.15;
-      addBox(rotGroup, slate, 0, 0.34, gz, 3.2, 0.68, 2.7);
-      addBox(rotGroup, dormWall, 0, 1.65, gz, 3.0, 2.5, 2.5);
-      addBox(rotGroup, coping, 0, 3.02, gz, 3.5, 0.24, 2.95);
-      addBox(rotGroup, slate, 0, 3.2, gz, 3.65, 0.1, 3.1);
+      // Perimeter plinth & roof cornice trims around hollow enterable guardroom-east
+      for (const sx of [-1.42, 1.42]) {
+        addBox(rotGroup, coping, sx, 3.02, gz, 0.42, 0.24, 2.95);
+        addBox(rotGroup, slate, sx, 3.2, gz, 0.48, 0.1, 3.1);
+      }
+      for (const sz of [gz - 1.35, gz + 1.35]) {
+        addBox(rotGroup, coping, 0, 3.02, sz, 3.5, 0.24, 0.42);
+        addBox(rotGroup, slate, 0, 3.2, sz, 3.65, 0.1, 0.48);
+      }
       addBox(rotGroup, nightWindowMat, 1.52, 1.7, gz, 0.08, 1.15, 1.65);
       addBox(rotGroup, nightWindowMat, 0, 1.7, gz + 1.27, 1.85, 1.15, 0.08);
       addBox(rotGroup, guardSignMat, 1.55, 2.58, gz, 0.06, 0.42, 1.75);
       addBox(rotGroup, dampBase, 0, 0.42, pierOff + 2.4, 0.42, 0.84, 3.8);
       addBox(rotGroup, coping, 0, 0.88, pierOff + 2.4, 0.5, 0.11, 3.8);
       addBox(rotGroup, fenceIron, 0, 1.55, pierOff + 2.4, 0.05, 1.2, 3.8);
-      addRetractableGate(rotGroup, 0, -span * 0.12, span * 0.58, 1.48);
+      addGateTrack(rotGroup, 0, -span * 0.12, span * 0.58);
     } else {
       // === North Gate (#019 / #066 / #067) ===
       const gateH = 5.9;
@@ -498,18 +481,24 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         addBox(rotGroup, coping, 0, gateH * 0.52, pz, depth * 0.68, 0.14, 2.02);
         addBox(rotGroup, gateRed, 0, gateH * 0.94, pz, depth * 0.68, 0.44, 2.05);
       }
-      addBox(rotGroup, dormWall, 0, 1.55, pierOff + 2.2, 3.4, 3.1, 2.8);
-      addBox(rotGroup, slate, 0, 0.4, pierOff + 2.2, 3.55, 0.8, 2.95);
-      addBox(rotGroup, coping, 0, 3.18, pierOff + 2.2, 3.75, 0.22, 3.15);
-      addBox(rotGroup, nightWindowMat, 1.72, 1.65, pierOff + 2.2, 0.1, 1.3, 1.9);
-      addBox(rotGroup, guardSignMat, 1.76, 2.68, pierOff + 2.2, 0.06, 0.42, 1.85);
+      const ngz = pierOff + 2.2;
+      for (const sx of [-1.68, 1.68]) {
+        addBox(rotGroup, coping, sx, 3.18, ngz, 0.42, 0.22, 3.15);
+      }
+      for (const sz of [ngz - 1.46, ngz + 1.46]) {
+        addBox(rotGroup, coping, 0, 3.18, sz, 3.75, 0.22, 0.42);
+      }
+      for (const s of [-1, 1]) {
+        addBox(rotGroup, nightWindowMat, 1.72, 1.65, ngz + s * 0.95, 0.1, 1.3, 0.65);
+      }
+      addBox(rotGroup, guardSignMat, 1.76, 2.68, ngz, 0.06, 0.42, 1.85);
       addBox(rotGroup, gateRed, 0, gateH, 0, depth * 0.84, 1.18, span + 1.8);
       addBox(rotGroup, coping, 0, gateH + 0.72, 0, depth * 0.94, 0.28, span + 2.3);
       addBox(rotGroup, slate, 0, gateH + 0.92, 0, depth * 1.0, 0.12, span + 2.6);
       addBox(rotGroup, northPlaqueMat, depth * 0.44, gateH, 0, 0.1, 0.98, 8.8);
       addBox(rotGroup, northPlaqueMat, -depth * 0.44, gateH, 0, 0.1, 0.98, 8.8);
-      addRetractableGate(rotGroup, 0, -pierOff + 2.8, 4.4, 1.52);
-      addRetractableGate(rotGroup, 0, pierOff - 2.8, 4.4, 1.52);
+      addGateTrack(rotGroup, 0, -pierOff + 2.8, 4.4);
+      addGateTrack(rotGroup, 0, pierOff - 2.8, 4.4);
       for (let k = 0; k < 6; k++) {
         const sz = ((k + 0.5) / 6 - 0.5) * (span * 0.58);
         addBox(rotGroup, lineWhite, depth * 0.95, 0.016, sz, 2.2, 0.009, 0.44);
@@ -562,19 +551,39 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   {
     const sw = SW_CORNER_BLDG;
     const sg = placeAtPlan(sw.cx, sw.cy, sw.deg, grade);
+    const swRot = sg.rotation.y;
+    const swCos = Math.cos(swRot);
+    const swSin = Math.sin(swRot);
+    const addSwTowerCollider = (lx: number, lz: number, w: number, d: number, minY: number, maxY: number, tag: string) => {
+      const wx = sg.position.x + swCos * lx + swSin * lz;
+      const wz = sg.position.z - swSin * lx + swCos * lz;
+      addCollider3D({ x: wx, z: wz, hw: w * 0.5, hd: d * 0.5, minY: grade + minY, maxY: grade + maxY, rotY: swRot, kind: 'roof', tag });
+    };
 
-    // Rear 4-story main body
+    // Rear 4-story main body & Front 2-story portico: interiors/walls/stairs/terraces mounted by buildingInteriors;
+    // keep perimeter plinth & coping trims outside + hollow openings!
     const rearH = 14.8;
-    addBox(sg, dormWall, 0.8, rearH * 0.5, 5.2, 23.5, rearH, 9.6);
-    addBox(sg, dampBase, 0.8, 0.55, 5.2, 23.8, 1.1, 9.9);
-    addBox(sg, slate, 0.8, rearH + 0.18, 5.2, 24.0, 0.36, 10.1);
+    const frontH = 7.7;
+    // Perimeter slate coping around 4F rooftop deck (open walkable deck inside!)
+    for (const sx of [0.8 - 11.8, 0.8 + 11.8]) {
+      addBox(sg, slate, sx, rearH + 0.18, 5.2, 0.48, 0.36, 10.1);
+    }
+    for (const sz of [5.2 - 4.85, 5.2 + 4.85]) {
+      addBox(sg, slate, 0.8, rearH + 0.18, sz, 24.0, 0.36, 0.48);
+    }
+    addBox(sg, dampBase, 0.8, 0.55, 9.95, 23.8, 1.1, 0.3);
+    for (const sx of [-10.95, 12.55]) {
+      addBox(sg, dampBase, sx, 0.55, 5.2, 0.3, 1.1, 9.9);
+    }
 
-    // North-East taller square tower with iconic 45° DIAMOND WINDOW (#142)
-    addBox(sg, dormWall, -5.6, 8.8, 1.4, 6.8, 17.6, 6.6);
-    addBox(sg, dampBase, -5.6, 0.55, 1.4, 7.0, 1.1, 6.8);
+    // North-East taller square tower rising cleanly above front/rear roof levels with 45° DIAMOND WINDOW (#142)
+    addBox(sg, dormWall, -5.6, (frontH + rearH) * 0.5, -0.75, 6.8, rearH - frontH, 2.3);
+    addBox(sg, dormWall, -5.6, (rearH + 17.6) * 0.5, 1.4, 6.8, 17.6 - rearH, 6.6);
     addBox(sg, slate, -5.6, 17.78, 1.4, 7.1, 0.36, 6.9);
+    addSwTowerCollider(-5.6, -0.75, 6.8, 2.3, frontH, rearH, 'sw-ne-tower-front');
+    addSwTowerCollider(-5.6, 1.4, 6.8, 6.6, rearH, 17.95, 'sw-ne-tower-crown');
     for (const py of [8.2, 11.4, 14.2]) {
-      addBox(sg, coping, -5.6, py, 1.4, 6.88, 0.08, 6.68);
+      addBox(sg, coping, -5.6, py, -0.75, 6.88, 0.08, 2.38);
     }
     // 45° rotated Diamond Window on east (-Z) upper tower face (#142)
     addBox(sg, glass, -5.6, 15.65, -1.94, 1.48, 1.48, 0.16, 0, 0, Math.PI * 0.25);
@@ -583,26 +592,37 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       addBox(sg, glass, -2.16, wy, -0.4, 0.12, 1.45, 1.3);
     }
 
-    // North-West stepped side tower with vertical terracotta louver slits (#142)
-    addBox(sg, dormWall, -10.4, 7.8, 5.2, 4.6, 15.6, 6.2);
+    // North-West stepped side tower (external North projection + rooftop crown so interior 1F–4F stays open!)
+    addBox(sg, dormWall, -11.82, 7.8, 5.2, 1.75, 15.6, 6.2);
+    addBox(sg, dormWall, -10.4, (rearH + 15.6) * 0.5, 5.2, 4.6, 15.6 - rearH, 6.2);
     addBox(sg, slate, -10.4, 15.76, 5.2, 4.85, 0.32, 6.45);
+    addSwTowerCollider(-11.82, 5.2, 1.75, 6.2, 0, 15.9, 'sw-nw-tower-ext');
+    addSwTowerCollider(-10.4, 5.2, 4.6, 6.2, rearH, 15.9, 'sw-nw-tower-crown');
     addBox(sg, gateRed, -10.4, 11.4, 2.04, 1.05, 4.4, 0.12);
     addBox(sg, gateRed, -10.4, 6.2, 2.04, 1.05, 3.2, 0.12);
     addBox(sg, gateRed, -12.74, 11.4, 5.2, 0.12, 4.4, 1.05);
     addBox(sg, gateRed, -12.74, 6.2, 5.2, 0.12, 3.2, 1.05);
 
-    // South-Rear twin tower rising behind left side of dome
-    addBox(sg, dormWall, 3.6, 8.2, 5.0, 6.4, 16.4, 6.6);
+    // South-Rear twin tower upper crown rising above 4F rooftop (zero obstruction inside 1F–4F stairwell!)
+    addBox(sg, dormWall, 3.6, (rearH + 16.4) * 0.5, 5.0, 6.4, 16.4 - rearH, 6.6);
     addBox(sg, slate, 3.6, 16.58, 5.0, 6.7, 0.36, 6.9);
+    addSwTowerCollider(3.6, 5.0, 6.4, 6.6, rearH, 16.75, 'sw-sr-tower-crown');
 
-    // Front 2-story colonnaded portico facing East (-Z local)
-    const frontH = 7.7;
-    addBox(sg, dormWall, -0.4, frontH * 0.5, -3.4, 22.8, frontH, 7.2);
-    addBox(sg, dampBase, -0.4, 0.52, -3.4, 23.1, 1.04, 7.4);
-    addBox(sg, slate, -0.4, frontH + 0.16, -3.4, 23.3, 0.32, 7.6);
-    // Projecting South (+X) solid wing room with recessed corner window bay & calligraphy
-    addBox(sg, dormWall, 8.8, frontH * 0.5, -5.8, 6.4, frontH, 5.6);
+    // Front 2-story portico perimeter slate coping & split dampBase skirt around East [E] entry (x in [-4.2, -1.4])
+    for (const sx of [-0.4 - 11.45, -0.4 + 11.45]) {
+      addBox(sg, slate, sx, frontH + 0.16, -3.4, 0.45, 0.32, 7.6);
+      addBox(sg, dampBase, sx, 0.52, -3.4, 0.3, 1.04, 7.4);
+    }
+    addBox(sg, slate, -0.4, frontH + 0.16, -7.05, 23.3, 0.32, 0.45);
+    addBox(sg, slate, -0.4, frontH + 0.16, 0.25, 23.3, 0.32, 0.45);
+    addBox(sg, dampBase, -8.07, 0.52, -7.02, 7.75, 1.04, 0.28);
+    addBox(sg, dampBase, 4.88, 0.52, -7.02, 12.55, 1.04, 0.28);
+    // Projecting South (+X) exterior alcove beyond front-portico envelope + solid wing collider
+    addBox(sg, dormWall, 8.8, frontH * 0.5, -7.8, 6.4, frontH, 1.6);
+    addBox(sg, dormWall, 11.5, frontH * 0.5, -5.8, 1.0, frontH, 5.6);
     addBox(sg, slate, 8.8, frontH + 0.16, -5.8, 6.65, 0.32, 5.85);
+    addSwTowerCollider(8.8, -7.8, 6.4, 1.6, 0, frontH + 0.32, 'sw-south-wing-front');
+    addSwTowerCollider(11.5, -5.8, 1.0, 5.6, 0, frontH + 0.32, 'sw-south-wing-side');
     addBox(sg, glass, 5.56, 3.9, -6.2, 0.14, 5.2, 2.2);
     // Cantilevered upper portico fascia beam & dark coping along front line
     addBox(sg, dormWall, -0.8, frontH - 0.52, -8.2, 24.4, 1.04, 1.35);
@@ -616,7 +636,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     fasciaSign.rotation.y = Math.PI;
     sg.add(fasciaSign);
 
-    // 3F/4F ribbon windows flush on rear main wall + 1F/2F glazed entrance curtain
+    // 3F/4F ribbon windows flush on rear main wall + 1F/2F glazed entrance curtain (split cleanly on 1F around x in [-4.15, -1.45])
     for (const wy of [9.6, 12.6]) {
       addBox(sg, glass, -0.2, wy, 0.38, 6.4, 1.65, 0.12);
       for (const mx of [-2.4, -0.2, 2.0]) {
@@ -624,20 +644,23 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       }
       addBox(sg, mullion, -0.2, wy, 0.34, 6.4, 0.08, 0.14);
     }
-    for (let f = 0; f < 2; f++) {
-      const wy = f * 3.4 + 1.9;
-      addBox(sg, glass, -2.4, wy, -7.02, 13.8, 1.85, 0.14);
-      for (let m = -8.4; m <= 3.6; m += 2.0) {
-        addBox(sg, mullion, m, wy, -7.1, 0.08, 1.85, 0.12);
-      }
+    addBox(sg, glass, -6.72, 1.9, -7.02, 5.15, 1.85, 0.14);
+    addBox(sg, glass, 1.52, 1.9, -7.02, 5.95, 1.85, 0.14);
+    addBox(sg, glass, -2.4, 5.3, -7.02, 13.8, 1.85, 0.14);
+    for (const m of [-8.4, -6.4, -4.4, -1.4, 1.6, 3.6]) {
+      addBox(sg, mullion, m, 1.9, -7.1, 0.08, 1.85, 0.12);
+    }
+    for (let m = -8.4; m <= 3.6; m += 2.0) {
+      addBox(sg, mullion, m, 5.3, -7.1, 0.08, 1.85, 0.12);
     }
     addBox(sg, rock, -1.8, 0.18, -9.2, 12.0, 0.36, 2.2);
     addBox(sg, rock, -1.8, 0.08, -10.5, 12.6, 0.16, 1.4);
 
-    // Left rooftop mechanical penthouse with terracotta louver door (#142)
-    addBox(sg, dormWall, 7.6, frontH + 1.35, 1.2, 4.4, 2.7, 4.2);
-    addBox(sg, slate, 7.6, frontH + 2.78, 1.2, 4.65, 0.2, 4.45);
-    addBox(sg, gateRed, 7.6, frontH + 1.35, -0.94, 1.55, 1.85, 0.1);
+    // Rooftop mechanical penthouse mounted cleanly over South wing (leaving terrace-door walkable)
+    addBox(sg, dormWall, 9.5, frontH + 1.15, -5.6, 4.0, 2.3, 3.8);
+    addBox(sg, slate, 9.5, frontH + 2.38, -5.6, 4.25, 0.2, 4.05);
+    addBox(sg, gateRed, 9.5, frontH + 1.15, -7.54, 1.45, 1.75, 0.1);
+    addSwTowerCollider(9.5, -5.6, 4.0, 3.8, frontH, frontH + 2.48, 'sw-mech-penthouse');
 
     // Iconic wide shallow clean off-white dome crowning the portico (#142)
     const domeGeo = new T.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.46);
@@ -977,5 +1000,16 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addBox(bg, bannerRedMat, -0.34, 3.05, 0, 0.42, 1.16, 0.02);
     addBox(bg, allRed ? bannerRedMat : bannerGoldMat, 0.34, 3.05, 0, 0.42, 1.16, 0.02);
     g.add(bg);
+  }
+
+  for (const bldgId of [
+    'bldg-sw-front-portico',
+    'bldg-sw-rear-main',
+    'guardroom-east',
+    'guardroom-north',
+    'bldg-a1-oval',
+    'bldg-a1-wing',
+  ]) {
+    mountBuildingInteriorVisuals(bldgId, g, tex, pal);
   }
 }

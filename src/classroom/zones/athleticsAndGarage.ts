@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CAMPUS_PERIMETER, SPORTS_COMPLEX, UNDERGROUND_GARAGE } from '../campusPlan';
 import type { CampusZoneContext } from '../campusLandmarks3d';
+import { mountExtraCampusInteriorVisuals } from '../buildingInteriors';
 import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, siteLevel } from '../site';
 import { plan } from '../plan';
@@ -1289,6 +1290,8 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       addBox(g, whitewashMat, cx + 0.38, grade + 4.75, cz, 0.22, 0.22, 0.22);
     }
   }
+
+  mountExtraCampusInteriorVisuals(g, tex, pal);
 }
 
 export { siteLevel };

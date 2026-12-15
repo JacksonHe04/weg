@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { MAIN_COMPLEX, PERGOLA_SEGMENTS, type PlanPoint } from '../campusPlan';
+import { mountBuildingInteriorVisuals } from '../buildingInteriors';
 import type { CampusZoneContext } from '../campusLandmarks3d';
 import { addBox, addCylinder, addObstacle, addRod, seededRandom } from '../parts';
 import { edges, grade, libraryWing, locate, m1EastWing, oval, rotunda, type SitePoint } from '../site';
@@ -156,28 +157,6 @@ function makeLibraryGoldTextTexture(): T.CanvasTexture {
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 8;
-  return tex;
-}
-
-function makeLibraryDoorScrollTexture(): T.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#253948';
-  ctx.fillRect(0, 0, 256, 512);
-  ctx.fillStyle = 'rgba(225,235,244,0.88)';
-  ctx.fillRect(68, 56, 120, 400);
-  ctx.strokeStyle = '#735a38';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(72, 60, 112, 392);
-  ctx.fillStyle = '#28241e';
-  ctx.font = 'bold 42px "Kaiti SC", "Songti SC", serif';
-  ctx.textAlign = 'center';
-  const chars = ['書', '山', '有', '路', '勤', '為', '徑'];
-  chars.forEach((ch, idx) => ctx.fillText(ch, 128, 108 + idx * 50));
-  const tex = new T.CanvasTexture(c);
-  tex.colorSpace = T.SRGBColorSpace;
   return tex;
 }
 
@@ -447,9 +426,12 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     const libFacade = placeAtPlan(230.1, 307.6, -5.1, grade);
     const facH = libH - grade; // ~11.65m above grade
     const facW = 16.4; // spans North-South along X
-    // Main recessed weathered concrete wall (+Z faces West toward forecourt)
-    addBox(libFacade, courtyardConcrete, 0, facH * 0.5, 0.18, facW, facH, 0.42);
-    addBox(libFacade, dampBase, 0, 0.54, 0.22, facW + 0.1, 1.08, 0.48);
+    // Main recessed weathered concrete wall (+Z faces West toward forecourt), split around 1F central doorway (|x|<1.38, y<2.75)
+    addBox(libFacade, courtyardConcrete, -4.81, facH * 0.5, 0.18, 6.78, facH, 0.42);
+    addBox(libFacade, courtyardConcrete, 4.81, facH * 0.5, 0.18, 6.78, facH, 0.42);
+    addBox(libFacade, courtyardConcrete, 0, 2.75 + (facH - 2.75) * 0.5, 0.18, 2.84, facH - 2.75, 0.42);
+    addBox(libFacade, dampBase, -4.825, 0.54, 0.22, 6.85, 1.08, 0.48);
+    addBox(libFacade, dampBase, 4.825, 0.54, 0.22, 6.85, 1.08, 0.48);
     addBox(libFacade, coping, 0, facH - 0.16, 0.26, facW + 0.2, 0.34, 0.68);
     addBox(libFacade, bronze, 0, facH + 0.04, 0.28, facW + 0.26, 0.08, 0.74);
 
@@ -466,8 +448,8 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       addBox(libFacade, bronze, s * 5.98, facH * 0.34, 0.42, 0.12, 0.06, 0.12);
     }
 
-    // Center structural pier separating left & right 6-pane window banks (#115 / #053)
-    addBox(libFacade, courtyardConcrete, 0, facH * 0.5, 0.34, 1.05, facH - 0.4, 0.22);
+    // Center structural pier separating left & right 6-pane window banks (#115 / #053), kept above doorway lintel
+    addBox(libFacade, courtyardConcrete, 0, 2.75 + (facH - 2.95) * 0.5, 0.34, 1.05, facH - 2.95, 0.22);
 
     // 2F & 3F twin multi-pane dark-framed window banks (#115 / #053)
     for (const floorY of [5.45, 9.0]) {
@@ -503,13 +485,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     addBox(libFacade, coping, 0, 0.34, 0.75, 5.8, 0.16, 1.2);
     addBox(libFacade, bronze, 0, 3.48, 1.12, 6.4, 0.24, 1.95);
     addBox(libFacade, coping, 0, 3.66, 1.14, 6.5, 0.12, 2.02);
-    const doorScrollMat = new T.MeshStandardMaterial({
-      map: makeLibraryDoorScrollTexture(),
-      roughness: 0.24,
-      metalness: 0.22,
-    });
     for (const s of [-1, 1]) {
-      addBox(libFacade, doorScrollMat, s * 0.72, 1.56, 0.44, 1.36, 2.28, 0.08);
       addBox(libFacade, glass, s * 3.15, 1.56, 0.42, 2.6, 1.85, 0.1);
       addBox(libFacade, pale, s * 3.15, 0.62, 0.48, 2.75, 0.1, 0.22);
       // Entrance porch piers flanking the doorway
@@ -519,36 +495,56 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     addBox(libFacade, mullion, 0, 2.98, 0.48, 5.2, 0.55, 0.1);
 
     // --- 1C. Projecting North Wing & Tall Glass Curtain-Wall Stair Tower (#115 left / #094 left) ---
-    // Centered at [226.4, 295.0]: 7.6m N-S (X) by 7.4m E-W (Z), leaving clean lawn buffer east of pergola-mid
+    // Centered at [226.4, 295.0]: 7.6m N-S (X) by 7.4m E-W (Z); hollow walls + interiors mounted by buildingInteriors
     const nwGroup = placeAtPlan(226.4, 295.0, -3.5, grade);
     const nwH = 12.65;
-    addBox(nwGroup, courtyardConcrete, 0, nwH * 0.5, 0, 7.6, nwH, 7.4);
-    addBox(nwGroup, dampBase, 0, 0.54, 0, 7.72, 1.08, 7.52);
-    addBox(nwGroup, coping, 0, nwH - 0.16, 0, 7.9, 0.34, 7.7);
-    addBox(nwGroup, bronze, 0, nwH + 0.04, 0, 8.0, 0.07, 7.8);
-    // Subtle recessed courtyard windows on east end of south wall + 1F projecting glass vestibule (#094 left)
+    // Perimeter dampBase skirt (split cleanly on South facade around z=-1.4 glass vestibule door)
+    addBox(nwGroup, dampBase, -3.72, 0.54, 0, 0.28, 1.08, 7.52);
+    addBox(nwGroup, dampBase, 0, 0.54, -3.62, 7.72, 1.08, 0.28);
+    addBox(nwGroup, dampBase, 0, 0.54, 3.62, 7.72, 1.08, 0.28);
+    addBox(nwGroup, dampBase, 3.72, 0.54, -3.05, 0.28, 1.08, 1.42);
+    addBox(nwGroup, dampBase, 3.72, 0.54, 1.68, 0.28, 1.08, 4.16);
+    // Perimeter rooftop coping & bronze overhang bands (open rooftop deck inside)
+    for (const sx of [-3.75, 3.75]) {
+      addBox(nwGroup, coping, sx, nwH - 0.16, 0, 0.42, 0.34, 7.7);
+      addBox(nwGroup, bronze, sx, nwH + 0.04, 0, 0.48, 0.07, 7.8);
+    }
+    for (const sz of [-3.65, 3.65]) {
+      addBox(nwGroup, coping, 0, nwH - 0.16, sz, 7.9, 0.34, 0.42);
+      addBox(nwGroup, bronze, 0, nwH + 0.04, sz, 8.0, 0.07, 0.48);
+    }
+    // Subtle recessed courtyard windows on east end of south wall + open 1F projecting glass vestibule (#094 left)
     for (const fy of [5.4, 9.0]) {
       addBox(nwGroup, glass, 3.84, fy, -1.6, 0.12, 1.65, 2.8);
       addBox(nwGroup, pale, 3.92, fy - 0.86, -1.6, 0.2, 0.1, 3.0);
     }
-    addBox(nwGroup, glass, 4.65, 1.75, -1.4, 1.75, 3.4, 2.6);
+    // Hollow glass vestibule roof & flanking glass side walls (enterable into vestibule-s [E] glass door)
+    addBox(nwGroup, glass, 4.65, 3.36, -1.4, 1.75, 0.08, 2.6);
+    addBox(nwGroup, glass, 4.65, 1.7, -2.66, 1.75, 3.32, 0.08);
+    addBox(nwGroup, glass, 4.65, 1.7, -0.14, 1.75, 3.32, 0.08);
+    addBox(nwGroup, glass, 5.48, 2.94, -1.4, 0.08, 0.92, 2.52);
     addBox(nwGroup, mullion, 4.65, 3.48, -1.4, 1.88, 0.16, 2.74);
     for (const s of [-1, 1]) {
       addBox(nwGroup, mullion, 5.5, 1.75, -1.4 + s * 1.28, 0.1, 3.4, 0.1);
       addBox(nwGroup, mullion, 4.65, 1.75, -1.4 + s * 1.28, 1.75, 0.08, 0.08);
     }
-    addObstacle(locate([226.4, 295.0])[0], locate([226.4, 295.0])[1], 7.8, 7.6, 'library-north-wing');
 
-    // Protruding Glass Curtain-Wall Stair Tower on SW corner (+X South, +Z West; #115 left!)
+    // Protruding Hollow Glass Curtain-Wall Stair Tower on SW corner (+X South, +Z West; #115 left!)
     const towerH = 14.55;
     const tx = 2.4;
     const tz = 3.2;
-    addBox(nwGroup, glass, tx, towerH * 0.5, tz, 3.4, towerH, 3.4);
+    addBox(nwGroup, glass, tx, towerH * 0.5, tz + 1.68, 3.4, towerH, 0.06);
+    addBox(nwGroup, glass, tx, towerH * 0.5, tz - 1.68, 3.4, towerH, 0.06);
+    addBox(nwGroup, glass, tx + 1.68, towerH * 0.5, tz, 0.06, towerH, 3.34);
+    addBox(nwGroup, glass, tx - 1.68, towerH * 0.5, tz, 0.06, towerH, 3.34);
     addBox(nwGroup, coping, tx, towerH + 0.12, tz, 3.58, 0.26, 3.58);
     addBox(nwGroup, bronze, tx, towerH + 0.28, tz, 3.64, 0.06, 3.64);
     for (let fl = 0; fl < 7; fl++) {
       const sy = fl * 2.0 + 1.85;
-      addBox(nwGroup, bronze, tx, sy, tz, 3.52, 0.14, 3.52);
+      addBox(nwGroup, bronze, tx, sy, tz + 1.72, 3.52, 0.14, 0.1);
+      addBox(nwGroup, bronze, tx, sy, tz - 1.72, 3.52, 0.14, 0.1);
+      addBox(nwGroup, bronze, tx + 1.72, sy, tz, 0.1, 0.14, 3.44);
+      addBox(nwGroup, bronze, tx - 1.72, sy, tz, 0.1, 0.14, 3.44);
     }
     for (const mx of [-1.68, -0.56, 0.56, 1.68]) {
       for (const mz of [-1.68, 1.68]) {
@@ -598,11 +594,10 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
         }
       }
     }
-    // 1F side door, steps & stainless steel handrail on NW arc of M1 Oval (#094 right)
+    // 1F side door canopy, steps & stainless steel handrail on NW arc of M1 Oval (#094 right)
     const m1SideDoor = placeAtPlan(227.6, 321.2, -38, grade);
     addBox(m1SideDoor, rock, -0.85, 0.18, 0, 1.5, 0.36, 2.2);
     addBox(m1SideDoor, coping, -0.85, 2.7, 0, 1.4, 0.14, 2.1);
-    addBox(m1SideDoor, glass, -0.18, 1.4, 0, 0.1, 2.2, 1.35);
     for (const s of [-1, 1]) {
       addBox(m1SideDoor, mullion, -1.05, 0.82, s * 0.96, 1.45, 0.05, 0.05);
       addCylinder(m1SideDoor, mullion, -1.65, 0.44, s * 0.96, 0.024, 0.024, 0.82, 6);
@@ -1038,5 +1033,16 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       inst.computeBoundingSphere();
       g.add(inst);
     }
+  }
+
+  for (const bldgId of [
+    'bldg-library-wing',
+    'bldg-lib-nw',
+    'bldg-m1-rotunda',
+    'bldg-m1-east-wing',
+    'bldg-m1-hall',
+    'bldg-m1-annex',
+  ]) {
+    mountBuildingInteriorVisuals(bldgId, g, tex, pal);
   }
 }

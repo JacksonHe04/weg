@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { buildBuildingInteractionsGroup } from './buildingInteractions';
+import { ensureCampusInteriorsRegistered } from './buildingInteriors';
 import { DOOR_SPECS, ROOM } from './constants';
 import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
 import { T1_FIRST_FLOOR_ROOMS } from './teachingBuildings';
@@ -313,7 +314,8 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
   }
 
   root.add(batchStaticGroup(casings));
-  // Mount unbatched animated restroom curtains, 4F->5F iron stairwell gates/padlocks & flush trough water
+  ensureCampusInteriorsRegistered();
+  // Mount unbatched animated restroom curtains, 4F->5F iron stairwell gates/padlocks, flush water & all building doors
   root.add(buildBuildingInteractionsGroup(tex));
   return { group: root, doors };
 }

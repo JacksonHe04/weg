@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { addBox, addCylinder, addObstacle, seededRandom } from './parts';
+import { mountBuildingInteriorVisuals } from './buildingInteriors';
 import {
   CAMPUS_PLAZAS,
   CANTEEN_BLDG,
@@ -165,9 +166,6 @@ export function buildFullCampusLandmarks(
   pal: CampusWeatheredPalette,
 ): CampusNightLights {
   const {
-    wallStucco: wall,
-    wallDorm: dormFacade,
-    wallCanteen: canteenWall,
     wallCanteenBand: canteenStripe,
     wallDampBase: dampBase,
     lineWhite,
@@ -353,18 +351,45 @@ export function buildFullCampusLandmarks(
     const c = CANTEEN_BLDG;
     const cg = ctx.placeAtPlan(c.cx, c.cy, c.deg, grade);
     const ch = 12.6;
-    addBox(cg, canteenWall, 0, ch * 0.5, 0, c.h, ch, c.w);
-    addBox(cg, dampBase, 0, 0.58, 0, c.h + 0.42, 1.16, c.w + 0.42);
-    addBox(cg, rock, 0, 1.2, 0, c.h + 0.52, 0.1, c.w + 0.52);
-    addBox(cg, coping, 0, ch + 0.25, 0, c.h + 0.8, 0.5, c.w + 0.8);
-    addBox(cg, slate, 0, ch + 0.55, 0, c.h + 0.92, 0.1, c.w + 0.92);
-    addBox(cg, canteenStripe, 0, ch - 0.8, 0, c.h + 0.4, 0.95, c.w + 0.4);
-    addBox(cg, wall, -8, ch + 1.6, 6, 9.5, 2.8, 7.2);
-    addBox(cg, coping, -8, ch + 3.05, 6, 10.1, 0.26, 7.8);
+    const addPerimeterTrim = (
+      target: T.Group,
+      mat: T.Material,
+      y: number,
+      h: number,
+      hx: number,
+      hz: number,
+      band = 0.44,
+      cuts?: { north?: [number, number]; south?: [number, number]; east?: [number, number]; west?: [number, number] },
+    ) => {
+      const emitSegs = (min: number, max: number, cut: [number, number] | undefined, cb: (a: number, b: number) => void) => {
+        if (!cut) {
+          cb(min, max);
+          return;
+        }
+        if (cut[0] > min + 0.04) cb(min, cut[0]);
+        if (max > cut[1] + 0.04) cb(cut[1], max);
+      };
+      emitSegs(-hz, hz, cuts?.north, (a, b) => addBox(target, mat, -hx, y, (a + b) * 0.5, band, h, b - a));
+      emitSegs(-hz, hz, cuts?.south, (a, b) => addBox(target, mat, hx, y, (a + b) * 0.5, band, h, b - a));
+      emitSegs(-hx, hx, cuts?.east, (a, b) => addBox(target, mat, (a + b) * 0.5, y, -hz, b - a, h, band));
+      emitSegs(-hx, hx, cuts?.west, (a, b) => addBox(target, mat, (a + b) * 0.5, y, hz, b - a, h, band));
+    };
+
+    // Perimeter plinth, rooftop coping & frieze trims (interior walls/slabs/stairs/penthouse mounted by buildingInteriors)
+    const cCuts = { south: [-1.7, 1.7] as [number, number], north: [-1.3, 1.3] as [number, number], west: [6.7, 9.3] as [number, number] };
+    addPerimeterTrim(cg, dampBase, 0.58, 1.16, c.h * 0.5 + 0.04, c.w * 0.5 + 0.04, 0.34, cCuts);
+    addPerimeterTrim(cg, rock, 1.2, 0.1, c.h * 0.5 + 0.08, c.w * 0.5 + 0.08, 0.38, cCuts);
+    addPerimeterTrim(cg, coping, ch + 0.25, 0.5, c.h * 0.5 + 0.16, c.w * 0.5 + 0.16, 0.48);
+    addPerimeterTrim(cg, slate, ch + 0.55, 0.1, c.h * 0.5 + 0.2, c.w * 0.5 + 0.2, 0.52);
+    addPerimeterTrim(cg, canteenStripe, ch - 0.8, 0.95, c.h * 0.5 + 0.05, c.w * 0.5 + 0.05, 0.32);
     for (let i = -3; i <= 3; i++) {
       const pz = (i / 3) * (c.w * 0.44);
       for (const side of [-1, 1]) {
-        addBox(cg, coping, side * (c.h * 0.5 + 0.16), ch * 0.5, pz, 0.34, ch, 0.56);
+        if (Math.abs(pz) < 1.8) {
+          addBox(cg, coping, side * (c.h * 0.5 + 0.16), 3.65 + (ch - 3.65) * 0.5, pz, 0.34, ch - 3.65, 0.56);
+        } else {
+          addBox(cg, coping, side * (c.h * 0.5 + 0.16), ch * 0.5, pz, 0.34, ch, 0.56);
+        }
       }
     }
     for (let i = -3; i <= 3; i++) {
@@ -381,23 +406,47 @@ export function buildFullCampusLandmarks(
     }
     for (let f = 0; f < 3; f++) {
       const wy = f * 3.8 + 2.1;
-      addBox(cg, coping, 0, f * 3.8 + 3.65, 0, c.h + 0.36, 0.18, c.w + 0.36);
+      addPerimeterTrim(cg, coping, f * 3.8 + 3.65, 0.18, c.h * 0.5 + 0.08, c.w * 0.5 + 0.08, 0.36);
       for (const side of [-1, 1]) {
-        addBox(cg, f < 2 ? nightWindowMat : glass, side * (c.h * 0.5 + 0.08), wy, 0, 0.12, 2.1, c.w - 6);
-        addBox(cg, pale, side * (c.h * 0.5 + 0.18), wy - 1.1, 0, 0.24, 0.12, c.w - 5.6);
-        addBox(cg, f === 0 ? nightWindowMat : glass, 0, wy, side * (c.w * 0.5 + 0.08), c.h - 8, 2.1, 0.12);
-        addBox(cg, pale, 0, wy - 1.1, side * (c.w * 0.5 + 0.18), c.h - 7.6, 0.12, 0.24);
+        const winSpanZ = c.w - 6;
+        const winSpanX = c.h - 8;
+        if (f === 0) {
+          // Split 1F windows & sills cleanly around South (0), North (0), and West (8) doors
+          const dCut = side === 1 ? [-1.8, 1.8] : [-1.4, 1.4];
+          addBox(cg, nightWindowMat, side * (c.h * 0.5 + 0.08), wy, (-winSpanZ * 0.5 + dCut[0]) * 0.5, 0.12, 2.1, dCut[0] + winSpanZ * 0.5);
+          addBox(cg, nightWindowMat, side * (c.h * 0.5 + 0.08), wy, (dCut[1] + winSpanZ * 0.5) * 0.5, 0.12, 2.1, winSpanZ * 0.5 - dCut[1]);
+          addBox(cg, pale, side * (c.h * 0.5 + 0.18), wy - 1.1, (-winSpanZ * 0.5 - 0.2 + dCut[0]) * 0.5, 0.24, 0.12, dCut[0] + winSpanZ * 0.5 + 0.2);
+          addBox(cg, pale, side * (c.h * 0.5 + 0.18), wy - 1.1, (dCut[1] + winSpanZ * 0.5 + 0.2) * 0.5, 0.24, 0.12, winSpanZ * 0.5 + 0.2 - dCut[1]);
+          if (side === 1) {
+            // West side 1F window skips [6.6, 9.4]
+            const wx0 = -winSpanX * 0.5;
+            const wx1 = Math.min(winSpanX * 0.5, 6.6);
+            if (wx1 > wx0 + 0.2) {
+              addBox(cg, nightWindowMat, (wx0 + wx1) * 0.5, wy, side * (c.w * 0.5 + 0.08), wx1 - wx0, 2.1, 0.12);
+              addBox(cg, pale, (wx0 + wx1) * 0.5, wy - 1.1, side * (c.w * 0.5 + 0.18), wx1 - wx0 + 0.3, 0.12, 0.24);
+            }
+          } else {
+            addBox(cg, nightWindowMat, 0, wy, side * (c.w * 0.5 + 0.08), winSpanX, 2.1, 0.12);
+            addBox(cg, pale, 0, wy - 1.1, side * (c.w * 0.5 + 0.18), winSpanX + 0.4, 0.12, 0.24);
+          }
+        } else {
+          addBox(cg, f < 2 ? nightWindowMat : glass, side * (c.h * 0.5 + 0.08), wy, 0, 0.12, 2.1, winSpanZ);
+          addBox(cg, pale, side * (c.h * 0.5 + 0.18), wy - 1.1, 0, 0.24, 0.12, winSpanZ + 0.4);
+          addBox(cg, glass, 0, wy, side * (c.w * 0.5 + 0.08), winSpanX, 2.1, 0.12);
+          addBox(cg, pale, 0, wy - 1.1, side * (c.w * 0.5 + 0.18), winSpanX + 0.4, 0.12, 0.24);
+        }
       }
     }
+    mountBuildingInteriorVisuals(CANTEEN_BLDG.id, g, tex, pal);
 
     const n1 = N1_BLDG;
     const ng = ctx.placeAtPlan(n1.cx, n1.cy, n1.deg, grade);
     const nh = 8.4;
-    addBox(ng, dormFacade, 0, nh * 0.5, 0, n1.h, nh, n1.w);
-    addBox(ng, dampBase, 0, 0.54, 0, n1.h + 0.34, 1.08, n1.w + 0.34);
-    addBox(ng, coping, 0, nh * 0.5, 0, n1.h + 0.28, 0.18, n1.w + 0.28);
-    addBox(ng, coping, 0, nh + 0.2, 0, n1.h + 0.5, 0.4, n1.w + 0.5);
-    addBox(ng, slate, 0, nh + 0.45, 0, n1.h + 0.62, 0.1, n1.w + 0.62);
+    const n1Cuts = { south: [-1.35, 1.35] as [number, number], east: [-1.1, 1.1] as [number, number] };
+    addPerimeterTrim(ng, dampBase, 0.54, 1.08, n1.h * 0.5 + 0.04, n1.w * 0.5 + 0.04, 0.3, n1Cuts);
+    addPerimeterTrim(ng, coping, nh * 0.5, 0.18, n1.h * 0.5 + 0.04, n1.w * 0.5 + 0.04, 0.28);
+    addPerimeterTrim(ng, coping, nh + 0.2, 0.4, n1.h * 0.5 + 0.12, n1.w * 0.5 + 0.12, 0.42);
+    addPerimeterTrim(ng, slate, nh + 0.45, 0.1, n1.h * 0.5 + 0.16, n1.w * 0.5 + 0.16, 0.48);
     for (const side of [-1, 1]) {
       addBox(ng, glass, side * (n1.h * 0.5 + 0.08), 4.2, 0, 0.12, 1.9, n1.w - 5);
       addBox(ng, pale, side * (n1.h * 0.5 + 0.16), 3.2, 0, 0.22, 0.11, n1.w - 4.6);
@@ -410,6 +459,7 @@ export function buildFullCampusLandmarks(
         addBox(ng, solarBlue, rx, nh + 0.73, rz, 2.46, 0.07, 3.66, 0, 0, 0.26);
       }
     }
+    mountBuildingInteriorVisuals(N1_BLDG.id, g, tex, pal);
   }
 
   // --- 3. Mount Phase 2 Parallel Zone Builders ---

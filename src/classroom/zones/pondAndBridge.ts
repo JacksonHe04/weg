@@ -9,6 +9,7 @@ import {
   type PlanPoly,
   type PlanRectBuilding,
 } from '../campusPlan';
+import { mountBuildingInteriorVisuals } from '../buildingInteriors';
 import type { CampusZoneContext } from '../campusLandmarks3d';
 import { addBall, addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { plan } from '../plan';
@@ -575,7 +576,6 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   const {
     wallStucco: wall,
     wallWarmStone: warmStone,
-    wallDorm: dormFacade,
     wallDampBase: dampBase,
     wallGateRed: gateRed,
     officeFloorTile,
@@ -1405,51 +1405,97 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
 
   // --- 10. Student Dorms E1–E4 + Open Skywalk Corridors + Teacher Dorm E5 (#020/#040/#042) ---
   const acMat = makePaint(0xd2cfc7, 0.74, 0.16, { finish: 'pond-ac-unit' });
-  const buildDormBlock = (b: PlanRectBuilding, isTeacher = false) => {
+  const buildDormBlock = (b: PlanRectBuilding, isTeacher = false, dormIdx = -1) => {
     const dg = placeAtPlan(b.cx, b.cy, b.deg, grade);
     const floorH = 3.35;
     const bh = b.floors * floorH;
-    // Main weathered plaster shell + rising-damp plinth + stone water-table + parapet roof
-    addBox(dg, dormFacade, 0, bh * 0.5, 0, b.h, bh, b.w);
-    addBox(dg, dampBase, 0, 0.54, 0, b.h + 0.34, 1.08, b.w + 0.34);
-    addBox(dg, rock, 0, 1.12, 0, b.h + 0.42, 0.09, b.w + 0.42);
-    addBox(dg, coping, 0, bh + 0.08, 0, b.h + 0.58, 0.24, b.w + 0.58);
-    addBox(dg, dormRoof, 0, bh + 0.62, 0, b.h + 0.9, 0.95, b.w + 0.9);
-    // Rooftop stairhead penthouse boxes
-    for (const pz of [-b.w * 0.34, b.w * 0.34]) {
-      addBox(dg, dormFacade, 0, bh + 1.55, pz, 4.6, 1.7, 5.2);
-      addBox(dg, coping, 0, bh + 2.45, pz, 4.9, 0.18, 5.5);
+    // Hollow perimeter plinth & water-table strips split cleanly around 1F doorways & skywalk connectors
+    const dcZ0 = b.w * 0.5 - 5.45;
+    const dcZ1 = b.w * 0.5 - 1.75;
+    const addSplitNSBand = (mat: T.Material, x: number, y: number, thickness: number, h: number, skipDC: boolean) => {
+      const cuts: [number, number][] = [[-1.3, 1.3]];
+      if (skipDC) cuts.push([dcZ0, dcZ1]);
+      cuts.sort((a, c) => a[0] - c[0]);
+      let cur = -(b.w * 0.5 + 0.17);
+      const maxZ = b.w * 0.5 + 0.17;
+      for (const [c0, c1] of cuts) {
+        if (c0 > cur + 0.04) addBox(dg, mat, x, y, (cur + c0) * 0.5, thickness, h, c0 - cur);
+        cur = Math.max(cur, c1);
+      }
+      if (maxZ > cur + 0.04) addBox(dg, mat, x, y, (cur + maxZ) * 0.5, thickness, h, maxZ - cur);
+    };
+    const skipNorthDC = !isTeacher && dormIdx > 0;
+    const skipSouthDC = !isTeacher && dormIdx >= 0 && dormIdx < STUDENT_DORMS.length - 1;
+    addSplitNSBand(dampBase, -(b.h * 0.5 + 0.02), 0.54, 0.3, 1.08, skipNorthDC);
+    addSplitNSBand(dampBase, b.h * 0.5 + 0.02, 0.54, 0.3, 1.08, skipSouthDC);
+    addSplitNSBand(rock, -(b.h * 0.5 + 0.04), 1.12, 0.34, 0.09, skipNorthDC);
+    addSplitNSBand(rock, b.h * 0.5 + 0.04, 1.12, 0.34, 0.09, skipSouthDC);
+    for (const sz of [-(b.w * 0.5 + 0.02), b.w * 0.5 + 0.02]) {
+      addBox(dg, dampBase, 0, 0.54, sz, b.h + 0.34, 1.08, 0.3);
+      addBox(dg, rock, 0, 1.12, sz, b.h + 0.42, 0.09, 0.34);
+    }
+    // Perimeter rooftop coping & dormRoof parapet wall rings (leaving rooftop deck open & walkable)
+    for (const sx of [-(b.h * 0.5 + 0.16), b.h * 0.5 + 0.16]) {
+      addBox(dg, coping, sx, bh + 0.08, 0, 0.58, 0.24, b.w + 0.58);
+      addBox(dg, dormRoof, sx, bh + 0.62, 0, 0.52, 0.95, b.w + 0.9);
+    }
+    for (const sz of [-(b.w * 0.5 + 0.16), b.w * 0.5 + 0.16]) {
+      addBox(dg, coping, 0, bh + 0.08, sz, b.h + 0.58, 0.24, 0.58);
+      addBox(dg, dormRoof, 0, bh + 0.62, sz, b.h + 0.9, 0.95, 0.52);
     }
 
     const bays = isTeacher ? 9 : 11;
     const baySpan = (b.w - 4) / bays;
     for (let i = 0; i <= bays; i += 2) {
       const fz = -(b.w - 4) * 0.5 + i * baySpan;
-      addBox(dg, coping, b.h * 0.5 + 0.36, bh * 0.5, fz, 0.72, bh, 0.22);
-      addBox(dg, coping, -(b.h * 0.5 + 0.14), bh * 0.5, fz, 0.28, bh, 0.28);
+      if (Math.abs(fz) > 1.5 && (!skipSouthDC || fz < dcZ0 || fz > dcZ1)) {
+        addBox(dg, coping, b.h * 0.5 + 0.36, bh * 0.5, fz, 0.72, bh, 0.22);
+      } else {
+        addBox(dg, coping, b.h * 0.5 + 0.36, floorH + (bh - floorH) * 0.5, fz, 0.72, bh - floorH, 0.22);
+      }
+      if (Math.abs(fz) > 1.5 && (!skipNorthDC || fz < dcZ0 || fz > dcZ1)) {
+        addBox(dg, coping, -(b.h * 0.5 + 0.14), bh * 0.5, fz, 0.28, bh, 0.28);
+      } else {
+        addBox(dg, coping, -(b.h * 0.5 + 0.14), floorH + (bh - floorH) * 0.5, fz, 0.28, bh - floorH, 0.28);
+      }
     }
     for (let f = 0; f < b.floors; f++) {
       const y = f * floorH;
-      // Open-rail South (+X) balconies (half-height concrete apron + slim top metal rails, never solid block)
-      addBox(dg, coping, b.h * 0.5 + 0.35, y + 0.38, 0, 0.72, 0.72, b.w - 1.0);
-      addBox(dg, coping, b.h * 0.5 + 0.35, y + 0.06, 0, 0.78, 0.12, b.w - 0.8);
-      addBox(dg, fenceIron, b.h * 0.5 + 0.7, y + 0.95, 0, 0.045, 0.045, b.w - 1.0);
-      addBox(dg, mullion, b.h * 0.5 + 0.7, y + 1.15, 0, 0.055, 0.055, b.w - 1.0);
-      // North (-X) continuous floor slab drip sill
+      // Open-rail South (+X) balconies (split cleanly around 1F doorways/skywalks on f=0)
+      if (f === 0) {
+        addSplitNSBand(coping, b.h * 0.5 + 0.35, y + 0.38, 0.72, 0.72, skipSouthDC);
+        addSplitNSBand(coping, b.h * 0.5 + 0.35, y + 0.06, 0.78, 0.12, skipSouthDC);
+        addSplitNSBand(fenceIron, b.h * 0.5 + 0.7, y + 0.95, 0.045, 0.045, skipSouthDC);
+        addSplitNSBand(mullion, b.h * 0.5 + 0.7, y + 1.15, 0.055, 0.055, skipSouthDC);
+      } else {
+        addBox(dg, coping, b.h * 0.5 + 0.35, y + 0.38, 0, 0.72, 0.72, b.w - 1.0);
+        addBox(dg, coping, b.h * 0.5 + 0.35, y + 0.06, 0, 0.78, 0.12, b.w - 0.8);
+        addBox(dg, fenceIron, b.h * 0.5 + 0.7, y + 0.95, 0, 0.045, 0.045, b.w - 1.0);
+        addBox(dg, mullion, b.h * 0.5 + 0.7, y + 1.15, 0, 0.055, 0.055, b.w - 1.0);
+      }
+      // North (-X) continuous floor slab drip sill (skip ground skywalk if any)
       addBox(dg, coping, -(b.h * 0.5 + 0.14), y + floorH - 0.14, 0, 0.28, 0.16, b.w + 0.22);
 
       for (let i = 0; i < bays; i++) {
         const bz = -(b.w - 4) * 0.5 + (i + 0.5) * baySpan;
         const lit = rng() < 0.38;
         const wMat = lit ? nightWindowMat : glass;
-        // South balcony doors & windows + vertical mullion
-        addBox(dg, wMat, b.h * 0.5 + 0.06, y + 1.92, bz, 0.1, 1.72, baySpan * 0.64);
-        addBox(dg, mullion, b.h * 0.5 + 0.12, y + 1.92, bz, 0.05, 1.72, 0.06);
+        const isSouthDoor =
+          (f === 0 && (Math.abs(bz) < 1.35 || (skipSouthDC && bz > dcZ0 - 0.5 && bz < dcZ1 + 0.5))) ||
+          (f >= 1 && (isTeacher ? Math.abs(bz) < 1.0 : Math.abs(Math.abs(bz) - 12) < 1.1 || (skipSouthDC && bz > dcZ0 - 0.5 && bz < dcZ1 + 0.5)));
+        const isNorthDoor = f === 0 && (Math.abs(bz) < 1.35 || (skipNorthDC && bz > dcZ0 - 0.5 && bz < dcZ1 + 0.5)) || (f >= 1 && skipNorthDC && bz > dcZ0 - 0.5 && bz < dcZ1 + 0.5);
+        // South balcony doors & windows + vertical mullion (skip interactive door bays)
+        if (!isSouthDoor) {
+          addBox(dg, wMat, b.h * 0.5 + 0.06, y + 1.92, bz, 0.1, 1.72, baySpan * 0.64);
+          addBox(dg, mullion, b.h * 0.5 + 0.12, y + 1.92, bz, 0.05, 1.72, 0.06);
+        }
         // North ribbon windows + projecting sill + AC condenser units
-        addBox(dg, rng() < 0.28 ? nightWindowMat : glass, -(b.h * 0.5 + 0.06), y + 1.95, bz, 0.1, 1.56, baySpan * 0.62);
-        addBox(dg, mullion, -(b.h * 0.5 + 0.12), y + 1.95, bz, 0.05, 1.56, 0.06);
-        addBox(dg, pale, -(b.h * 0.5 + 0.15), y + 1.13, bz, 0.22, 0.1, baySpan * 0.68);
-        if (i % 2 === 0) {
+        if (!isNorthDoor) {
+          addBox(dg, rng() < 0.28 ? nightWindowMat : glass, -(b.h * 0.5 + 0.06), y + 1.95, bz, 0.1, 1.56, baySpan * 0.62);
+          addBox(dg, mullion, -(b.h * 0.5 + 0.12), y + 1.95, bz, 0.05, 1.56, 0.06);
+          addBox(dg, pale, -(b.h * 0.5 + 0.15), y + 1.13, bz, 0.22, 0.1, baySpan * 0.68);
+        }
+        if (i % 2 === 0 && !isNorthDoor) {
           addBox(dg, acMat, -(b.h * 0.5 + 0.24), y + 1.38, bz + baySpan * 0.38, 0.34, 0.54, 0.78);
           addBox(dg, slate, -(b.h * 0.5 + 0.42), y + 1.38, bz + baySpan * 0.38, 0.03, 0.42, 0.42);
         }
@@ -1470,9 +1516,10 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         }
       }
     }
+    mountBuildingInteriorVisuals(b.id, g, tex, pal);
   };
-  for (const dorm of STUDENT_DORMS) buildDormBlock(dorm, false);
-  buildDormBlock(TEACHER_DORM, true);
+  for (let i = 0; i < STUDENT_DORMS.length; i++) buildDormBlock(STUDENT_DORMS[i], false, i);
+  buildDormBlock(TEACHER_DORM, true, -1);
 
   // Open covered skywalk bridges between E1–E4 (NO solid 24.5m blank walls!)
   for (const corr of DORM_CORRIDORS) {
@@ -1544,17 +1591,18 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     const bh = floors * flH; // 14.8m
     const depth = 13.0;
 
-    // Main 4-story wings (left & right of central arch atrium) + stepped rooftop penthouses (#074)
+    // North facade wing walls + stepped rooftop trim (hollow inside so all floors & atrium are enterable)
     const archWingMat = makePaint(0xe8dec0, 0.89, 0.02, { finish: 'pond-arch-wing' });
     const wingW = 17.4;
     for (const s of [-1, 1]) {
       const wz = s * (width * 0.5 - wingW * 0.5);
-      addBox(ag, archWingMat, 0, bh * 0.5, wz, depth, bh, wingW);
-      addBox(ag, dampBase, 0, 0.54, wz, depth + 0.32, 1.08, wingW + 0.32);
-      addBox(ag, coping, 0, bh + 0.14, wz, depth + 0.48, 0.32, wingW + 0.48);
-      // Stepped rooftop towers (#074 left & right skyline)
-      addBox(ag, archWingMat, 0.4, bh + 1.4, wz * 0.88, depth * 0.68, 2.5, 9.2);
-      addBox(ag, coping, 0.4, bh + 2.75, wz * 0.88, depth * 0.72, 0.22, 9.6);
+      // North (-X) exterior facade shell only (interior & remaining edges come from buildPolyHall + buildingInteriors)
+      addBox(ag, archWingMat, -(depth * 0.5 - 0.16), bh * 0.5, wz, 0.32, bh, wingW);
+      addBox(ag, dampBase, -(depth * 0.5 - 0.04), 0.54, wz, 0.32, 1.08, wingW + 0.32);
+      addBox(ag, coping, -(depth * 0.5 - 0.04), bh + 0.14, wz, 0.48, 0.32, wingW + 0.48);
+      // Perimeter rooftop tower cornice trim on North edge (leaves rooftop walkable & East stairhead unblocked)
+      addBox(ag, archWingMat, -(depth * 0.34 - 0.2), bh + 1.15, wz * 0.88, 0.32, 2.0, 9.2);
+      addBox(ag, coping, -(depth * 0.34 - 0.2), bh + 2.22, wz * 0.88, 0.46, 0.2, 9.5);
       // Continuous strip windows + mullions across all 4 floors on North (-X) & South (+X) faces
       for (let f = 0; f < floors; f++) {
         const wy = f * flH + 2.0;
@@ -1585,7 +1633,6 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
 
     // Central Moon-Gate Circular Arch Portal (spanning floors 1–3, with 4F strip above, #074)
     const archPortalMat = makePaint(0xc7b497, 0.88, 0.02, { finish: 'pond-arch-portal' });
-    const archAtriumDark = makePaint(0x282b2e, 0.85, 0.05, { finish: 'pond-arch-atrium' });
     const archW = width - wingW * 2 + 0.4; // ~16.6m
     const archR = 5.9;
     const archCenterY = 5.45;
@@ -1612,10 +1659,13 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     archPortal.receiveShadow = true;
     ag.add(archPortal);
 
-    // Dark recessed atrium backdrop, glass curtain wall, 2F balcony bridge & cantilevered canopy (#074)
-    addBox(ag, archAtriumDark, 2.6, bh * 0.5, 0, depth - 5.2, bh, archW);
-    addBox(ag, glass, -1.8, 5.2, 0, 0.14, 9.6, archR * 1.9);
-    for (const wz of [-3.6, -1.2, 1.2, 3.6]) {
+    // Recessed glass curtain wall split cleanly around [E] double entrance door (|z|<1.32, y<2.62), 2F balcony bridge & canopy (#074)
+    const cwSpanHalf = archR * 0.95; // ~5.6m half-width
+    const wingGlassW = cwSpanHalf - 1.34;
+    addBox(ag, glass, -1.8, 5.2, -(1.34 + wingGlassW * 0.5), 0.14, 9.6, wingGlassW);
+    addBox(ag, glass, -1.8, 5.2, 1.34 + wingGlassW * 0.5, 0.14, 9.6, wingGlassW);
+    addBox(ag, glass, -1.8, 2.65 + (10.0 - 2.65) * 0.5, 0, 0.14, 10.0 - 2.65, 2.68);
+    for (const wz of [-3.6, -1.34, 1.34, 3.6]) {
       addBox(ag, mullion, -1.88, 5.2, wz, 0.08, 9.6, 0.08);
     }
     addBox(ag, coping, -3.5, 3.7, 0, 4.4, 0.42, archR * 1.95);
@@ -1641,4 +1691,6 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   buildPolyHall(BINGGONG_BLDG.poly, BINGGONG_BLDG.floors, wall);
   patch(officeFloorTile, ADMIN_OFFICE.poly.map(locate), grade + 0.04, 4.0);
   patch(officeFloorTile, BINGGONG_BLDG.poly.map(locate), grade + 0.04, 4.0);
+  mountBuildingInteriorVisuals(ADMIN_OFFICE.id, g, tex, pal);
+  mountBuildingInteriorVisuals(BINGGONG_BLDG.id, g, tex, pal);
 }

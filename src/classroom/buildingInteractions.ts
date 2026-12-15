@@ -1,8 +1,15 @@
 import * as T from 'three';
+import {
+  ensureCampusInteriorsRegistered,
+  getBuildingDoorSpecs,
+  setBuildingDoorOpenLookup,
+  type BuildingDoorSpec,
+} from './buildingInteriors';
 import { makePaint } from './parts';
+import { updateTrackedPlayerPose } from './site';
 import type { ClassroomTextures } from './textures';
 
-export type BuildingInteractionKind = 'curtain' | 'terrace-window' | 'floor5-lock';
+export type BuildingInteractionKind = 'curtain' | 'terrace-window' | 'floor5-lock' | 'building-door';
 
 export interface BuildingInteractionHit {
   id: string;
@@ -79,11 +86,87 @@ interface Floor5LockState {
   instIdx?: number;
 }
 
+interface InteriorDoorState {
+  spec: BuildingDoorSpec;
+  isOpen: boolean;
+  anim: number;
+  frameInst?: T.InstancedMesh;
+  panelInst?: T.InstancedMesh;
+  leftIdx?: number;
+  rightIdx?: number;
+}
+
 const curtainStates = new Map<string, CurtainState>();
 const terraceWindowRegs = new Map<string, TerraceWindowRegistration>();
 const floor5LockStates = new Map<string, Floor5LockState>();
 const floor5LockByBuilding = new Map<number, Floor5LockState>();
 const troughWaterRegs: TroughWaterRegistration[] = [];
+const interiorDoorStates = new Map<string, InteriorDoorState>();
+
+setBuildingDoorOpenLookup((id) => interiorDoorStates.get(id)?.isOpen ?? false);
+
+function syncInteriorDoorStates(): void {
+  ensureCampusInteriorsRegistered();
+  const specs = getBuildingDoorSpecs();
+  const seen = new Set<string>();
+  for (const spec of specs) {
+    seen.add(spec.id);
+    const existing = interiorDoorStates.get(spec.id);
+    if (existing) {
+      existing.spec = spec;
+    } else {
+      interiorDoorStates.set(spec.id, { spec, isOpen: false, anim: 0 });
+    }
+  }
+  for (const id of [...interiorDoorStates.keys()]) {
+    if (!seen.has(id)) interiorDoorStates.delete(id);
+  }
+}
+
+function writeInteriorDoorMatrices(state: InteriorDoorState): void {
+  const s = state.spec;
+  if (s.style === 'gate') {
+    const inst = state.frameInst;
+    if (!inst || state.leftIdx === undefined) return;
+    const scaleLen = T.MathUtils.lerp(1.0, 0.14, state.anim);
+    const hingeX = s.centerX - s.sinY * (s.width * 0.5);
+    const hingeZ = s.centerZ - s.cosY * (s.width * 0.5);
+    tmpObj.position.set(hingeX, s.floorY, hingeZ);
+    tmpObj.rotation.set(0, s.baseRotY, 0);
+    tmpObj.scale.set(1, s.height, s.width * scaleLen);
+    tmpObj.updateMatrix();
+    inst.setMatrixAt(state.leftIdx, tmpObj.matrix);
+    inst.instanceMatrix.needsUpdate = true;
+    return;
+  }
+
+  const maxAngle = s.doubleLeaf ? 1.54 : 1.58;
+  const openAngle = state.anim * maxAngle * s.swingSign;
+  const leafW = s.doubleLeaf ? s.width * 0.5 : s.width;
+
+  const setLeaf = (idx: number | undefined, px: number, pz: number, rotY: number) => {
+    if (idx === undefined) return;
+    tmpObj.position.set(px, s.floorY, pz);
+    tmpObj.rotation.set(0, rotY, 0);
+    tmpObj.scale.set(1, s.height, leafW);
+    tmpObj.updateMatrix();
+    if (state.frameInst) {
+      state.frameInst.setMatrixAt(idx, tmpObj.matrix);
+      state.frameInst.instanceMatrix.needsUpdate = true;
+    }
+    if (state.panelInst) {
+      state.panelInst.setMatrixAt(idx, tmpObj.matrix);
+      state.panelInst.instanceMatrix.needsUpdate = true;
+    }
+  };
+
+  setLeaf(state.leftIdx, s.hingeX, s.hingeZ, s.baseRotY + openAngle);
+  if (s.doubleLeaf && state.rightIdx !== undefined) {
+    const hx2 = s.centerX + s.sinY * (s.width * 0.5);
+    const hz2 = s.centerZ + s.cosY * (s.width * 0.5);
+    setLeaf(state.rightIdx, hx2, hz2, s.baseRotY + Math.PI - openAngle);
+  }
+}
 
 let simTime = 0;
 let flushWaterTex: T.CanvasTexture | null = null;
@@ -482,6 +565,111 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
     root.add(waterInst);
   }
 
+  // 4. GPU-Instanced Campus Building Entrance, Rooftop & Retractable Gate Doors (5 DCs total across ALL buildings!)
+  syncInteriorDoorStates();
+  const allInteriorDoors = [...interiorDoorStates.values()];
+  if (allInteriorDoors.length > 0) {
+    const leafFrameGeo = mergeLocalBoxes([
+      { x: 0, y: 0.96, z: 0.5, w: 0.055, h: 0.05, d: 1.0 },
+      { x: 0, y: 0.04, z: 0.5, w: 0.055, h: 0.08, d: 1.0 },
+      { x: 0, y: 0.5, z: 0.03, w: 0.058, h: 1.0, d: 0.06 },
+      { x: 0, y: 0.5, z: 0.97, w: 0.058, h: 1.0, d: 0.06 },
+      { x: 0, y: 0.48, z: 0.5, w: 0.052, h: 0.035, d: 0.92 },
+      // Stainless vertical push-pull handles on both faces
+      { x: 0.065, y: 0.46, z: 0.85, w: 0.028, h: 0.28, d: 0.028 },
+      { x: -0.065, y: 0.46, z: 0.85, w: 0.028, h: 0.28, d: 0.028 },
+    ]);
+    const leafPaneGeo = mergeLocalBoxes([{ x: 0, y: 0.5, z: 0.5, w: 0.028, h: 0.88, d: 0.88 }]);
+    const metalLeafGeo = mergeLocalBoxes([{ x: 0, y: 0.5, z: 0.5, w: 0.05, h: 0.98, d: 0.98 }]);
+    const gateBarGeo = mergeLocalBoxes([
+      { x: 0, y: 0.95, z: 0.5, w: 0.14, h: 0.07, d: 1.0 },
+      { x: 0, y: 0.12, z: 0.5, w: 0.16, h: 0.08, d: 1.0 },
+      ...[0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((z) => ({ x: 0, y: 0.52, z, w: 0.06, h: 0.88, d: 0.03 })),
+    ]);
+
+    const glassDoorFrameMat = makePaint(0x4a545d, 0.42, 0.58);
+    const glassDoorPaneMat = new T.MeshStandardMaterial({
+      color: 0x7da4b8,
+      roughness: 0.14,
+      metalness: 0.28,
+      transparent: true,
+      opacity: 0.48,
+      side: T.DoubleSide,
+    });
+    const metalDoorMat = makePaint(0x3a6486, 0.52, 0.25);
+    const gateSteelMat = makePaint(0x6e767d, 0.44, 0.68);
+
+    const makeScrollMat = (): T.MeshStandardMaterial => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#253948';
+      ctx.fillRect(0, 0, 256, 512);
+      ctx.fillStyle = 'rgba(225,235,244,0.88)';
+      ctx.fillRect(68, 56, 120, 400);
+      ctx.strokeStyle = '#735a38';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(72, 60, 112, 392);
+      ctx.fillStyle = '#28241e';
+      ctx.font = 'bold 42px "Kaiti SC", "Songti SC", serif';
+      ctx.textAlign = 'center';
+      ['書', '山', '有', '路', '勤', '為', '徑'].forEach((ch, idx) => ctx.fillText(ch, 128, 108 + idx * 50));
+      const map = new T.CanvasTexture(c);
+      map.colorSpace = T.SRGBColorSpace;
+      return new T.MeshStandardMaterial({ map, roughness: 0.28, metalness: 0.18, side: T.DoubleSide });
+    };
+
+    const glassList = allInteriorDoors.filter((s) => s.spec.style === 'glass' || s.spec.style === 'wood');
+    const scrollList = allInteriorDoors.filter((s) => s.spec.style === 'scroll');
+    const metalList = allInteriorDoors.filter((s) => s.spec.style === 'metal');
+    const gateList = allInteriorDoors.filter((s) => s.spec.style === 'gate');
+
+    const mountSwingBatch = (
+      list: InteriorDoorState[],
+      frameMat: T.Material,
+      panelMat: T.Material,
+      paneGeo: T.BufferGeometry,
+    ) => {
+      if (list.length === 0) return;
+      const leafCount = list.reduce((sum, s) => sum + (s.spec.doubleLeaf ? 2 : 1), 0);
+      const frameInst = new T.InstancedMesh(leafFrameGeo, frameMat, leafCount);
+      const panelInst = new T.InstancedMesh(paneGeo, panelMat, leafCount);
+      frameInst.castShadow = true;
+      frameInst.receiveShadow = true;
+      frameInst.frustumCulled = false;
+      panelInst.castShadow = false;
+      panelInst.receiveShadow = true;
+      panelInst.frustumCulled = false;
+      let cursor = 0;
+      for (const st of list) {
+        st.frameInst = frameInst;
+        st.panelInst = panelInst;
+        st.leftIdx = cursor++;
+        if (st.spec.doubleLeaf) st.rightIdx = cursor++;
+        writeInteriorDoorMatrices(st);
+      }
+      root.add(frameInst, panelInst);
+    };
+
+    mountSwingBatch(glassList, glassDoorFrameMat, glassDoorPaneMat, leafPaneGeo);
+    mountSwingBatch(scrollList, glassDoorFrameMat, makeScrollMat(), leafPaneGeo);
+    mountSwingBatch(metalList, glassDoorFrameMat, metalDoorMat, metalLeafGeo);
+
+    if (gateList.length > 0) {
+      const gateInst = new T.InstancedMesh(gateBarGeo, gateSteelMat, gateList.length);
+      gateInst.castShadow = true;
+      gateInst.receiveShadow = true;
+      gateInst.frustumCulled = false;
+      gateList.forEach((st, idx) => {
+        st.frameInst = gateInst;
+        st.leftIdx = idx;
+        writeInteriorDoorMatrices(st);
+      });
+      root.add(gateInst);
+    }
+  }
+
   return root;
 }
 
@@ -490,12 +678,14 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
  * - Toilet door curtains (掀开/放下男/女厕所门帘)
  * - 4F west-end climbable terrace window (翻窗到四楼露台 / 翻窗回走廊)
  * - 4F->5F locked iron stairwell gate (开锁进入五楼)
+ * - Campus building entrance, rooftop & retractable gate doors (开/关...)
  */
 export function queryBuildingInteraction(
   pos: { x: number; y: number; z: number },
   yaw: number,
 ): BuildingInteractionHit | null {
   const footY = pos.y - 1.54;
+  updateTrackedPlayerPose(pos.x, footY, pos.z);
   const lookX = -Math.sin(yaw);
   const lookZ = -Math.cos(yaw);
 
@@ -545,6 +735,15 @@ export function queryBuildingInteraction(
     if (state.unlocked) continue;
     const r = state.reg;
     consider(r.id, 'floor5-lock', '开锁进入五楼', r.x, r.z, r.floorY, 2.75, 0.18, 1.65);
+  }
+
+  // 4. Campus building entrance, rooftop & retractable gate doors
+  syncInteriorDoorStates();
+  for (const state of interiorDoorStates.values()) {
+    const r = state.spec;
+    const prompt = state.isOpen ? `关${r.label}` : `开${r.label}`;
+    const reach = r.style === 'gate' ? Math.min(4.8, r.width * 0.55 + 1.5) : Math.max(2.55, Math.min(3.4, r.width * 0.85));
+    consider(r.id, 'building-door', prompt, r.centerX, r.centerZ, r.floorY, reach, 0.16, 1.45);
   }
 
   return best;
@@ -597,11 +796,32 @@ export function triggerBuildingInteraction(
     };
   }
 
+  // 4. Campus building entrance, rooftop & gate door toggle
+  const bDoor = interiorDoorStates.get(id);
+  if (bDoor) {
+    const r = bDoor.spec;
+    if (bDoor.isOpen) {
+      // Anti-pinch: avoid slamming a door onto the player standing in the threshold
+      const dx = playerPos.x - r.centerX;
+      const dz = playerPos.z - r.centerZ;
+      const lx = dx * r.cosY - dz * r.sinY;
+      const lz = dx * r.sinY + dz * r.cosY;
+      if (Math.abs(lx) < 0.36 && Math.abs(lz) < r.width * 0.5 + 0.06) {
+        return { message: '请先走出门框再关门' };
+      }
+    }
+    bDoor.isOpen = !bDoor.isOpen;
+    return {
+      sound: 'unlock',
+      message: bDoor.isOpen ? `已打开${r.label}` : `已关闭${r.label}`,
+    };
+  }
+
   return null;
 }
 
 /**
- * Advances curtain sweep animations, 4F->5F iron gate opening swing, and South->North flush water flow.
+ * Advances curtain sweep animations, 4F->5F iron gate opening swing, building door swings, and flush water flow.
  */
 export function updateBuildingInteractions(dt: number): void {
   const safeDt = Math.min(Math.max(dt, 0), 0.1);
@@ -631,6 +851,16 @@ export function updateBuildingInteractions(dt: number): void {
       writeGateMatrices(state);
     }
   }
+
+  // Animate campus building doors & retractable gates
+  for (const state of interiorDoorStates.values()) {
+    const target = state.isOpen ? 1 : 0;
+    if (Math.abs(state.anim - target) > 0.001) {
+      state.anim = T.MathUtils.damp(state.anim, target, 6.2, safeDt);
+      if (Math.abs(state.anim - target) < 0.002) state.anim = target;
+      writeInteriorDoorMatrices(state);
+    }
+  }
 }
 
 /**
@@ -640,14 +870,19 @@ export function getBuildingInteractionStats(): {
   curtains: number;
   terraceWindows: number;
   floor5Locks: number;
+  buildingDoors: number;
   openCurtains: string[];
   unlockedFloor5: string[];
+  openBuildingDoors: string[];
 } {
+  syncInteriorDoorStates();
   return {
     curtains: curtainStates.size,
     terraceWindows: terraceWindowRegs.size,
     floor5Locks: floor5LockStates.size,
+    buildingDoors: interiorDoorStates.size,
     openCurtains: [...curtainStates.values()].filter((s) => s.isOpen).map((s) => s.reg.id),
     unlockedFloor5: [...floor5LockStates.values()].filter((s) => s.unlocked).map((s) => s.reg.id),
+    openBuildingDoors: [...interiorDoorStates.values()].filter((s) => s.isOpen).map((s) => s.spec.id),
   };
 }
