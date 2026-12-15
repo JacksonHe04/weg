@@ -77,6 +77,7 @@ const WALL_WEATHER_GLSL = /* glsl */ `
   vec3 wearLin = texture2D(uWWear, wuv * 0.19 + vec2(0.41, 0.17)).rgb;
   float wearV = pow(clamp(wearLin.r, 0.001, 1.0), 0.45);
   float fineGrit = pow(clamp(texture2D(uWWear, wuv * 0.88).r, 0.001, 1.0), 0.45);
+  float microGrit = texture2D(uWPatina, wuv * 4.4).g * 0.55 + pow(clamp(texture2D(uWWear, wuv * 3.1).r, 0.001, 1.0), 0.45) * 0.45;
 
   // Height above campus grade: organic rising damp & splash-back grime (0 .. 1.38m)
   float hAbove = vWPos.y - (${grade.toFixed(3)});
@@ -87,32 +88,32 @@ const WALL_WEATHER_GLSL = /* glsl */ `
   // Periodic floor-slab / eaves / parapet underside rain-wash streaks
   float storeyH = max(uWExtra.x, 1.5);
   float localY = mod(max(hAbove, 0.0) + 0.05, storeyH);
-  float underEave = smoothstep(storeyH * 0.70, storeyH, localY);
-  float streakRaw = texture2D(uWPatina, vec2(wuv.x * 0.44, wuv.y * 0.052)).r;
-  float fineStreak = pow(clamp(texture2D(uWWear, vec2(wuv.x * 1.15, wuv.y * 0.085)).r, 0.001, 1.0), 0.45);
-  float rainStreak = (underEave * 0.74 + 0.26) * smoothstep(0.48, 0.88, streakRaw * 0.65 + fineStreak * 0.35) * uWParams.z;
+  float underEave = smoothstep(storeyH * 0.58, storeyH, localY);
+  float streakRaw = texture2D(uWPatina, vec2(wuv.x * 0.48, wuv.y * 0.055)).r;
+  float fineStreak = pow(clamp(texture2D(uWWear, vec2(wuv.x * 1.45, wuv.y * 0.085)).r, 0.001, 1.0), 0.45);
+  float rainStreak = (underEave * 0.78 + 0.22) * smoothstep(0.42, 0.85, streakRaw * 0.62 + fineStreak * 0.38) * uWParams.z;
 
   // Subtle upward-facing dust/weathering on sills, ledges & roof parapets
   float upFace = smoothstep(0.55, 0.92, wn.y);
 
-  // Albedo modulation: crisp warm aged off-white/stone with natural blotches, rain streaks & rising damp
-  float macroMod = 0.96 + (macro - 0.5) * 0.18 * uWParams.w + (wearV - 0.5) * 0.16 * uWParams.w + (mid - 0.5) * 0.06;
+  // Albedo modulation: fine-grained aged plaster/concrete with rain streaks & rising damp (#042, #115)
+  float macroMod = 0.93 + (macro - 0.5) * 0.20 * uWParams.w + (wearV - 0.5) * 0.18 * uWParams.w + (microGrit - 0.5) * 0.14;
   diffuseColor.rgb *= macroMod;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.65, 0.59) * (0.76 + 0.42 * wearV), 0.12 * uWParams.w + rainStreak * 0.20);
-  diffuseColor.rgb *= 1.0 - rainStreak * 0.15 - risingDamp * 0.28;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.31, 0.26), footMoss * 0.26);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.90 + vec3(0.04, 0.038, 0.033), upFace * 0.32);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.54, 0.52, 0.48) * (0.70 + 0.44 * wearV), 0.14 * uWParams.w + rainStreak * 0.32);
+  diffuseColor.rgb *= 1.0 - rainStreak * 0.28 - risingDamp * 0.34;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.28, 0.23), footMoss * 0.32);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.88 + vec3(0.03, 0.028, 0.024), upFace * 0.34);
 
   // Enforce rough matte plaster/stone finish (zero plastic highlight)
-  float rVar = (0.5 - macro) * 0.08 + (fineGrit - 0.5) * 0.07 + risingDamp * 0.06;
+  float rVar = (0.5 - macro) * 0.08 + (microGrit - 0.5) * 0.09 + risingDamp * 0.06;
   roughnessFactor = clamp(max(roughnessFactor, uWExtra.y) + rVar, uWExtra.y, uWExtra.z);
   metalnessFactor = min(metalnessFactor, 0.05);
 
   // Fine plaster/masonry micro-relief (attenuated at distance to avoid shimmer)
   float camD = length(vViewPosition);
   float bumpFade = 1.0 - smoothstep(18.0, 95.0, camD);
-  float bumpH = fineGrit * 0.55 + wearV * 0.30 + mid * 0.15;
-  normal = wPerturbNormal(normal, -vViewPosition, bumpH, uWExtra.w * bumpFade);
+  float bumpH = microGrit * 0.52 + fineGrit * 0.32 + wearV * 0.16;
+  normal = wPerturbNormal(normal, -vViewPosition, bumpH, uWExtra.w * 1.25 * bumpFade);
 }
 `;
 
@@ -134,6 +135,7 @@ const CONCRETE_WEATHER_GLSL = /* glsl */ `
   float macro = texture2D(uWPatina, wuv * 0.09).r;
   float wearV = pow(clamp(texture2D(uWWear, wuv * 0.26).r, 0.001, 1.0), 0.45);
   float grit = pow(clamp(texture2D(uWWear, wuv * 1.15).r, 0.001, 1.0), 0.45);
+  float gritHi = texture2D(uWPatina, wuv * 5.8).g * 0.58 + pow(clamp(texture2D(uWWear, wuv * 3.6).r, 0.001, 1.0), 0.45) * 0.42;
 
   // Subtle organic formwork / stone block joints broken up by patina (never harsh CG grid!)
   float jointScale = uWParams.z;
@@ -150,18 +152,18 @@ const CONCRETE_WEATHER_GLSL = /* glsl */ `
   float streak = smoothstep(0.50, 0.88, texture2D(uWPatina, vec2(wuv.x * 0.65, wuv.y * 0.08)).r) * (1.0 - abs(wn.y));
   float upDust = smoothstep(0.55, 0.9, wn.y);
 
-  diffuseColor.rgb *= 0.92 + 0.18 * macro + 0.14 * (wearV - 0.5) * uWParams.w;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.58, 0.56, 0.52) * (0.72 + 0.45 * wearV), 0.14 * uWParams.w + uWExtra.w * 0.10);
-  diffuseColor.rgb *= 1.0 - damp * 0.28 - streak * 0.12 - jointMask * 0.10;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.92 + vec3(0.03, 0.028, 0.024), upDust * 0.28);
+  diffuseColor.rgb *= 0.90 + 0.18 * macro + 0.14 * (wearV - 0.5) * uWParams.w + 0.16 * (gritHi - 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.53, 0.49) * (0.72 + 0.45 * wearV), 0.14 * uWParams.w + uWExtra.w * 0.10);
+  diffuseColor.rgb *= 1.0 - damp * 0.30 - streak * 0.16 - jointMask * 0.12;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.90 + vec3(0.025, 0.023, 0.020), upDust * 0.28);
 
-  roughnessFactor = clamp(max(roughnessFactor, uWExtra.x) + (grit - 0.5) * 0.10 + jointMask * 0.06, uWExtra.x, uWExtra.y);
+  roughnessFactor = clamp(max(roughnessFactor, uWExtra.x) + (gritHi - 0.5) * 0.12 + jointMask * 0.06, uWExtra.x, uWExtra.y);
   metalnessFactor = min(metalnessFactor, 0.06);
 
   float camD = length(vViewPosition);
   float bumpFade = 1.0 - smoothstep(16.0, 80.0, camD);
-  float bumpH = grit * 0.50 + wearV * 0.35 - jointMask * 0.22;
-  normal = wPerturbNormal(normal, -vViewPosition, bumpH, uWExtra.z * bumpFade);
+  float bumpH = gritHi * 0.54 + grit * 0.26 + wearV * 0.20 - jointMask * 0.24;
+  normal = wPerturbNormal(normal, -vViewPosition, bumpH, uWExtra.z * 1.25 * bumpFade);
 }
 `;
 
@@ -185,15 +187,20 @@ const GROUND_WEATHER_GLSL = /* glsl */ `
   float seam = 0.0;
   float crack = 0.0;
   if (kind < 0.5) {
-    // Asphalt roads: organic weathered thermal micro-cracks & aggregate tire-track mottling
+    // Asphalt roads: fine crushed-gravel aggregate speckle, neutral sun-bleached tone & tire wear (#139)
+    float aggHi = texture2D(uWPatina, gp * 7.6).g;
+    float aggMid = pow(clamp(texture2D(uWWear, gp * 2.5).r, 0.001, 1.0), 0.45);
     float cr1 = abs(texture2D(uWPatina, gp * 0.16 + vec2(macroA * 0.35)).r - 0.5);
     float cr2 = abs(texture2D(uWWear, gp * 0.31 - vec2(macroB * 0.22)).r - 0.48);
-    crack = (1.0 - smoothstep(0.004, 0.020, cr1)) * smoothstep(0.42, 0.78, macroB) * uWParams.z;
-    crack = max(crack, (1.0 - smoothstep(0.005, 0.018, cr2)) * 0.55 * uWParams.z);
-    // Sun-bleached coarse aggregate patches & faint tire-polished darkening
-    diffuseColor.rgb *= 0.86 + 0.24 * macroA + 0.10 * (fineAgg - 0.5);
-    diffuseColor.rgb = mix(diffuseColor.rgb, dirtSoil * 0.58, smoothstep(0.58, 0.90, macroB) * 0.18 * uWParams.w);
-    diffuseColor.rgb *= 1.0 - crack * 0.42;
+    crack = (1.0 - smoothstep(0.004, 0.018, cr1)) * smoothstep(0.42, 0.78, macroB) * uWParams.z;
+    crack = max(crack, (1.0 - smoothstep(0.005, 0.016, cr2)) * 0.55 * uWParams.z);
+    // Strip cool indigo cast and lift dry sunlit asphalt to authentic neutral grey-charcoal aggregate
+    float lumA = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lumA * 1.02, lumA * 1.00, lumA * 0.96), 0.62);
+    diffuseColor.rgb *= 1.18 + 0.22 * macroA + 0.18 * (aggHi - 0.5) + 0.14 * (aggMid - 0.5);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dirtSoil * 0.66, smoothstep(0.56, 0.88, macroB) * 0.22 * uWParams.w);
+    diffuseColor.rgb *= 1.0 - crack * 0.45;
+    fineAgg = fineAgg * 0.45 + aggHi * 0.35 + aggMid * 0.20;
   } else {
     // Concrete plazas, sidewalks & skywalks: weathered expansion joints + subtle dust/soil in seams
     float jf = max(uWParams.y, 0.25);
@@ -523,7 +530,7 @@ export function createWeatheredGroundMaterial(
   const pbr = isAsphalt ? tex.asphalt : tex.worn;
   const color =
     kind === 'asphalt'
-      ? 0xc8c8ce
+      ? 0xdad8d2
       : kind === 'sidewalk'
         ? 0xd4cfc4
         : kind === 'skywalk'
@@ -778,43 +785,43 @@ export function getCampusWeatheredPalette(tex: ClassroomTextures): CampusWeather
   if (existing) return existing;
 
   const wallStucco = createWeatheredWallMaterial(tex, {
-    color: 0xece6da,
+    color: 0xd8d3c8,
     pbr: tex.exteriorPlaster,
     uvScale: 0.24,
-    dampStrength: 0.95,
-    streakStrength: 0.8,
-    macroStrength: 0.92,
+    dampStrength: 0.98,
+    streakStrength: 0.96,
+    macroStrength: 0.95,
     storeyH: 3.78,
-    minRough: 0.86,
+    minRough: 0.87,
     maxRough: 0.98,
-    bumpScale: 0.009,
+    bumpScale: 0.012,
   });
 
   const wallWarmStone = createWeatheredWallMaterial(tex, {
-    color: 0xe4dccd,
+    color: 0xd6cebf,
     pbr: tex.beigeWall,
     uvScale: 0.28,
-    dampStrength: 0.92,
-    streakStrength: 0.76,
-    macroStrength: 0.92,
+    dampStrength: 0.94,
+    streakStrength: 0.86,
+    macroStrength: 0.94,
     storeyH: 3.7,
-    minRough: 0.86,
+    minRough: 0.87,
     maxRough: 0.98,
-    bumpScale: 0.011,
-    normalScale: 0.56,
+    bumpScale: 0.013,
+    normalScale: 0.58,
   });
 
   const wallDorm = createWeatheredWallMaterial(tex, {
-    color: 0xe5e2da,
+    color: 0xd6d2c8,
     pbr: tex.exteriorPlaster,
     uvScale: 0.25,
-    dampStrength: 0.95,
-    streakStrength: 0.84,
-    macroStrength: 0.92,
+    dampStrength: 0.98,
+    streakStrength: 0.92,
+    macroStrength: 0.94,
     storeyH: 3.35,
     minRough: 0.87,
     maxRough: 0.98,
-    bumpScale: 0.01,
+    bumpScale: 0.012,
   });
 
   const wallCanteen = createWeatheredWallMaterial(tex, {
@@ -898,16 +905,16 @@ export function getCampusWeatheredPalette(tex: ClassroomTextures): CampusWeather
   });
 
   const pale = createWeatheredConcreteMaterial(tex, {
-    color: 0xc8c7bd,
+    color: 0xbcbab0,
     pbr: tex.beigeWall,
     uvScale: 0.35,
-    dampStrength: 0.72,
+    dampStrength: 0.78,
     jointScale: 0.0,
-    wearStrength: 0.86,
-    minRough: 0.84,
+    wearStrength: 0.90,
+    minRough: 0.85,
     maxRough: 0.97,
-    bumpScale: 0.009,
-    grimeBias: 0.25,
+    bumpScale: 0.011,
+    grimeBias: 0.30,
   });
 
   const rock = createWeatheredConcreteMaterial(tex, {
@@ -992,11 +999,50 @@ export function getCampusWeatheredPalette(tex: ClassroomTextures): CampusWeather
   });
 
   const glass = new T.MeshStandardMaterial({
-    color: 0x365368,
-    roughness: 0.16,
-    metalness: 0.42,
+    color: 0x3b4d5a,
+    roughness: 0.18,
+    metalness: 0.36,
   });
   glass.userData.finish = 'pane';
+  glass.onBeforeCompile = (shader) => {
+    shader.uniforms.uGPatina = { value: tex.patinaNoise };
+    shader.uniforms.uGWear = { value: tex.weathering };
+    shader.vertexShader =
+      `varying vec3 vGWPos;\nvarying vec3 vGWNorm;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 gwSurf = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           gwSurf = instanceMatrix * gwSurf;
+         #endif
+         vGWPos = (modelMatrix * gwSurf).xyz;
+         vGWNorm = normalize(mat3(modelMatrix) * objectNormal);`,
+      );
+    shader.fragmentShader =
+      `varying vec3 vGWPos;\nvarying vec3 vGWNorm;\nuniform sampler2D uGPatina;\nuniform sampler2D uGWear;\n` +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           vec3 gwn = abs(normalize(vGWNorm));
+           if (gwn.y < 0.55) {
+             vec2 guv = gwn.x > 0.6 ? vec2(vGWPos.z, vGWPos.y) : vec2(vGWPos.x, vGWPos.y);
+             vec2 paneCell = floor(guv * vec2(1.05, 0.55));
+             float bayShade = fract(sin(dot(paneCell, vec2(19.7, 43.3))) * 43758.5453);
+             vec2 mf = abs(fract(guv * vec2(1.05, 0.55)) - 0.5);
+             float vBar = smoothstep(0.455, 0.482, mf.x);
+             float hBar = smoothstep(0.445, 0.478, mf.y);
+             float mullionMask = max(vBar, hBar);
+             float glassDust = texture2D(uGWear, guv * 0.45).r;
+             diffuseColor.rgb *= 0.72 + 0.48 * bayShade + 0.20 * glassDust;
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.26, 0.28), mullionMask * 0.88);
+             roughnessFactor = mix(clamp(0.16 + (1.0 - glassDust) * 0.12, 0.14, 0.34), 0.68, mullionMask);
+             metalnessFactor = mix(metalnessFactor, 0.28, mullionMask);
+           }
+         }`,
+      );
+  };
 
   const officeFloorTile = new T.MeshStandardMaterial({
     color: 0xe2ddd2,
@@ -1054,4 +1100,386 @@ export function getCampusWeatheredPalette(tex: ClassroomTextures): CampusWeather
 
   paletteCache.set(tex, palette);
   return palette;
+}
+
+const Z_VERT_WORLD_INJECT = /* glsl */ `
+#include <worldpos_vertex>
+vec4 zSurf = vec4(transformed, 1.0);
+vec3 zObjN = objectNormal;
+#ifdef USE_INSTANCING
+  zSurf = instanceMatrix * zSurf;
+  zObjN = mat3(instanceMatrix) * zObjN;
+#endif
+vZPos = (modelMatrix * zSurf).xyz;
+vZNorm = normalize(mat3(modelMatrix) * zObjN);
+`;
+
+const Z_COMMON_GLSL = /* glsl */ `
+varying vec3 vZPos;
+varying vec3 vZNorm;
+uniform sampler2D uZPatina;
+uniform sampler2D uZWear;
+uniform sampler2D uZSoil;
+
+vec2 zTriplanarUV(vec3 p, vec3 n) {
+  vec3 an = abs(n);
+  if (an.y > 0.65) return p.xz;
+  return an.x > 0.6 ? vec2(p.z, p.y) : vec2(p.x, p.y);
+}
+
+vec3 zPerturbNormal(vec3 N, vec3 viewPos, float h, float scale) {
+  vec3 dPosX = dFdx(viewPos);
+  vec3 dPosY = dFdy(viewPos);
+  vec3 r1 = cross(dPosY, N);
+  vec3 r2 = cross(N, dPosX);
+  float det = dot(dPosX, r1);
+  if (abs(det) < 1e-7) return N;
+  float dBx = dFdx(h);
+  float dBy = dFdy(h);
+  vec3 surfGrad = sign(det) * (dBx * r1 + dBy * r2);
+  return normalize(abs(det) * N - scale * surfGrad);
+}
+`;
+
+const refinedMaterials = new WeakSet<T.Material>();
+
+/**
+ * Upgrades zone-specific and teaching-building materials in-place prior to `batchStaticGroup`
+ * and `injectClassroomRadiance`:
+ * - Fixes `#011` corridor pillars blowing out pure white with zero light/shadow contrast
+ * - Upgrades `#011` corridor floor to crisp medium-tone speckled mineral terrazzo
+ * - Replaces blurry low-freq concrete smears on `#017` walkway with fine-grained pitted concrete & soot stipple
+ * - Upgrades `#078` & `#042` herringbone brick pavers with per-brick hue/weathering variation
+ */
+export function refineCampusZoneMaterials(
+  teachingGroup: T.Object3D,
+  siteGroup: T.Object3D,
+  tex: ClassroomTextures,
+): void {
+  const processObj = (root: T.Object3D) => {
+    root.traverse((obj) => {
+      if (!(obj instanceof T.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!(m instanceof T.MeshStandardMaterial) || refinedMaterials.has(m)) continue;
+        refinedMaterials.add(m);
+        const finish = (m.userData.finish as string | undefined) ?? '';
+
+        if (finish === 'corridor-plaster') {
+          // Root fix for #011 pillars: crisp sunlit/shadowed off-white plaster (0.74-0.80) + clear fine dirt streaks & floor scuffs
+          m.color.setHex(0xe2dcd0);
+          m.normalMap = tex.exteriorPlaster.normalMap ?? null;
+          m.normalScale.set(0.48, 0.48);
+          m.roughness = 0.89;
+          m.metalness = 0.0;
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `vec3 wnC = normalize(vZNorm);
+                   vec2 cuv = zTriplanarUV(vZPos, wnC);
+                   vec3 cTex = texture2D(map, cuv * 0.38).rgb * diffuse;
+                   float cPat = texture2D(uZPatina, cuv * 0.18).r;
+                   float cFine = texture2D(uZPatina, cuv * 4.8).g;
+                   float cWear = pow(clamp(texture2D(uZWear, cuv * 0.85).r, 0.001, 1.0), 0.45);
+                   float localFloorY = mod(max(vZPos.y - (${grade.toFixed(3)}), 0.0), 3.78);
+                   float footScuff = 1.0 - smoothstep(0.06, 0.62, localFloorY);
+                   float topEdge = smoothstep(3.10, 3.72, localFloorY);
+                   float streak = smoothstep(0.44, 0.84, texture2D(uZPatina, vec2(cuv.x * 1.15, cuv.y * 0.14)).r) * (1.0 - abs(wnC.y));
+                   float gritDot = smoothstep(0.58, 0.88, cFine) * (0.45 + 0.55 * cPat);
+                   diffuseColor.rgb = cTex * (0.96 + (cPat - 0.5) * 0.12 + (cFine - 0.5) * 0.14 + (cWear - 0.5) * 0.16);
+                   diffuseColor.rgb *= 1.0 - footScuff * 0.16 - topEdge * 0.09 - streak * 0.14 - gritDot * 0.11;`,
+                )
+                .replace(
+                  '#include <normal_fragment_maps>',
+                  `#include <normal_fragment_maps>
+                   {
+                     vec3 wnB = normalize(vZNorm);
+                     vec2 buv = zTriplanarUV(vZPos, wnB);
+                     float microH = texture2D(uZPatina, buv * 4.8).g * 0.6 + pow(clamp(texture2D(uZWear, buv * 2.8).r, 0.001, 1.0), 0.45) * 0.4;
+                     float localFY = mod(max(vZPos.y - (${grade.toFixed(3)}), 0.0), 3.78);
+                     float scuffR = 1.0 - smoothstep(0.06, 0.62, localFY);
+                     roughnessFactor = clamp(0.85 + (microH - 0.5) * 0.10 + scuffR * 0.05, 0.80, 0.96);
+                     float camD = length(vViewPosition);
+                     normal = zPerturbNormal(normal, -vViewPosition, microH, 0.013 * (1.0 - smoothstep(10.0, 48.0, camD)));
+                   }`,
+                )
+                .replace(
+                  '#include <lights_fragment_end>',
+                  `#include <lights_fragment_end>
+                   // Sculpted sunset light vs cool shade across T1 4F south corridor pillar faces (#011)
+                   float t1SouthCorr = step(3.6, vZPos.x) * step(vZPos.x, 7.6) * step(-24.0, vZPos.z) * step(vZPos.z, 72.0);
+                   float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
+                   if (sunsetGate > 0.01) {
+                     vec3 wnP = normalize(vZNorm);
+                     float localFY = mod(max(vZPos.y - (${grade.toFixed(3)}), 0.0), 3.78);
+                     float aboveParapet = smoothstep(0.72, 1.48, localFY);
+                     float sunFace = max(0.0, wnP.x * 0.72 + wnP.z * 0.62 + wnP.y * 0.14);
+                     float shadeFace = max(0.0, -wnP.x * 0.85 - wnP.z * 0.30);
+                     float isCeiling = smoothstep(-0.25, -0.92, wnP.y);
+                     vec3 goldSun = vec3(1.0, 0.80, 0.50);
+                     reflectedLight.directDiffuse += diffuseColor.rgb * goldSun * (sunFace * (0.34 + 0.42 * aboveParapet) + isCeiling * 0.14) * sunsetGate;
+                     reflectedLight.indirectDiffuse *= mix(vec3(0.84, 0.88, 0.98), vec3(1.14, 1.04, 0.90), clamp(sunFace + isCeiling * 0.45 - shadeFace * 0.40, 0.0, 1.0) * sunsetGate);
+                   }`,
+                );
+            m.customProgramCacheKey = () => 'refined-corridor-plaster-v3';
+          };
+          m.needsUpdate = true;
+        } else if (finish === 'teaching-white-tile') {
+          m.color.setHex(0xd4d0c6);
+          m.roughness = 0.30;
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `vec3 wnT = abs(normalize(vZNorm));
+                   vec2 tuv = wnT.y > 0.65 ? vZPos.xz : (wnT.x > 0.6 ? vec2(vZPos.z, vZPos.y) : vec2(vZPos.x, vZPos.y));
+                   vec4 sampledDiffuseColor = texture2D(map, tuv * vec2(0.75, 0.95));
+                   float localFloorY = mod(max(vZPos.y - (${grade.toFixed(3)}), 0.0), 3.78);
+                   float kickDust = 1.0 - smoothstep(0.02, 0.24, localFloorY);
+                   float tileWear = texture2D(uZPatina, tuv * 0.38).r;
+                   sampledDiffuseColor.rgb *= (0.93 + 0.12 * tileWear) * (1.0 - kickDust * 0.22);
+                   diffuseColor *= sampledDiffuseColor;`,
+                )
+                .replace(
+                  '#include <lights_fragment_end>',
+                  `#include <lights_fragment_end>
+                   float t1SouthCorr = step(3.6, vZPos.x) * step(vZPos.x, 7.6) * step(-24.0, vZPos.z) * step(vZPos.z, 72.0);
+                   float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
+                   if (sunsetGate > 0.01) {
+                     vec3 wnP = normalize(vZNorm);
+                     float colSlot = fract((vZPos.z - (7.25 - vZPos.x) * 0.42 + 19.24) / 4.84);
+                     float bayBeam = smoothstep(0.06, 0.14, colSlot) * (1.0 - smoothstep(0.84, 0.94, colSlot));
+                     float southFace = max(0.0, wnP.x * 0.78 + wnP.z * 0.45);
+                     reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.78, 0.46) * (southFace * bayBeam * 0.58) * sunsetGate;
+                     reflectedLight.indirectDiffuse *= mix(vec3(0.80, 0.83, 0.90), vec3(1.04, 0.96, 0.86), southFace * sunsetGate);
+                   }`,
+                );
+            m.customProgramCacheKey = () => 'refined-white-tile';
+          };
+          m.needsUpdate = true;
+        } else if (finish === 'corridor-terrazzo') {
+          m.color.setHex(0x9a9488);
+          m.map = tex.terrazzoAggregate.map;
+          m.normalMap = tex.terrazzoAggregate.normalMap ?? null;
+          m.normalScale.set(0.28, 0.28);
+          m.roughnessMap = tex.terrazzoAggregate.roughnessMap ?? null;
+          m.roughness = 0.42;
+          if (m instanceof T.MeshPhysicalMaterial) {
+            m.clearcoat = 0.46;
+            m.clearcoatRoughness = 0.24;
+          }
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `vec2 fst = vZPos.xz;
+                   vec3 tCol = texture2D(map, fst * 0.62).rgb * diffuse;
+                   float tWear = texture2D(uZPatina, fst * 0.28).r;
+                   float chipA = texture2D(uZPatina, fst * 4.8).g;
+                   float chipB = texture2D(uZWear, fst * 2.4 + 0.19).r;
+                   float darkFleck = smoothstep(0.58, 0.88, chipA) * (0.4 + 0.6 * smoothstep(0.35, 0.85, chipB));
+                   float paleFleck = smoothstep(0.62, 0.90, 1.0 - chipA) * smoothstep(0.42, 0.82, chipB);
+                   // 1.20m brass/mortar terrazzo divider grid matching #011
+                   vec2 tGrid = fst / 1.20;
+                   vec2 gDist = 0.5 - abs(fract(tGrid) - 0.5);
+                   vec2 gw = min(fwidth(tGrid), vec2(0.16));
+                   vec2 gStrip = 1.0 - smoothstep(vec2(0.002) - gw * 0.5, vec2(0.006) + gw * 0.5, gDist);
+                   float seam = max(gStrip.x, gStrip.y);
+                   vec3 stone = tCol * (0.88 + 0.16 * tWear);
+                   stone = mix(stone, stone * 0.42, darkFleck * 0.72);
+                   stone = mix(stone, stone * 1.38 + vec3(0.06), paleFleck * 0.55);
+                   diffuseColor.rgb = mix(stone, vec3(0.24, 0.22, 0.19), seam * 0.72);`,
+                )
+                .replace(
+                  '#include <roughnessmap_fragment>',
+                  `#include <roughnessmap_fragment>
+                   float wearR = texture2D(uZPatina, vZPos.xz * 0.35).r;
+                   roughnessFactor = clamp(roughnessFactor * 0.88 + (0.5 - wearR) * 0.14, 0.22, 0.52);`,
+                )
+                .replace(
+                  '#include <lights_fragment_end>',
+                  `#include <lights_fragment_end>
+                   float t1SouthCorr = step(3.6, vZPos.x) * step(vZPos.x, 7.6) * step(-24.0, vZPos.z) * step(vZPos.z, 72.0);
+                   float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
+                   if (sunsetGate > 0.01) {
+                     float colSlot = fract((vZPos.z - (7.25 - vZPos.x) * 0.42 + 19.24) / 4.84);
+                     float bayBeam = smoothstep(0.08, 0.18, colSlot) * (1.0 - smoothstep(0.82, 0.92, colSlot));
+                     float floorStrip = smoothstep(4.2, 5.4, vZPos.x) * (1.0 - smoothstep(6.8, 7.25, vZPos.x));
+                     float sunPatch = bayBeam * floorStrip;
+                     vec3 Vc = normalize(cameraPosition - vZPos);
+                     float fres = pow(1.0 - max(Vc.y, 0.0), 3.0);
+                     float rightBand = smoothstep(4.4, 6.4, vZPos.x);
+                     vec3 goldSheen = mix(vec3(0.95, 0.76, 0.48), vec3(1.0, 0.86, 0.54), sunPatch);
+                     reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.74, 0.42) * (sunPatch * 0.16 + 0.02) * sunsetGate;
+                     reflectedLight.directSpecular += goldSheen * (0.20 + 0.52 * sunPatch) * (0.30 + 0.70 * fres) * (0.48 + 0.52 * rightBand) * sunsetGate;
+                   }`,
+                );
+            m.customProgramCacheKey = () => 'refined-corridor-terrazzo-v3';
+          };
+          m.needsUpdate = true;
+        } else if (finish === 'pond-dirty-concrete' || finish === 'pond-soot-coping') {
+          // #017 fine-grained pitted concrete & crisp soot stippling (eliminates blurry low-freq smears)
+          const isSoot = finish === 'pond-soot-coping';
+          m.color.setHex(isSoot ? 0xc4c5c0 : 0xd2d0c8);
+          m.map = tex.fineConcrete.map;
+          m.bumpMap = null;
+          m.normalMap = tex.fineConcrete.normalMap ?? null;
+          m.normalScale.set(isSoot ? 0.86 : 0.70, isSoot ? 0.86 : 0.70);
+          m.roughnessMap = tex.fineConcrete.roughnessMap ?? null;
+          m.roughness = isSoot ? 0.93 : 0.90;
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `vec3 wnC = normalize(vZNorm);
+                   vec2 tuv = zTriplanarUV(vZPos, wnC);
+                   float scale = ${isSoot ? '1.65' : '1.42'};
+                   vec3 baseC = texture2D(map, tuv * scale).rgb;
+                   float macro = texture2D(uZPatina, tuv * 0.24).r;
+                   float stipple = texture2D(uZPatina, tuv * 6.8).g;
+                   float grit = pow(clamp(texture2D(uZWear, tuv * 4.1).r, 0.001, 1.0), 0.45);
+                   float sootPatch = smoothstep(0.46, 0.76, macro * 0.38 + (1.0 - stipple) * 0.62);
+                   ${
+                     isSoot
+                       ? `baseC *= 0.80 + 0.28 * stipple;
+                          baseC = mix(baseC, vec3(0.07, 0.075, 0.07) * (0.60 + 0.60 * grit), sootPatch * 0.76);
+                          float edgeWear = smoothstep(0.55, 0.85, wnC.y) * smoothstep(0.54, 0.84, grit);
+                          baseC = mix(baseC, vec3(0.76, 0.76, 0.74), edgeWear * 0.26);`
+                       : `baseC *= 0.86 + 0.22 * stipple + 0.12 * (grit - 0.5);
+                          baseC = mix(baseC, vec3(0.16, 0.17, 0.15), sootPatch * 0.44);`
+                   }
+                   diffuseColor.rgb *= baseC;`,
+                )
+                .replace(
+                  '#include <normal_fragment_maps>',
+                  `#include <normal_fragment_maps>
+                   {
+                     vec3 wnB = normalize(vZNorm);
+                     vec2 buv = zTriplanarUV(vZPos, wnB);
+                     float microH = texture2D(uZPatina, buv * 7.2).g * 0.62 + pow(clamp(texture2D(uZWear, buv * 3.8).r, 0.001, 1.0), 0.45) * 0.38;
+                     float camD = length(vViewPosition);
+                     normal = zPerturbNormal(normal, -vViewPosition, microH, ${isSoot ? '0.018' : '0.014'} * (1.0 - smoothstep(8.0, 42.0, camD)));
+                   }`,
+                );
+            m.customProgramCacheKey = () => (isSoot ? 'refined-soot-coping' : 'refined-dirty-concrete');
+          };
+          m.needsUpdate = true;
+        } else if (finish === 'courtyard-herringbone' || finish === 'pond-herringbone-brick') {
+          // #078 & #042 per-brick varied weathered herringbone pavers with dirt joints & micro-bump
+          const isPondPath = finish === 'pond-herringbone-brick';
+          m.color.setHex(isPondPath ? 0x928e85 : 0xdad6cc);
+          m.map = tex.weatheredHerringbone.map;
+          m.bumpMap = null;
+          m.normalMap = tex.weatheredHerringbone.normalMap ?? null;
+          m.normalScale.set(0.84, 0.84);
+          m.roughnessMap = tex.weatheredHerringbone.roughnessMap ?? null;
+          m.roughness = 0.92;
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader
+                .replace(
+                  '#include <map_fragment>',
+                  `vec2 huv = vZPos.xz * ${isPondPath ? '0.72' : '0.68'};
+                   vec3 hb = texture2D(map, huv).rgb * diffuse;
+                   float macroA = texture2D(uZPatina, vZPos.xz * 0.085).r;
+                   float macroB = texture2D(uZPatina, vZPos.xz * 0.24 + 0.31).g;
+                   vec3 soilD = texture2D(uZSoil, vZPos.xz * 0.18).rgb;
+                   float fineG = texture2D(uZPatina, vZPos.xz * 5.2).g;
+                   hb *= 0.90 + 0.22 * macroA + 0.10 * (fineG - 0.5);
+                   float mossMask = smoothstep(0.58, 0.90, macroB * 0.65 + (1.0 - macroA) * 0.35);
+                   hb = mix(hb, soilD * ${isPondPath ? 'vec3(0.46, 0.52, 0.36)' : 'vec3(0.58, 0.55, 0.46)'}, mossMask * ${isPondPath ? '0.32' : '0.22'});
+                   diffuseColor.rgb = hb;`,
+                )
+                .replace(
+                  '#include <normal_fragment_maps>',
+                  `#include <normal_fragment_maps>
+                   {
+                     float gritH = texture2D(uZPatina, vZPos.xz * 6.0).g;
+                     float camD = length(vViewPosition);
+                     normal = zPerturbNormal(normal, -vViewPosition, gritH, 0.012 * (1.0 - smoothstep(10.0, 45.0, camD)));
+                   }`,
+                );
+            m.customProgramCacheKey = () => (isPondPath ? 'refined-pond-hb' : 'refined-courtyard-hb');
+          };
+          m.needsUpdate = true;
+        } else if (finish === 'teaching-facade-dirty') {
+          m.normalMap = tex.exteriorPlaster.normalMap ?? null;
+          m.normalScale.set(0.52, 0.52);
+          m.needsUpdate = true;
+        } else if (finish === 'teaching-dark-brick') {
+          // Avoid uPatina uniform redefinition against radiance.ts PROBE_FIELD_GLSL
+          m.onBeforeCompile = (shader) => {
+            shader.uniforms.uZPatina = { value: tex.patinaNoise };
+            shader.uniforms.uZWear = { value: tex.weathering };
+            shader.uniforms.uZSoil = { value: tex.soil };
+            shader.vertexShader =
+              `varying vec3 vZPos;\nvarying vec3 vZNorm;\n` +
+              shader.vertexShader.replace('#include <worldpos_vertex>', Z_VERT_WORLD_INJECT);
+            shader.fragmentShader =
+              Z_COMMON_GLSL +
+              '\n' +
+              shader.fragmentShader.replace(
+                '#include <map_fragment>',
+                `vec3 wnB = abs(normalize(vZNorm));
+                 vec2 buv = wnB.y > 0.65 ? vZPos.xz : (wnB.x > 0.6 ? vec2(vZPos.z, vZPos.y) : vec2(vZPos.x, vZPos.y));
+                 vec4 sampledDiffuseColor = texture2D(map, buv * vec2(0.85, 0.85));
+                 float bPat = texture2D(uZPatina, buv * 0.22).r;
+                 float bFine = texture2D(uZPatina, buv * 3.8).g;
+                 sampledDiffuseColor.rgb *= 0.88 + 0.20 * bPat + 0.10 * (bFine - 0.5);
+                 diffuseColor *= sampledDiffuseColor;`,
+              );
+            m.customProgramCacheKey = () => 'refined-teaching-dark-brick';
+          };
+          m.needsUpdate = true;
+        }
+      }
+    });
+  };
+  processObj(teachingGroup);
+  processObj(siteGroup);
 }
