@@ -31,6 +31,7 @@ export interface MovementModes {
   seated: boolean
   muted: boolean
   airborne: boolean
+  swimming?: boolean
   cameraMode?: CameraMode
   driving?: boolean
   vehicleLabel?: string

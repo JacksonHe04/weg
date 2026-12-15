@@ -209,6 +209,7 @@ body.standalone-classroom .weg-memory-cluster {
   font-size: 12.5px;
   letter-spacing: 0.08em;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
   transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 }
@@ -229,7 +230,7 @@ body.standalone-classroom .weg-memory-cluster {
   font-weight: 600;
 }
 .weg-story-guidance {
-  max-width: min(86vw, 480px);
+  max-width: min(44vw, 440px);
   padding: 3px 12px;
   border-radius: 999px;
   background: rgba(16, 20, 24, 0.38);
@@ -241,6 +242,15 @@ body.standalone-classroom .weg-memory-cluster {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.weg-memory-drawer-guidance {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(244, 208, 138, 0.09);
+  border: 1px solid rgba(244, 208, 138, 0.24);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: rgba(255, 242, 212, 0.92);
 }
 .weg-memory-drawer {
   pointer-events: auto;
@@ -354,6 +364,9 @@ body.standalone-classroom .weg-memory-cluster {
 .weg-story-monologue.visible {
   opacity: 1;
 }
+.weg-story-monologue.yielded {
+  opacity: 0 !important;
+}
 .weg-story-monologue-tag {
   font-size: 11px;
   letter-spacing: 0.18em;
@@ -444,9 +457,125 @@ body.standalone-classroom .weg-memory-cluster {
   background: rgba(255, 255, 255, 0.96);
   transform: translateY(-1px);
 }
-@media (max-width: 680px) {
-  .weg-story-guidance { display: none; }
-  .weg-memory-cluster { top: max(68px, calc(env(safe-area-inset-top) + 54px)); }
+@media (min-width: 960px) and (max-width: 1279px) and (min-height: 541px) {
+  .weg-story-guidance {
+    display: none;
+  }
+}
+@media (max-width: 959px) and (min-height: 541px) {
+  .weg-story-guidance {
+    display: none;
+  }
+  .weg-memory-cluster {
+    top: calc(18px + env(safe-area-inset-top) + 136px);
+    left: max(20px, env(safe-area-inset-left));
+    transform: none;
+    align-items: flex-start;
+  }
+  .weg-memory-pill {
+    height: 30px;
+    padding: 0 11px;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .weg-memory-drawer {
+    width: min(calc(100vw - 24px), 360px);
+    max-height: min(52dvh, 380px);
+  }
+}
+@media (max-width: 760px) and (min-height: 541px) {
+  .weg-memory-cluster {
+    top: calc(18px + env(safe-area-inset-top) + 144px);
+    left: max(10px, env(safe-area-inset-left));
+  }
+}
+@media (max-height: 540px) {
+  .weg-story-guidance {
+    display: none;
+  }
+  .weg-memory-cluster {
+    top: calc(10px + env(safe-area-inset-top) + 38px);
+    left: calc(max(12px, env(safe-area-inset-left)) + 90px);
+    transform: none;
+    align-items: flex-start;
+  }
+  .weg-memory-pill {
+    height: 28px;
+    padding: 0 10px;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .weg-memory-drawer {
+    width: min(calc(100vw - 120px), 360px);
+    max-height: calc(100dvh - 104px);
+  }
+  .weg-story-monologue {
+    bottom: max(94px, calc(env(safe-area-inset-bottom) + 90px));
+    width: min(calc(100vw - 336px), 500px);
+  }
+  .weg-story-monologue-tag {
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+  .weg-story-monologue-line {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .weg-story-prompt {
+    bottom: max(96px, calc(env(safe-area-inset-bottom) + 92px));
+    max-width: calc(100vw - 320px);
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .weg-ending-panel {
+    bottom: max(22px, calc(env(safe-area-inset-bottom) + 18px));
+    gap: 8px;
+  }
+  .weg-ending-line {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+}
+@media (min-height: 541px) and (max-width: 680px), (min-height: 541px) and (max-width: 959px) {
+  body[data-weg-mobile-host="1"] .weg-story-monologue {
+    bottom: max(290px, calc(env(safe-area-inset-bottom) + 278px));
+    width: min(84vw, 336px);
+  }
+  body[data-weg-mobile-host="1"] .weg-story-monologue-tag {
+    font-size: 10.5px;
+  }
+  body[data-weg-mobile-host="1"] .weg-story-monologue-line {
+    font-size: 14px;
+    line-height: 1.58;
+  }
+  body[data-weg-mobile-host="1"] .weg-story-prompt {
+    bottom: max(268px, calc(env(safe-area-inset-bottom) + 258px));
+    max-width: 82vw;
+    font-size: 12px;
+    padding: 7px 13px;
+  }
+}
+@media (min-height: 541px) and (max-width: 680px) {
+  .weg-story-monologue {
+    bottom: max(290px, calc(env(safe-area-inset-bottom) + 278px));
+    width: min(84vw, 336px);
+  }
+  .weg-story-monologue-tag {
+    font-size: 10.5px;
+  }
+  .weg-story-monologue-line {
+    font-size: 14px;
+    line-height: 1.58;
+  }
+  .weg-story-prompt {
+    bottom: max(268px, calc(env(safe-area-inset-bottom) + 258px));
+    max-width: 82vw;
+    font-size: 12px;
+    padding: 7px 13px;
+  }
+}
+body[data-weg-mobile-host="1"] .weg-story-prompt-key {
+  display: none;
 }
 `;
 
@@ -558,6 +687,7 @@ export function createStoryArcController(
           <span class="weg-memory-drawer-title">青阳记忆收录</span>
           <span class="weg-memory-drawer-sub">散落在校园八处的微光</span>
         </div>
+        <div class="weg-memory-drawer-guidance" data-el="drawer-guidance"></div>
         <div data-el="drawer-list"></div>
       </div>
     </div>
@@ -581,6 +711,7 @@ export function createStoryArcController(
   const countEl = q<HTMLElement>('[data-el="count"]');
   const guidanceEl = q<HTMLElement>('[data-el="guidance"]');
   const drawerEl = q<HTMLElement>('[data-el="drawer"]');
+  const drawerGuidanceEl = q<HTMLElement>('[data-el="drawer-guidance"]');
   const drawerListEl = q<HTMLElement>('[data-el="drawer-list"]');
   const promptBtn = q<HTMLButtonElement>('[data-el="prompt"]');
   const promptLabelEl = q<HTMLElement>('[data-el="prompt-label"]');
@@ -670,16 +801,19 @@ export function createStoryArcController(
 
     // Gentle non-intrusive guidance whisper
     const remaining = CORNER_MEMORIES.filter((m) => !discovered.has(m.id));
+    let guidanceText = '';
     if (endingActive) {
-      guidanceEl.textContent = '校门之外 · 一片安静的留白';
+      guidanceText = '校门之外 · 一片安静的留白';
     } else if (cnt === CORNER_MEMORIES.length) {
-      guidanceEl.textContent = '8 处记忆已收拢齐整，去推开南大门 / 北门 / 东门走出去看看吧';
+      guidanceText = '8 处记忆已收拢齐整，去推开南大门 / 北门 / 东门走出去看看吧';
     } else if (cnt >= 3) {
-      guidanceEl.textContent = `已收拢 ${cnt} 段记忆 · 校门电动伸缩门已解锁，或继续寻访剩余 ${remaining.length} 处角落`;
+      guidanceText = `已收拢 ${cnt} 段记忆 · 校门电动伸缩门已解锁，或继续寻访剩余 ${remaining.length} 处角落`;
     } else if (remaining.length > 0) {
       const nextSpot = remaining[0];
-      guidanceEl.textContent = `轻轻漫步即可：${nextSpot.hint}`;
+      guidanceText = `轻轻漫步即可：${nextSpot.hint}`;
     }
+    guidanceEl.textContent = guidanceText;
+    drawerGuidanceEl.textContent = guidanceText;
 
     drawerListEl.replaceChildren();
     for (const m of CORNER_MEMORIES) {
@@ -852,8 +986,10 @@ export function createStoryArcController(
       gateSystem.update(safeDt);
     }
 
-    // 2. Monologue timer
-    if (monologueActiveTimer > 0) {
+    // 2. Monologue timer (yield gracefully while teacher #line dialogue is visible so subtitles never overlap)
+    const teacherLineActive = Boolean(document.getElementById('line')?.textContent?.trim());
+    monologueWrap.classList.toggle('yielded', teacherLineActive);
+    if (!teacherLineActive && monologueActiveTimer > 0) {
       monologueActiveTimer -= safeDt;
       if (monologueActiveTimer <= 0) {
         showNextMonologue();
@@ -921,9 +1057,10 @@ export function createStoryArcController(
       promptBtn.hidden = false;
       if (!nearbyGate.isOpen) {
         const rem = Math.max(0, 3 - discovered.size);
+        const touchHost = document.body.dataset.wegMobileHost === '1';
         promptLabelEl.textContent =
           rem > 0
-            ? `推开${nearbyGate.name}电动伸缩门（似乎还差 ${rem} 段回忆未收拢 · 按 E 仍可直接推开）`
+            ? `推开${nearbyGate.name}电动伸缩门（似乎还差 ${rem} 段回忆未收拢 · ${touchHost ? '轻触' : '按 E '}仍可直接推开）`
             : `打开${nearbyGate.name}电动伸缩门`;
       } else {
         promptLabelEl.textContent = `合上${nearbyGate.name}电动伸缩门`;

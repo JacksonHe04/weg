@@ -307,7 +307,10 @@ async function create(): Promise<School> {
   if (!document.getElementById('weg-mobile-host-css')) {
     const hostStyle = document.createElement('style')
     hostStyle.id = 'weg-mobile-host-css'
-    hostStyle.textContent = 'body[data-weg-mobile-host="1"] #touch-pad, body[data-weg-mobile-host="1"] #action-prompt { display: none !important; }'
+    hostStyle.textContent =
+      'body[data-weg-mobile-host="1"] #touch-pad, body[data-weg-mobile-host="1"] #action-prompt { display: none !important; }\n' +
+      'body[data-weg-mobile-host="1"] .keys-hint { display: none !important; }\n' +
+      'body[data-weg-mobile-host="1"] .touch-hint { display: inline !important; }'
     document.head.append(hostStyle)
   }
 

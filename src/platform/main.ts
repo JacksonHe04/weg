@@ -164,13 +164,20 @@ function applyTimelineUI(nextTimeline: TimelineMode, fastForwarding = nextTimeli
       : '现实世界的实时日期与时间 · 点击或按 T 切换时段'
 }
 
+function isTouchHintMode(): boolean {
+  return Boolean(mobileControls?.isTouchActive()) || window.matchMedia('(pointer: coarse)').matches
+}
+
 function applyMovementModes(next: MovementModes) {
   const prevMuted = modes.muted
   const prevAirborne = modes.airborne
+  const prevSwimming = Boolean(modes.swimming)
   const prevCameraMode = modes.cameraMode ?? 'first'
   const airborne = Boolean(next.airborne ?? next.fly)
+  const swimming = Boolean(next.swimming)
   const nextCameraMode = next.cameraMode ?? 'first'
-  modes = { ...next, airborne, cameraMode: nextCameraMode }
+  const touchHint = isTouchHintMode()
+  modes = { ...next, airborne, swimming, cameraMode: nextCameraMode }
 
   elevationBtn.dataset.mode = airborne ? 'land' : 'overview'
   elevationBtn.title = airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'
@@ -181,7 +188,9 @@ function applyMovementModes(next: MovementModes) {
   }
 
   flyBtn.setAttribute('aria-pressed', String(modes.fly))
-  flyBtn.title = modes.fly ? '关闭飞行模式（V）' : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）'
+  flyBtn.title = modes.fly
+    ? (touchHint ? '关闭飞行模式' : '关闭飞行模式（V）')
+    : (touchHint ? '飞行模式（右下角上升 / 下降）' : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）')
   flyBtn.setAttribute('aria-label', modes.fly ? '飞行模式已开启，点击关闭' : '开启飞行模式')
 
   boostBtn.setAttribute('aria-pressed', String(modes.boost))
@@ -190,17 +199,22 @@ function applyMovementModes(next: MovementModes) {
 
   const isThird = nextCameraMode === 'third'
   cameraModeBtn.setAttribute('aria-pressed', String(isThird))
-  cameraModeBtn.title = isThird ? '第三视角跟随中（P 切回第一视角）' : '第一视角（P 切换至第三视角）'
+  cameraModeBtn.title = isThird
+    ? (touchHint ? '第三视角跟随中' : '第三视角跟随中（P 切回第一视角）')
+    : (touchHint ? '第一视角，点击切换至第三视角' : '第一视角（P 切换至第三视角）')
   cameraModeBtn.setAttribute('aria-label', isThird ? '第三视角，点击切回第一视角' : '第一视角，点击切换至第三视角')
   if (prevCameraMode !== nextCameraMode) {
     renderIcon(cameraModeBtn, isThird ? Video : Eye, 18, 1.85)
   }
 
   muteBtn.setAttribute('aria-pressed', String(modes.muted))
-  muteBtn.title = modes.muted ? '取消静音（M）' : '静音（M）'
+  muteBtn.title = modes.muted ? (touchHint ? '取消静音' : '取消静音（M）') : (touchHint ? '静音' : '静音（M）')
   muteBtn.setAttribute('aria-label', modes.muted ? '已静音，点击开启声音' : '声音已开启，点击静音')
   if (prevMuted !== modes.muted) {
     renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
+  }
+  if (!prevSwimming && swimming && loading.hidden && timeline !== 'returning') {
+    notice(touchHint ? '游泳模式（右下角上浮 / 下潜）' : '游泳模式（Space 上浮 · Shift 下潜）')
   }
   mobileControls?.syncModes(modes)
 }
@@ -279,7 +293,11 @@ function toggleFly() {
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, fly: next, airborne: next || modes.airborne })
   telemetry.trackAction('fly_toggle', { fly: next }, collectSample())
-  notice(next ? '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）' : '已关闭飞行模式')
+  notice(
+    next
+      ? (isTouchHintMode() ? '飞行模式（右下角上升 / 下降）' : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）')
+      : '已关闭飞行模式',
+  )
 }
 
 function toggleBoost() {
@@ -298,7 +316,12 @@ function toggleCameraMode() {
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, cameraMode: nextMode })
   telemetry.trackAction('camera_1p3p', { cameraMode: nextMode }, collectSample())
-  notice(nextMode === 'third' ? '已切换至第三视角（P 切回）' : '已切换至第一视角（P 切换）')
+  const touchHint = isTouchHintMode()
+  notice(
+    nextMode === 'third'
+      ? (touchHint ? '已切换至第三视角' : '已切换至第三视角（P 切回）')
+      : (touchHint ? '已切换至第一视角' : '已切换至第一视角（P 切换）'),
+  )
 }
 
 function toggleMute() {

@@ -41,6 +41,21 @@ body:not(.ready) :is(.touch-pad, .action-prompt, .controls-corner) { display: no
   .keys-hint { display: none }
   .touch-hint { display: inline }
 }
+@media (pointer: coarse) and (min-height: 541px), (max-width: 680px) and (min-height: 541px) {
+  #move-hint { bottom: calc(366px + env(safe-area-inset-bottom)) }
+  #line { bottom: calc(296px + env(safe-area-inset-bottom)); padding: 0 24px; font-size: 13.5px }
+}
+@media (max-height: 540px) {
+  #line {
+    left: 50%;
+    transform: translateX(-50%);
+    width: auto;
+    max-width: calc(100vw - 320px);
+    bottom: calc(106px + env(safe-area-inset-bottom));
+    padding: 0;
+    font-size: 13px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   #move-hint { transition: none }
 }
