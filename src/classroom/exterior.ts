@@ -4,10 +4,11 @@ import { buildTeachingBuildings } from './teachingBuildings';
 import { campus } from './campus';
 import type { CampusNightLights } from './campusLandmarks3d';
 import { CAMPUS_PLAN_TREES } from './campusPlan';
+import { buildCampusGrassField } from './grassField';
 import { addObstacle, addCylinder, addRod, seededRandom } from './parts';
 import { createSkyDomeMesh } from './sky';
 import type { ClassroomTextures } from './textures';
-import { getCampusWeatheredPalette } from './weathering';
+import { getCampusWeatheredPalette, refineCampusZoneMaterials } from './weathering';
 import type { AtmosphereMomentsController } from './zones/atmosphereMoments';
 
 export interface ExteriorBuild {
@@ -17,6 +18,7 @@ export interface ExteriorBuild {
   foliageUniforms: { time: { value: number }; wind: { value: number } };
   nightLights: CampusNightLights;
   atmosphereMoments: AtmosphereMomentsController;
+  grassStats: { instanceCount: number; batchCount: number };
 }
 
 function createSkyDome(tex: ClassroomTextures) {
@@ -38,12 +40,35 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   const trunkMat = new T.MeshStandardMaterial({
     map: tex.soil,
     normalMap: tex.exteriorBaseConcrete.normalMap,
-    normalScale: new T.Vector2(0.88, 0.88),
+    normalScale: new T.Vector2(0.95, 0.95),
     roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
     color: 0x6f6457,
     roughness: 0.95,
     metalness: 0.0,
   });
+  trunkMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTPatina = { value: tex.patinaNoise };
+    shader.vertexShader =
+      `varying vec3 vTWPos;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vTWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader =
+      `varying vec3 vTWPos;\nuniform sampler2D uTPatina;\n` +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           float hBark = vTWPos.y - (${grade.toFixed(3)});
+           float brushN = texture2D(uTPatina, vec2(vTWPos.x + vTWPos.z, hBark * 1.4) * 1.6).r;
+           float whitewash = (1.0 - smoothstep(1.02 + brushN * 0.18, 1.18 + brushN * 0.18, hBark)) * smoothstep(-0.05, 0.08, hBark);
+           vec3 limeCol = vec3(0.76, 0.75, 0.71) * (0.86 + 0.24 * brushN);
+           diffuseColor.rgb = mix(diffuseColor.rgb, limeCol, whitewash * 0.86);
+         }`,
+      );
+  };
   const mulchMat = new T.MeshStandardMaterial({
     map: tex.soil,
     normalMap: tex.exteriorBaseConcrete.normalMap,
@@ -56,11 +81,11 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
 
   // Leaf cluster material with gentle wind sway (amplified during storm!) & alpha cutout
   const foliageUniforms = { time: { value: 0 }, wind: { value: 1 } };
-  tex.leafCluster.anisotropy = 1;
+  tex.leafCluster.anisotropy = 2;
   const leafMat = new T.MeshStandardMaterial({
     map: tex.leafCluster,
-    alphaTest: 0.46,
-    roughness: 0.74,
+    alphaTest: 0.42,
+    roughness: 0.72,
     metalness: 0.0,
     side: T.DoubleSide,
   });
@@ -252,8 +277,9 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     const inst = new T.InstancedMesh(cardGeo, leafMat, mats.length);
     mats.forEach((m, idx) => inst.setMatrixAt(idx, m));
     mats.forEach((m, idx) => {
-      const light = T.MathUtils.clamp(0.48 + (m.elements[13] - 1.9) * 0.21 + rng() * 0.46, 0.26, 1.39);
-      inst.setColorAt(idx, new T.Color(light, light, 0.88 * light));
+      const light = T.MathUtils.clamp(0.46 + (m.elements[13] - 1.9) * 0.22 + rng() * 0.46, 0.28, 1.38);
+      const warm = rng() * 0.22;
+      inst.setColorAt(idx, new T.Color(light * (0.94 + warm), light * 1.03, light * (0.76 - warm * 0.35)));
     });
     inst.instanceMatrix.needsUpdate = true;
     inst.castShadow = true;
@@ -296,5 +322,18 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     site.add(mulchInst);
   }
 
-  return { staticGroup: g, site, skyMesh: createSkyDome(tex), foliageUniforms, nightLights, atmosphereMoments };
+  // Upgrade zone/teaching-building materials & populate full-campus 3D volumetric grass field
+  refineCampusZoneMaterials(g, site, tex);
+  const grassBuild = buildCampusGrassField(site, g, tex, foliageUniforms);
+  site.add(grassBuild.group);
+
+  return {
+    staticGroup: g,
+    site,
+    skyMesh: createSkyDome(tex),
+    foliageUniforms,
+    nightLights,
+    atmosphereMoments,
+    grassStats: { instanceCount: grassBuild.instanceCount, batchCount: grassBuild.batchCount },
+  };
 }
