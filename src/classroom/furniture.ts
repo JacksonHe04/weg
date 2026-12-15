@@ -460,24 +460,24 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     addBox(unit, deskDrawerMat, -boxW * 0.5, boxY, 0, 0.012, boxH, boxD); // left wall
     addBox(unit, deskDrawerMat, boxW * 0.5, boxY, 0, 0.012, boxH, boxD); // right wall
 
-    // Textbooks tucked inside under-desk book drawer
+    // Textbooks tucked inside under-desk book drawer (dense GaoSan layers!)
     const shuffle = seededRandom(84192 + row * 273 + col * 61);
-    const tucked = 1 + Math.floor(shuffle() * 4);
+    const tucked = 3 + Math.floor(shuffle() * 3);
     for (let i = 0; i < tucked; i++) {
-      const yaw = (shuffle() - 0.5) * 0.28,
-        x = -0.074 + (shuffle() - 0.5) * 0.071;
-      const y = boxY - boxH * 0.5 + 0.016 + i * 0.022;
-      const z = 0.035 + shuffle() * 0.027;
-      addBox(unit, pageBlockMat, x, y, z, 0.221, 0.018, 0.276, 0, yaw);
+      const yaw = (shuffle() - 0.5) * 0.24,
+        x = -0.045 + (shuffle() - 0.5) * 0.095;
+      const y = boxY - boxH * 0.5 + 0.014 + i * 0.020;
+      const z = 0.032 + shuffle() * 0.032;
+      addBox(unit, pageBlockMat, x, y, z, 0.228, 0.016, 0.282, 0, yaw);
       addBox(
         unit,
         bookCoverMats[Math.floor(shuffle() * bookCoverMats.length)],
         x,
-        y + 0.01,
+        y + 0.009,
         z,
-        0.227,
-        0.002,
-        0.277,
+        0.234,
+        0.003,
+        0.286,
         0,
         yaw,
       );
@@ -590,21 +590,21 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       paper.userData.noBatch = true;
       unit.add(paper);
 
-      // Stack of 3 Chinese high school textbooks on front-left of hero desk
+      // Stack of 5 Chinese high school textbooks on front-left of hero desk
       const stackX = -0.18;
       const stackZ = -0.06;
-      for (let b = 0; b < 3; b++) {
-        const bh = 0.022;
+      for (let b = 0; b < 5; b++) {
+        const bh = 0.021;
         const by = deskH + bh * 0.5 + b * bh;
-        const brot = (b - 1) * 0.06;
-        addBox(unit, pageBlockMat, stackX, by, stackZ, 0.185, bh - 0.004, 0.255, 0, brot, 0);
+        const brot = ((b % 3) - 1) * 0.07;
+        addBox(unit, pageBlockMat, stackX, by, stackZ, 0.19, bh - 0.004, 0.255, 0, brot, 0);
         addBox(
           unit,
           bookCoverMats[b % bookCoverMats.length],
           stackX,
           by + bh * 0.5 - 0.001,
           stackZ,
-          0.19,
+          0.196,
           0.003,
           0.26,
           0,
@@ -621,31 +621,53 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       addCylinder(unit, bottleMat, 0.24, deskH + 0.095, -0.14, 0.031, 0.031, 0.19, 14);
       addCylinder(unit, bottleCapMat, 0.24, deskH + 0.2, -0.14, 0.022, 0.022, 0.022, 12);
     } else {
-      // Lived-in GaoSan desk variety: stacks of textbooks, notebooks, pencil cases, water bottles
+      // Lived-in GaoSan desk mountains: thick multi-layer textbooks, vertical binders, exam papers, pencil cases, water bottles
       const propRoll = rng();
       let bookSide = 0;
-      if (propRoll < 0.85) {
-        const count = 1 + Math.floor(rng() * 5); // authentic GaoSan book stacks!
+      if (propRoll < 0.96) {
+        const count = 4 + Math.floor(rng() * 6); // tall GaoSan book stacks!
         bookSide = rng() < 0.5 ? -1 : 1;
-        const side = bookSide * 0.179;
+        const side = bookSide * 0.172;
+        let curY = deskH;
         for (let b = 0; b < count; b++) {
-          const bh = 0.021;
-          const by = deskH + bh * 0.5 + b * bh;
-          const rot = (rng() - 0.5) * 0.33;
-          addBox(unit, pageBlockMat, side, by, -0.094, 0.17, bh - 0.003, 0.205, 0, rot, 0);
+          const bh = 0.017 + (b % 2) * 0.004;
+          const bw = 0.188 - b * 0.005;
+          const bd = 0.228 - b * 0.004;
+          const rot = (rng() - 0.5) * 0.34;
+          const jx = (rng() - 0.5) * 0.014;
+          const jz = (rng() - 0.5) * 0.014;
+          addBox(unit, pageBlockMat, side + jx, curY + bh * 0.5, -0.092 + jz, bw, bh - 0.003, bd, 0, rot, 0);
           addBox(
             unit,
             bookCoverMats[Math.floor(rng() * bookCoverMats.length)],
-            side,
-            by + bh * 0.5 - 0.001,
-            -0.094,
-            0.174,
-            0.003,
-            0.21,
+            side + jx,
+            curY + bh - 0.001,
+            -0.092 + jz,
+            bw + 0.005,
+            0.0035,
+            bd + 0.005,
             0,
             rot,
             0,
           );
+          curY += bh;
+        }
+        // Standing upright textbooks / file folders beside main stack on half the desks
+        if (rng() < 0.52) {
+          for (let vb = 0; vb < 3; vb++) {
+            addBox(
+              unit,
+              vb === 1 ? pageBlockMat : bookCoverMats[Math.floor(rng() * bookCoverMats.length)],
+              side + bookSide * (0.045 - vb * 0.025),
+              deskH + 0.125,
+              0.085,
+              0.021,
+              0.25,
+              0.19,
+              0,
+              (rng() - 0.5) * 0.08,
+            );
+          }
         }
       }
       if (rng() < 0.95) {

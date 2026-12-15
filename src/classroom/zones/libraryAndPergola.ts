@@ -147,21 +147,21 @@ function makeWeishiPlaqueTexture(): T.CanvasTexture {
 
 function makeLibraryGoldTextTexture(): T.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 340;
+  c.width = 1360;
+  c.height = 400;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 172px "Kaiti SC", "STKaiti", "Songti SC", serif';
-  ctx.fillStyle = '#5c4112';
-  ctx.fillText('圖  書  館', c.width * 0.5 + 4, c.height * 0.49 + 5);
-  const grad = ctx.createLinearGradient(0, 45, 0, 275);
-  grad.addColorStop(0, '#f9df8a');
-  grad.addColorStop(0.5, '#dba83e');
-  grad.addColorStop(1, '#a47722');
+  ctx.font = 'bold 276px "Kaiti SC", "STKaiti", "Songti SC", serif';
+  ctx.fillStyle = '#4a330c';
+  ctx.fillText('圖  書  館', c.width * 0.5 + 5, c.height * 0.52 + 6);
+  const grad = ctx.createLinearGradient(0, 42, 0, 355);
+  grad.addColorStop(0, '#fae292');
+  grad.addColorStop(0.5, '#dfa93c');
+  grad.addColorStop(1, '#9e6f1c');
   ctx.fillStyle = grad;
-  ctx.fillText('圖  書  館', c.width * 0.5, c.height * 0.49);
+  ctx.fillText('圖  書  館', c.width * 0.5, c.height * 0.52);
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   tex.wrapS = T.ClampToEdgeWrapping;
@@ -332,19 +332,19 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
   benchGreen.userData.finish = 'pergola-bench';
   // Crisp weathered grey-white concrete facade for Library courtyard & M1 curved shell (#115/#094)
   const courtyardConcrete = makeTexturedMaterial(
-    0xe2e0da,
+    0xdad7cf,
     { map: makeWeatheredConcreteTexture(), normalMap: tex.exteriorPlaster.normalMap, roughnessMap: tex.exteriorPlaster.roughnessMap },
-    0.86,
+    0.88,
     0.02,
-    0.16,
+    0.18,
   );
   // Sky-reflective grey-blue glazing for Library 2F/3F windows & stair curtain wall (#115)
   const libraryGlass = new T.MeshStandardMaterial({
-    color: 0x7d92a6,
-    emissive: new T.Color(0x2d3c4a),
-    emissiveIntensity: 0.25,
-    roughness: 0.14,
-    metalness: 0.38,
+    color: 0x5c7288,
+    emissive: new T.Color(0x1f2e3e),
+    emissiveIntensity: 0.22,
+    roughness: 0.10,
+    metalness: 0.45,
   });
   // Matte warm-neutral natural dark-grey speckled granite slabs for pergola floor (cancels sky-blue cast)
   const pergolaFloorMat = makeTexturedMaterial(
@@ -605,7 +605,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       roughness: 0.35,
       metalness: 0.58,
     });
-    const signBox = addBox(libFacade, libSignMat, 0, 7.22, 0.46, 3.2, 0.94, 0.04);
+    const signBox = addBox(libFacade, libSignMat, 0, 7.22, 0.47, 5.28, 1.46, 0.04);
     signBox.castShadow = true;
 
     // 1F Recessed Main Entrance + Granite Steps + Canopy + Calligraphy Glass Doors (#053 / #094)
@@ -655,33 +655,37 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     }
 
     // Protruding Stair Tower on SW corner (+X South, +Z West; #115 left!)
-    // Taller concrete courtyard return wall on South (+X) & East (-Z), protruding glass curtain-wall bay on West (+Z)
+    // Solid concrete courtyard return on outer -X half, with narrow 50%-width 2-column glass stairwell bay on +X (library-facing) half (#115!)
     const towerH = 17.65;
+    const glassTowerH = 18.25;
     const tx = 2.4;
     const tz = 3.2;
-    // Solid concrete courtyard-facing return wall (+X south wall & -Z east wall + top parapet, cleanly burying nwGroup cornice)
-    addBox(nwGroup, courtyardConcrete, tx + 1.68, towerH * 0.5, tz - 0.42, 0.40, towerH, 3.88);
+    // Solid concrete core & -X outer pier (narrowing glass width to 50% while keeping glass visible from the South forecourt!)
+    addBox(nwGroup, courtyardConcrete, tx + 1.66, towerH * 0.5, tz - 0.52, 0.40, towerH, 2.95);
     addBox(nwGroup, courtyardConcrete, tx, towerH * 0.5, tz - 1.68, 3.36, towerH, 0.24);
-    addBox(nwGroup, courtyardConcrete, tx - 1.56, towerH * 0.5, tz - 0.42, 0.34, towerH, 3.88);
-    addBox(nwGroup, coping, tx + 0.08, towerH + 0.12, tz - 0.36, 3.74, 0.26, 3.96);
-    addBox(nwGroup, bronze, tx + 0.08, towerH + 0.28, tz - 0.36, 3.80, 0.06, 4.02);
-    // Projecting West-facing & corner glass curtain-wall bay (+Z face + outer wrap)
-    addBox(nwGroup, libraryGlass, tx, towerH * 0.5, tz + 1.68, 3.4, towerH, 0.08);
-    addBox(nwGroup, libraryGlass, tx + 1.72, towerH * 0.5, tz + 1.32, 0.08, towerH, 0.78);
-    addBox(nwGroup, libraryGlass, tx - 1.72, towerH * 0.5, tz + 1.32, 0.08, towerH, 0.78);
-    addBox(nwGroup, coping, tx, towerH + 0.12, tz + 1.52, 3.58, 0.26, 0.52);
-    addBox(nwGroup, bronze, tx, towerH + 0.28, tz + 1.52, 3.64, 0.06, 0.58);
+    addBox(nwGroup, courtyardConcrete, tx - 1.56, towerH * 0.5, tz - 0.14, 0.34, towerH, 3.92);
+    addBox(nwGroup, courtyardConcrete, tx - 0.86, towerH * 0.5, tz + 1.62, 1.76, towerH, 0.34);
+    addBox(nwGroup, coping, tx + 0.08, towerH + 0.12, tz - 0.14, 3.74, 0.26, 4.02);
+    addBox(nwGroup, bronze, tx + 0.08, towerH + 0.28, tz - 0.14, 3.80, 0.06, 4.08);
+    // Narrow projecting 2-column glass curtain-wall bay (~50% of tower width, on visible +X South-West half)
+    const gx = tx + 0.86;
+    const gw = 1.76;
+    addBox(nwGroup, libraryGlass, gx, glassTowerH * 0.5, tz + 1.84, gw, glassTowerH, 0.08);
+    addBox(nwGroup, libraryGlass, gx + gw * 0.5, glassTowerH * 0.5, tz + 1.48, 0.08, glassTowerH, 0.78);
+    addBox(nwGroup, libraryGlass, gx - gw * 0.5, glassTowerH * 0.5, tz + 1.66, 0.08, glassTowerH, 0.42);
+    addBox(nwGroup, coping, gx, glassTowerH + 0.12, tz + 1.52, gw + 0.20, 0.24, 0.76);
+    addBox(nwGroup, bronze, gx, glassTowerH + 0.27, tz + 1.52, gw + 0.26, 0.06, 0.82);
     for (let fl = 0; fl < 10; fl++) {
-      const sy = fl * 1.74 + 1.52;
-      addBox(nwGroup, bronze, tx, sy, tz + 1.74, 3.54, 0.12, 0.1);
-      addBox(nwGroup, bronze, tx + 1.74, sy, tz + 1.32, 0.1, 0.12, 0.86);
-      addBox(nwGroup, bronze, tx - 1.74, sy, tz + 1.32, 0.1, 0.12, 0.86);
+      const sy = fl * 1.78 + 1.52;
+      addBox(nwGroup, bronze, gx, sy, tz + 1.89, gw + 0.14, 0.11, 0.09);
+      addBox(nwGroup, bronze, gx + gw * 0.5 + 0.02, sy, tz + 1.48, 0.09, 0.11, 0.82);
+      addBox(nwGroup, bronze, gx - gw * 0.5 - 0.02, sy, tz + 1.66, 0.09, 0.11, 0.44);
     }
-    for (const mx of [-1.72, -0.58, 0.58, 1.72]) {
-      addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + 1.72, 0.08, towerH, 0.08);
+    for (const mx of [-gw * 0.5, 0, gw * 0.5]) {
+      addBox(nwGroup, bronze, gx + mx, glassTowerH * 0.5, tz + 1.88, 0.08, glassTowerH, 0.08);
     }
-    for (const mx of [-1.72, 1.72]) {
-      addBox(nwGroup, bronze, tx + mx, towerH * 0.5, tz + 0.78, 0.08, towerH, 0.08);
+    for (const mx of [-gw * 0.5, gw * 0.5]) {
+      addBox(nwGroup, bronze, gx + mx, glassTowerH * 0.5, tz + 1.12, 0.08, glassTowerH, 0.08);
     }
 
     // --- 1D. M1 Oval Hall North-Courtyard Solid Curved Shell + Slit Vents (#115 right / #094 right) ---

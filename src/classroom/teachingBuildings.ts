@@ -55,10 +55,17 @@ const EAST_CORNER_W = 1.35;
 const EAST_CORNER_NORTH_X = wall - 2.4;
 const SKYWALK_WIDTH = 3.25;
 
-/** Standard non-602 classroom north facade: 2 wide 3-pane windows per classroom (#113). */
-const CLASSROOM_NORTH_WINDOWS = [
+/** Standard classroom north facade: 2 wide 3-pane windows per classroom. */
+const CLASSROOM_NORTH_WINDOWS_2 = [
   { z0: -4.05, z1: -0.55 },
   { z0: 0.55, z1: 4.05 },
+] as const;
+
+/** West-end 3-story protruding wing (W4, slotIdx=5) north facade: 3 windows per classroom (#113!). */
+const CLASSROOM_NORTH_WINDOWS_3 = [
+  { z0: -4.22, z1: -1.92 },
+  { z0: -1.14, z1: 1.14 },
+  { z0: 1.92, z1: 4.22 },
 ] as const;
 
 export interface BuildingObstacle {
@@ -964,8 +971,9 @@ interface CanonicalClassroomGeos {
   mottoPlaque: T.BufferGeometry;
 }
 
-function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
+function createCanonicalClassroomGeos(northWinCount: 2 | 3 = 2): CanonicalClassroomGeos {
   const { halfW, halfL, height, wallThick, wainscotH, beamBottom } = ROOM;
+  const northWins = northWinCount === 3 ? CLASSROOM_NORTH_WINDOWS_3 : CLASSROOM_NORTH_WINDOWS_2;
 
   // 1. Floor slab (top cleanly at y=0, bottom at -0.06, flush above lower floor's ceiling slab [-0.18..-0.06])
   const floor = mergeBoxes([{ x: 0, y: -0.03, z: 0, w: ROOM.width + wallThick * 2, h: 0.06, d: ROOM.length + wallThick * 2 }]);
@@ -1014,11 +1022,13 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
 
   const winSpanH = ROOM.windowTop - ROOM.windowSill;
   const winSpanMidY = (ROOM.windowSill + ROOM.windowTop) * 0.5;
-  const northPiers: readonly [number, number][] = [
-    [-halfL - wallThick, CLASSROOM_NORTH_WINDOWS[0].z0],
-    [CLASSROOM_NORTH_WINDOWS[0].z1, CLASSROOM_NORTH_WINDOWS[1].z0],
-    [CLASSROOM_NORTH_WINDOWS[1].z1, halfL + wallThick],
-  ];
+  const northPiers: [number, number][] = [];
+  let prevNorthZ = -halfL - wallThick;
+  for (const win of northWins) {
+    northPiers.push([prevNorthZ, win.z0]);
+    prevNorthZ = win.z1;
+  }
+  northPiers.push([prevNorthZ, halfL + wallThick]);
   for (const [z0, z1] of northPiers) {
     plasterBoxes.push({ x: xWin, y: winSpanMidY, z: (z0 + z1) * 0.5, w: wallThick, h: winSpanH, d: z1 - z0 });
     extPlasterBoxes.push({ x: xExtSkin, y: winSpanMidY, z: (z0 + z1) * 0.5, w: 0.016, h: winSpanH, d: z1 - z0 });
@@ -1031,16 +1041,16 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
   }
 
-  // Two wide 3-pane exterior windows per classroom (#113)
-  for (const win of CLASSROOM_NORTH_WINDOWS) {
+  // Exterior 3-pane windows per classroom (2 wide windows normally, 3 windows on west wing W4 #113!)
+  for (const win of northWins) {
     const bw = win.z1 - win.z0;
     const zMid = (win.z0 + win.z1) * 0.5;
     const fx = -halfW - wallThick * 0.52;
     const ft = 0.048;
     const fd = 0.07;
-    // Stone sill + exterior drip hood
-    trimBoxes.push({ x: -halfW - 0.05, y: ROOM.windowSill - 0.018, z: zMid, w: wallThick + 0.14, h: 0.038, d: bw + 0.08, color: 0xd8d3c8, roughness: 0.64, metalness: 0.03 });
-    trimBoxes.push({ x: -halfW - wallThick - 0.13, y: ROOM.windowTop + 0.06, z: zMid, w: 0.28, h: 0.08, d: bw + 0.12, color: 0xe5dfd3, roughness: 0.88, metalness: 0.0 });
+    // Slim stone sill + subtle flush lintel trim (no glaring white protruding hood #098/#113)
+    trimBoxes.push({ x: -halfW - 0.05, y: ROOM.windowSill - 0.018, z: zMid, w: wallThick + 0.10, h: 0.038, d: bw + 0.06, color: 0xc8c1b4, roughness: 0.68, metalness: 0.03 });
+    trimBoxes.push({ x: -halfW - wallThick - 0.02, y: ROOM.windowTop + 0.025, z: zMid, w: 0.05, h: 0.04, d: bw + 0.04, color: 0xc4bdb0, roughness: 0.82, metalness: 0.0 });
     // Outer aluminum frame + transom + 3-pane vertical mullions
     trimBoxes.push({ x: fx, y: ROOM.windowSill + ft * 0.5, z: zMid, w: fd, h: ft, d: bw, color: 0x5f666c, roughness: 0.42, metalness: 0.45 });
     trimBoxes.push({ x: fx, y: ROOM.windowTop - ft * 0.5, z: zMid, w: fd, h: ft, d: bw, color: 0x5f666c, roughness: 0.42, metalness: 0.45 });
@@ -1231,47 +1241,65 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
         frameDeskBoxes.push({ x, y: deskH - 0.104, z: rz - 0.025, w: deskW - 0.044, h: 0.136, d: deskD - 0.06, color: 0x8d9399, roughness: 0.56, metalness: 0.32 });
         frameDeskBoxes.push({ x, y: 0.22, z: rz - 0.02, w: deskW - 0.08, h: 0.016, d: deskD - 0.1, color: 0x7b8187, roughness: 0.46, metalness: 0.48 });
         // Layered overflowing textbooks & test-paper stacks inside the bookbox (#003!)
-        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.138, z: rz + 0.03, w: deskW * 0.82, h: 0.024, d: deskD * 0.74, color: 0xe6e0d2, roughness: 0.9, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.112, z: rz + 0.05, w: deskW * 0.76, h: 0.022, d: deskD * 0.70, ry: 0.05, color: spineColors[seatIdx % spineColors.length], roughness: 0.78, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x - 0.01, y: deskH - 0.086, z: rz + 0.045, w: deskW * 0.80, h: 0.024, d: deskD * 0.72, ry: -0.04, color: 0xefeae0, roughness: 0.9, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.01, y: deskH - 0.060, z: rz + 0.055, w: deskW * 0.74, h: 0.020, d: deskD * 0.68, ry: 0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.78, metalness: 0.0 });
-        // Lower shelf overflowing Gaokao textbook stacks on nearly all desks (#003!)
-        if (seatIdx % 9 !== 0) {
-          const sh = 0.065 + (seatIdx % 3) * 0.028;
-          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.025, w: deskW * 0.72, h: sh, d: deskD * 0.68, color: 0xe4dfd1, roughness: 0.9, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.014, z: rz + 0.045, w: deskW * 0.64, h: 0.024, d: deskD * 0.62, ry: ((seatIdx % 3) - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
-          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.038, z: rz + 0.035, w: deskW * 0.66, h: 0.018, d: deskD * 0.62, ry: -0.05, color: 0xeee9dd, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.142, z: rz + 0.035, w: deskW * 0.84, h: 0.028, d: deskD * 0.76, color: 0xefeadd, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.124, z: rz + 0.055, w: deskW * 0.78, h: 0.005, d: deskD * 0.72, ry: 0.05, color: spineColors[seatIdx % spineColors.length], roughness: 0.76, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x - 0.01, y: deskH - 0.104, z: rz + 0.048, w: deskW * 0.82, h: 0.030, d: deskD * 0.74, ry: -0.04, color: 0xf4f0e5, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.01, y: deskH - 0.085, z: rz + 0.058, w: deskW * 0.76, h: 0.005, d: deskD * 0.70, ry: 0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.76, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x - 0.015, y: deskH - 0.065, z: rz + 0.052, w: deskW * 0.80, h: 0.026, d: deskD * 0.72, ry: 0.02, color: 0xf7f3e8, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.012, y: deskH - 0.049, z: rz + 0.060, w: deskW * 0.72, h: 0.005, d: deskD * 0.66, ry: -0.05, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.76, metalness: 0.0 });
+        // Lower shelf overflowing tall Gaokao textbook mountains on nearly all desks (#003!)
+        if (seatIdx % 8 !== 0) {
+          const sh = 0.09 + (seatIdx % 3) * 0.038;
+          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.03, w: deskW * 0.78, h: sh, d: deskD * 0.72, color: 0xe9e4d7, roughness: 0.9, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.016, z: rz + 0.05, w: deskW * 0.70, h: 0.028, d: deskD * 0.66, ry: ((seatIdx % 3) - 1) * 0.08, color: 0xf3efe4, roughness: 0.9, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.032, z: rz + 0.05, w: deskW * 0.71, h: 0.005, d: deskD * 0.67, ry: ((seatIdx % 3) - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
+          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.046, z: rz + 0.04, w: deskW * 0.68, h: 0.022, d: deskD * 0.64, ry: -0.06, color: 0xf6f2e8, roughness: 0.9, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.059, z: rz + 0.04, w: deskW * 0.69, h: 0.005, d: deskD * 0.65, ry: -0.06, color: spineColors[(seatIdx + 5) % spineColors.length], roughness: 0.72, metalness: 0.02 });
         }
-        // High-density Gaokao textbook mountains & exam paper stacks across every student desk (#003!)
+        // High-density Gaokao textbook mountains, open test papers & vertical binders across every student desk (#003!)
         {
-          const ox = seatIdx % 2 === 0 ? -0.06 : 0.06;
-          const oz = seatIdx % 3 === 0 ? -0.02 : 0.02;
-          const baseTilt = (((seatIdx * 37) % 17) - 8) * 0.036;
-          const layers = 4 + (seatIdx % 4);
-          frameDeskBoxes.push({ x: x + ox, y: deskH + 0.011, z: rz + oz, w: 0.32, h: 0.020, d: 0.24, ry: baseTilt, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + ox + 0.010, y: deskH + 0.030, z: rz + oz + 0.008, w: 0.30, h: 0.018, d: 0.22, ry: baseTilt + 0.11, color: 0xf4f0e6, roughness: 0.9, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + ox - 0.012, y: deskH + 0.048, z: rz + oz - 0.008, w: 0.28, h: 0.018, d: 0.21, ry: baseTilt - 0.14, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.68, metalness: 0.02 });
-          frameDeskBoxes.push({ x: x + ox + 0.012, y: deskH + 0.064, z: rz + oz + 0.010, w: 0.27, h: 0.014, d: 0.20, ry: baseTilt + 0.20, color: 0xf7f4ec, roughness: 0.92, metalness: 0.0 });
-          if (layers >= 5) {
-            frameDeskBoxes.push({ x: x + ox - 0.008, y: deskH + 0.080, z: rz + oz - 0.004, w: 0.25, h: 0.018, d: 0.19, ry: baseTilt - 0.22, color: spineColors[(seatIdx + 3) % spineColors.length], roughness: 0.72, metalness: 0.0 });
-            frameDeskBoxes.push({ x: x + ox + 0.010, y: deskH + 0.094, z: rz + oz + 0.012, w: 0.26, h: 0.010, d: 0.19, ry: baseTilt + 0.26, color: 0xf9f6ef, roughness: 0.92, metalness: 0.0 });
+          const ox = seatIdx % 2 === 0 ? -0.07 : 0.07;
+          const oz = seatIdx % 3 === 0 ? -0.025 : 0.02;
+          const baseTilt = (((seatIdx * 37) % 17) - 8) * 0.042;
+          const layers = 6 + (seatIdx % 4);
+          let curY = deskH;
+          for (let li = 0; li < layers; li++) {
+            const pageH = 0.015 + ((seatIdx + li) % 3) * 0.005;
+            const bw = 0.30 - li * 0.012 + (((seatIdx + li) % 3) - 1) * 0.018;
+            const bd = 0.23 - li * 0.008;
+            const jx = (((seatIdx * 13 + li * 7) % 11) - 5) * 0.004;
+            const jz = (((seatIdx * 19 + li * 5) % 11) - 5) * 0.004;
+            const rot = baseTilt + (((seatIdx + li * 3) % 9) - 4) * 0.045;
+            // White paper page block + thin colored textbook cover on top so book stacks read like real layered textbooks!
+            frameDeskBoxes.push({ x: x + ox + jx, y: curY + pageH * 0.5, z: rz + oz + jz, w: bw, h: pageH, d: bd, ry: rot, color: 0xf3efe4, roughness: 0.92, metalness: 0.0 });
+            const coverCol = li === layers - 1 && seatIdx % 2 === 0 ? 0xf8f6ef : spineColors[(seatIdx + li * 2) % spineColors.length];
+            frameDeskBoxes.push({ x: x + ox + jx, y: curY + pageH + 0.002, z: rz + oz + jz, w: bw + 0.006, h: 0.004, d: bd + 0.006, ry: rot, color: coverCol, roughness: 0.72, metalness: 0.02 });
+            curY += pageH + 0.004;
           }
-          if (layers >= 6) {
-            frameDeskBoxes.push({ x: x + ox - 0.004, y: deskH + 0.109, z: rz + oz - 0.006, w: 0.23, h: 0.018, d: 0.17, ry: baseTilt + 0.08, color: spineColors[(seatIdx + 5) % spineColors.length], roughness: 0.72, metalness: 0.0 });
-            frameDeskBoxes.push({ x: x + ox + 0.006, y: deskH + 0.123, z: rz + oz + 0.004, w: 0.24, h: 0.010, d: 0.18, ry: baseTilt - 0.16, color: 0xfbf8f2, roughness: 0.92, metalness: 0.0 });
-          }
-          frameDeskBoxes.push({ x: x - ox * 1.35, y: deskH + 0.009, z: rz + 0.03, w: 0.24, h: 0.012, d: 0.21, ry: -baseTilt, color: 0xf5f2e9, roughness: 0.92, metalness: 0.0 });
-          if (seatIdx % 3 === 1) {
-            frameDeskBoxes.push({ x: x - ox * 1.15, y: deskH + 0.022, z: rz - 0.01, w: 0.18, h: 0.016, d: 0.20, ry: -baseTilt + 0.14, color: 0x3b6e98, roughness: 0.72, metalness: 0.0 });
+          // Second side stack or splayed mock-exam paper sheets on the opposite side of the desk
+          const sideX = x - ox * 1.45;
+          frameDeskBoxes.push({ x: sideX, y: deskH + 0.010, z: rz + 0.035, w: 0.25, h: 0.018, d: 0.21, ry: -baseTilt, color: 0xf4f0e6, roughness: 0.92, metalness: 0.0 });
+          frameDeskBoxes.push({ x: sideX, y: deskH + 0.021, z: rz + 0.035, w: 0.254, h: 0.004, d: 0.214, ry: -baseTilt, color: spineColors[(seatIdx + 3) % spineColors.length], roughness: 0.72, metalness: 0.0 });
+          frameDeskBoxes.push({ x: sideX + 0.01, y: deskH + 0.031, z: rz + 0.025, w: 0.26, h: 0.014, d: 0.20, ry: -baseTilt + 0.16, color: 0xf7f4ec, roughness: 0.92, metalness: 0.0 });
+          if (seatIdx % 2 === 1) {
+            // Upright bookend & vertical binders/textbooks at back-corner of desk (#003!)
+            const bx = x + ox * 1.55;
+            frameDeskBoxes.push({ x: bx, y: deskH + 0.135, z: rz - 0.10, w: 0.026, h: 0.27, d: 0.20, ry: 0.08, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.74, metalness: 0.0 });
+            frameDeskBoxes.push({ x: bx - ox * 0.24, y: deskH + 0.125, z: rz - 0.10, w: 0.022, h: 0.25, d: 0.19, ry: 0.04, color: 0xf2eee2, roughness: 0.9, metalness: 0.0 });
+            frameDeskBoxes.push({ x: bx - ox * 0.44, y: deskH + 0.130, z: rz - 0.10, w: 0.024, h: 0.26, d: 0.195, ry: -0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.74, metalness: 0.0 });
           }
           if (seatIdx % 4 === 2) {
-            frameDeskBoxes.push({ x: x - ox * 1.5, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
+            frameDeskBoxes.push({ x: x - ox * 1.55, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
           }
         }
-        // Draped red school uniform jacket contoured naturally over chair backs (#003!)
+        // Draped red school uniform jacket OR navy student backpack hanging on chair backs (#003!)
         if (seatIdx % 5 === 2) {
           frameDeskBoxes.push({ x, y: 0.69, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.045, color: 0x941b23, roughness: 0.88, metalness: 0.0 });
           frameDeskBoxes.push({ x, y: 0.785, z: rz + 0.545, w: 0.36, h: 0.045, d: 0.068, color: 0xa2242c, roughness: 0.86, metalness: 0.0 });
+        } else if (seatIdx % 3 === 1) {
+          const bagCol = seatIdx % 2 === 0 ? 0x1d293d : 0x2a3342;
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.52, z: rz + 0.59, w: 0.30, h: 0.38, d: 0.14, ry: 0.08, color: bagCol, roughness: 0.86, metalness: 0.04 });
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.48, z: rz + 0.665, w: 0.24, h: 0.22, d: 0.04, ry: 0.08, color: 0x364458, roughness: 0.86, metalness: 0.04 });
         }
         for (const k of [-1, 1]) {
           frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.301, z: rz, w: 0.031, h: 0.603, d: 0.11, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
@@ -1777,10 +1805,10 @@ function createTeachingDirtyFacadeMaterial(
 ): T.MeshStandardMaterial {
   const pbr = tex.plaster;
   const mat = new T.MeshStandardMaterial({
-    color: warmCreamLight ? 0xfaf4e6 : canopyExtraSoot ? 0xd4cdc0 : 0xf2ebdc,
+    color: warmCreamLight ? 0xebe2ce : canopyExtraSoot ? 0xcac2b4 : 0xddd2bc,
     map: pbr.map,
     roughnessMap: pbr.roughnessMap,
-    roughness: 0.91,
+    roughness: 0.92,
     metalness: 0.0,
   });
   mat.userData.finish = canopyExtraSoot
@@ -1788,7 +1816,7 @@ function createTeachingDirtyFacadeMaterial(
     : warmCreamLight
       ? 'teaching-facade-cream'
       : 'teaching-facade-dirty';
-  const sootBias = warmCreamLight ? 0.12 : canopyExtraSoot ? 2.55 : 1.92;
+  const sootBias = warmCreamLight ? 0.12 : canopyExtraSoot ? 2.45 : 1.55;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTPatina = { value: tex.patinaNoise };
     shader.uniforms.uTWear = { value: tex.weathering };
@@ -1838,13 +1866,13 @@ function createTeachingDirtyFacadeMaterial(
   return mat;
 }
 
-/** Clean warm-white sheltered interior plaster for corridor ceilings, columns & skywalk walls (#011, #030, #113). */
+/** Sheltered warm off-white plaster for corridor ceilings & columns that preserves crisp directional light & shadows (#011, #030, #113). */
 function createCorridorPlasterMaterial(tex: ClassroomTextures): T.MeshStandardMaterial {
   const mat = new T.MeshStandardMaterial({
-    color: 0xfdfaf3,
+    color: 0xf0ede6,
     map: tex.plaster.map,
     roughnessMap: tex.plaster.roughnessMap,
-    roughness: 0.86,
+    roughness: 0.88,
     metalness: 0.0,
   });
   mat.userData.finish = 'corridor-plaster';
@@ -1861,47 +1889,50 @@ function createCorridorPlasterMaterial(tex: ClassroomTextures): T.MeshStandardMa
           `vec3 wnC = abs(normalize(vTWNorm));
            vec2 cuv = wnC.y > 0.65 ? vTWPos.xz : (wnC.x > 0.6 ? vec2(vTWPos.z, vTWPos.y) : vec2(vTWPos.x, vTWPos.y));
            vec3 cTex = texture2D(map, cuv * 0.32).rgb * diffuse;
-           float cPat = texture2D(uCPatina, cuv * 0.08).r;
-           diffuseColor.rgb = cTex * (1.02 + (cPat - 0.5) * 0.06);`,
+           float cPat = texture2D(uCPatina, cuv * 0.12).r;
+           float cFine = texture2D(uCPatina, cuv * 0.45 + 0.23).g;
+           diffuseColor.rgb = cTex * (0.94 + (cPat - 0.5) * 0.14 + (cFine - 0.5) * 0.08);`,
         )
         .replace(
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
-           // Golden-hour warm sunset bounce & diagonal arcade sunlight into T1 south corridor (#011!)
+           // Clean off-white bounced sky fill inside roofed corridors while preserving real directional column shadows (#011/#030)
+           reflectedLight.indirectDiffuse += diffuseColor.rgb * (0.28 + 0.08 * (1.0 - uNight));
            float t1SouthCorr = step(3.6, vTWPos.x) * step(vTWPos.x, 7.6) * step(-24.0, vTWPos.z) * step(vTWPos.z, 72.0);
            float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
            if (sunsetGate > 0.01) {
              vec3 wnP = normalize(vTWNorm);
-             // Sun rays enter diagonally from +X/+Z (south-west) between 4.84m arcade columns
-             float colSlot = fract((vTWPos.z - (7.25 - vTWPos.x) * 0.42 + 19.24) / 4.84);
-             float bayBeam = smoothstep(0.06, 0.14, colSlot) * (1.0 - smoothstep(0.84, 0.94, colSlot));
-             float southFace = max(0.0, wnP.x * 0.78 + wnP.z * 0.45 + wnP.y * 0.20);
-             float ceilBounce = smoothstep(-0.2, -0.95, wnP.y) * 0.20 + 0.12;
-             vec3 goldSun = vec3(1.0, 0.78, 0.46);
-             reflectedLight.directDiffuse += diffuseColor.rgb * goldSun * (southFace * bayBeam * 0.90 + ceilBounce) * sunsetGate;
-             reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.36, 0.27, 0.19) * sunsetGate;
+             float sunFace = max(0.0, wnP.z * 0.82 + wnP.x * 0.42);
+             reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.72, 0.36) * sunFace * 0.18 * sunsetGate;
            }`,
         );
   };
   return mat;
 }
 
-/** Polished speckled terrazzo floor with mineral chips, brass divider grid & golden sunset grazing reflection (#011!). */
-function createCorridorTerrazzoMaterial(tex: ClassroomTextures): T.MeshPhysicalMaterial {
+/** High-contrast speckled mineral terrazzo floor with crisp grazing chips, divider grid & golden sunset sheen (#011/#030). */
+function createCorridorTerrazzoMaterial(tex: ClassroomTextures, isSkywalk = false): T.MeshPhysicalMaterial {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = 1024;
+  c.height = 1024;
   const ctx = c.getContext('2d')!;
-  const rng = seededRandom(11011);
-  ctx.fillStyle = '#8b867d';
-  ctx.fillRect(0, 0, 512, 512);
-  const chipCols = ['#4b4741', '#625d55', '#beb8ac', '#dbd5c9', '#3f3c37', '#9e9586'];
-  for (let i = 0; i < 4800; i++) {
+  const rng = seededRandom(isSkywalk ? 30030 : 11011);
+  ctx.fillStyle = isSkywalk ? '#7f8185' : '#8c8982';
+  ctx.fillRect(0, 0, 1024, 1024);
+  // Subtle blotchy concrete wear beneath aggregate chips
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(48,46,42,0.08)' : 'rgba(222,220,214,0.07)';
+    ctx.beginPath();
+    ctx.ellipse(rng() * 1024, rng() * 1024, 24 + rng() * 58, 18 + rng() * 44, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const chipCols = ['#151412', '#2e2c28', '#524e47', '#d2cdc2', '#eae6de', '#78736a'];
+  for (let i = 0; i < 19000; i++) {
     ctx.fillStyle = chipCols[Math.floor(rng() * chipCols.length)];
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const w = 2.2 + rng() * 4.6;
-    const h = 2.2 + rng() * 4.6;
+    const x = rng() * 1024;
+    const y = rng() * 1024;
+    const w = 5.0 + rng() * 11.5;
+    const h = 5.0 + rng() * 11.5;
     ctx.fillRect(x, y, w, h);
   }
   const aggMap = new T.CanvasTexture(c);
@@ -1912,69 +1943,64 @@ function createCorridorTerrazzoMaterial(tex: ClassroomTextures): T.MeshPhysicalM
   aggMap.needsUpdate = true;
 
   const mat = new T.MeshPhysicalMaterial({
-    color: 0x8e836e,
+    color: isSkywalk ? 0xb8b5ae : 0xa89f90,
     map: aggMap,
     normalMap: tex.terrazzo.normalMap,
-    normalScale: new T.Vector2(0.18, 0.18),
+    normalScale: new T.Vector2(0.24, 0.24),
     roughnessMap: tex.terrazzo.roughnessMap,
-    roughness: 0.24,
+    roughness: isSkywalk ? 0.42 : 0.26,
     metalness: 0.02,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.12,
-    reflectivity: 0.92,
+    clearcoat: isSkywalk ? 0.34 : 0.80,
+    clearcoatRoughness: isSkywalk ? 0.32 : 0.14,
+    reflectivity: isSkywalk ? 0.55 : 0.88,
   });
-  mat.userData.finish = 'corridor-terrazzo';
+  mat.userData.finish = isSkywalk ? 'skywalk-terrazzo' : 'corridor-terrazzo';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTPatina = { value: tex.patinaNoise };
     shader.uniforms.uTWear = { value: tex.weathering };
+    shader.uniforms.uIsSkywalk = { value: isSkywalk ? 1.0 : 0.0 };
     shader.vertexShader =
       `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
       shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
     shader.fragmentShader =
-      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uTPatina;\nuniform sampler2D uTWear;\n` +
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uTPatina;\nuniform sampler2D uTWear;\nuniform float uIsSkywalk;\n` +
       shader.fragmentShader
         .replace(
           '#include <map_fragment>',
           `vec2 fst = vTWPos.xz;
-           vec3 tCol = texture2D(map, fst * 0.92).rgb * diffuse;
-           float tWear = texture2D(uTPatina, fst * 0.32).r;
-           float chipA = texture2D(uTWear, fst * 3.6).r;
-           float chipB = texture2D(uTPatina, fst * 7.2 + 0.37).g;
-           // Multi-scale mineral terrazzo speckle resistant to grazing mipmap blur (#011)
-           float speckle = 0.86 + (chipA - 0.5) * 0.28 + (chipB - 0.5) * 0.22;
-           // 1.20m terrazzo divider grid matching #011
-           vec2 tGrid = fst / 1.20;
+           vec3 tColA = texture2D(map, fst * 0.85).rgb;
+           vec3 tColB = texture2D(map, vec2(fst.x * 0.866 - fst.y * 0.5, fst.x * 0.5 + fst.y * 0.866) * 1.95 + 0.31).rgb;
+           vec3 tCol = mix(tColA, tColB, 0.38) * diffuse;
+           float tWear = texture2D(uTPatina, fst * 0.26).r;
+           float chipA = texture2D(uTWear, fst * 3.8).r;
+           float speckle = 0.86 + (chipA - 0.5) * 0.30;
+           // 1.15m terrazzo brass/mortar divider grid (#011/#030)
+           vec2 tGrid = fst / 1.15;
            vec2 gDist = 0.5 - abs(fract(tGrid) - 0.5);
            vec2 gw = min(fwidth(tGrid), vec2(0.16));
            vec2 gStrip = 1.0 - smoothstep(vec2(0.002) - gw * 0.5, vec2(0.005) + gw * 0.5, gDist);
            float seam = max(gStrip.x, gStrip.y);
-           diffuseColor.rgb = tCol * speckle * (0.92 + 0.16 * tWear);
-           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.35), seam * 0.45);`,
+           diffuseColor.rgb = tCol * speckle * (0.90 + 0.20 * tWear);
+           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.46, 0.42), seam * 0.42);`,
         )
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            float wearR = texture2D(uTPatina, vTWPos.xz * 0.35).r;
-           roughnessFactor = clamp(0.18 + (0.5 - wearR) * 0.14, 0.12, 0.34);`,
+           float baseR = uIsSkywalk > 0.5 ? 0.38 : 0.20;
+           roughnessFactor = clamp(baseR + (0.5 - wearR) * 0.14, 0.14, 0.52);`,
         )
         .replace(
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
-           // Golden sunset diagonal floor shafts & warm sky reflection along T1 south corridor (#011!)
-           float t1SouthCorr = step(3.6, vTWPos.x) * step(vTWPos.x, 7.6) * step(-24.0, vTWPos.z) * step(vTWPos.z, 72.0);
+           // Grazing sunset specular reflection along T1 south corridor terrazzo (#011!)
+           float t1SouthCorr = (1.0 - uIsSkywalk) * step(3.6, vTWPos.x) * step(vTWPos.x, 7.6) * step(-24.0, vTWPos.z) * step(vTWPos.z, 72.0);
            float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
            if (sunsetGate > 0.01) {
-             float colSlot = fract((vTWPos.z - (7.25 - vTWPos.x) * 0.42 + 19.24) / 4.84);
-             float bayBeam = smoothstep(0.08, 0.18, colSlot) * (1.0 - smoothstep(0.82, 0.92, colSlot));
-             float floorStrip = smoothstep(4.2, 5.4, vTWPos.x) * (1.0 - smoothstep(6.8, 7.25, vTWPos.x));
-             float sunPatch = bayBeam * floorStrip;
              vec3 Vc = normalize(cameraPosition - vTWPos);
              float fres = pow(1.0 - max(Vc.y, 0.0), 3.0);
-             float rightBand = smoothstep(4.4, 6.4, vTWPos.x);
-             vec3 goldSheen = mix(vec3(0.95, 0.76, 0.48), vec3(1.0, 0.86, 0.54), sunPatch);
-             reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.44) * (sunPatch * 0.42 + 0.09) * sunsetGate;
-             reflectedLight.directSpecular += goldSheen * (0.28 + 0.68 * sunPatch) * (0.35 + 0.65 * fres) * (0.48 + 0.52 * rightBand) * sunsetGate;
-             reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.18, 0.13, 0.08) * sunsetGate;
+             float rightBand = smoothstep(4.4, 6.2, vTWPos.x);
+             reflectedLight.directSpecular += vec3(0.95, 0.74, 0.42) * 0.52 * (0.35 + 0.65 * fres) * (0.45 + 0.55 * rightBand) * sunsetGate;
            }`,
         );
   };
@@ -2045,12 +2071,12 @@ function createDarkBrickBaseMaterial(tex: ClassroomTextures): T.MeshStandardMate
 /** World-space triplanar white glazed ceramic tile material for corridor parapets & column skirts (#113, #011). */
 function createTriplanarWhiteTileMat(tex: ClassroomTextures): T.MeshStandardMaterial {
   const mat = new T.MeshStandardMaterial({
-    color: 0xfaf8f2,
+    color: 0xe3dfd6,
     map: tex.whiteTile.map,
     normalMap: tex.whiteTile.normalMap,
     normalScale: new T.Vector2(0.45, 0.45),
     roughnessMap: tex.whiteTile.roughnessMap,
-    roughness: 0.28,
+    roughness: 0.24,
     metalness: 0.04,
   });
   mat.userData.finish = 'teaching-white-tile';
@@ -2075,11 +2101,8 @@ function createTriplanarWhiteTileMat(tex: ClassroomTextures): T.MeshStandardMate
            float sunsetGate = smoothstep(0.18, 0.62, uDusk) * uSunVisible * (1.0 - 0.85 * uOvercast) * t1SouthCorr;
            if (sunsetGate > 0.01) {
              vec3 wnP = normalize(vTWNorm);
-             float colSlot = fract((vTWPos.z - (7.25 - vTWPos.x) * 0.42 + 19.24) / 4.84);
-             float bayBeam = smoothstep(0.06, 0.14, colSlot) * (1.0 - smoothstep(0.84, 0.94, colSlot));
-             float southFace = max(0.0, wnP.x * 0.78 + wnP.z * 0.45);
-             reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.78, 0.48) * (southFace * bayBeam * 0.95 + 0.18) * sunsetGate;
-             reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.38, 0.28, 0.20) * sunsetGate;
+             float sunFace = max(0.0, wnP.z * 0.82 + wnP.x * 0.42);
+             reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.74, 0.38) * sunFace * 0.14 * sunsetGate;
            }`,
         );
   };
@@ -2158,26 +2181,31 @@ function createRedFlagTex(): T.CanvasTexture {
   return tex;
 }
 
-/** Multi-segment deep-pleated triangular draped flag banner geometry anchored at pole sleeve tu=1 -> z=0 (#030). */
+/** Multi-segment deep-pleated draped flag cloth hanging naturally downward from leaning corridor flagpole (#030). */
 function createDrapeFlagGeo(): T.BufferGeometry {
-  const segW = 14;
-  const segH = 14;
-  const W = 0.84;
-  const H = 1.30;
+  const segW = 20;
+  const segH = 20;
+  const W = 0.78;
+  const H = 1.54;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   for (let iy = 0; iy <= segH; iy++) {
-    const tv = iy / segH; // 0 = bottom hanging hem, 1 = top pole corner
-    const taper = 0.42 + 0.58 * Math.pow(tv, 0.7);
+    const tv = iy / segH; // 0 = bottom drooping hem, 1 = top pole tip
+    const taper = 0.34 + 0.66 * Math.pow(tv, 0.5);
     for (let ix = 0; ix <= segW; ix++) {
-      const tu = ix / segW; // 0 = loose outer hanging fold, 1 = pole sleeve (z=0!)
-      const y = (tv - 0.5) * H - (1.0 - tu) * 0.22 * (1.0 - tv * 0.6);
-      const z = (tu - 1.0) * W * taper;
-      const waveAmp = 0.082 * (1.0 - tv * 0.3) * (1.0 - tu * 0.2);
-      const pleatX = Math.sin(tu * Math.PI * 4.5 + tv * 0.65) * waveAmp;
-      const sagZ = Math.sin(tv * Math.PI) * 0.05 * (1 - tu);
-      positions.push(pleatX, y, z + sagZ);
+      const tu = ix / segW; // 0 = outer hanging fold, 1 = pole sleeve edge
+      // Pole leans forward/outward in -Z as y rises, while gravity pulls free cloth cleanly downward!
+      const sleeveZ = (tv - 0.5) * -0.26;
+      const droopY = (1.0 - tu) * (-0.30 * (1.0 - tv * 0.42));
+      const y = (tv - 0.5) * H + droopY;
+      const clothSpanZ = (tu - 1.0) * W * taper;
+      const foldFade = Math.pow(1.0 - tu * 0.85, 0.85) * (0.48 + 0.52 * (1.0 - tv * 0.45));
+      const pleatX =
+        Math.sin(tu * Math.PI * 5.0 + tv * 1.1) * 0.095 * foldFade +
+        Math.sin(tu * Math.PI * 2.2 - tv * 0.6) * 0.045 * foldFade;
+      const pleatZ = Math.cos(tu * Math.PI * 4.0 + tv * 0.5) * 0.036 * foldFade;
+      positions.push(pleatX, y, sleeveZ + clothSpanZ + pleatZ);
       uvs.push(tu, tv);
     }
   }
@@ -2998,7 +3026,7 @@ function buildBuildingEnvelope(
     b.mensRestroom[0] - 0.4,
     b.westStairZ - STAIR_HALF - 0.4,
   ];
-  const acWestWingPierZ = b.zWestUpper + 0.45;
+  const acWestWingPierZ = b.zWestUpper + 3.31;
   for (const az of [...acPierZs, acWestWingPierZ]) {
     collectors.acGrounds.push(new T.Matrix4().makeTranslation(bx - wall, grade, az));
   }
@@ -3107,8 +3135,8 @@ function buildBuildingEnvelope(
       addRail(g, mats, mats.facade, bx - wall + 0.12, y, tMid, tLen, 'z', true);
       addRail(g, mats, mats.facade, bx + parapet - 0.12, y, tMid, tLen, 'z', true);
       addRail(g, mats, mats.facade, tCenterX, y, b.terrace4F[1] - 0.12, tWidthX, 'x', true);
-      // Protruding north-facade structural pilasters framing 3-story wing W4 (#113 vertical concrete ribs & parapet coping)
-      for (const pz of [b.terrace4F[0] + 0.22, tMid, b.terrace4F[1] - 0.22]) {
+      // 4 protruding north-facade structural pilasters framing the 3-window 3-story wing W4 (#113 vertical concrete ribs & parapet coping)
+      for (const pz of [b.terrace4F[0] + 0.22, b.terrace4F[0] + 3.31, b.terrace4F[1] - 3.31, b.terrace4F[1] - 0.22]) {
         const pilH = 3 * STOREY + 0.96 - grade;
         addBox(g, mats.facade, bx - wall - 0.11, grade + pilH * 0.5, pz, 0.22, pilH, 0.42);
         addBox(g, mats.stone, bx - wall - 0.11, 3 * STOREY + 0.98, pz, 0.28, 0.06, 0.48);
@@ -3242,19 +3270,49 @@ function buildBuildingEnvelope(
           addBox(g, mats.noticeBoard, bx + wall + 0.015, y + 1.56, room.z + 4.45, 0.02, 0.68, 0.56);
         }
       }
-      // Corridor blue/red buckets & brooms near columns (#011) + sorting trash bins at back doors / stair balconies (#117)
-      const binBlue = makePaint(0x1f5ca8, 0.56, 0.06);
+      // Corridor blue/red buckets, large blue plastic sorting trash bins & brooms near columns (#011/#117)
+      const binBlue = makePaint(0x1655b8, 0.36, 0.06);
+      const binBlueRim = makePaint(0x1b64d4, 0.32, 0.08);
       const binDark = makePaint(0x454a4d, 0.62, 0.06);
       const binRed = makePaint(0xb6282a, 0.56, 0.06);
+      const binInnerMat = makePaint(0x1c222a, 0.85, 0.02);
+      const binLabelMat = makePaint(0xeef1f4, 0.72, 0.0);
+      const placeLargeBlueTrashBin = (tx: number, tz: number) => {
+        // Tapered rectangular royal-blue plastic school corridor bin with rolled collar, wheels & label (#011!)
+        addCylinder(g, binBlue, tx, y + 0.33, tz, 0.24, 0.185, 0.66, 4, 0, Math.PI * 0.25, 0);
+        addCylinder(g, binBlueRim, tx, y + 0.66, tz, 0.265, 0.245, 0.065, 4, 0, Math.PI * 0.25, 0);
+        addBox(g, binInnerMat, tx, y + 0.685, tz, 0.32, 0.025, 0.32);
+        // Side molded handle lips & small rear casters
+        for (const s of [-1, 1]) {
+          addBox(g, binBlueRim, tx, y + 0.58, tz + s * 0.19, 0.14, 0.035, 0.03);
+          addCylinder(g, binDark, tx + 0.12, y + 0.03, tz + s * 0.11, 0.03, 0.03, 0.025, 8, 0, 0, Math.PI * 0.5);
+        }
+        // White printed sorting icon decal on the -Z / -X corridor-facing side
+        addBox(g, binLabelMat, tx - 0.04, y + 0.38, tz + 0.165, 0.14, 0.18, 0.012);
+        addBox(g, binBlueRim, tx - 0.04, y + 0.41, tz + 0.172, 0.09, 0.06, 0.008);
+      };
       for (let ri = 0; ri < b.roomsByFloor[f].length; ri++) {
         const rm = b.roomsByFloor[f][ri];
         if (ri % 2 === 0 && !rm.empty) {
           const bCol = isHero && f === 3 ? (ri === 2 ? bucketRedMat : bucketBlueMat) : ri % 4 === 0 ? bucketRedMat : bucketBlueMat;
-          addCylinder(g, bCol, bx + parapet - 0.52, y + 0.16, rm.z + 1.85, 0.155, 0.125, 0.32, 10);
+          if (!(isHero && f === 3 && ri === 0)) {
+            addCylinder(g, bCol, bx + parapet - 0.52, y + 0.16, rm.z + 1.85, 0.155, 0.125, 0.32, 10);
+          }
           if (!(isHero && f === 3 && ri === 2)) {
             addRod(g, woodPoleMat, bx + parapet - 0.56, y + 0.04, rm.z + 1.48, bx + parapet - 0.46, y + 1.24, rm.z + 1.42, 0.014, 6);
           }
         }
+      }
+      if (isHero && f === 3) {
+        // #011 T1 4F south corridor large blue plastic trash bins at 2nd & 4th column bays + broom leaning beside first bin!
+        for (const binZ of [17.2, 4.4]) {
+          const binX = bx + parapet - 0.56;
+          placeLargeBlueTrashBin(binX, binZ);
+          addRod(g, woodPoleMat, binX - 0.04, y + 0.04, binZ - 0.28, binX + 0.10, y + 1.26, binZ - 0.22, 0.014, 6);
+          addBox(g, binDark, binX - 0.05, y + 0.06, binZ - 0.28, 0.06, 0.12, 0.22, 0.15, 0, 0);
+        }
+      } else {
+        placeLargeBlueTrashBin(bx + parapet - 0.56, b.breezeway[0] - 2.4);
       }
       // Sorting dual-compartment trash bins on stairwell exit edge (#117!)
       for (const tz of [b.eastStairZ + STAIR_HALF + 0.52, b.westStairZ - STAIR_HALF - 0.52]) {
@@ -3342,7 +3400,7 @@ function buildSkywalks(
         addBox(g, mats.trim, dx, y + 3.49, sw.zMid, 0.112, 0.107, 1.413);
         addBox(g, mats.lampGlow, dx, y + 3.422, sw.zMid, 0.087, 0.031, 1.374);
         if (floor === 0) {
-          addBox(g, mats.stone, dx, 0.001, sw.zMid, 0.039, 0.033, wZ);
+          addBox(g, mats.cementEdge, dx, 0.002, sw.zMid, 0.018, 0.006, wZ);
         }
       }
 
@@ -3403,12 +3461,12 @@ function buildSkywalks(
             const flagCount = 10;
             for (let fi = 0; fi < flagCount; fi++) {
               const fx = rackStart + (rackLen * (fi + 0.5)) / flagCount;
-              // Leaning chrome flagpole + billowing pleated crimson flag hanging cleanly from pole (#030!)
-              addRod(g, mats.cableTray, fx, 0.04, rackZ + 0.04, fx, 2.58, rackZ - 0.34, 0.014, 6);
+              // Leaning chrome flagpole + billowing deeply-pleated crimson flag hanging naturally downward from pole (#030!)
+              addRod(g, mats.cableTray, fx, 0.04, rackZ + 0.04, fx, 2.52, rackZ - 0.46, 0.014, 6);
               if (flagGeo) {
                 const fm = new T.Mesh(flagGeo, mats.redFlagMat);
-                fm.position.set(fx, 1.54, rackZ - 0.16);
-                fm.rotation.set(0.02, 0.84 + (fi % 3) * 0.06, -0.06);
+                fm.position.set(fx, 1.50, rackZ - 0.24);
+                fm.rotation.set(0.06, 0.46 + ((fi % 3) - 1) * 0.14, 0.04);
                 fm.castShadow = true;
                 fm.receiveShadow = true;
                 g.add(fm);
@@ -3474,27 +3532,27 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   floorMat.userData.finish = 'floor';
 
   const plasterMat = new T.MeshStandardMaterial({
-    color: 0xfef8ef,
+    color: 0xf7f1e6,
     map: tex.plaster.map,
     normalMap: tex.plaster.normalMap,
     normalScale: new T.Vector2(0.28, 0.28),
     roughnessMap: tex.plaster.roughnessMap,
-    emissive: new T.Color(0xd2cabd),
-    emissiveIntensity: 0.62,
+    emissive: new T.Color(0xc2b9aa),
+    emissiveIntensity: 0.22,
     roughness: 0.88,
     metalness: 0.0,
   });
   plasterMat.userData.finish = 'plaster';
 
   const tileMat = new T.MeshStandardMaterial({
-    color: 0xf9f7f2,
+    color: 0xf2efe8,
     map: tex.whiteTile.map,
     normalMap: tex.whiteTile.normalMap,
     normalScale: new T.Vector2(0.6, 0.6),
     roughnessMap: tex.whiteTile.roughnessMap,
-    emissive: new T.Color(0x9e988d),
-    emissiveIntensity: 0.48,
-    roughness: 0.9,
+    emissive: new T.Color(0x8c867c),
+    emissiveIntensity: 0.24,
+    roughness: 0.82,
     metalness: 0.04,
   });
   tileMat.userData.finish = 'tile';
@@ -3507,12 +3565,12 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   paintVertexMat.userData.finish = 'paint';
 
   const glassMat = new T.MeshPhysicalMaterial({
-    color: 0xdff0fa,
-    roughness: 0.06,
-    metalness: 0.08,
+    color: 0x5c6e66,
+    roughness: 0.05,
+    metalness: 0.16,
     transparent: true,
-    opacity: 0.12,
-    reflectivity: 0.9,
+    opacity: 0.32,
+    reflectivity: 0.94,
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     depthWrite: false,
@@ -3557,18 +3615,7 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   const corridorFloor = createCorridorTerrazzoMaterial(tex);
 
   const pal = getCampusWeatheredPalette(tex);
-  const skywalkFloor = new T.MeshStandardMaterial({
-    color: 0xe8e4da,
-    map: tex.terrazzo.map,
-    normalMap: tex.terrazzo.normalMap,
-    normalScale: new T.Vector2(0.24, 0.24),
-    roughnessMap: tex.terrazzo.roughnessMap,
-    emissive: new T.Color(0x34322d),
-    emissiveIntensity: 0.22,
-    roughness: 0.62,
-    metalness: 0.02,
-  });
-  skywalkFloor.userData.finish = 'floor';
+  const skywalkFloor = createCorridorTerrazzoMaterial(tex, true);
 
   const officeFloor = pal.officeFloorTile;
 
@@ -3632,15 +3679,31 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     redFlagMat: new T.MeshStandardMaterial({ map: createRedFlagTex(), roughness: 0.72, metalness: 0.02, side: T.DoubleSide }),
   };
 
-  // --- Tier 1: GPU-Instanced Real Classrooms (active 6xx/5xx/4xx rooms + empty 3F/4F/5F rooms; 602 stays untouched!) ---
-  const canonical = createCanonicalClassroomGeos();
-  const allClassroomMats: T.Matrix4[] = [];
-  const t14ExtMats: T.Matrix4[] = [];
-  const t5ExtMats: T.Matrix4[] = [];
-  const openDoorRoomMats: T.Matrix4[] = [];
-  const closedDoorRoomMats: T.Matrix4[] = [];
-  const perBuildingFullDeskMats: T.Matrix4[][] = BUILDING_SPECS.map(() => []);
-  const sparseDeskMats: T.Matrix4[] = [];
+  // --- Tier 1: GPU-Instanced Real Classrooms (2-win standard rooms + 3-win west wing W4 rooms; 602 stays untouched!) ---
+  const canonical2 = createCanonicalClassroomGeos(2);
+  const canonical3 = createCanonicalClassroomGeos(3);
+  interface VariantBuckets {
+    geos: CanonicalClassroomGeos;
+    all: T.Matrix4[];
+    t14Ext: T.Matrix4[];
+    t5Ext: T.Matrix4[];
+    openDoor: T.Matrix4[];
+    closedDoor: T.Matrix4[];
+    perBuildingFullDesk: T.Matrix4[][];
+    sparseDesk: T.Matrix4[];
+  }
+  const makeBuckets = (geos: CanonicalClassroomGeos): VariantBuckets => ({
+    geos,
+    all: [],
+    t14Ext: [],
+    t5Ext: [],
+    openDoor: [],
+    closedDoor: [],
+    perBuildingFullDesk: BUILDING_SPECS.map(() => []),
+    sparseDesk: [],
+  });
+  const bucket2 = makeBuckets(canonical2);
+  const bucket3 = makeBuckets(canonical3);
   const plaquePlacements: { x: number; y: number; z: number; label: string }[] = [];
   const menRestroomMats: T.Matrix4[] = [];
   const womenRestroomMats: T.Matrix4[] = [];
@@ -3658,25 +3721,26 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
         // Protect 602 (T1 1F slot 0) completely!
         if (b.index === 0 && f === 0 && room.slotIdx === 0) continue;
 
+        const targetBucket = room.slotIdx === 5 ? bucket3 : bucket2;
         const m = new T.Matrix4().makeTranslation(b.x, fy, room.z);
-        allClassroomMats.push(m);
+        targetBucket.all.push(m);
         if (b.index === 4) {
-          t5ExtMats.push(m);
+          targetBucket.t5Ext.push(m);
         } else {
-          t14ExtMats.push(m);
+          targetBucket.t14Ext.push(m);
         }
         if (room.empty) {
-          sparseDeskMats.push(m);
+          targetBucket.sparseDesk.push(m);
         } else {
-          perBuildingFullDeskMats[b.index].push(m);
+          targetBucket.perBuildingFullDesk[b.index].push(m);
         }
 
         // T1 1F rooms already have interactive hinged doors + plaques from doors.ts; T1 4F (#011) uses closed doors
         if (!(b.index === 0 && f === 0)) {
           if (b.index === 0 && f === 3) {
-            closedDoorRoomMats.push(m);
+            targetBucket.closedDoor.push(m);
           } else {
-            openDoorRoomMats.push(m);
+            targetBucket.openDoor.push(m);
           }
           if (room.label) {
             plaquePlacements.push({
@@ -3708,35 +3772,35 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     root.add(im);
   };
 
-  // Classroom shells, exterior weathered north wall skins, fixtures, blackboards, lecterns & open blue doors
-  addInstanced(canonical.floor, floorMat, allClassroomMats, false, true);
-  addInstanced(canonical.plaster, plasterMat, allClassroomMats, true, true);
-  addInstanced(canonical.extPlaster, dirtyFacade, t14ExtMats, true, true);
-  addInstanced(canonical.extPlaster, creamFacadeT5, t5ExtMats, true, true);
-  addInstanced(canonical.tile, tileMat, allClassroomMats, false, true);
-  addInstanced(canonical.trim, paintVertexMat, allClassroomMats, true, true);
-  addInstanced(canonical.glass, glassMat, allClassroomMats, false, false);
-  addInstanced(canonical.tubes, tubeMat, allClassroomMats, false, false);
-  addInstanced(canonical.lectern, lecternMat, allClassroomMats, true, true);
-  addInstanced(canonical.openDoorLeaves, enamelBlue, openDoorRoomMats, true, true);
-  addInstanced(canonical.openDoorCasings, paintVertexMat, openDoorRoomMats, true, true);
-  addInstanced(canonical.closedDoorLeaves, enamelBlue, closedDoorRoomMats, true, true);
-  addInstanced(canonical.closedDoorCasings, paintVertexMat, closedDoorRoomMats, true, true);
-  addInstanced(canonical.mottoPlaque, mottoPlaqueMat, allClassroomMats, false, true);
+  for (const bk of [bucket2, bucket3]) {
+    const cg = bk.geos;
+    addInstanced(cg.floor, floorMat, bk.all, false, true);
+    addInstanced(cg.plaster, plasterMat, bk.all, true, true);
+    addInstanced(cg.extPlaster, dirtyFacade, bk.t14Ext, true, true);
+    addInstanced(cg.extPlaster, creamFacadeT5, bk.t5Ext, true, true);
+    addInstanced(cg.tile, tileMat, bk.all, false, true);
+    addInstanced(cg.trim, paintVertexMat, bk.all, true, true);
+    addInstanced(cg.glass, glassMat, bk.all, false, false);
+    addInstanced(cg.tubes, tubeMat, bk.all, false, false);
+    addInstanced(cg.lectern, lecternMat, bk.all, true, true);
+    addInstanced(cg.openDoorLeaves, enamelBlue, bk.openDoor, true, true);
+    addInstanced(cg.openDoorCasings, paintVertexMat, bk.openDoor, true, true);
+    addInstanced(cg.closedDoorLeaves, enamelBlue, bk.closedDoor, true, true);
+    addInstanced(cg.closedDoorCasings, paintVertexMat, bk.closedDoor, true, true);
+    addInstanced(cg.mottoPlaque, mottoPlaqueMat, bk.all, false, true);
+    for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
+      const matsList = bk.perBuildingFullDesk[bi];
+      addInstanced(cg.desksWood, woodDeskMat, matsList, true, true);
+      addInstanced(cg.desksFrame, paintVertexMat, matsList, false, true);
+    }
+    addInstanced(cg.sparseDesksWood, woodDeskMat, bk.sparseDesk, true, true);
+    addInstanced(cg.sparseDesksFrame, paintVertexMat, bk.sparseDesk, false, true);
+  }
 
   // 1 draw call for ALL pure-number grade plaques (607-618, 501-518, 401-418)!
   if (plaquePlacements.length > 0) {
     root.add(buildRoomPlaqueAtlasMesh(plaquePlacements));
   }
-
-  // Per-building instanced full 56-seat oak wood-grain desks for active classrooms + 2 draw calls for sparse empty classrooms!
-  for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
-    const matsList = perBuildingFullDeskMats[bi];
-    addInstanced(canonical.desksWood, woodDeskMat, matsList, true, true);
-    addInstanced(canonical.desksFrame, paintVertexMat, matsList, false, true);
-  }
-  addInstanced(canonical.sparseDesksWood, woodDeskMat, sparseDeskMats, true, true);
-  addInstanced(canonical.sparseDesksFrame, paintVertexMat, sparseDeskMats, false, true);
 
   // --- Tier 1b: GPU-Instanced Men's (25x) & Women's (25x) Real Walk-In Restrooms ---
   const mensGeo = createCanonicalRestroomGeos('men');

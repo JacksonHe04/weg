@@ -433,11 +433,12 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [110.0, 396.5, 1.26, 9807],
     [116.5, 397.8, 1.28, 9808],
     [122.0, 397.5, 1.18, 9809],
-    // T2–T3 courtyard (tucked low along T2 north facade so #098 center-right grass/AC/corridor stays clear!)
-    [119.5, 367.4, 1.05, 9862],
-    [118.0, 367.5, 0.92, 9811],
-    [121.2, 367.5, 0.88, 9812],
-    [124.4, 367.4, 0.84, 9813],
+    // T2–T3 courtyard (bottom-left foreground banana grove >=3m north of T2 wall v=368.16 so ZERO blades pierce classroom glass #003/#098!)
+    [118.4, 364.8, 1.46, 9862],
+    [116.5, 364.6, 1.54, 9811],
+    [114.2, 364.4, 1.48, 9812],
+    [120.2, 365.1, 1.34, 9813],
+    [111.8, 364.8, 1.38, 9814],
     [108.5, 344.2, 1.18, 9816],
     [116.5, 344.8, 1.16, 9817],
     // T3–T4 courtyard (v ~ 305..327)
@@ -575,17 +576,17 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
       }
     }
 
-    // Dense multi-layered leafy canopy cards for rich natural crown volume & dappled shadow casting (#098/#078/#113)
-    const layers = staked ? 18 : 74;
-    const crownCenterY = grade + totalH + (staked ? 0.65 : 1.48) * scale;
+    // Dense multi-layered lacy canopy cards for rich natural crown volume & fine dappled shadow casting (#098/#078/#113)
+    const layers = staked ? 18 : 96;
+    const crownCenterY = grade + totalH + (staked ? 0.65 : 1.55) * scale;
     for (let i = 0; i < layers; i++) {
       const golden = i * 2.39996323;
       const u = (i + 0.5) / layers;
-      const elev = (u - 0.45) * 1.92;
+      const elev = (u - 0.44) * 2.02;
       const rad =
-        (staked ? 0.35 + Math.sqrt(Math.max(0.1, 1 - elev * elev * 0.5)) * 0.65 : 0.25 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.46)) * (1.45 + r() * 0.92)) *
+        (staked ? 0.35 + Math.sqrt(Math.max(0.1, 1 - elev * elev * 0.5)) * 0.65 : 0.25 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.45)) * (1.42 + r() * 0.98)) *
         scale;
-      const s = (staked ? 0.44 + r() * 0.34 : 0.72 + r() * 0.74) * scale;
+      const s = (staked ? 0.44 + r() * 0.34 : 0.56 + r() * 0.58) * scale;
       dummy.position.set(
         tx + Math.cos(golden) * rad,
         crownCenterY + elev * (staked ? 0.68 : 1.72) * scale,
@@ -638,11 +639,15 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   // Place #098 large sunlit shade trees close to west-north facades (casting dappled shadow streaks!)
   // plus #078 NE magnolia/camphor line & #113 courtyard staked saplings!
   const courtyardTrees: readonly [number, number, number, number, boolean][] = [
-    // #098 West courtyard tall lush shade trees (keep W2 AC pier & lower-right sunlit grass peek open!)
-    [109.5, 361.8, 1.44, 7800, false],
-    [113.5, 363.2, 1.38, 7845, false],
+    // #098 West courtyard tall lush shade trees (dense dappled shadow curtain across T2 north facade!)
+    [109.5, 362.4, 1.48, 7800, false],
+    [113.5, 363.6, 1.42, 7845, false],
+    [117.2, 364.1, 1.38, 7849, false],
     [112.2, 359.2, 1.40, 7804, false],
     [116.2, 358.0, 1.36, 7837, false],
+    [104.8, 363.2, 1.50, 7850, false],
+    [100.2, 362.8, 1.48, 7851, false],
+    [95.4, 362.4, 1.46, 7852, false],
     [106.8, 359.6, 1.52, 7801, false],
     [112.5, 355.8, 1.48, 7802, false],
     [117.0, 356.2, 1.48, 7805, false],
