@@ -286,7 +286,9 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     // Outside T2 south corridor (v > 379.06! Never clips inside classroom!) for #003 doorway greenery!
     [115.5, 381.4, 1.62, 9855],
     [119.2, 381.8, 1.72, 9856],
-    [122.8, 382.2, 1.58, 9857],
+    [122.8, 382.2, 1.68, 9857],
+    [125.5, 381.8, 1.76, 9858],
+    [128.2, 383.0, 1.72, 9859],
     // T1–T2 courtyard (v ~ 379..401): close to T2 north facade & T1 south edge (#098 & #003!)
     [102.5, 381.4, 1.28, 9801],
     [107.2, 382.2, 1.42, 9802],

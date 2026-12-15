@@ -1084,12 +1084,12 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
   }
 
-  // Door transoms & upper lintels
+    // Door transoms & upper lintels (tall diamond-mesh transom #003)
   for (const door of DOOR_SPECS) {
     const dw = door.z1 - door.z0;
     const dz = (door.z0 + door.z1) * 0.5;
     const transomBot = ROOM.doorHeight + 0.06;
-    const transomTop = CORRIDOR_WINDOW.y1;
+    const transomTop = door.id === 'front-door' ? 3.12 : CORRIDOR_WINDOW.y1;
     plasterBoxes.push({ x: xCorr, y: ROOM.doorHeight + 0.03, z: dz, w: wallThick, h: 0.06, d: dw });
     const topH = height - transomTop;
     plasterBoxes.push({ x: xCorr, y: transomTop + topH * 0.5, z: dz, w: wallThick, h: topH, d: dw });
@@ -1101,12 +1101,12 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     trimBoxes.push({ x: xCorr, y: ty, z: door.z1 - 0.02, w: 0.06, h: th, d: 0.04, color: 0x3b4046, roughness: 0.45, metalness: 0.55 });
     // Diamond-mesh steel security grille inside classroom door transom (#003)
     const diagAng = 0.72;
-    for (let mi = -6; mi <= 6; mi++) {
-      const zOff = mi * 0.14;
+    for (let mi = -7; mi <= 7; mi++) {
+      const zOff = mi * 0.12;
       for (const sgn of [-1, 1]) {
         const zCenter = dz + zOff;
-        if (Math.abs(zCenter - dz) > dw * 0.42) continue;
-        const barLen = Math.min(th * 1.24, (dw * 0.46 - Math.abs(zOff) * 0.45) * 1.35);
+        if (Math.abs(zCenter - dz) > dw * 0.44) continue;
+        const barLen = Math.min(th * 1.28, (dw * 0.46 - Math.abs(zOff) * 0.42) * 1.45);
         if (barLen < 0.08) continue;
         trimBoxes.push({
           x: xCorr,
@@ -1124,6 +1124,10 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
     glassBoxes.push({ x: xCorr, y: ty, z: dz, w: 0.008, h: th - 0.04, d: dw - 0.04 });
   }
+  // Posted paper notices on interior corridor wall right of front door (#003 right edge)
+  trimBoxes.push({ x: halfW - 0.006, y: 1.66, z: -2.62, w: 0.008, h: 0.30, d: 0.22, color: 0xf2efe6, roughness: 0.85, metalness: 0 });
+  trimBoxes.push({ x: halfW - 0.006, y: 1.68, z: -2.32, w: 0.008, h: 0.24, d: 0.18, color: 0xede8db, roughness: 0.85, metalness: 0 });
+  trimBoxes.push({ x: halfW - 0.006, y: 1.40, z: -2.52, w: 0.008, h: 0.18, d: 0.26, color: 0xe9e2cf, roughness: 0.85, metalness: 0 });
 
   // Corridor high window section
   const cwLen = CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0;
@@ -1151,18 +1155,20 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   // Front & rear green slate blackboards + aluminum frames + smartboard screen + speaker/cam (#003)
   for (const k of [-1, 1]) {
     trimBoxes.push({ x: 0, y: 1.58, z: k * 4.53, w: 4.67, h: 1.44, d: 0.097, color: 0xdadbd6, roughness: 0.37, metalness: 0.38 });
-    trimBoxes.push({ x: 0, y: 1.58, z: k * 4.47, w: 4.57, h: 1.34, d: 0.044, color: 0x163934, roughness: 0.72, metalness: 0.04 });
+    trimBoxes.push({ x: 0, y: 1.58, z: k * 4.47, w: 4.57, h: 1.34, d: 0.044, color: 0x2a5349, roughness: 0.72, metalness: 0.04 });
     // Chalk tray
     trimBoxes.push({ x: 0, y: 0.85, z: k * 4.44, w: 4.62, h: 0.045, d: 0.09, color: 0xdadbd6, roughness: 0.37, metalness: 0.38 });
   }
   // Electronic smartboard glass insert + chalk strokes + white router box + speaker + CCTV camera (#003)
-  trimBoxes.push({ x: -1.12, y: 1.58, z: -4.445, w: 2.08, h: 1.24, d: 0.02, color: 0x26292e, roughness: 0.35, metalness: 0.16 });
-  // Subtle chalk handwriting & chemistry ring diagram on right blackboard (#003)
-  trimBoxes.push({ x: 0.72, y: 1.68, z: -4.444, w: 0.62, h: 0.012, d: 0.008, color: 0xd9dfd7, roughness: 0.9, metalness: 0 });
-  trimBoxes.push({ x: 0.68, y: 1.50, z: -4.444, w: 0.16, h: 0.14, d: 0.008, color: 0x9aa6a0, roughness: 0.9, metalness: 0 });
-  trimBoxes.push({ x: 1.88, y: 1.84, z: -4.444, w: 0.18, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
-  trimBoxes.push({ x: 1.88, y: 1.66, z: -4.444, w: 0.22, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
-  trimBoxes.push({ x: 1.88, y: 1.48, z: -4.444, w: 0.2, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: -1.12, y: 1.58, z: -4.445, w: 2.08, h: 1.24, d: 0.02, color: 0x353c42, roughness: 0.36, metalness: 0.14 });
+  // Crisp white chalk notes across middle & right blackboard (#003)
+  trimBoxes.push({ x: 0.72, y: 1.88, z: -4.444, w: 0.78, h: 0.016, d: 0.008, color: 0xe6ece4, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 0.74, y: 1.66, z: -4.444, w: 0.64, h: 0.014, d: 0.008, color: 0xd9dfd7, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 0.68, y: 1.44, z: -4.444, w: 0.22, h: 0.16, d: 0.008, color: 0xaab6b0, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.72, y: 1.86, z: -4.444, w: 0.42, h: 0.016, d: 0.008, color: 0xd9e1db, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.78, y: 1.66, z: -4.444, w: 0.36, h: 0.014, d: 0.008, color: 0xd9e1db, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.74, y: 1.46, z: -4.444, w: 0.44, h: 0.014, d: 0.008, color: 0xd9e1db, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.82, y: 1.26, z: -4.444, w: 0.28, h: 0.014, d: 0.008, color: 0xd9e1db, roughness: 0.9, metalness: 0 });
   // White classroom router mounted right beneath blackboard corner + cable (#003)
   trimBoxes.push({ x: -0.05, y: 0.71, z: -4.54, w: 0.21, h: 0.14, d: 0.055, color: 0xefede7, roughness: 0.45, metalness: 0.06 });
   trimBoxes.push({ x: -0.12, y: 0.82, z: -4.55, w: 0.012, h: 0.11, d: 0.012, color: 0xe6e4de, roughness: 0.45, metalness: 0.05 });
@@ -1192,18 +1198,22 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
   }
 
-  // 3. Warm Light-Wood / Oak Podium Lectern matching #003!
+  // 3. Warm Light-Wood / Oak Podium Lectern + messy teacher papers/books on top (#003!)
   const lectern = mergeBoxes([
-    { x: -0.22, y: 0.52, z: -3.77, w: 2.16, h: 1.04, d: 0.64 },
-    { x: -0.22, y: 1.05, z: -3.77, w: 2.22, h: 0.045, d: 0.68 },
-    { x: -0.22, y: 1.12, z: -4.08, w: 2.22, h: 0.14, d: 0.038 },
+    { x: -0.22, y: 0.44, z: -3.77, w: 2.08, h: 0.88, d: 0.62 },
+    { x: -0.22, y: 0.895, z: -3.77, w: 2.16, h: 0.04, d: 0.66 },
+    { x: -0.22, y: 0.955, z: -4.08, w: 2.16, h: 0.12, d: 0.036 },
   ]);
 
   // 4. 56-seat Updated Oak Wood-Grain Desks & Grey Molded Chairs + Lived-In Gaokao Books (#003/#090/#126!)
   const woodDeskBoxes: BoxSpec[] = [];
   const frameDeskBoxes: BoxSpec[] = [];
+  frameDeskBoxes.push({ x: -0.62, y: 0.955, z: -3.72, w: 0.34, h: 0.08, d: 0.26, ry: 0.12, color: 0xf4efe5, roughness: 0.9, metalness: 0.0 });
+  frameDeskBoxes.push({ x: -0.58, y: 1.005, z: -3.70, w: 0.26, h: 0.025, d: 0.21, ry: -0.08, color: 0x8f342d, roughness: 0.74, metalness: 0.0 });
+  frameDeskBoxes.push({ x: -0.18, y: 0.935, z: -3.68, w: 0.28, h: 0.04, d: 0.24, ry: -0.08, color: 0x3b638f, roughness: 0.72, metalness: 0.0 });
+  frameDeskBoxes.push({ x: 0.26, y: 0.96, z: -3.74, w: 0.22, h: 0.09, d: 0.18, ry: 0.05, color: 0xeee8da, roughness: 0.88, metalness: 0.0 });
   const { rowCentersZ, pairCentersX, deskW, deskH, deskD, pairGap } = DESK_LAYOUT;
-  const spineColors = [0x2b5686, 0x8f342d, 0x35694e, 0xc99c42, 0xd86f34, 0x4b5d78, 0xeae5d9] as const;
+  const spineColors = [0x2b5686, 0x8f342d, 0x35694e, 0xc99c42, 0xd86f34, 0x4b5d78, 0xd8cfbe] as const;
   let seatIdx = 0;
   for (const rz of rowCentersZ) {
     for (const px of pairCentersX) {
@@ -1219,34 +1229,47 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
         frameDeskBoxes.push({ x, y: deskH - 0.104, z: rz - 0.025, w: deskW - 0.044, h: 0.136, d: deskD - 0.06, color: 0x8d9399, roughness: 0.56, metalness: 0.32 });
         frameDeskBoxes.push({ x, y: 0.22, z: rz - 0.02, w: deskW - 0.08, h: 0.016, d: deskD - 0.1, color: 0x7b8187, roughness: 0.46, metalness: 0.48 });
         // Layered overflowing textbooks & test-paper stacks inside the bookbox (#003!)
-        frameDeskBoxes.push({ x: x - 0.04, y: deskH - 0.13, z: rz + 0.025, w: deskW * 0.72, h: 0.034, d: deskD * 0.66, color: 0xe6e1d5, roughness: 0.88, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.095, z: rz + 0.045, w: deskW * 0.64, h: 0.032, d: deskD * 0.62, ry: 0.04, color: spineColors[seatIdx % spineColors.length], roughness: 0.78, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.065, z: rz + 0.035, w: deskW * 0.68, h: 0.026, d: deskD * 0.64, ry: -0.03, color: 0xf1ede4, roughness: 0.88, metalness: 0.0 });
-        // Lower shelf overflowing textbook stacks on most desks (#003!)
-        if (seatIdx % 5 !== 0) {
-          const sh = 0.055 + (seatIdx % 3) * 0.035;
-          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.02, w: deskW * 0.64, h: sh, d: deskD * 0.64, color: 0xe4dfd3, roughness: 0.88, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.012, z: rz + 0.04, w: deskW * 0.54, h: 0.022, d: deskD * 0.58, ry: (seatIdx % 3 - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
+        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.138, z: rz + 0.03, w: deskW * 0.82, h: 0.024, d: deskD * 0.74, color: 0xe6e0d2, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.112, z: rz + 0.05, w: deskW * 0.76, h: 0.022, d: deskD * 0.70, ry: 0.05, color: spineColors[seatIdx % spineColors.length], roughness: 0.78, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x - 0.01, y: deskH - 0.086, z: rz + 0.045, w: deskW * 0.80, h: 0.024, d: deskD * 0.72, ry: -0.04, color: 0xefeae0, roughness: 0.9, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.01, y: deskH - 0.060, z: rz + 0.055, w: deskW * 0.74, h: 0.020, d: deskD * 0.68, ry: 0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.78, metalness: 0.0 });
+        // Lower shelf overflowing Gaokao textbook stacks on nearly all desks (#003!)
+        if (seatIdx % 9 !== 0) {
+          const sh = 0.065 + (seatIdx % 3) * 0.028;
+          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.025, w: deskW * 0.72, h: sh, d: deskD * 0.68, color: 0xe4dfd1, roughness: 0.9, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.014, z: rz + 0.045, w: deskW * 0.64, h: 0.024, d: deskD * 0.62, ry: ((seatIdx % 3) - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
+          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.038, z: rz + 0.035, w: deskW * 0.66, h: 0.018, d: deskD * 0.62, ry: -0.05, color: 0xeee9dd, roughness: 0.9, metalness: 0.0 });
         }
-        // Low, varied realistic tabletop notebook/exam-paper piles (~55% of desks, max ~5cm tall, NO big cubes!)
-        if (seatIdx % 7 !== 0 && seatIdx % 3 !== 2) {
-          const ox = seatIdx % 2 === 0 ? -0.07 : 0.06;
-          const oz = seatIdx % 4 < 2 ? -0.03 : 0.04;
-          const baseTilt = ((seatIdx * 37) % 15 - 7) * 0.025;
-          frameDeskBoxes.push({ x: x + ox, y: deskH + 0.012, z: rz + oz, w: 0.25, h: 0.022, d: 0.19, ry: baseTilt, color: 0xede9df, roughness: 0.88, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + ox + 0.012, y: deskH + 0.028, z: rz + oz + 0.01, w: 0.23, h: 0.014, d: 0.18, ry: baseTilt + 0.12, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.68, metalness: 0.02 });
-          if (seatIdx % 4 === 1) {
-            frameDeskBoxes.push({ x: x + ox - 0.015, y: deskH + 0.041, z: rz + oz - 0.01, w: 0.21, h: 0.012, d: 0.16, ry: baseTilt - 0.16, color: 0xf4f2ec, roughness: 0.9, metalness: 0.0 });
+        // High-density Gaokao textbook mountains & exam paper stacks across every student desk (#003!)
+        {
+          const ox = seatIdx % 2 === 0 ? -0.06 : 0.06;
+          const oz = seatIdx % 3 === 0 ? -0.02 : 0.02;
+          const baseTilt = (((seatIdx * 37) % 17) - 8) * 0.036;
+          const layers = 4 + (seatIdx % 4);
+          frameDeskBoxes.push({ x: x + ox, y: deskH + 0.011, z: rz + oz, w: 0.32, h: 0.020, d: 0.24, ry: baseTilt, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + ox + 0.010, y: deskH + 0.030, z: rz + oz + 0.008, w: 0.30, h: 0.018, d: 0.22, ry: baseTilt + 0.11, color: 0xf4f0e6, roughness: 0.9, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + ox - 0.012, y: deskH + 0.048, z: rz + oz - 0.008, w: 0.28, h: 0.018, d: 0.21, ry: baseTilt - 0.14, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.68, metalness: 0.02 });
+          frameDeskBoxes.push({ x: x + ox + 0.012, y: deskH + 0.064, z: rz + oz + 0.010, w: 0.27, h: 0.014, d: 0.20, ry: baseTilt + 0.20, color: 0xf7f4ec, roughness: 0.92, metalness: 0.0 });
+          if (layers >= 5) {
+            frameDeskBoxes.push({ x: x + ox - 0.008, y: deskH + 0.080, z: rz + oz - 0.004, w: 0.25, h: 0.018, d: 0.19, ry: baseTilt - 0.22, color: spineColors[(seatIdx + 3) % spineColors.length], roughness: 0.72, metalness: 0.0 });
+            frameDeskBoxes.push({ x: x + ox + 0.010, y: deskH + 0.094, z: rz + oz + 0.012, w: 0.26, h: 0.010, d: 0.19, ry: baseTilt + 0.26, color: 0xf9f6ef, roughness: 0.92, metalness: 0.0 });
           }
-          if (seatIdx % 6 === 2) {
-            // Small white thermos/bottle or pen cup near top edge (#003!)
-            frameDeskBoxes.push({ x: x - ox * 1.4, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
+          if (layers >= 6) {
+            frameDeskBoxes.push({ x: x + ox - 0.004, y: deskH + 0.109, z: rz + oz - 0.006, w: 0.23, h: 0.018, d: 0.17, ry: baseTilt + 0.08, color: spineColors[(seatIdx + 5) % spineColors.length], roughness: 0.72, metalness: 0.0 });
+            frameDeskBoxes.push({ x: x + ox + 0.006, y: deskH + 0.123, z: rz + oz + 0.004, w: 0.24, h: 0.010, d: 0.18, ry: baseTilt - 0.16, color: 0xfbf8f2, roughness: 0.92, metalness: 0.0 });
+          }
+          frameDeskBoxes.push({ x: x - ox * 1.35, y: deskH + 0.009, z: rz + 0.03, w: 0.24, h: 0.012, d: 0.21, ry: -baseTilt, color: 0xf5f2e9, roughness: 0.92, metalness: 0.0 });
+          if (seatIdx % 3 === 1) {
+            frameDeskBoxes.push({ x: x - ox * 1.15, y: deskH + 0.022, z: rz - 0.01, w: 0.18, h: 0.016, d: 0.20, ry: -baseTilt + 0.14, color: 0x3b6e98, roughness: 0.72, metalness: 0.0 });
+          }
+          if (seatIdx % 4 === 2) {
+            frameDeskBoxes.push({ x: x - ox * 1.5, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
           }
         }
-        // Draped red school uniform jacket contoured naturally over several chair backs (#003!)
-        if (seatIdx % 11 === 4) {
-          frameDeskBoxes.push({ x, y: 0.69, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.045, color: 0x8f1a22, roughness: 0.88, metalness: 0.0 });
-          frameDeskBoxes.push({ x, y: 0.785, z: rz + 0.545, w: 0.36, h: 0.045, d: 0.068, color: 0x9c222a, roughness: 0.86, metalness: 0.0 });
+        // Draped red school uniform jacket contoured naturally over chair backs (#003!)
+        if (seatIdx % 5 === 2) {
+          frameDeskBoxes.push({ x, y: 0.69, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.045, color: 0x941b23, roughness: 0.88, metalness: 0.0 });
+          frameDeskBoxes.push({ x, y: 0.785, z: rz + 0.545, w: 0.36, h: 0.045, d: 0.068, color: 0xa2242c, roughness: 0.86, metalness: 0.0 });
         }
         for (const k of [-1, 1]) {
           frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.301, z: rz, w: 0.031, h: 0.603, d: 0.11, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
@@ -1285,20 +1308,23 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   for (const spec of DOOR_SPECS) {
     const dw = spec.z1 - spec.z0;
     const dzMid = (spec.z0 + spec.z1) * 0.5;
-    // Blue steel door jambs + threshold
-    doorCasingBoxes.push({ x: xCorr, y: dh * 0.5, z: spec.z0 + jambW * 0.5, w: jambDepth, h: dh, d: jambW, color: jambBlue, roughness: 0.52, metalness: 0.04 });
-    doorCasingBoxes.push({ x: xCorr, y: dh * 0.5, z: spec.z1 - jambW * 0.5, w: jambDepth, h: dh, d: jambW, color: jambBlue, roughness: 0.52, metalness: 0.04 });
-    doorCasingBoxes.push({ x: xCorr, y: dh - jambW * 0.5, z: dzMid, w: jambDepth, h: jambW, d: dw, color: jambBlue, roughness: 0.52, metalness: 0.04 });
+    // Slim door jamb trim (leaving interior doorway reveal sunlit cream plaster instead of deep dark tunnel #003!)
+    const jX = spec.id === 'front-door' ? halfW + 0.015 : xCorr;
+    const jDepth = spec.id === 'front-door' ? 0.055 : jambDepth;
+    doorCasingBoxes.push({ x: jX, y: dh * 0.5, z: spec.z0 + jambW * 0.5, w: jDepth, h: dh, d: jambW, color: jambBlue, roughness: 0.52, metalness: 0.04 });
+    doorCasingBoxes.push({ x: jX, y: dh * 0.5, z: spec.z1 - jambW * 0.5, w: jDepth, h: dh, d: jambW, color: jambBlue, roughness: 0.52, metalness: 0.04 });
+    doorCasingBoxes.push({ x: jX, y: dh - jambW * 0.5, z: dzMid, w: jDepth, h: jambW, d: dw, color: jambBlue, roughness: 0.52, metalness: 0.04 });
     doorCasingBoxes.push({ x: xCorr, y: 0.006, z: dzMid, w: wallThick, h: 0.012, d: dw - jambW * 2, color: 0x969ca2, roughness: 0.38, metalness: 0.72 });
 
-    // Blue door leaf swung wide outward (~98° along corridor wall so doorway is wide open & inviting!)
+    // Front door swung wide outward (1.62 rad) into corridor leaving doorway opening sunlit & unobstructed (#003!)
     const leafW = dw - jambW * 2 - 0.008;
     const leafH = dh - jambW - 0.012;
     const leafThick = 0.046;
+    const isFront = spec.id === 'front-door';
     const hingeX = corrInnerX - 0.018;
     const leafDirZ = spec.hingeZ === spec.z0 ? 1 : -1;
     const hingeZ = spec.hingeZ === spec.z0 ? spec.z0 + jambW + 0.004 : spec.z1 - jambW - 0.004;
-    const openAngle = spec.id === 'front-door' ? spec.maxAngle : 1.74;
+    const openAngle = isFront ? 1.62 : 1.74;
     const rotY = openAngle * leafDirZ;
     // Local center of leaf in hinge space is (0, leafH/2 + 0.012, leafDirZ * leafW/2)
     const cz = leafDirZ * (leafW * 0.5);
@@ -1982,24 +2008,25 @@ function createRedFlagTex(): T.CanvasTexture {
   return tex;
 }
 
-/** Multi-segment soft pleated draped flag banner geometry along +Y/-Y for #030 红旗阵. */
+/** Multi-segment deep-pleated triangular draped flag banner geometry anchored at pole sleeve tu=1 -> z=0 (#030). */
 function createDrapeFlagGeo(): T.BufferGeometry {
-  const segW = 6;
-  const segH = 8;
-  const W = 0.56;
-  const H = 1.24;
+  const segW = 14;
+  const segH = 14;
+  const W = 0.84;
+  const H = 1.30;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   for (let iy = 0; iy <= segH; iy++) {
-    const tv = iy / segH; // 0 = bottom, 1 = top edge
-    const y = (tv - 0.5) * H;
-    const taper = 0.62 + 0.38 * tv; // natural narrow triangular cloth drape
+    const tv = iy / segH; // 0 = bottom hanging hem, 1 = top pole corner
+    const taper = 0.42 + 0.58 * Math.pow(tv, 0.7);
     for (let ix = 0; ix <= segW; ix++) {
-      const tu = ix / segW; // 0 = loose hem, 1 = pole sleeve
-      const z = (tu - 0.5) * W * taper;
-      const pleatX = Math.sin(tu * Math.PI * 3.0 + tv * 0.9) * (0.045 * (1.0 - tv * 0.45));
-      const sagZ = Math.sin(tv * Math.PI) * 0.04 * (1 - tu);
+      const tu = ix / segW; // 0 = loose outer hanging fold, 1 = pole sleeve (z=0!)
+      const y = (tv - 0.5) * H - (1.0 - tu) * 0.22 * (1.0 - tv * 0.6);
+      const z = (tu - 1.0) * W * taper;
+      const waveAmp = 0.082 * (1.0 - tv * 0.3) * (1.0 - tu * 0.2);
+      const pleatX = Math.sin(tu * Math.PI * 4.5 + tv * 0.65) * waveAmp;
+      const sagZ = Math.sin(tv * Math.PI) * 0.05 * (1 - tu);
       positions.push(pleatX, y, z + sagZ);
       uvs.push(tu, tv);
     }
@@ -2335,7 +2362,7 @@ function buildSkywalkPlaqueAtlasMesh(
   const normals = new Float32Array(n * 8 * 3);
   const uvs = new Float32Array(n * 8 * 2);
   const indices = new Uint16Array(n * 12);
-  const h = 0.34;
+  const h = 0.38;
 
   for (let i = 0; i < n; i++) {
     const p = placements[i];
@@ -3093,6 +3120,15 @@ function buildSkywalks(
   mats: SharedMats,
   plaqueCollector: { x: number; y: number; z: number; spanZ: number; idx: number }[],
 ): void {
+  const skywalkPlaster1F = new T.MeshStandardMaterial({
+    color: 0xf7f6f2,
+    emissive: new T.Color(0xd8d6cf),
+    emissiveIntensity: 0.34,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+  const skywalkSteelDoorMat = makePaint(0x747678, 0.54, 0.28);
+
   for (const sw of SKYWALK_SPECS) {
     const d = sw.xb - sw.xa;
     const xMid = (sw.xa + sw.xb) * 0.5;
@@ -3108,7 +3144,7 @@ function buildSkywalks(
       // Upper floor walkable deck (2F–5F) & clean sheltered soffit ceiling + 5F roof slab
       if (floor > 0) {
         addBox(g, mats.skywalkFloor, xMid, y - 0.055, sw.zMid, d, 0.11, wZ);
-        addBox(g, mats.corridorPlaster, xMid, y - 0.145, sw.zMid, d, 0.075, wZ);
+        addBox(g, floor === 1 ? skywalkPlaster1F : mats.corridorPlaster, xMid, y - 0.145, sw.zMid, d, 0.075, wZ);
       }
       if (floor === BUILDING_FLOORS - 1) {
         addBox(g, mats.cement, xMid, y + STOREY - 0.12, sw.zMid, d, 0.25, wZ);
@@ -3126,7 +3162,10 @@ function buildSkywalks(
       }
 
       // Skywalk ceiling-hung framed motivational plaques (#030/#046!)
-      if (floor <= 2) {
+      if (floor === 0) {
+        plaqueCollector.push({ x: sw.xb - 10.2, y: y + 3.04, z: sw.zMid, spanZ: wZ - 0.72, idx: sw.index });
+        plaqueCollector.push({ x: sw.xb - 4.2, y: y + 3.04, z: sw.zMid, spanZ: wZ - 0.72, idx: sw.index + 1 });
+      } else if (floor <= 2) {
         plaqueCollector.push({ x: sw.xa + d * 0.24, y: y + 3.06, z: sw.zMid, spanZ: wZ - 0.65, idx: floor + sw.index });
         plaqueCollector.push({ x: sw.xb - d * 0.24, y: y + 3.06, z: sw.zMid, spanZ: wZ - 0.65, idx: floor + sw.index + 1 });
       }
@@ -3138,8 +3177,8 @@ function buildSkywalks(
         const edgeZ = sw.zMid + side * (wZ * 0.5 - 0.177);
         if (floor === 0) {
           if (side === -1) {
-            // Open colonnade curb down to courtyard apron (#030 left side!) + vaulted translucent rain canopy
-            addBox(g, mats.stone, xMid, 0.075, edgeZ, d, 0.15, 0.24);
+            // Flush pale concrete apron edge (#030 left side!) + vaulted translucent rain canopy
+            addBox(g, mats.skywalkFloor, xMid, 0.015, edgeZ, d, 0.03, 0.22);
             addBox(g, mats.skywalkFloor, xMid, -0.02, edgeZ - 1.05, d, 0.08, 1.9);
             const cSpanZ = 2.15;
             const cCenterZ = edgeZ - cSpanZ * 0.5 - 0.12;
@@ -3154,36 +3193,46 @@ function buildSkywalks(
               addBox(g, mats.mullion, xMid, 2.87 - pFrac * 0.2, edgeZ - 0.12 - pFrac * cSpanZ, d, 0.042, 0.042);
             }
           } else {
-            // West solid white wall on 1F skywalk (#030 right side!) + white tile wainscot
-            addBox(g, mats.corridorPlaster, xMid, STOREY * 0.5, edgeZ, d, STOREY, 0.22);
-            addBox(g, mats.whiteTile, xMid, 0.55, edgeZ - 0.118, d, 1.1, 0.018);
+            // West clean bright matte white solid wall on 1F skywalk (#030 right side!)
+            addBox(g, skywalkPlaster1F, xMid, STOREY * 0.5, edgeZ, d, STOREY, 0.22);
 
-            // Red Flag Array (红旗阵) on chrome twin-leg stanchion rack along west wall (#030!)
-            const rackStart = sw.xa + 2.6;
-            const rackEnd = sw.xb - 2.6;
+            // Red Flag Array (红旗阵) on sleek chrome U-foot twin-post rack along west wall (#030!)
+            const rackStart = sw.xb - 15.6;
+            const rackEnd = sw.xb - 4.4;
             const rackLen = rackEnd - rackStart;
-            const rackZ = edgeZ - 0.48;
-            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.82, rackZ, rackLen, 0.025, 0.025);
-            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.04, rackZ, rackLen, 0.03, 0.03);
-            for (const footX of [rackStart + 0.4, (rackStart + rackEnd) * 0.5, rackEnd - 0.4]) {
-              addBox(g, mats.cableTray, footX, 0.025, rackZ - 0.08, 0.05, 0.05, 0.42);
-              addCylinder(g, mats.cableTray, footX, 0.45, rackZ, 0.026, 0.026, 0.9, 8);
-              addBox(g, mats.cableTray, footX, 0.92, rackZ, 0.065, 0.065, 0.065);
+            const rackZ = edgeZ - 0.24;
+            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.78, rackZ, rackLen, 0.022, 0.022);
+            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.24, rackZ, rackLen, 0.022, 0.022);
+            const ballGeo = new T.SphereGeometry(0.044, 10, 10);
+            for (const footX of [rackStart + 0.45, (rackStart + rackEnd) * 0.5, rackEnd - 0.45]) {
+              // Sleek curved U-shaped stainless floor base + twin stanchions with spherical chrome finials
+              for (const ox of [-0.08, 0.08]) {
+                addCylinder(g, mats.cableTray, footX + ox, 0.02, rackZ - 0.18, 0.018, 0.018, 0.56, 8, Math.PI * 0.5, 0, 0);
+                addCylinder(g, mats.cableTray, footX + ox, 0.46, rackZ, 0.02, 0.02, 0.92, 8);
+                const finial = new T.Mesh(ballGeo, mats.cableTray);
+                finial.position.set(footX + ox, 0.94, rackZ);
+                g.add(finial);
+              }
+              addCylinder(g, mats.cableTray, footX, 0.02, rackZ - 0.46, 0.018, 0.018, 0.18, 8, 0, 0, Math.PI * 0.5);
             }
             const flagCount = 10;
             for (let fi = 0; fi < flagCount; fi++) {
               const fx = rackStart + (rackLen * (fi + 0.5)) / flagCount;
-              // Leaning chrome flagpole + soft pleated crimson gold-character flag (#030!)
-              addRod(g, mats.cableTray, fx, 0.05, rackZ + 0.08, fx, 2.38, rackZ - 0.26, 0.015, 6);
+              // Leaning chrome flagpole + billowing pleated crimson flag hanging cleanly from pole (#030!)
+              addRod(g, mats.cableTray, fx, 0.04, rackZ + 0.04, fx, 2.58, rackZ - 0.34, 0.014, 6);
               if (flagGeo) {
                 const fm = new T.Mesh(flagGeo, mats.redFlagMat);
-                fm.position.set(fx, 1.62, rackZ - 0.22);
-                fm.rotation.set(-0.15, 0.14, 0.04);
+                fm.position.set(fx, 1.54, rackZ - 0.16);
+                fm.rotation.set(0.02, 0.84 + (fi % 3) * 0.06, -0.06);
                 fm.castShadow = true;
                 fm.receiveShadow = true;
                 g.add(fm);
               }
             }
+            // Open grey steel door swinging inward past the south end of the flag rack (#030!)
+            const doorX = sw.xb - 3.35;
+            addBox(g, skywalkSteelDoorMat, doorX, 1.09, edgeZ - 0.60, 0.05, 2.18, 0.98);
+            addBox(g, mats.cableTray, doorX - 0.03, 1.04, edgeZ - 0.98, 0.08, 0.025, 0.12);
           }
         } else {
           // Waist wall (0..1.04m) + interior tile wainscot + stone sill + upper lintel
@@ -3240,23 +3289,27 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   floorMat.userData.finish = 'floor';
 
   const plasterMat = new T.MeshStandardMaterial({
-    color: 0xf6f4ee,
+    color: 0xfef8ef,
     map: tex.plaster.map,
     normalMap: tex.plaster.normalMap,
     normalScale: new T.Vector2(0.28, 0.28),
     roughnessMap: tex.plaster.roughnessMap,
-    roughness: 0.9,
+    emissive: new T.Color(0xd2cabd),
+    emissiveIntensity: 0.62,
+    roughness: 0.88,
     metalness: 0.0,
   });
   plasterMat.userData.finish = 'plaster';
 
   const tileMat = new T.MeshStandardMaterial({
-    color: 0xf7f5ef,
+    color: 0xf9f7f2,
     map: tex.whiteTile.map,
     normalMap: tex.whiteTile.normalMap,
     normalScale: new T.Vector2(0.6, 0.6),
     roughnessMap: tex.whiteTile.roughnessMap,
-    roughness: 0.92,
+    emissive: new T.Color(0x9e988d),
+    emissiveIntensity: 0.48,
+    roughness: 0.9,
     metalness: 0.04,
   });
   tileMat.userData.finish = 'tile';
@@ -3284,23 +3337,27 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   const tubeMat = makePaint(0xfffdfa, 0.28, 0, { emissiveIntensity: 5.2 });
 
   const lecternMat = new T.MeshStandardMaterial({
-    color: 0xd4ad76,
+    color: 0xdfb97e,
     map: tex.deskWood.map,
     normalMap: tex.deskWood.normalMap,
     normalScale: new T.Vector2(0.45, 0.45),
     roughnessMap: tex.deskWood.roughnessMap,
+    emissive: new T.Color(0x5c4220),
+    emissiveIntensity: 0.30,
     roughness: 0.72,
     metalness: 0.04,
   });
   lecternMat.userData.finish = 'wood';
 
   const woodDeskMat = new T.MeshStandardMaterial({
-    color: 0xdcb580,
+    color: 0xf0ca8e,
     map: tex.deskWood.map,
     normalMap: tex.deskWood.normalMap,
     normalScale: new T.Vector2(0.45, 0.45),
     roughnessMap: tex.deskWood.roughnessMap,
-    roughness: 0.68,
+    emissive: new T.Color(0x624822),
+    emissiveIntensity: 0.34,
+    roughness: 0.64,
     metalness: 0.02,
   });
   woodDeskMat.userData.finish = 'wood';
@@ -3313,24 +3370,28 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   const enamelBlue = blueEnamel(tex);
 
   const corridorFloor = new T.MeshStandardMaterial({
-    color: 0xe2ddd2,
+    color: 0xf0ebe0,
     map: tex.terrazzo.map,
     normalMap: tex.terrazzo.normalMap,
     normalScale: new T.Vector2(0.26, 0.26),
     roughnessMap: tex.terrazzo.roughnessMap,
-    roughness: 0.68,
+    emissive: new T.Color(0x6c665a),
+    emissiveIntensity: 0.36,
+    roughness: 0.66,
     metalness: 0.02,
   });
   corridorFloor.userData.finish = 'floor';
 
   const pal = getCampusWeatheredPalette(tex);
   const skywalkFloor = new T.MeshStandardMaterial({
-    color: 0xdeddd5,
+    color: 0xe8e4da,
     map: tex.terrazzo.map,
     normalMap: tex.terrazzo.normalMap,
     normalScale: new T.Vector2(0.24, 0.24),
     roughnessMap: tex.terrazzo.roughnessMap,
-    roughness: 0.68,
+    emissive: new T.Color(0x34322d),
+    emissiveIntensity: 0.22,
+    roughness: 0.62,
     metalness: 0.02,
   });
   skywalkFloor.userData.finish = 'floor';
