@@ -91,7 +91,7 @@ function createGrandstandTileTexture(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(109112);
-      ctx.fillStyle = '#9aa0a6';
+      ctx.fillStyle = '#5a6067';
       ctx.fillRect(0, 0, w, h);
       const cols = 4;
       const rows = 4;
@@ -99,17 +99,30 @@ function createGrandstandTileTexture(): T.CanvasTexture {
       const ch = h / rows;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const shade = 148 + Math.round((rng() - 0.5) * 16);
-          ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 4})`;
+          const shade = 96 + Math.round((rng() - 0.5) * 14);
+          ctx.fillStyle = `rgb(${shade - 2},${shade + 1},${shade + 5})`;
           ctx.fillRect(c * cw + 3, r * ch + 3, cw - 6, ch - 6);
         }
       }
-      for (let i = 0; i < 4200; i++) {
-        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(25,28,32,0.06)';
-        ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 4, 2 + rng() * 3);
+      // Mineral blotches & subtle vertical rain-wash streaks
+      for (let i = 0; i < 6500; i++) {
+        ctx.fillStyle = rng() > 0.52 ? 'rgba(195,202,210,0.05)' : 'rgba(16,20,24,0.10)';
+        ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 5, 2 + rng() * 4);
       }
-      ctx.strokeStyle = '#23282d';
-      ctx.lineWidth = 6;
+      for (let s = 0; s < 36; s++) {
+        const sx = rng() * w;
+        const sy = rng() * h * 0.65;
+        const sh = 40 + rng() * 140;
+        ctx.fillStyle = 'rgba(18,22,26,0.10)';
+        ctx.fillRect(sx, sy, 3 + rng() * 8, sh);
+      }
+      // Subtle chipped light-grey plaster repair patch (#109 right wall detail)
+      ctx.fillStyle = 'rgba(180,178,170,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.64, h * 0.36, 10, 6, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#171b20';
+      ctx.lineWidth = 7;
       for (let c = 0; c <= cols; c++) {
         ctx.beginPath();
         ctx.moveTo(c * cw, 0);
@@ -125,6 +138,68 @@ function createGrandstandTileTexture(): T.CanvasTexture {
     },
     true,
   );
+}
+
+function createWeatheredApronTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rng = seededRandom(10988);
+      ctx.fillStyle = '#3b3e42';
+      ctx.fillRect(0, 0, w, h);
+      // Irregular pale-grey weathered/efflorescent concrete patches (#109 foreground apron)
+      for (let i = 0; i < 48; i++) {
+        const cx = rng() * w;
+        const cy = rng() * h;
+        const rx = 16 + rng() * 62;
+        const ry = 12 + rng() * 40;
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry));
+        const pale = rng() > 0.42;
+        grad.addColorStop(0, pale ? 'rgba(108,111,115,0.44)' : 'rgba(32,34,37,0.48)');
+        grad.addColorStop(1, 'rgba(59,62,66,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 11000; i++) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(165,168,172,0.055)' : 'rgba(18,20,22,0.095)';
+        ctx.fillRect(rng() * w, rng() * h, 1.5 + rng() * 3.5, 1.5 + rng() * 3.5);
+      }
+    },
+    true,
+  );
+}
+
+function createManholeTexture(): T.CanvasTexture {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    const rng = seededRandom(10977);
+    ctx.fillStyle = '#3c4044';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(130,134,138,0.12)' : 'rgba(20,22,24,0.16)';
+      ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 3, 2 + rng() * 3);
+    }
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    for (const r of [112, 92, 66, 38]) {
+      ctx.strokeStyle = '#26282b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(92,96,100,0.45)';
+    ctx.lineWidth = 3;
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ang) * 42, cy + Math.sin(ang) * 42);
+      ctx.lineTo(cx + Math.cos(ang) * 88, cy + Math.sin(ang) * 88);
+      ctx.stroke();
+    }
+  });
 }
 
 function createDreamSignTexture(): T.CanvasTexture {
@@ -300,6 +375,16 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     metalness: 0.32,
     side: T.DoubleSide,
   });
+  const eastChainLinkTex = createChainLinkTexture('#282d34');
+  const eastChainLinkMat = new T.MeshStandardMaterial({
+    map: eastChainLinkTex,
+    transparent: true,
+    opacity: 0.86,
+    alphaTest: 0.2,
+    roughness: 0.72,
+    metalness: 0.2,
+    side: T.DoubleSide,
+  });
   const northWallWhite = makePaint(0xefede6, 0.88, 0.0);
   const northWallPier = makePaint(0xe4e1d9, 0.88, 0.0);
   const photiniaGreen = makePaint(0x2d4628, 0.92, 0.0);
@@ -425,11 +510,112 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
   });
   const grandstandTileMat = new T.MeshStandardMaterial({
     map: createGrandstandTileTexture(),
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.32, 0.32),
+    roughness: 0.9,
+    metalness: 0.03,
+  });
+  const northApronConcreteMat = new T.MeshStandardMaterial({
+    map: createWeatheredApronTexture(),
+    normalMap: tex.worn.normalMap,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughness: 0.94,
+    metalness: 0.01,
+  });
+  const manholeIronMat = new T.MeshStandardMaterial({
+    map: createManholeTexture(),
     roughness: 0.84,
-    metalness: 0.04,
+    metalness: 0.24,
+  });
+  const darkHedgeMat = makePaint(0x141e11, 0.96, 0.0);
+  const silTwigMat = makePaint(0x120f0d, 0.96, 0.0);
+  const silLeafMat = new T.MeshStandardMaterial({
+    map: tex.leafCluster,
+    color: 0x11170e,
+    alphaTest: 0.44,
+    roughness: 0.96,
+    metalness: 0.0,
+    side: T.DoubleSide,
   });
   const seatYellowMat = makePaint(0xd5a432, 0.74, 0.04);
   const seatBlueMat = makePaint(0x2d68a2, 0.74, 0.04);
+
+  const silTwigMatrices: T.Matrix4[] = [];
+  const silLeafMatrices: T.Matrix4[] = [];
+  const silDummy = new T.Object3D();
+  const silUp = new T.Vector3(0, 1, 0);
+  const silA = new T.Vector3();
+  const silB = new T.Vector3();
+  const silDir = new T.Vector3();
+  const silMid = new T.Vector3();
+  const silQuat = new T.Quaternion();
+  const silScale = new T.Vector3();
+
+  const pushSilTwig = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, rad: number) => {
+    silA.set(ax, ay, az);
+    silB.set(bx, by, bz);
+    silDir.subVectors(silB, silA);
+    const len = silDir.length();
+    if (len < 0.02) return;
+    silMid.addVectors(silA, silB).multiplyScalar(0.5);
+    silQuat.setFromUnitVectors(silUp, silDir.normalize());
+    silScale.set(rad, len, rad);
+    silTwigMatrices.push(new T.Matrix4().compose(silMid, silQuat, silScale));
+  };
+
+  const addSilhouetteTree = (e: number, v: number, scale = 1.0, seed = 1030) => {
+    const [wx, wz] = locate([e, v]);
+    const rng = seededRandom(seed);
+    const trunkH = (2.25 + rng() * 0.45) * scale;
+    pushSilTwig(wx, grade, wz, wx, grade + trunkH, wz, 0.12 * scale);
+    const addTwig = (x: number, y: number, z: number, dx: number, dy: number, dz: number, len: number, rad: number, depth: number) => {
+      const nx = x + dx * len;
+      const ny = y + dy * len;
+      const nz = z + dz * len;
+      pushSilTwig(x, y, z, nx, ny, nz, rad);
+      if (depth <= 0) {
+        for (let k = 0; k < 4; k++) {
+          silDummy.position.set(
+            nx + (rng() - 0.5) * 0.52 * scale,
+            ny + (rng() - 0.5) * 0.42 * scale,
+            nz + (rng() - 0.5) * 0.52 * scale,
+          );
+          silDummy.rotation.set((rng() - 0.5) * 1.3, rng() * Math.PI, rng() * Math.PI * 2);
+          silDummy.scale.set(1.05 * scale, 0.92 * scale, 1);
+          silDummy.updateMatrix();
+          silLeafMatrices.push(silDummy.matrix.clone());
+        }
+        return;
+      }
+      const nChild = depth === 2 ? 3 : 2;
+      for (let c = 0; c < nChild; c++) {
+        const yaw = (c - (nChild - 1) * 0.5) * 0.78 + (rng() - 0.5) * 0.45;
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const nLen = Math.hypot(rx, dy + 0.32, rz) || 1;
+        addTwig(nx, ny, nz, rx / nLen, (dy + 0.32) / nLen, rz / nLen, len * (0.68 + rng() * 0.14), rad * 0.62, depth - 1);
+      }
+    };
+    for (let b = 0; b < 5; b++) {
+      const ang = (b / 5) * Math.PI * 2 + rng() * 0.45;
+      const spread = 0.68 + rng() * 0.28;
+      const dy = 0.58 + rng() * 0.25;
+      const nLen = Math.hypot(Math.cos(ang) * spread, dy, Math.sin(ang) * spread);
+      addTwig(
+        wx,
+        grade + trunkH * 0.85,
+        wz,
+        (Math.cos(ang) * spread) / nLen,
+        dy / nLen,
+        (Math.sin(ang) * spread) / nLen,
+        1.18 * scale,
+        0.042 * scale,
+        2,
+      );
+    }
+  };
 
   const addZoneTree = (e: number, v: number, scale = 1.0, whitewashed = false, seed = 101) => {
     const [wx, wz] = locate([e, v]);
@@ -684,10 +870,10 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     // Sloped grey-tiled North & South end cheek walls + 3-bar stainless handrail (#109)
     const wallFrontZ = -st.w * 0.5 + 0.35; // -7.65
     const wallBackZ = st.w * 0.5 - 0.6;    // +7.4
-    const wallFrontH = 1.65;
-    const wallKneeZ = -3.4;
-    const wallKneeH = 3.25;
-    const wallTopH = 5.45;
+    const wallFrontH = 1.92;
+    const wallKneeZ = -1.8;
+    const wallKneeH = 3.55;
+    const wallTopH = 3.95;
     for (const end of [-1, 1]) {
       const ex = end * (st.h * 0.5 - 0.25);
       // Build watertight sloped side wall via stepped/chamfered prism geometry
@@ -701,9 +887,9 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       shape.closePath();
       const extrudeGeo = new T.ExtrudeGeometry(shape, { depth: 0.48, bevelEnabled: false });
       extrudeGeo.rotateY(Math.PI * 0.5);
-      // Scale UVs so tile grid repeats cleanly at ~1.4m x 1.1m
+      // Scale UVs so tile grid matches real grandstand north cheek wall (~3.5 cols x 4 rows, #109)
       const uv = extrudeGeo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.42, uv.getY(i) * 0.48);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.195, uv.getY(i) * 0.315);
       const cheekMesh = new T.Mesh(extrudeGeo, grandstandTileMat);
       cheekMesh.position.set(ex - 0.24, 0, 0);
       cheekMesh.castShadow = true;
@@ -742,26 +928,32 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       const bx = -st.h * 0.5 + (b + 0.5) * bayLen;
       addBox(sg, dampBase, bx, 0.45, st.w * 0.34, 0.72, 0.9, 0.72);
       addCylinder(sg, fenceIron, bx, 5.2, st.w * 0.34, 0.16, 0.22, 10.4, 8);
-      addRod(sg, fenceIron, bx, 9.8, st.w * 0.34, bx, 7.2, -st.w * 0.52, 0.12, 6);
-      addRod(sg, mullion, bx, 9.6, st.w * 0.34, bx, 6.2, st.w * 0.48, 0.06, 6);
-      addBox(sg, canopyWhite, bx - bayLen * 0.24, 8.2, -0.6, bayLen * 0.5, 0.12, st.w * 0.96, 0.14, 0, 0.16);
+      // Set back roof canopy from north end cheek wall (b=0) so #109 sky above 3-rail handrail stays open
+      if (b > 0) {
+        addRod(sg, fenceIron, bx, 9.8, st.w * 0.34, bx, 7.2, -st.w * 0.52, 0.12, 6);
+        addRod(sg, mullion, bx, 9.6, st.w * 0.34, bx, 6.2, st.w * 0.48, 0.06, 6);
+        addBox(sg, canopyWhite, bx - bayLen * 0.24, 8.2, -0.6, bayLen * 0.5, 0.12, st.w * 0.96, 0.14, 0, 0.16);
+        addBox(sg, mullion, bx, 8.64, -0.6, 0.14, 0.14, st.w * 0.98, 0.14, 0, 0);
+      }
       addBox(sg, canopyWhite, bx + bayLen * 0.24, 8.2, -0.6, bayLen * 0.5, 0.12, st.w * 0.96, 0.14, 0, -0.16);
-      addBox(sg, mullion, bx, 8.64, -0.6, 0.14, 0.14, st.w * 0.98, 0.14, 0, 0);
     }
 
-    // West Grandstand North Concrete Apron + Manhole Covers (#109 — ~4m wide apron north of wall, grass & manholes beyond)
+    // Small folded red banner cloth peeking behind north cheek wall front corner (#109)
+    addBox(sg, tentRedMat, -st.h * 0.5 + 0.55, 2.02, wallFrontZ + 0.22, 0.38, 0.26, 0.52, 0.15, 0.2, 0);
+
+    // West Grandstand North Concrete Apron + Manhole Covers (#109 — weathered apron extending to track edge, manholes in grass)
     const na = SPORTS_COMPLEX.grandstandNorthApron;
-    const nag = placeAtPlan(na.cx + 1.5, 89.4, na.deg, grade);
-    addBox(nag, cement, 0, 0.025, 0, 4.2, 0.05, na.w - 1.5);
-    addBox(nag, rock, -2.1, 0.055, 0, 0.24, 0.11, na.w - 1.5);
-    // Two cast-iron manhole covers in the grass just north of the concrete apron curb (#109)
+    const nag = placeAtPlan(na.cx + 2.3, 89.4, na.deg, grade);
+    addBox(nag, northApronConcreteMat, 0, 0.025, 0, 4.2, 0.05, na.w + 0.5);
+    addBox(nag, rock, -2.1, 0.055, 0, 0.24, 0.11, na.w + 0.5);
+    // Two dark weathered cast-iron manhole covers in the grass just north of the concrete apron curb (#109)
     for (const [me, mv] of [
       [62.2, 86.2],
-      [64.5, 84.3],
+      [67.5, 85.8],
     ] as const) {
       const [mx, mz] = locate([me, mv]);
-      addCylinder(g, dampBase, mx, grade + 0.02, mz, 0.48, 0.5, 0.05, 16);
-      addCylinder(g, slate, mx, grade + 0.032, mz, 0.41, 0.41, 0.04, 16);
+      addCylinder(g, dampBase, mx, grade + 0.016, mz, 0.42, 0.44, 0.036, 16);
+      addCylinder(g, manholeIronMat, mx, grade + 0.025, mz, 0.37, 0.37, 0.032, 16);
     }
 
     // 2 Small Practice Football Goals with white mesh nets (#129)
@@ -775,24 +967,29 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     addHighMastFloodlight(76.0, 230.0, 121.8, 151.6, 20.5);
     addHighMastFloodlight(166.0, 230.0, 121.8, 151.6, 20.5);
 
-    // 2 Red Pop-up Activity Tents along north track edge (#109 / #129)
-    for (const [te, tv] of [
-      [131.5, 63.0],
-      [92.5, 63.0],
-    ] as const) {
+    // Red Pop-up Activity Tents along north & east track aprons (#109 / #129)
+    const addRedActivityTent = (te: number, tv: number, scale = 1.0) => {
       const tg = placeAtPlan(te, tv, -1.5, grade);
+      if (scale !== 1.0) tg.scale.setScalar(scale);
       for (const sx of [-1.45, 1.45]) {
         for (const sz of [-1.45, 1.45]) {
           addCylinder(tg, stainlessMat, sx, 1.12, sz, 0.025, 0.025, 2.24, 6);
         }
       }
       addBox(tg, tentRedMat, 0, 2.25, 0, 3.16, 0.2, 3.16);
-      // Hanging red valance skirt around tent eaves (#129)
       for (const s of [-1, 1]) {
         addBox(tg, tentRedMat, s * 1.56, 2.05, 0, 0.03, 0.34, 3.14);
         addBox(tg, tentRedMat, 0, 2.05, s * 1.56, 3.14, 0.34, 0.03);
       }
       addCylinder(tg, tentRedMat, 0, 2.72, 0, 0.06, 2.24, 0.78, 4, 0, Math.PI * 0.25, 0);
+    };
+    for (const [te, tv, sc] of [
+      [131.5, 63.0, 1.0],
+      [92.5, 63.0, 1.0],
+      [171.5, 84.0, 0.95],
+      [169.8, 101.2, 1.55],
+    ] as const) {
+      addRedActivityTent(te, tv, sc);
     }
 
     // East Flagpole & Ceremonial Dais (#006 / #103)
@@ -1036,8 +1233,20 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       strip(dampBase, wa, wb, 0.16, grade + 0.08, 0.16);
       strip(fenceIron, wa, wb, 0.055, grade + 1.88, 0.06);
       strip(fenceIron, wa, wb, 0.065, grade + 3.65, 0.07);
-      // Actual diamond chain-link wire mesh panel
-      addMeshPanel(g, chainLinkMat, (wa[0] + wb[0]) * 0.5, grade + 1.9, (wa[1] + wb[1]) * 0.5, dist, 3.44, rotY, dist * 1.85, 6.2);
+      // Actual diamond chain-link wire mesh panel (crisper backlit mesh along east fence e=221.4 for #103)
+      const isEastFence = Math.abs(pa[0] - 221.4) < 0.2 && Math.abs(pb[0] - 221.4) < 0.2;
+      addMeshPanel(
+        g,
+        isEastFence ? eastChainLinkMat : chainLinkMat,
+        (wa[0] + wb[0]) * 0.5,
+        grade + 1.9,
+        (wa[1] + wb[1]) * 0.5,
+        dist,
+        3.44,
+        rotY,
+        dist * 1.85,
+        6.2,
+      );
       const posts = Math.max(2, Math.round(dist / 3.5));
       for (let i = 0; i <= posts; i++) {
         const t = i / posts;
@@ -1127,35 +1336,34 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     // Photinia (红叶石楠) hedge bordering T5 north facade (#027 left)
     strip(photiniaGreen, locate([94, 251.9]), locate([172.5, 251.9]), 0.86, grade + 0.42, 0.82, 0.25);
     strip(photiniaRedTip, locate([94, 251.9]), locate([172.5, 251.9]), 0.68, grade + 0.86, 0.16, 0.25);
-    for (let sv = 76; sv <= 142; sv += 3.2) {
-      const [sx, sz] = locate([220.6, sv]);
+    // Continuous dark silhouetted hedge along east fence base (#103 bottom 15% silhouette)
+    strip(darkHedgeMat, locate([220.9, 86.0]), locate([220.9, 112.0]), 0.92, grade + 0.65, 1.3, 0.1);
+    for (let sv = 76; sv <= 142; sv += sv >= 86 && sv <= 112 ? 0.95 : 2.6) {
+      const in103Base = sv >= 86 && sv <= 112;
+      const [sx, sz] = locate([in103Base ? 221.3 : 220.6, sv]);
       for (const [ox, oy, oz, rad] of [
-        [0, 0.42, 0, 0.55],
-        [0.25, 0.32, 0.2, 0.42],
-        [-0.22, 0.34, -0.18, 0.45],
+        [0, in103Base ? 0.98 : 0.42, 0, in103Base ? 0.95 : 0.55],
+        [0.25, in103Base ? 1.34 : 0.32, 0.22, in103Base ? 0.82 : 0.42],
+        [-0.24, in103Base ? 0.68 : 0.34, -0.2, in103Base ? 0.82 : 0.45],
       ] as const) {
-        const card = new T.Mesh(new T.PlaneGeometry(rad * 2.1, rad * 1.9), leafCardMat);
-        card.position.set(sx + ox, grade + oy, sz + oz);
-        card.rotation.set(0.2, sv * 0.7 + ox, 0.15);
-        card.castShadow = true;
-        card.receiveShadow = true;
-        g.add(card);
-      }
-    }
-    for (let sv = 68; sv <= 138; sv += 4.2) {
-      const [hx, hz] = locate([222.4, sv]);
-      for (const oy of [1.8, 2.75]) {
-        const card = new T.Mesh(new T.PlaneGeometry(2.6, 1.9), leafCardMat);
-        card.position.set(hx, grade + oy, hz);
-        card.rotation.set(0.15, (sv * 0.4) % Math.PI, 0.12);
-        card.castShadow = true;
-        g.add(card);
+        if (in103Base) {
+          silDummy.position.set(sx + ox, grade + oy, sz + oz);
+          silDummy.rotation.set(0.2, sv * 0.7 + ox, 0.15);
+          silDummy.scale.set(rad * 2.0, rad * 1.85, 1);
+          silDummy.updateMatrix();
+          silLeafMatrices.push(silDummy.matrix.clone());
+        } else {
+          const card = new T.Mesh(new T.PlaneGeometry(rad * 2.0, rad * 1.85), leafCardMat);
+          card.position.set(sx + ox, grade + oy, sz + oz);
+          card.rotation.set(0.2, sv * 0.7 + ox, 0.15);
+          card.castShadow = true;
+          card.receiveShadow = true;
+          g.add(card);
+        }
       }
     }
     for (const [te, tv, sc] of [
       [223.8, 81.0, 1.28],
-      [223.8, 94.5, 1.32],
-      [223.8, 105.0, 1.34],
       [223.8, 116.5, 1.44],
       [223.8, 127.0, 1.46],
       [223.8, 136.5, 1.42],
@@ -1165,20 +1373,57 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     ] as const) {
       addZoneTree(te, tv, sc, false, Math.round(te * 10 + tv));
     }
-    // Red flag bunting strings overhead between the east-fence trees (#103)
-    for (let row = 0; row < 5; row++) {
-      const eOff = 223.0 + row * 0.42;
-      const [ax, az] = locate([eOff, 95.0]);
-      const [bx, bz] = locate([eOff, 104.5]);
-      const baseY = grade + 3.15 + (row % 2) * 0.48;
-      addRod(g, fenceIron, ax, baseY, az, bx, baseY, bz, 0.01, 4);
-      for (let f = 1; f <= 9; f++) {
-        const t = f / 10;
-        const fx = ax + (bx - ax) * t;
-        const fz = az + (bz - az) * t;
-        const fy = baseY - Math.sin(t * Math.PI) * 0.28;
-        addBox(g, flagRed, fx, fy - 0.14, fz, 0.015, 0.24, 0.38, 0.08, 0.2 * f, 0.15);
+    // Delicate backlit silhouette trees flanking the #103 sunset V-gap (canopy lifted above fence y=3.65m)
+    addSilhouetteTree(224.8, 92.0, 1.62, 1031);
+    addSilhouetteTree(223.4, 93.6, 1.54, 1033);
+    addSilhouetteTree(224.8, 103.4, 1.66, 1032);
+    addSilhouetteTree(223.4, 101.2, 1.56, 1034);
+    // Upper canopy dark silhouette clusters framing the narrow sunset V-gap (x=38..56%, above y=3.65m)
+    const silRng = seededRandom(10399);
+    for (const [ce, cv, rSpan] of [
+      [224.8, 102.0, 2.3],
+      [223.4, 100.0, 2.1],
+      [224.8, 92.4, 2.2],
+      [223.4, 94.6, 2.1],
+    ] as const) {
+      const [cx, cz] = locate([ce, cv]);
+      for (let k = 0; k < 38; k++) {
+        const ang = k * 2.3999632;
+        const rad = Math.sqrt((k + 0.5) / 38) * rSpan;
+        silDummy.position.set(
+          cx + Math.cos(ang) * rad * 0.85,
+          grade + 3.65 + silRng() * 3.15,
+          cz + Math.sin(ang) * rad,
+        );
+        silDummy.rotation.set((silRng() - 0.5) * 1.2, silRng() * Math.PI, silRng() * Math.PI * 2);
+        const sc = 0.90 + silRng() * 0.60;
+        silDummy.scale.set(sc * 1.08, sc, 1);
+        silDummy.updateMatrix();
+        silLeafMatrices.push(silDummy.matrix.clone());
       }
+    }
+    // Low dark silhouette shrub screens hiding whitewashed outer tree bases at v=94 and v=102 (#103)
+    for (const tv of [94.0, 102.0]) {
+      const [tx, tz] = locate([222.3, tv]);
+      pushSilTwig(tx, grade, tz, tx, grade + 1.56, tz, 0.26);
+    }
+    if (silTwigMatrices.length > 0) {
+      const twigInst = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 6), silTwigMat, silTwigMatrices.length);
+      silTwigMatrices.forEach((m, i) => twigInst.setMatrixAt(i, m));
+      twigInst.instanceMatrix.needsUpdate = true;
+      twigInst.castShadow = true;
+      twigInst.receiveShadow = true;
+      twigInst.computeBoundingSphere();
+      g.add(twigInst);
+    }
+    if (silLeafMatrices.length > 0) {
+      const sLeafInst = new T.InstancedMesh(new T.PlaneGeometry(1, 1), silLeafMat, silLeafMatrices.length);
+      silLeafMatrices.forEach((m, i) => sLeafInst.setMatrixAt(i, m));
+      sLeafInst.instanceMatrix.needsUpdate = true;
+      sLeafInst.castShadow = true;
+      sLeafInst.receiveShadow = true;
+      sLeafInst.computeBoundingSphere();
+      g.add(sLeafInst);
     }
   }
 

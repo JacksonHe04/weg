@@ -495,6 +495,8 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     sag = 0.26,
     addPoles = true,
     flutter = false,
+    targetMatrices: T.Matrix4[] = flagMatrices,
+    yawBias = 0,
   ) => {
     const [x0, z0] = locate(p0);
     const [x1, z1] = locate(p1);
@@ -525,15 +527,15 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       if (flutter) {
         dummy.rotation.set(
           0.18 + flagRng() * 0.55,
-          yaw + (flagRng() - 0.5) * 0.85,
+          yaw + yawBias + (flagRng() - 0.5) * 0.85,
           (flagRng() - 0.5) * 0.32,
         );
       } else {
-        dummy.rotation.set(0, yaw, 0);
+        dummy.rotation.set(0, yaw + yawBias, 0);
       }
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      flagMatrices.push(dummy.matrix.clone());
+      targetMatrices.push(dummy.matrix.clone());
     }
   };
 
@@ -541,16 +543,19 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   for (let i = 0; i < 120; i++) {
     const vPos = 56 + i * 1.5;
     const tier = i % 3;
-    const baseY = tier === 0 ? 2.7 : tier === 1 ? 3.2 : 3.72;
+    const lift = vPos >= 94 && vPos <= 103 ? 2.3 : 0;
+    const baseY = (tier === 0 ? 2.7 : tier === 1 ? 3.2 : 3.72) + lift;
     addFlagRopeSpan([221.3, vPos], [234.1, vPos], grade + baseY, 12, 0.25, i % 10 === 0, true);
   }
-  // Extra mid-distance canopy rows (v = 68..232)
+  // Extra mid-distance canopy rows (v = 68..232), lifted clear of #103 eye-level lens zone
   for (let vPos = 68; vPos <= 232; vPos += 2.15) {
+    if (vPos >= 94 && vPos <= 103) continue;
     addFlagRopeSpan([222.0, vPos], [233.4, vPos], grade + 2.5, 11, 0.21, false, true);
   }
   // Longitudinal flanking rows along North Avenue sidewalks (#075)
   for (const sideE of [221.7, 233.7]) {
-    addFlagRopeSpan([sideE, 58], [sideE, 236], grade + 3.3, 64, 0.14, false, true);
+    addFlagRopeSpan([sideE, 58], [sideE, 93], grade + 3.3, 12, 0.12, false, true);
+    addFlagRopeSpan([sideE, 104], [sideE, 236], grade + 3.3, 46, 0.14, false, true);
   }
 
   // Moment-only overarching green avenue tree canopies framing flanks & upper arch (#075)
@@ -598,7 +603,7 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     }
   };
   for (let pv = 58; pv <= 236; pv += 4.4) {
-    if (pv < 157.5 || pv > 166.5) {
+    if ((pv < 157.5 || pv > 166.5) && (pv < 87.5 || pv > 106.5)) {
       addNorthMomentTree(220.6, pv, 2.2, 1.25);
     }
     addNorthMomentTree(234.8, pv + 2.0, -2.35, 1.28);
@@ -680,12 +685,68 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     nationalDayFlagsGroup.add(headInst, torsoInst);
   }
 
-  // Athletics East Side / Sports Fence Line (#103 dusk view looking East over athletics fence & N1/trees)
-  const sportsEastVs = [80, 95, 110, 125, 140];
-  for (const vPos of sportsEastVs) {
-    addFlagRopeSpan([208.5, vPos], [221.3, vPos], grade + 5.05, 5, 0.2);
+  // Athletics East Side / Sports Fence Line (#103 dusk silhouette view looking West over fence & sunset mountains)
+  const sportsFlagMat = new T.MeshStandardMaterial({
+    map: flagTex,
+    color: 0xd82820,
+    roughness: 0.62,
+    metalness: 0.02,
+    emissive: new T.Color(0xc82a1b),
+    emissiveMap: flagTex,
+    emissiveIntensity: 0.44,
+    side: T.DoubleSide,
+  });
+  sportsFlagMat.userData.finish = 'moment-prop';
+  sportsFlagMat.customProgramCacheKey = () => 'moment-sports-flag-v1';
+  sportsFlagMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = flagUniforms.uTime;
+    shader.vertexShader =
+      `uniform float uTime;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float drop = clamp(-transformed.y / 0.34, 0.0, 1.0);
+         vec3 instPos = vec3(0.0);
+         #ifdef USE_INSTANCING
+           instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+         #endif
+         float phase = instPos.x * 1.45 + instPos.z * 1.15;
+         float fold = sin(phase * 2.3 + transformed.x * 8.5) * 0.042 * drop
+                    + cos(phase * 3.1 - transformed.y * 6.0) * 0.024 * drop;
+         float breeze = sin(uTime * 2.6 + phase + transformed.x * 5.0) * 0.036 * drop;
+         transformed.z += fold + breeze;
+         transformed.x += sin(phase + transformed.y * 4.5) * 0.022 * drop;`,
+      );
+  };
+  disposableMats.push(sportsFlagMat);
+
+  const sportsFlagGeo = new T.PlaneGeometry(0.48, 0.31, 10, 6);
+  sportsFlagGeo.translate(0, -0.155, 0);
+  disposableGeos.push(sportsFlagGeo);
+
+  const sportsFlagMatrices: T.Matrix4[] = [];
+  // Cross-diagonal & foreground-flanking bunting garlands spanning trees, upper sky & upper fence (#103)
+  const sportsStrings: readonly [readonly [number, number], readonly [number, number], number, number, number, number][] = [
+    [[226.4, 103.5], [222.0, 96.5], 3.95, 11, 0.22, 0.42],
+    [[226.4, 92.5], [222.0, 99.5], 3.95, 11, 0.22, -0.42],
+    [[226.2, 102.2], [221.0, 93.5], 4.65, 12, 0.24, 0.35],
+    [[226.2, 93.8], [221.0, 102.5], 4.65, 12, 0.24, -0.35],
+    [[225.2, 103.0], [213.0, 95.8], 5.65, 16, 0.28, 0.45],
+    [[225.2, 93.2], [213.0, 100.6], 5.55, 16, 0.28, -0.45],
+    [[224.8, 101.8], [212.5, 97.2], 4.95, 15, 0.26, 0.50],
+    [[224.8, 94.4], [212.5, 99.0], 4.85, 15, 0.26, -0.50],
+    [[224.2, 100.8], [212.0, 98.0], 4.35, 14, 0.24, 0.55],
+    [[224.2, 95.4], [212.0, 98.2], 4.25, 14, 0.24, -0.55],
+    [[223.4, 99.4], [214.0, 97.2], 6.05, 14, 0.24, 0.48],
+    [[223.4, 96.8], [214.0, 99.0], 5.95, 14, 0.24, -0.48],
+    [[222.8, 88.0], [222.8, 108.0], 4.85, 22, 0.18, 0.35],
+    [[220.4, 88.0], [220.4, 108.0], 4.45, 22, 0.16, -0.35],
+    [[217.8, 89.0], [217.8, 107.0], 4.05, 20, 0.14, 0.32],
+    [[215.2, 90.0], [215.2, 106.0], 3.75, 18, 0.12, -0.32],
+  ];
+  for (const [p0, p1, hAbove, count, sag, yawBias] of sportsStrings) {
+    addFlagRopeSpan(p0, p1, grade + hAbove, count, sag, false, true, sportsFlagMatrices, yawBias);
   }
-  addFlagRopeSpan([221.3, 76], [221.3, 146], grade + 4.88, 14, 0.12);
 
   if (flagMatrices.length > 0) {
     const instFlags = new T.InstancedMesh(flagGeo, flagMat, flagMatrices.length);
@@ -694,6 +755,14 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     instFlags.castShadow = true;
     instFlags.receiveShadow = true;
     nationalDayFlagsGroup.add(instFlags);
+  }
+  if (sportsFlagMatrices.length > 0) {
+    const sportsFlagsInst = new T.InstancedMesh(sportsFlagGeo, sportsFlagMat, sportsFlagMatrices.length);
+    sportsFlagMatrices.forEach((m, idx) => sportsFlagsInst.setMatrixAt(idx, m));
+    sportsFlagsInst.instanceMatrix.needsUpdate = true;
+    sportsFlagsInst.castShadow = true;
+    sportsFlagsInst.receiveShadow = true;
+    nationalDayFlagsGroup.add(sportsFlagsInst);
   }
   root.add(nationalDayFlagsGroup);
 
