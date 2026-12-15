@@ -1,5 +1,26 @@
+import { getActiveClassroomAudio } from './audio';
 import { REAR_VIEW } from './constants';
 import { locate, planLookYaw, unlocate, worldYawToPlanHeading, type SitePoint } from './site';
+
+export interface PlayerPoseSample {
+  x: number;
+  y: number;
+  z: number;
+  atMs: number;
+  valid: boolean;
+}
+
+const latestPlayerPose: PlayerPoseSample = {
+  x: REAR_VIEW.x,
+  y: 0,
+  z: REAR_VIEW.z,
+  atMs: 0,
+  valid: false,
+};
+
+export function getLatestTrackedPlayerPose(): Readonly<PlayerPoseSample> {
+  return latestPlayerPose;
+}
 
 export type LandmarkCategory = 'teaching' | 'axis' | 'sports' | 'life' | 'gate';
 
@@ -416,6 +437,12 @@ export function createLandmarkArrivalTracker(opts?: LandmarkArrivalTrackerOption
       candidateEnteredAt = 0;
     },
     seedInside(worldX: number, worldY: number, worldZ: number, nowMs: number) {
+      latestPlayerPose.x = worldX;
+      latestPlayerPose.y = worldY;
+      latestPlayerPose.z = worldZ;
+      latestPlayerPose.atMs = nowMs;
+      latestPlayerPose.valid = true;
+      getActiveClassroomAudio()?.setPlayerAltitude(worldY);
       let best: { zone: LandmarkArrivalZone; d: number } | null = null;
       for (const item of compiled) {
         if (typeof item.zone.maxWorldY === 'number' && worldY > item.zone.maxWorldY) continue;
@@ -430,6 +457,12 @@ export function createLandmarkArrivalTracker(opts?: LandmarkArrivalTrackerOption
       candidateEnteredAt = 0;
     },
     update(worldX: number, worldY: number, worldZ: number, nowMs: number): LandmarkArrivalEvent | null {
+      latestPlayerPose.x = worldX;
+      latestPlayerPose.y = worldY;
+      latestPlayerPose.z = worldZ;
+      latestPlayerPose.atMs = nowMs;
+      latestPlayerPose.valid = true;
+      getActiveClassroomAudio()?.setPlayerAltitude(worldY);
       // Hysteresis check while currently inside a landmark radius
       if (insideId) {
         const cur = compiled.find((item) => item.zone.id === insideId);
