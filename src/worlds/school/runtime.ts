@@ -16,10 +16,14 @@ import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW 
 import {
   createLandmarkArrivalTracker,
   LANDMARK_BY_ID,
+  nearestLandmark,
   resolveLandmarkSpawn,
   worldToPlan,
   worldYawToPlanHeading,
 } from '../../classroom/landmarks'
+import type { WorldPersonaMode } from '../../classroom/characterRoster'
+import { getDefaultPlayerAvatar } from '../../classroom/playerAvatar'
+import { createVehicleSystem, loadVehiclePrototypes } from '../../classroom/vehicles'
 import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from '../../classroom/site'
 import {
   createWorldLightingState,
@@ -142,9 +146,10 @@ async function create(): Promise<School> {
   const assetCount = textures.length + characters.length + 1
   const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
   reportProgress(0, 'waiting')
-  const [materials, characterPrototypes, sunField, moonField] = await Promise.all([
+  const [materials, characterPrototypes, vehiclePrototypes, sunField, moonField] = await Promise.all([
     loadClassroomTextures(signal, assetReady),
     loadCharacterPrototypes(signal, assetReady),
+    loadVehiclePrototypes(signal),
     probes(daylight, false, signal).then(field => { assetReady(); return field }),
     probes(undefined, true),
   ])
@@ -205,6 +210,7 @@ async function create(): Promise<School> {
   const campus = buildExterior(materials)
   const skySystem = createDynamicSkySystem(renderer, scene, campus.skyMesh, materials.sky[0])
   const campusCrowd = buildCampusCrowd(characterPrototypes)
+  const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes })
   const rainUniform = { value: 0 }
   const lake = lakeSurface(
     materials,
@@ -215,7 +221,7 @@ async function create(): Promise<School> {
   )
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
-    interior, desks.dynamicGroup, campusCrowd.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
+    interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
   scene.add(sash)
@@ -280,6 +286,7 @@ async function create(): Promise<School> {
   const hint = document.querySelector<HTMLElement>('#move-hint')!
   const hideHint = () => hint.classList.remove('visible')
   const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio, hideHint)
+  controls.setVehicleSystem(vehicleSystem)
   const lamp = document.querySelector<HTMLButtonElement>('#lamp')!
   const line = document.querySelector<HTMLElement>('#line')!
   const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
@@ -297,11 +304,22 @@ async function create(): Promise<School> {
 
   let current = first
   let currentTimeline: TimelineMode = 'present'
+  let personaMode: WorldPersonaMode = 'present'
   let presentManualOffsetMs = 0
+  let timeScaleOverride: number | null = null
   let hasEntered = false
   let age = 0, elapsed = 0, speed = 1, previous = 0, lastShadow = -1, wind = 0
+  let fpsAvg = 0
+  let frameCount = 0
+  let frameWindow = 0
   let momentElapsedMinutes = 0
   let waking = false, cut = false, savedLamp = false, outdoor = false
+
+  function applyPersonaMode(mode: WorldPersonaMode) {
+    personaMode = mode
+    people.setWorldPersonaMode(mode)
+    campusCrowd.setWorldPersonaMode(mode)
+  }
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
   let opening: { time: number; playing: boolean; trajectory: OpeningTrajectory } | undefined
@@ -592,6 +610,7 @@ async function create(): Promise<School> {
     sash.position.z = 0
     skip.hidden = true
     sound.hidden = true
+    getDefaultPlayerAvatar()?.setVisible(true)
   }
   function takeOver(focus = false) {
     if (!opening) return
@@ -676,6 +695,15 @@ async function create(): Promise<School> {
     const step = (now - (previous || now)) / 1000
     const dt = Math.min(.06, Math.max(0, step))
     previous = now
+    if (step > 0 && step < 1) {
+      frameWindow += step
+      frameCount++
+      if (frameWindow >= 0.8) {
+        fpsAvg = frameCount / frameWindow
+        frameCount = 0
+        frameWindow = 0
+      }
+    }
     age += dt
     elapsed += dt
 
@@ -698,13 +726,19 @@ async function create(): Promise<School> {
         fastForward = undefined
         currentTimeline = 'present'
         presentManualOffsetMs = 0
+        timeScaleOverride = null
         worldClock.setEpochMs(getLivePresentEpochMs())
         weatherEngine.setMode('present', undefined, 'none', false)
         weatherState = weatherEngine.update(0, elapsed)
         campus.atmosphereMoments.setActiveMoment(null)
+        applyPersonaMode('present')
         applyWorldLighting(true)
         savePresentState(true)
         emitTimelineChange('present', finishedReason)
+      }
+    } else if (timeScaleOverride !== null) {
+      if (timeScaleOverride !== 0) {
+        worldClock.setEpochMs(worldClock.epochMs + dt * timeScaleOverride * 1000)
       }
     } else if (currentTimeline === 'present') {
       // Present World strictly advances 1:1 with real system time
@@ -757,6 +791,7 @@ async function create(): Promise<School> {
     }
     if (opening) frameOpening(camera, opening.time, opening.trajectory)
     else {
+      controls.setNightWeight(Math.max(lightState.nightWeight, cut ? 0.96 : 0))
       controls.update(dt, elapsed)
       const playerPosNow = controls.getPosition()
       if (!fastForward && document.body.classList.contains('ready')) {
@@ -848,6 +883,8 @@ async function create(): Promise<School> {
       hideHint()
       current = item
       currentTimeline = options?.timeline ?? 'present'
+      timeScaleOverride = null
+      applyPersonaMode(currentTimeline === 'moment' ? 'moment' : 'present')
       hasEntered = true
       painted = options?.painted
       age = 0
@@ -986,7 +1023,10 @@ async function create(): Promise<School> {
       if (options?.opening && !motion.matches) {
         const trajectory = createOpeningTrajectory(target)
         opening = { time: 0, playing: false, trajectory }
+        getDefaultPlayerAvatar()?.setVisible(false)
         frameOpening(camera, 0, trajectory)
+      } else {
+        getDefaultPlayerAvatar()?.setVisible(true)
       }
       document.body.classList.toggle('ready', !opening)
       outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5 || camera.position.y > 4.2
@@ -1057,6 +1097,21 @@ async function create(): Promise<School> {
       }
       applyWorldLighting(true)
       savePresentState(true)
+    },
+    setWorldEpochMs(epochMs: number) {
+      if (fastForward || !Number.isFinite(epochMs)) return
+      worldClock.setEpochMs(epochMs)
+      if (currentTimeline === 'present') {
+        presentManualOffsetMs = worldClock.epochMs - getLivePresentEpochMs()
+      }
+      applyWorldLighting(true)
+      savePresentState(true)
+    },
+    setTimeScale(scale: number | null) {
+      timeScaleOverride = typeof scale === 'number' && Number.isFinite(scale) ? Math.max(0, scale) : null
+    },
+    getTimeScale() {
+      return timeScaleOverride
     },
     cycleWorldTime() {
       if (fastForward) return worldClock.snapshot()
@@ -1146,6 +1201,81 @@ async function create(): Promise<School> {
     },
     getBoostMode() {
       return controls.getBoostMode()
+    },
+    getCameraMode() {
+      return controls.getCameraMode()
+    },
+    setCameraMode(mode) {
+      controls.setCameraMode(mode)
+    },
+    toggleCameraMode() {
+      return controls.toggleCameraMode()
+    },
+    captureScreenshot() {
+      optics.render(elapsed)
+      return canvas.toDataURL('image/png')
+    },
+    setPose(x, z, yaw, pitch, seated = false, explicitEyeY, explicitFly, explicitFov) {
+      if (opening) {
+        stopOpening()
+        document.body.classList.add('ready')
+      }
+      hideHint()
+      waking = false
+      controls.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov)
+      const p = controls.getPosition()
+      arrivalTracker.seedInside(p.x, p.y, p.z, performance.now())
+      outdoor = Math.abs(p.x) > 8.5 || Math.abs(p.z) > 9.5 || p.y > 4.2
+      frameShadow(p.x, p.z, p.y)
+      applyWorldLighting(true)
+      savePresentState(true)
+    },
+    setFovOverride(fov) {
+      controls.setFovOverride(fov)
+    },
+    setAllowNoclip(enabled) {
+      controls.setAllowNoclip(enabled)
+    },
+    isAllowNoclip() {
+      return controls.isAllowNoclip()
+    },
+    setSpeedMultiplier(multiplier) {
+      controls.setSpeedMultiplier(multiplier)
+    },
+    getSpeedMultiplier() {
+      return controls.getSpeedMultiplier()
+    },
+    setPersonaMode(mode) {
+      applyPersonaMode(mode)
+    },
+    getPersonaMode() {
+      return personaMode
+    },
+    getDebugStats() {
+      const p = opening ? camera.position : controls.getPosition()
+      const [e, v] = worldToPlan(p.x, p.z)
+      const info = optics.getSceneRenderInfo()
+      return {
+        fps: Math.round(fpsAvg * 10) / 10,
+        drawCalls: info.calls,
+        triangles: info.triangles,
+        personaMode,
+        timeScale: timeScaleOverride,
+        noclip: controls.isAllowNoclip(),
+        speedMultiplier: controls.getSpeedMultiplier(),
+        zoneName: nearestLandmark(e, v).name,
+        vehicle: controls.getVehicleState(),
+      }
+    },
+    getVehicles() {
+      return vehicleSystem.vehicles.map(v => ({
+        id: v.id,
+        kind: v.kind,
+        label: v.spec.label,
+        x: +v.x.toFixed(2),
+        y: +v.y.toFixed(2),
+        z: +v.z.toFixed(2),
+      }))
     },
     landToGround() {
       if (opening) takeOver(true)

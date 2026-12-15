@@ -8,6 +8,7 @@ import { buildCampusCrowd } from './crowd';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
 import { buildDoors } from './doors';
+import { createVehicleSystem, loadVehiclePrototypes } from './vehicles';
 import { lakeSurface } from './campus';
 import { createDynamicSkySystem } from './sky';
 import {
@@ -132,9 +133,10 @@ async function boot(): Promise<void> {
 
   // 1. Load real Poly Haven CC0 PBR textures, CC0 student GLBs & offline irradiance probes in parallel
   setProgress(28);
-  const [textures, characterPrototypes, probeField] = await Promise.all([
+  const [textures, characterPrototypes, vehiclePrototypes, probeField] = await Promise.all([
     loadClassroomTextures(),
     loadCharacterPrototypes(),
+    loadVehiclePrototypes(),
     loadOfflineProbes(),
   ]);
   setProgress(54);
@@ -149,6 +151,7 @@ async function boot(): Promise<void> {
   const ext = buildExterior(textures);
   const skySystem = createDynamicSkySystem(renderer, scene, ext.skyMesh, textures.sky[0]);
   const campusCrowd = buildCampusCrowd(characterPrototypes);
+  const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes });
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
   const staticWorld = new T.Group();
@@ -172,6 +175,7 @@ async function boot(): Promise<void> {
     batchedWorld,
     furn.dynamicGroup,
     campusCrowd.group,
+    vehicleSystem.group,
     ext.atmosphereMoments.group,
     doorsBuild.group,
     ext.skyMesh,
@@ -271,6 +275,7 @@ async function boot(): Promise<void> {
   // 7. Audio & First-Person Controls
   const audio = new ClassroomAudio();
   const controls = createClassroomControls(canvas, camera, doorsBuild.doors, furn.seatInteractMeshes, audio);
+  controls.setVehicleSystem(vehicleSystem);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -311,6 +316,9 @@ async function boot(): Promise<void> {
   const clockPhase = clockBtn?.querySelector<HTMLElement>('.weg-clock-phase');
   const initialMomentParam = urlParams.get('moment');
   let activeMomentId: string | null = initialMomentParam || null;
+  const initialPersonaMode = activeMomentId ? 'moment' : 'present';
+  people.setWorldPersonaMode(initialPersonaMode);
+  campusCrowd.setWorldPersonaMode(initialPersonaMode);
   const initialWeatherParam = urlParams.get('weather') as WeatherId | null;
   const initialClockMinutes = Number(urlParams.get('clockMinutes'));
   const initialIsDusk = urlParams.get('time') === 'dusk';
@@ -690,6 +698,7 @@ async function boot(): Promise<void> {
     }
 
     // Update first-person controls, spatial audio & dust motes
+    controls.setNightWeight(lightState.nightWeight);
     controls.update(dt, elapsed);
     const p = controls.getPosition();
     const outside = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35 || p.y > 4.2;
@@ -747,6 +756,9 @@ async function boot(): Promise<void> {
     },
     setMoment: (id) => {
       activeMomentId = id;
+      const persona = id ? 'moment' : 'present';
+      people.setWorldPersonaMode(persona);
+      campusCrowd.setWorldPersonaMode(persona);
       ext.atmosphereMoments.setActiveMoment(id);
       ext.atmosphereMoments.update(elapsed);
       optics.render(elapsed);

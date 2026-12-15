@@ -1,4 +1,5 @@
 import type {
+  CameraMode,
   Host,
   LoadProgress,
   Moment,
@@ -7,11 +8,24 @@ import type {
   TimelineExitReason,
   TimelineMode,
 } from '../../platform/world'
+import type { WorldPersonaMode } from '../../classroom/characterRoster'
 import { createCampusMapUI, type CampusMapController } from '../../classroom/campusMap'
 import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
 import type { WorldTimeSnapshot } from '../../classroom/worldTime'
 import type { WeatherId, WeatherSetOptions, WeatherSnapshot } from '../../classroom/weather'
+
+export interface SchoolDebugStats {
+  fps: number
+  drawCalls: number
+  triangles: number
+  personaMode: WorldPersonaMode
+  timeScale: number | null
+  noclip: boolean
+  speedMultiplier: number
+  zoneName: string
+  vehicle: { mounted: boolean; kind?: string; label?: string; speed?: number }
+}
 
 export interface SchoolPose {
   e: number
@@ -52,6 +66,32 @@ export interface School extends Stage {
   getFlyMode(): boolean
   setBoostMode(on: boolean): void
   getBoostMode(): boolean
+  getCameraMode(): CameraMode
+  setCameraMode(mode: CameraMode): void
+  toggleCameraMode(): CameraMode
+  captureScreenshot(): string | null
+  setPose(
+    x: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    seated?: boolean,
+    explicitEyeY?: number,
+    explicitFly?: boolean,
+    explicitFov?: number | null,
+  ): void
+  setFovOverride(fov: number | null): void
+  setAllowNoclip(enabled: boolean): void
+  isAllowNoclip(): boolean
+  setSpeedMultiplier(multiplier: number): void
+  getSpeedMultiplier(): number
+  setWorldEpochMs(epochMs: number): void
+  setTimeScale(scale: number | null): void
+  getTimeScale(): number | null
+  setPersonaMode(mode: WorldPersonaMode): void
+  getPersonaMode(): WorldPersonaMode
+  getDebugStats(): SchoolDebugStats
+  getVehicles(): readonly { id: string; kind: string; label: string; x: number; y: number; z: number }[]
   landToGround(): void
   enterOverview(): void
   getMovementModes(): MovementModes
@@ -65,16 +105,42 @@ export interface School extends Stage {
 export interface SchoolHostHandle {
   getWorldTime(): WorldTimeSnapshot | undefined
   setWorldTime(minutes: number): void
+  setWorldEpochMs(epochMs: number): void
+  setTimeScale(scale: number | null): void
+  getTimeScale(): number | null
   cycleWorldTime(): WorldTimeSnapshot | undefined
   getWeather(): WeatherSnapshot | undefined
   setWeather(id: WeatherId, options?: WeatherSetOptions): WeatherSnapshot | undefined
   teleportTo(landmarkId: string): boolean
   getPlayerMapPose(): SchoolPose | undefined
   getCameraState(): CameraStateSnapshot | undefined
+  setPose(
+    x: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    seated?: boolean,
+    explicitEyeY?: number,
+    explicitFly?: boolean,
+    explicitFov?: number | null,
+  ): void
+  setFovOverride(fov: number | null): void
   setFlyMode(on: boolean): void
   getFlyMode(): boolean
   setBoostMode(on: boolean): void
   getBoostMode(): boolean
+  getCameraMode(): CameraMode
+  setCameraMode(mode: CameraMode): void
+  toggleCameraMode(): CameraMode
+  captureScreenshot(): string | null
+  setAllowNoclip(enabled: boolean): void
+  isAllowNoclip(): boolean
+  setSpeedMultiplier(multiplier: number): void
+  getSpeedMultiplier(): number
+  setPersonaMode(mode: WorldPersonaMode): void
+  getPersonaMode(): WorldPersonaMode | undefined
+  getDebugStats(): SchoolDebugStats | undefined
+  getVehicles(): readonly { id: string; kind: string; label: string; x: number; y: number; z: number }[]
   landToGround(): void
   enterOverview(): void
   getMovementModes(): MovementModes | undefined
@@ -140,7 +206,13 @@ export function mount(host: Host): Stage {
   }
 
   const refocus = () => {
-    if (school && !host.root.inert && !document.querySelector('dialog[open]') && !mapUI.isModalOpen()) {
+    const debugPanel = document.getElementById('local-debug-panel')
+    if (
+      school &&
+      !host.root.inert &&
+      !mapUI.isModalOpen() &&
+      !(debugPanel && !debugPanel.hidden && debugPanel.contains(document.activeElement))
+    ) {
       frame.contentWindow?.focus()
     }
   }
@@ -222,6 +294,17 @@ export function mount(host: Host): Stage {
   }
   const getMovementModes = (): MovementModes =>
     school?.getMovementModes() ?? { fly: false, boost: false, seated: true, muted: false, airborne: false }
+  const getCameraMode = (): CameraMode => school?.getCameraMode() ?? 'first'
+  const setCameraMode = (mode: CameraMode) => {
+    school?.setCameraMode(mode)
+    refocus()
+  }
+  const toggleCameraMode = (): CameraMode => {
+    const next = school?.toggleCameraMode() ?? 'first'
+    refocus()
+    return next
+  }
+  const captureScreenshot = (): string | null => school?.captureScreenshot() ?? null
   const sitDown = () => {
     school?.sitDown()
     refocus()
@@ -239,16 +322,34 @@ export function mount(host: Host): Stage {
   window.__school = {
     getWorldTime: () => school?.getWorldTime(),
     setWorldTime: minutes => school?.setWorldTime(minutes),
+    setWorldEpochMs: epochMs => school?.setWorldEpochMs(epochMs),
+    setTimeScale: scale => school?.setTimeScale(scale),
+    getTimeScale: () => school?.getTimeScale() ?? null,
     cycleWorldTime: () => school?.cycleWorldTime(),
     getWeather: () => school?.getWeather(),
     setWeather: (id, options) => school?.setWeather(id, options),
     teleportTo: id => (school ? school.teleportTo(id) : false),
     getPlayerMapPose: () => school?.getPlayerMapPose(),
     getCameraState: () => school?.getCameraState(),
+    setPose: (x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov) =>
+      school?.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov),
+    setFovOverride: fov => school?.setFovOverride(fov),
     setFlyMode,
     getFlyMode,
     setBoostMode,
     getBoostMode,
+    getCameraMode,
+    setCameraMode,
+    toggleCameraMode,
+    captureScreenshot,
+    setAllowNoclip: enabled => school?.setAllowNoclip(enabled),
+    isAllowNoclip: () => school?.isAllowNoclip() ?? false,
+    setSpeedMultiplier: mult => school?.setSpeedMultiplier(mult),
+    getSpeedMultiplier: () => school?.getSpeedMultiplier() ?? 1,
+    setPersonaMode: mode => school?.setPersonaMode(mode),
+    getPersonaMode: () => school?.getPersonaMode(),
+    getDebugStats: () => school?.getDebugStats(),
+    getVehicles: () => school?.getVehicles() ?? [],
     landToGround,
     enterOverview,
     getMovementModes: () => school?.getMovementModes(),
@@ -325,9 +426,8 @@ export function mount(host: Host): Stage {
   frame.onload = listen
   // Return WASD and E to the scene after using the platform HUD.
   window.addEventListener('click', event => {
-    if ((event.target as Element).closest('nav, dialog, #hud-toolbar, #world-clock')) refocus()
+    if ((event.target as Element).closest('nav, #hud-toolbar, #world-clock')) refocus()
   }, { signal: host.signal })
-  document.querySelector('dialog')?.addEventListener('close', refocus, { signal: host.signal })
   if (preloaded) listen()
   else host.root.append(frame)
 
@@ -352,6 +452,10 @@ export function mount(host: Host): Stage {
     getFlyMode,
     setBoostMode,
     getBoostMode,
+    getCameraMode,
+    setCameraMode,
+    toggleCameraMode,
+    captureScreenshot,
     landToGround,
     enterOverview,
     getMovementModes,

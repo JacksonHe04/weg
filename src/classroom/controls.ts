@@ -22,10 +22,14 @@ import {
   edges,
   grade,
   isInsideOuterRoadBoundary,
+  resolveCampus3DCollision,
+  sampleCampusFloorY,
   shoreLimit,
   siteLevel,
   unlocate,
+  updateTrackedPlayerPose,
 } from './site';
+import type { VehicleCollisionChecker, VehicleInstance, VehicleSystem } from './vehicles';
 import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
 import {
   computeOverviewPose,
@@ -62,6 +66,8 @@ export interface MovementModes {
   muted: boolean;
   airborne: boolean;
   cameraMode?: CameraMode;
+  driving?: boolean;
+  vehicleLabel?: string;
 }
 
 export interface CameraStateSnapshot {
@@ -78,6 +84,7 @@ export interface CameraStateSnapshot {
   verticalVel: number;
   cameraMode?: CameraMode;
   noclip?: boolean;
+  driving?: boolean;
 }
 
 export interface FloorNavProvider {
@@ -100,6 +107,14 @@ export interface ControlsAPI {
   onCameraModeChange: (cb: (mode: CameraMode) => void) => () => void;
   setAllowNoclip: (enabled: boolean) => void;
   isAllowNoclip: () => boolean;
+  setSpeedMultiplier: (multiplier: number) => void;
+  getSpeedMultiplier: () => number;
+  setFovOverride: (fov: number | null) => void;
+  getFovOverride: () => number | null;
+  setVehicleSystem: (system: VehicleSystem | null) => void;
+  setNightWeight: (nightWeight: number) => void;
+  getVehicleState: () => { mounted: boolean; kind?: string; label?: string; speed?: number };
+  exitVehicle: () => boolean;
   attachPlayerAvatar: (avatar: PlayerAvatarBuild | null) => void;
   setAvatarPostureOverride: (posture: PlayerAvatarPosture | null) => void;
   landToGround: () => void;
@@ -120,6 +135,7 @@ export interface ControlsAPI {
     seated?: boolean,
     explicitEyeY?: number,
     explicitFly?: boolean,
+    explicitFov?: number | null,
   ) => void;
   setPaused: (paused: boolean) => void;
   triggerLookedTarget: () => string | null;
@@ -222,9 +238,11 @@ function constrainPosition(
   doors: DoorController[],
   floorNav: FloorNavProvider | null,
   flying = false,
+  vehicleSystem: VehicleSystem | null = null,
 ): void {
   const r = PLAYER_SEAT.radius;
   clampToOuterRoadBoundary(pos, r);
+  updateTrackedPlayerPose(pos.x, currentFootY, pos.y);
   const boundaries = shoreLimit(pos);
   const floorObsLow = floorNav?.getObstacles ? floorNav.getObstacles(pos.x, pos.y, currentFootY) : undefined;
   const floorObsHigh =
@@ -278,12 +296,26 @@ function constrainPosition(
       pos.x = charRes.x;
       pos.y = charRes.z;
     }
+    if (vehicleSystem) {
+      const vehRes = vehicleSystem.resolveCollision(pos.x, pos.y, currentFootY, currentEyeY, r);
+      if (vehRes.hit) {
+        pos.x = vehRes.x;
+        pos.y = vehRes.z;
+      }
+    }
     clampToOuterRoadBoundary(pos, r);
   }
 }
 
 const defaultFloorNav: FloorNavProvider = {
-  sampleFloorY: sampleBuildingFloorY,
+  sampleFloorY: (x, z, currentFootY) => {
+    const bldgY = sampleBuildingFloorY(x, z, currentFootY);
+    const campusY = sampleCampusFloorY(x, z, currentFootY);
+    if (bldgY !== null && campusY !== null) {
+      return Math.abs(bldgY - currentFootY) <= Math.abs(campusY - currentFootY) ? bldgY : campusY;
+    }
+    return bldgY ?? campusY;
+  },
   getObstacles: getBuildingObstacles,
 };
 
@@ -312,6 +344,13 @@ export function createClassroomControls(
   let thirdPersonArmT = 1;
   let explicitAvatar: PlayerAvatarBuild | null = null;
   let avatarPostureOverride: PlayerAvatarPosture | null = null;
+  let vehicleSystem: VehicleSystem | null = null;
+  let envNightWeight = 0;
+  let speedMultiplier = 1;
+  let fovOverride: number | null = null;
+  let driveLookYawOffset = 0;
+  let driveLookPitch = -0.05;
+  let driveLastLookAt = 0;
   let lastMovedSpeed = 0;
   let grounded = true;
   let verticalVel = 0;
@@ -375,14 +414,19 @@ export function createClassroomControls(
     return footY - groundY > 0.18;
   };
 
-  const getMovementModes = (): MovementModes => ({
-    fly: flyMode,
-    boost: boostMode,
-    seated,
-    muted: audio.isMuted,
-    airborne: computeAirborne(),
-    cameraMode,
-  });
+  const getMovementModes = (): MovementModes => {
+    const mounted = vehicleSystem?.getMountedVehicle() ?? null;
+    return {
+      fly: flyMode,
+      boost: boostMode,
+      seated,
+      muted: audio.isMuted,
+      airborne: computeAirborne(),
+      cameraMode,
+      driving: Boolean(mounted),
+      vehicleLabel: mounted?.spec.label,
+    };
+  };
 
   const emitModeChange = () => {
     const snap = getMovementModes();
@@ -449,9 +493,75 @@ export function createClassroomControls(
   type ActiveTarget =
     | { kind: 'door'; door: DoorController; distance: number }
     | { kind: 'building'; hit: BuildingInteractionHit }
+    | { kind: 'vehicle'; vehicle: VehicleInstance; prompt: string; distance: number }
+    | { kind: 'dismount'; label: string }
     | { kind: 'seat'; distance: number }
     | null;
   let currentTarget: ActiveTarget = null;
+
+  const vehicleCollisionCheck: VehicleCollisionChecker = (vx, vz, vFootY, vRadius) => {
+    if (globalAllowNoclip) return { x: vx, z: vz, hit: false };
+    updateTrackedPlayerPose(vx, vFootY, vz);
+    const res3d = resolveCampus3DCollision(
+      { x: vx, footY: vFootY, z: vz },
+      { x: vx, footY: vFootY, z: vz },
+      vRadius,
+      1.55,
+      { flying: false },
+    );
+    return { x: res3d.x, z: res3d.z, hit: res3d.hitHorizontal };
+  };
+
+  const enterMountedVehicle = (vehicle: VehicleInstance) => {
+    if (!vehicleSystem) return;
+    markInteracted();
+    activeArc = null;
+    windowVault = null;
+    overviewReturnPose = null;
+    overviewAnchor = null;
+    flyMode = false;
+    document.body.classList.remove('fly-mode');
+    seated = false;
+    seatTransition = 1;
+    grounded = true;
+    verticalVel = 0;
+    velocity.set(0, 0);
+    flyVelocity.set(0, 0, 0);
+    const pose = vehicleSystem.enterVehicle(vehicle);
+    driveLookYawOffset = 0;
+    driveLookPitch = -0.05;
+    driveLastLookAt = 0;
+    pos.set(pose.riderAnchorPos.x, pose.riderAnchorPos.z);
+    footY = pose.riderAnchorPos.y - 0.34;
+    eyeY = pose.eyePos.y;
+    yaw = targetYaw = pose.yaw;
+    pitch = targetPitch = driveLookPitch;
+    audio.playDoorToggle(true);
+    syncPostureButton();
+    emitModeChange();
+  };
+
+  const exitMountedVehicle = (): boolean => {
+    if (!vehicleSystem?.isMounted()) return false;
+    markInteracted();
+    const exitPos = vehicleSystem.exitVehicle(vehicleCollisionCheck);
+    if (!exitPos) return false;
+    pos.set(exitPos.x, exitPos.z);
+    footY = resolveGroundBelow(pos.x, pos.y, exitPos.y, true);
+    eyeY = footY + PLAYER_SEAT.standEyeY;
+    grounded = true;
+    verticalVel = 0;
+    velocity.set(0, 0);
+    flyVelocity.set(0, 0, 0);
+    yaw = targetYaw = exitPos.yaw;
+    pitch = targetPitch = 0;
+    driveLookYawOffset = 0;
+    driveLookPitch = -0.05;
+    audio.playDoorToggle(false);
+    syncPostureButton();
+    emitModeChange();
+    return true;
+  };
 
   const isLocked = () => document.pointerLockElement === canvas;
 
@@ -489,6 +599,9 @@ export function createClassroomControls(
 
   const setFlyMode = (on: boolean) => {
     const next = Boolean(on);
+    if (next && vehicleSystem?.isMounted()) {
+      exitMountedVehicle();
+    }
     if (flyMode === next && !activeArc) return;
     markInteracted();
     activeArc = null;
@@ -514,7 +627,18 @@ export function createClassroomControls(
         footY = groundBelow;
         grounded = true;
         verticalVel = 0;
-        constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+        if (!globalAllowNoclip) {
+          updateTrackedPlayerPose(pos.x, footY, pos.y);
+          const res3d = resolveCampus3DCollision(
+            { x: pos.x, footY, z: pos.y },
+            { x: pos.x, footY, z: pos.y },
+            PLAYER_SEAT.radius,
+            1.66,
+            { flying: false },
+          );
+          pos.set(res3d.x, res3d.z);
+          constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+        }
       } else {
         grounded = false;
         verticalVel = 0;
@@ -526,6 +650,10 @@ export function createClassroomControls(
 
   const landToGround = () => {
     markInteracted();
+    if (vehicleSystem?.isMounted()) {
+      exitMountedVehicle();
+      return;
+    }
     const isAscendingOverview = activeArc?.kind === 'overview';
     const nearOverviewAnchor = Boolean(
       overviewReturnPose &&
@@ -556,7 +684,16 @@ export function createClassroomControls(
       const landPos = new T.Vector2(pos.x, pos.y);
       clampToOuterRoadBoundary(landPos, PLAYER_SEAT.radius);
       let targetFootY = resolveGroundBelow(landPos.x, landPos.y, Math.max(grade, eyeY - PLAYER_SEAT.standEyeY), false);
-      constrainPosition(landPos, targetFootY, targetFootY + PLAYER_SEAT.standEyeY, doors, floorNav);
+      updateTrackedPlayerPose(landPos.x, targetFootY, landPos.y);
+      const landRes3d = resolveCampus3DCollision(
+        { x: landPos.x, footY: targetFootY, z: landPos.y },
+        { x: landPos.x, footY: targetFootY, z: landPos.y },
+        PLAYER_SEAT.radius,
+        1.66,
+        { flying: false },
+      );
+      landPos.set(landRes3d.x, landRes3d.z);
+      constrainPosition(landPos, targetFootY, targetFootY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
       targetFootY = resolveGroundBelow(landPos.x, landPos.y, targetFootY, false);
       const targetEyeY = targetFootY + PLAYER_SEAT.standEyeY;
       const targetFov =
@@ -621,6 +758,9 @@ export function createClassroomControls(
 
   const enterOverview = () => {
     markInteracted();
+    if (vehicleSystem?.isMounted()) {
+      exitMountedVehicle();
+    }
     const startPose: CameraArcPose = {
       x: pos.x,
       y: eyeY,
@@ -693,6 +833,9 @@ export function createClassroomControls(
   };
 
   const sitDown = () => {
+    if (vehicleSystem?.isMounted()) {
+      exitMountedVehicle();
+    }
     if (seated && !flyMode) return;
     markInteracted();
     activeArc = null;
@@ -724,6 +867,13 @@ export function createClassroomControls(
   };
 
   const applyLookDelta = (dx: number, dy: number) => {
+    if (vehicleSystem?.isMounted()) {
+      driveLastLookAt = performance.now();
+      const maxYawOff = cameraMode === 'first' && vehicleSystem.getMountedVehicle()?.kind === 'sedan' ? 1.55 : Math.PI;
+      driveLookYawOffset = clamp(driveLookYawOffset - clamp(dx, -260, 260) * 0.0022, -maxYawOff, maxYawOff);
+      driveLookPitch = clamp(driveLookPitch - clamp(dy, -260, 260) * 0.0022, -0.85, 0.72);
+      return;
+    }
     const maxPitch = flyMode ? 1.48 : 1.25;
     const minPitch = flyMode ? -1.48 : -1.28;
     targetYaw -= clamp(dx, -260, 260) * 0.0022;
@@ -734,6 +884,13 @@ export function createClassroomControls(
     markInteracted();
     if (!currentTarget) {
       updateInteractionTarget();
+    }
+    if (currentTarget?.kind === 'dismount') {
+      return exitMountedVehicle() ? 'vehicle:exited' : null;
+    }
+    if (currentTarget?.kind === 'vehicle') {
+      enterMountedVehicle(currentTarget.vehicle);
+      return `vehicle:${currentTarget.vehicle.id}`;
     }
     if (currentTarget?.kind === 'door') {
       const res = currentTarget.door.toggle(pos.x, pos.y);
@@ -824,8 +981,8 @@ export function createClassroomControls(
   window.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'touch') return;
     if (dragging && dragDistance < 6) {
-      // Short click: interact with looked-at door/seat, or gently attempt pointer lock
-      if (currentTarget) {
+      // Short click: interact with looked-at door/seat/vehicle, or gently attempt pointer lock
+      if (currentTarget && currentTarget.kind !== 'dismount') {
         toggleTarget();
       } else if (!isLocked() && !seated) {
         try {
@@ -960,9 +1117,23 @@ export function createClassroomControls(
       return;
     }
     if (e.code === 'KeyF') {
+      e.preventDefault();
+      if (vehicleSystem?.isMounted()) {
+        exitMountedVehicle();
+        return;
+      }
       if (seated) {
         standUp();
-      } else if (canSitNearDesk()) {
+        return;
+      }
+      if (vehicleSystem) {
+        const nearby = vehicleSystem.getNearbyVehicle({ x: pos.x, y: eyeY, z: pos.y });
+        if (nearby) {
+          enterMountedVehicle(nearby.vehicle);
+          return;
+        }
+      }
+      if (canSitNearDesk()) {
         sitDown();
       }
       return;
@@ -1045,6 +1216,18 @@ export function createClassroomControls(
   const allInteractMeshes = [...allDoorMeshes, ...seatMeshes];
 
   const updateInteractionTarget = () => {
+    if (vehicleSystem?.isMounted()) {
+      const mounted = vehicleSystem.getMountedVehicle()!;
+      currentTarget = { kind: 'dismount', label: mounted.spec.label };
+      document.body.classList.add('has-target');
+      if (promptBtn && promptKey && promptLabel) {
+        promptBtn.hidden = false;
+        promptKey.textContent = 'F';
+        promptLabel.textContent = mounted.kind === 'sedan' ? '下车' : `离开${mounted.spec.label}`;
+      }
+      return;
+    }
+
     if (flyMode || activeArc || windowVault) {
       currentTarget = null;
       document.body.classList.remove('has-target');
@@ -1122,6 +1305,19 @@ export function createClassroomControls(
         next = { kind: 'building', hit: bldgHit };
         bestDist = bldgHit.distance;
       }
+      // 3. Nearby campus vehicles ([F] ride / drive)
+      if (vehicleSystem) {
+        const vehHit = vehicleSystem.getNearbyVehicle({ x: pos.x, y: eyeY, z: pos.y });
+        if (vehHit && (!next || vehHit.distance < bestDist)) {
+          next = {
+            kind: 'vehicle',
+            vehicle: vehHit.vehicle,
+            prompt: vehHit.prompt.replace(/^\[F\]\s*/, ''),
+            distance: vehHit.distance,
+          };
+          bestDist = vehHit.distance;
+        }
+      }
     }
 
     currentTarget = next;
@@ -1137,6 +1333,10 @@ export function createClassroomControls(
         promptBtn.hidden = false;
         promptKey.textContent = 'E';
         promptLabel.textContent = next.hit.prompt;
+      } else if (next.kind === 'vehicle') {
+        promptBtn.hidden = false;
+        promptKey.textContent = 'F';
+        promptLabel.textContent = next.prompt;
       } else {
         promptBtn.hidden = false;
         promptKey.textContent = 'F';
@@ -1168,6 +1368,7 @@ export function createClassroomControls(
       verticalVel: +verticalVel.toFixed(3),
       cameraMode,
       noclip: globalAllowNoclip,
+      driving: Boolean(vehicleSystem?.isMounted()),
     };
   };
 
@@ -1367,7 +1568,75 @@ export function createClassroomControls(
         dragging = false;
         velocity.set(0, 0);
         flyVelocity.set(0, 0, 0);
+        vehicleSystem?.update(dt, { throttle: 0, steer: 0, brake: true }, vehicleCollisionCheck, envNightWeight);
         return;
+      }
+
+      if (vehicleSystem?.isMounted()) {
+        const throttle = isDown('KeyW') - isDown('KeyS') + (joyActive ? joyY : 0);
+        const steer = isDown('KeyD') - isDown('KeyA') + (joyActive ? joyX : 0);
+        const brake = Boolean(isDown('Space'));
+        const boost = boostMode || Boolean(isDown('ShiftLeft') || isDown('ShiftRight'));
+
+        const pose = vehicleSystem.update(dt, { throttle, steer, brake, boost }, vehicleCollisionCheck, envNightWeight);
+        if (pose) {
+          if (Math.abs(pose.speed) > 1.5 && performance.now() - driveLastLookAt > 900) {
+            driveLookYawOffset = damp(driveLookYawOffset, 0, 4.5, dt);
+          }
+          const camPose = vehicleSystem.getSeatPose(cameraMode, driveLookYawOffset, driveLookPitch) ?? pose;
+          pos.set(camPose.riderAnchorPos.x, camPose.riderAnchorPos.z);
+          footY = camPose.riderAnchorPos.y - 0.34;
+          eyeY = camPose.eyePos.y;
+          lastMovedSpeed = Math.abs(camPose.speed);
+          grounded = true;
+          verticalVel = 0;
+
+          if (cameraMode === 'first') {
+            camera.position.copy(camPose.eyePos);
+            camera.rotation.set(
+              camPose.pitch + driveLookPitch,
+              camPose.yaw + driveLookYawOffset,
+              camPose.roll * 0.45,
+              'YXZ',
+            );
+          } else {
+            camera.position.copy(camPose.thirdPersonCameraPos);
+            camera.lookAt(camPose.thirdPersonLookAt);
+          }
+          yaw = targetYaw = camPose.yaw + driveLookYawOffset;
+          pitch = targetPitch = camPose.pitch + driveLookPitch;
+
+          const avatar = explicitAvatar ?? getDefaultPlayerAvatar();
+          if (avatar) {
+            const showRider = cameraMode === 'third' || camPose.showRiderInFirstPerson;
+            avatar.update(dt, time, {
+              x: camPose.riderAnchorPos.x,
+              footY: camPose.riderAnchorPos.y - 0.34,
+              z: camPose.riderAnchorPos.z,
+              yaw: camPose.yaw,
+              pitch: camPose.pitch,
+              speed: Math.abs(camPose.speed),
+              walkCycle,
+              walkWeight: 0,
+              posture: 'drive',
+              cameraMode,
+              hidden: !showRider,
+            });
+          }
+
+          const targetFov = fovOverride ?? (cameraMode === 'third' ? 68 : 70);
+          const fov = damp(camera.fov, targetFov, 9, dt);
+          if (Math.abs(camera.fov - fov) > 0.001) {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+          }
+        }
+        updateInteractionTarget();
+        return;
+      }
+
+      if (vehicleSystem) {
+        vehicleSystem.update(dt, { throttle: 0, steer: 0 }, undefined, envNightWeight);
       }
 
       if (windowVault) {
@@ -1388,7 +1657,7 @@ export function createClassroomControls(
           const endFoot = windowVault.toFootY;
           windowVault = null;
           footY = resolveGroundBelow(pos.x, pos.y, endFoot, true);
-          constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+          constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
           footY = resolveGroundBelow(pos.x, pos.y, footY, true);
           eyeY = footY + PLAYER_SEAT.standEyeY;
           grounded = true;
@@ -1474,7 +1743,7 @@ export function createClassroomControls(
 
         // Avoid Shift+Space triggering temporary Shift horizontal boost while descending
         const shiftSprint = shiftHeld && !spaceHeld;
-        const baseFlySpeed = 11.5;
+        const baseFlySpeed = 11.5 * speedMultiplier;
         const flySpeed =
           boostMode && shiftSprint
             ? baseFlySpeed * 3.8
@@ -1482,7 +1751,8 @@ export function createClassroomControls(
               ? baseFlySpeed * 3.0
               : baseFlySpeed;
         // Shift+Space descends at uniform steady speed; persistent boost speeds up climb cleanly
-        const vertSpeed = vertical < 0 ? FLY_VERTICAL_SPEED : boostMode ? FLY_VERTICAL_SPEED * 2.0 : FLY_VERTICAL_SPEED;
+        const baseVert = vertical < 0 ? FLY_VERTICAL_SPEED : boostMode ? FLY_VERTICAL_SPEED * 2.0 : FLY_VERTICAL_SPEED;
+        const vertSpeed = baseVert * speedMultiplier;
 
         const horizLen = Math.hypot(moveX, moveZ);
         const normX = horizLen > 1 ? moveX / horizLen : moveX;
@@ -1499,29 +1769,38 @@ export function createClassroomControls(
         if (vertical === 0 && Math.abs(flyVelocity.y) < 0.02) flyVelocity.y = 0;
 
         prevPos.copy(pos);
-        const horizDist = Math.hypot(flyVelocity.x, flyVelocity.z) * dt;
-        const steps = Math.max(1, Math.ceil(horizDist / (globalAllowNoclip ? 0.5 : 0.14)));
+        const totalDist = Math.hypot(flyVelocity.x, flyVelocity.y, flyVelocity.z) * dt;
+        const steps = Math.max(1, Math.ceil(totalDist / (globalAllowNoclip ? 0.5 : 0.14)));
+        let curFootY = eyeY - PLAYER_SEAT.standEyeY;
         for (let i = 0; i < steps; i++) {
-          pos.x += (flyVelocity.x * dt) / steps;
-          pos.y += (flyVelocity.z * dt) / steps;
-          if (!globalAllowNoclip) {
-            constrainPosition(pos, footY, eyeY, doors, floorNav, true);
+          const prevSubX = pos.x;
+          const prevSubZ = pos.y;
+          const prevSubFootY = curFootY;
+          const candX = prevSubX + (flyVelocity.x * dt) / steps;
+          const candZ = prevSubZ + (flyVelocity.z * dt) / steps;
+          const candFootY = prevSubFootY + (flyVelocity.y * dt) / steps;
+          if (globalAllowNoclip) {
+            pos.set(candX, candZ);
+            curFootY = clamp(candFootY, grade - 12, 160 - PLAYER_SEAT.standEyeY);
+          } else {
+            updateTrackedPlayerPose(candX, candFootY, candZ);
+            const res3d = resolveCampus3DCollision(
+              { x: candX, footY: candFootY, z: candZ },
+              { x: prevSubX, footY: prevSubFootY, z: prevSubZ },
+              PLAYER_SEAT.radius,
+              1.66,
+              { flying: true },
+            );
+            pos.set(res3d.x, res3d.z);
+            const minFoot = resolveMinFlyFootY(pos.x, pos.y, prevSubFootY);
+            const ceilFootMax = resolveCeilingFootMaxY(pos.x, pos.y, prevSubFootY);
+            const maxFoot = ceilFootMax !== null ? Math.max(minFoot, ceilFootMax) : 120 - PLAYER_SEAT.standEyeY;
+            curFootY = clamp(res3d.footY, minFoot, maxFoot);
+            constrainPosition(pos, curFootY, curFootY + PLAYER_SEAT.standEyeY, doors, floorNav, true, vehicleSystem);
           }
         }
-
-        const prevFootY = eyeY - PLAYER_SEAT.standEyeY;
-        const nextEyeY = eyeY + flyVelocity.y * dt;
-        if (globalAllowNoclip) {
-          eyeY = clamp(nextEyeY, grade - 12, 160);
-          footY = eyeY - PLAYER_SEAT.standEyeY;
-        } else {
-          const minFoot = resolveMinFlyFootY(pos.x, pos.y, prevFootY);
-          const minEye = Math.max(grade + 0.45, minFoot + PLAYER_SEAT.standEyeY);
-          const ceilFootMax = resolveCeilingFootMaxY(pos.x, pos.y, prevFootY);
-          const maxEye = ceilFootMax !== null ? Math.max(minEye, ceilFootMax + PLAYER_SEAT.standEyeY) : 120;
-          eyeY = clamp(nextEyeY, minEye, maxEye);
-          footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
-        }
+        footY = globalAllowNoclip ? curFootY : Math.max(grade, curFootY);
+        eyeY = footY + PLAYER_SEAT.standEyeY;
 
         lastMovedSpeed = pos.distanceTo(prevPos) / Math.max(dt, 0.0001);
         grounded = false;
@@ -1557,7 +1836,7 @@ export function createClassroomControls(
         const outdoors = footY < -0.1 || Math.abs(pos.x) > 7.5;
         const baseWalk = outdoors ? 2.45 : 1.75;
         const pace =
-          boostMode && shiftHeld
+          (boostMode && shiftHeld
             ? outdoors
               ? 9.2
               : 5.4
@@ -1565,7 +1844,7 @@ export function createClassroomControls(
               ? outdoors
                 ? 6.8
                 : 4.4
-              : baseWalk;
+              : baseWalk) * speedMultiplier;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
 
@@ -1577,8 +1856,28 @@ export function createClassroomControls(
         prevPos.copy(pos);
         const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
         for (let i = 0; i < steps; i++) {
+          const prevSubX = pos.x;
+          const prevSubZ = pos.y;
+          const prevSubFootY = footY;
           pos.addScaledVector(velocity, dt / steps);
-          if (seatTransition > 0.62 && !globalAllowNoclip) constrainPosition(pos, footY, eyeY, doors, floorNav);
+          if (grounded) {
+            const candFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
+            if (candFloor >= footY - 0.55 && candFloor <= footY + 0.55) {
+              footY = candFloor;
+            }
+          }
+          if (seatTransition > 0.62 && !globalAllowNoclip) {
+            updateTrackedPlayerPose(pos.x, footY, pos.y);
+            const res3d = resolveCampus3DCollision(
+              { x: pos.x, footY, z: pos.y },
+              { x: prevSubX, footY: prevSubFootY, z: prevSubZ },
+              PLAYER_SEAT.radius,
+              1.66,
+              { flying: false },
+            );
+            pos.set(res3d.x, res3d.z);
+            constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
+          }
           if (grounded) {
             const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
             if (nextFloor < footY - 0.55) {
@@ -1606,6 +1905,24 @@ export function createClassroomControls(
             }
           }
 
+          if (!globalAllowNoclip) {
+            updateTrackedPlayerPose(pos.x, footY, pos.y);
+            const airRes3d = resolveCampus3DCollision(
+              { x: pos.x, footY, z: pos.y },
+              { x: pos.x, footY: prevFootY, z: pos.y },
+              PLAYER_SEAT.radius,
+              1.66,
+              { flying: false },
+            );
+            pos.set(airRes3d.x, airRes3d.z);
+            if (airRes3d.hitVertical && airRes3d.groundedY === null && verticalVel > 0) {
+              footY = airRes3d.footY;
+              verticalVel = 0;
+            } else if (airRes3d.groundedY !== null && verticalVel <= 0 && footY <= airRes3d.groundedY + 0.02) {
+              footY = airRes3d.groundedY;
+            }
+          }
+
           if (verticalVel <= 0) {
             const midFootY = (prevFootY + footY) * 0.5;
             const groundMid = resolveGroundBelow(pos.x, pos.y, midFootY, false);
@@ -1617,7 +1934,7 @@ export function createClassroomControls(
               verticalVel = 0;
               grounded = true;
               if (!globalAllowNoclip) {
-                constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+                constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
               }
               if (impact > 2.2) {
                 audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
@@ -1678,13 +1995,15 @@ export function createClassroomControls(
         emitModeChange();
       }
 
-      const targetFov = flyMode
-        ? 68
-        : seated
-          ? PLAYER_SEAT.fov
-          : Math.abs(pos.x) > 7.5 || Math.abs(pos.y) > 8.5 || footY < -0.1 || footY > 2.2
-            ? 68
-            : REAR_VIEW.fov;
+      const targetFov =
+        fovOverride ??
+        (flyMode
+          ? 68
+          : seated
+            ? PLAYER_SEAT.fov
+            : Math.abs(pos.x) > 7.5 || Math.abs(pos.y) > 8.5 || footY < -0.1 || footY > 2.2
+              ? 68
+              : REAR_VIEW.fov);
       const fov = damp(camera.fov, targetFov, 9, dt);
       if (Math.abs(camera.fov - fov) > 0.001) {
         camera.fov = fov;
@@ -1710,6 +2029,29 @@ export function createClassroomControls(
     },
     setAllowNoclip,
     isAllowNoclip,
+    setSpeedMultiplier(multiplier: number) {
+      speedMultiplier = Number.isFinite(multiplier) ? clamp(multiplier, 0.25, 8) : 1;
+    },
+    getSpeedMultiplier: () => speedMultiplier,
+    setFovOverride(fov: number | null) {
+      fovOverride = typeof fov === 'number' && Number.isFinite(fov) ? clamp(fov, 25, 115) : null;
+      if (fovOverride !== null) {
+        camera.fov = fovOverride;
+        camera.updateProjectionMatrix();
+      }
+    },
+    getFovOverride: () => fovOverride,
+    setVehicleSystem(system: VehicleSystem | null) {
+      vehicleSystem = system;
+    },
+    setNightWeight(nightWeight: number) {
+      envNightWeight = Number.isFinite(nightWeight) ? clamp(nightWeight, 0, 1) : 0;
+    },
+    getVehicleState() {
+      const v = vehicleSystem?.getMountedVehicle();
+      return v ? { mounted: true, kind: v.kind, label: v.spec.label, speed: +v.speed.toFixed(2) } : { mounted: false };
+    },
+    exitVehicle: exitMountedVehicle,
     attachPlayerAvatar(avatar) {
       const prevDefault = getDefaultPlayerAvatar();
       if (avatar && prevDefault && prevDefault !== avatar) {
@@ -1746,7 +2088,11 @@ export function createClassroomControls(
       isSeat = false,
       explicitEyeY?: number,
       explicitFly?: boolean,
+      explicitFov?: number | null,
     ) {
+      if (vehicleSystem?.isMounted()) {
+        vehicleSystem.exitVehicle();
+      }
       activeArc = null;
       windowVault = null;
       overviewReturnPose = null;
@@ -1772,7 +2118,16 @@ export function createClassroomControls(
           : 0;
       footY = isSeat ? 0 : flyMode ? refFoot : resolveGroundBelow(pos.x, pos.y, refFoot, true);
       if (!isSeat && !flyMode && !globalAllowNoclip) {
-        constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+        updateTrackedPlayerPose(pos.x, footY, pos.y);
+        const res3d = resolveCampus3DCollision(
+          { x: pos.x, footY, z: pos.y },
+          { x: pos.x, footY, z: pos.y },
+          PLAYER_SEAT.radius,
+          1.66,
+          { flying: false },
+        );
+        pos.set(res3d.x, res3d.z);
+        constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav, false, vehicleSystem);
         footY = resolveGroundBelow(pos.x, pos.y, footY, true);
       }
       grounded = !flyMode;
@@ -1799,13 +2154,20 @@ export function createClassroomControls(
       } else {
         eyeY = PLAYER_SEAT.standEyeY + footY;
       }
-      camera.fov = flyMode
-        ? 68
-        : seated
-          ? PLAYER_SEAT.fov
-          : footY < -0.1 || footY > 2.2
-            ? 68
-            : REAR_VIEW.fov;
+      if (typeof explicitFov === 'number' && Number.isFinite(explicitFov)) {
+        fovOverride = clamp(explicitFov, 25, 115);
+      } else if (explicitFov === null) {
+        fovOverride = null;
+      }
+      camera.fov =
+        fovOverride ??
+        (flyMode
+          ? 68
+          : seated
+            ? PLAYER_SEAT.fov
+            : footY < -0.1 || footY > 2.2
+              ? 68
+              : REAR_VIEW.fov);
       camera.updateProjectionMatrix();
       applySharedCameraPose(0.016, pos.x, eyeY, pos.y, pitch, yaw, 0);
       syncPlayerAvatar(0.016, 0, false);
