@@ -367,6 +367,55 @@ function makeBrickPlazaTexture(): T.CanvasTexture {
  * 2. June 6 Gaokao Eve Countdown & Encouragement Display Boards (#106 Arts Plaza)
  * 3. Thick Winter Snow Drift Mounds (#121 courtyard & 4F open terraces; visible ONLY under snow)
  */
+function makeDirtyWinterSnowTexture(): T.CanvasTexture {
+  const s = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext('2d')!;
+  const rng = seededRandom(20261221);
+  // Crisp off-white granular winter snow base speckled with dark soil/grass stipple (#121)
+  ctx.fillStyle = '#dde1e5';
+  ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 360; i++) {
+    const x = rng() * s;
+    const y = rng() * s;
+    const r = 6 + rng() * 24;
+    const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+    const kind = rng();
+    if (kind < 0.28) {
+      g.addColorStop(0, `rgba(96,90,78,${0.14 + rng() * 0.16})`);
+    } else if (kind < 0.56) {
+      g.addColorStop(0, `rgba(174,178,182,${0.18 + rng() * 0.16})`);
+    } else {
+      g.addColorStop(0, `rgba(244,246,248,${0.26 + rng() * 0.22})`);
+    }
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // High-frequency dark earth, dry grass stems & slush specks poking through real winter snow (#121)
+  for (let i = 0; i < 14000; i++) {
+    const x = rng() * s;
+    const y = rng() * s;
+    const dark = rng() < 0.26;
+    ctx.fillStyle = dark
+      ? rng() < 0.55
+        ? `rgba(42,38,32,${0.48 + rng() * 0.36})`
+        : `rgba(74,68,54,${0.34 + rng() * 0.34})`
+      : `rgba(242,245,248,${0.28 + rng() * 0.34})`;
+    ctx.fillRect(x, y, 1 + rng() * 1.8, 1 + rng() * 1.8);
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.repeat.set(1, 1);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomentsController {
   const root = new T.Group();
   root.name = 'atmosphere-moments';
@@ -376,7 +425,7 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   const disposableTexs: T.Texture[] = [];
 
   // -------------------------------------------------------------------------
-  // 1. National Day Overhead Five-Star Red Flag Array (#075 & #103)
+  // 1. National Day Overhead Five-Star Red Flag Canopy (#075 & #103)
   // -------------------------------------------------------------------------
   const nationalDayFlagsGroup = new T.Group();
   nationalDayFlagsGroup.name = 'national-day-flags';
@@ -388,15 +437,15 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   const flagUniforms = { uTime: { value: 0 } };
   const flagMat = new T.MeshStandardMaterial({
     map: flagTex,
-    roughness: 0.72,
+    roughness: 0.64,
     metalness: 0.02,
     emissive: new T.Color(0xffffff),
     emissiveMap: flagTex,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.36,
     side: T.DoubleSide,
   });
   flagMat.userData.finish = 'moment-prop';
-  flagMat.customProgramCacheKey = () => 'moment-national-flag-v1';
+  flagMat.customProgramCacheKey = () => 'moment-national-flag-v2';
   flagMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = flagUniforms.uTime;
     shader.vertexShader =
@@ -404,16 +453,18 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-         float drop = clamp(-transformed.y / 0.64, 0.0, 1.0);
+         float drop = clamp(-transformed.y / 0.50, 0.0, 1.0);
          vec3 instPos = vec3(0.0);
          #ifdef USE_INSTANCING
            instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
          #endif
-         float phase = instPos.x * 0.65 + instPos.z * 0.85;
-         float ripple = sin(uTime * 3.1 + phase + transformed.x * 3.8) * 0.055 * drop
-                      + cos(uTime * 5.2 + phase * 1.4 - transformed.y * 4.5) * 0.022 * drop;
-         transformed.z += ripple;
-         transformed.x += sin(uTime * 1.8 + phase) * 0.028 * drop;`,
+         float phase = instPos.x * 1.15 + instPos.z * 0.92;
+         float curl = sin(phase * 1.9 + transformed.x * 4.5) * 0.048 * drop
+                    + cos(phase * 2.7 - transformed.y * 3.8) * 0.026 * drop;
+         float ripple = sin(uTime * 3.1 + phase + transformed.x * 3.8) * 0.045 * drop
+                      + cos(uTime * 5.2 + phase * 1.4 - transformed.y * 4.5) * 0.02 * drop;
+         transformed.z += curl + ripple;
+         transformed.x += sin(uTime * 1.8 + phase) * 0.024 * drop;`,
       );
   };
   disposableMats.push(flagMat);
@@ -426,21 +477,24 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   ropeMat.userData.finish = 'moment-prop';
   disposableMats.push(ropeMat);
 
-  const flagW = 1.08;
-  const flagH = 0.72;
+  const flagW = 0.8;
+  const flagH = 0.54;
   const flagGeo = new T.PlaneGeometry(flagW, flagH, 6, 4);
   flagGeo.translate(0, -flagH * 0.5, 0);
   disposableGeos.push(flagGeo);
 
   const flagMatrices: T.Matrix4[] = [];
   const dummy = new T.Object3D();
+  const flagRng = seededRandom(19491002);
 
   const addFlagRopeSpan = (
     p0: readonly [number, number],
     p1: readonly [number, number],
     y: number,
     count: number,
-    sag = 0.22,
+    sag = 0.26,
+    addPoles = true,
+    flutter = false,
   ) => {
     const [x0, z0] = locate(p0);
     const [x1, z1] = locate(p1);
@@ -448,17 +502,17 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     const dz = z1 - z0;
     const spanLen = Math.hypot(dx, dz) || 1;
     const yaw = Math.atan2(dx, dz) + Math.PI * 0.5;
-    // Slight catenary split into 2 segments for overhead cable
     const midX = (x0 + x1) * 0.5;
     const midZ = (z0 + z1) * 0.5;
-    addRod(nationalDayFlagsGroup, ropeMat, x0, y, z0, midX, y - sag, midZ, 0.014, 5);
-    addRod(nationalDayFlagsGroup, ropeMat, midX, y - sag, midZ, x1, y, z1, 0.014, 5);
-    // Support posts where rope meets flanking roadside edges
-    for (const [px, pz] of [
-      [x0, z0],
-      [x1, z1],
-    ]) {
-      addCylinder(nationalDayFlagsGroup, ropeMat, px, (grade + y) * 0.5, pz, 0.028, 0.036, y - grade, 6);
+    addRod(nationalDayFlagsGroup, ropeMat, x0, y, z0, midX, y - sag, midZ, 0.011, 5);
+    addRod(nationalDayFlagsGroup, ropeMat, midX, y - sag, midZ, x1, y, z1, 0.011, 5);
+    if (addPoles) {
+      for (const [px, pz] of [
+        [x0, z0],
+        [x1, z1],
+      ]) {
+        addCylinder(nationalDayFlagsGroup, ropeMat, px, (grade + y) * 0.5, pz, 0.024, 0.032, y - grade, 6);
+      }
     }
 
     const usable = spanLen > 2 ? count : 1;
@@ -468,23 +522,163 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       const fz = z0 + dz * t;
       const dropY = y - 4 * sag * t * (1 - t);
       dummy.position.set(fx, dropY, fz);
-      dummy.rotation.set(0, yaw, 0);
+      if (flutter) {
+        dummy.rotation.set(
+          (flagRng() - 0.35) * 0.44,
+          yaw + (flagRng() - 0.5) * 0.46,
+          (flagRng() - 0.5) * 0.22,
+        );
+      } else {
+        dummy.rotation.set(0, yaw, 0);
+      }
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       flagMatrices.push(dummy.matrix.clone());
     }
   };
 
-  // North Gate Main Avenue (#075): dense multi-row overhead red flags spanning road v = 62 .. 170
-  const northAvenueVs = [62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 128, 134, 140, 146, 152, 158, 164, 170];
-  for (let i = 0; i < northAvenueVs.length; i++) {
-    const vPos = northAvenueVs[i];
-    const hY = grade + 4.10 + (i % 2) * 0.22;
-    addFlagRopeSpan([221.3, vPos], [234.1, vPos], hY, 9, 0.22);
+  // North Gate Main Avenue (#075): dense overhead red flag canopy spanning v = 56 .. 127.2
+  for (let i = 0; i < 52; i++) {
+    const vPos = 56 + i * 1.39;
+    const tier = i % 3;
+    const rampT = Math.max(0, Math.min(1, (vPos - 115.5) / 11.5));
+    const baseY = tier === 0 ? 2.48 : tier === 1 ? 2.98 : 3.5;
+    const hY = grade + baseY + rampT * 0.92;
+    addFlagRopeSpan([221.3, vPos], [234.1, vPos], hY, 18, 0.28 - rampT * 0.1, i % 7 === 0, true);
   }
-  // Longitudinal flanking rows along North Avenue sidewalks (#075 tree-canopy framing)
-  for (const sideE of [221.6, 233.8]) {
-    addFlagRopeSpan([sideE, 62], [sideE, 154], grade + 4.05, 24, 0.14);
+  // Extra low mid-distance flag canopy rows (v = 68..121) so dense small red flags fill horizon (#075)
+  for (let vPos = 68; vPos <= 121; vPos += 2.05) {
+    const rampT = Math.max(0, (vPos - 114) / 8);
+    addFlagRopeSpan([222.0, vPos], [233.4, vPos], grade + 2.26 + rampT * 0.65, 17, 0.22, false, true);
+  }
+  // Longitudinal flanking rows along North Avenue sidewalks (#075)
+  for (const sideE of [221.7, 233.7]) {
+    addFlagRopeSpan([sideE, 58], [sideE, 127], grade + 3.15, 42, 0.14, false, true);
+  }
+
+  // Moment-only overarching green avenue tree canopies framing flanks & upper arch (#075)
+  const ndTrunkMat = new T.MeshStandardMaterial({
+    map: tex.soil,
+    color: 0x4f4538,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  ndTrunkMat.userData.finish = 'moment-prop';
+  const ndLeafMat = new T.MeshStandardMaterial({
+    map: tex.leafCluster,
+    alphaTest: 0.42,
+    roughness: 0.72,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+  ndLeafMat.userData.finish = 'moment-prop';
+  const ndLeafGeo = new T.PlaneGeometry(1.78, 1.68);
+  disposableGeos.push(ndLeafGeo);
+  disposableMats.push(ndTrunkMat, ndLeafMat);
+
+  const ndLeafMats: T.Matrix4[] = [];
+  const ndLeafCols: T.Color[] = [];
+  const ndRng = seededRandom(19491003);
+  const addNorthMomentTree = (pe: number, pv: number, leanInward: number, scale: number) => {
+    const [tx, tz] = locate([pe, pv]);
+    const [lx, lz] = locate([pe + leanInward, pv]);
+    const trunkH = 3.6 * scale;
+    addCylinder(nationalDayFlagsGroup, ndTrunkMat, tx, grade + trunkH * 0.5, tz, 0.11 * scale, 0.16 * scale, trunkH, 7);
+    const cy = grade + 6.15 * scale;
+    for (let k = 0; k < 56; k++) {
+      const u = (k + 0.5) / 56;
+      const phi = k * 2.3999632;
+      const elev = (u - 0.42) * 1.95;
+      const rad = (0.35 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.45)) * (1.65 + ndRng() * 0.85)) * scale;
+      dummy.position.set(lx + Math.cos(phi) * rad, cy + elev * 1.75 * scale, lz + Math.sin(phi) * rad);
+      dummy.rotation.set((ndRng() - 0.5) * 1.4, ndRng() * Math.PI, ndRng() * Math.PI * 2);
+      const s = (0.95 + ndRng() * 0.75) * scale;
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      ndLeafMats.push(dummy.matrix.clone());
+      const br = 0.42 + u * 0.38 + ndRng() * 0.18;
+      ndLeafCols.push(new T.Color(br * 0.72, br * 0.96, br * 0.44));
+    }
+  };
+  for (let pv = 58; pv <= 162; pv += 4.6) {
+    addNorthMomentTree(220.6, pv, 1.55, 1.15);
+    addNorthMomentTree(234.8, pv + 2.0, -1.75, 1.18);
+  }
+  if (ndLeafMats.length > 0) {
+    const ndFoliageInst = new T.InstancedMesh(ndLeafGeo, ndLeafMat, ndLeafMats.length);
+    for (let i = 0; i < ndLeafMats.length; i++) {
+      ndFoliageInst.setMatrixAt(i, ndLeafMats[i]);
+      ndFoliageInst.setColorAt(i, ndLeafCols[i]);
+    }
+    ndFoliageInst.instanceMatrix.needsUpdate = true;
+    if (ndFoliageInst.instanceColor) ndFoliageInst.instanceColor.needsUpdate = true;
+    ndFoliageInst.castShadow = true;
+    ndFoliageInst.receiveShadow = true;
+    ndFoliageInst.computeBoundingSphere();
+    nationalDayFlagsGroup.add(ndFoliageInst);
+  }
+
+  // Moment-only foreground student crowd silhouettes packed shoulder-to-shoulder at bottom of #075
+  {
+    const headGeo = new T.SphereGeometry(0.125, 12, 10);
+    const torsoGeo = new T.SphereGeometry(0.26, 12, 10);
+    const hairMat = new T.MeshStandardMaterial({ color: 0x0c0b0b, roughness: 1.0, metalness: 0.0 });
+    const shirtMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1.0, metalness: 0.0 });
+    hairMat.userData.finish = 'moment-prop';
+    shirtMat.userData.finish = 'moment-prop';
+    disposableGeos.push(headGeo, torsoGeo);
+    disposableMats.push(hairMat, shirtMat);
+
+    const crowdSpecs: [number, number, number][] = [];
+    // Dense overlapping foreground crowd heads & broad dark shoulders in bottom ~24% (v = 124.7..126.5)
+    for (let row = 0; row < 4; row++) {
+      const pvBase = 124.7 + row * 0.54;
+      const cols = 34;
+      for (let i = 0; i < cols; i++) {
+        const pe = 221.8 + (i / (cols - 1)) * 11.8 + (row % 2) * 0.16 + (ndRng() - 0.5) * 0.12;
+        const pv = pvBase + (ndRng() - 0.5) * 0.18;
+        const hScale = 0.76 + ndRng() * 0.15;
+        crowdSpecs.push([pe, pv, hScale]);
+      }
+    }
+    // Small distant pedestrians near North Gate (v = 65..88)
+    for (let i = 0; i < 12; i++) {
+      const pe = 224.2 + ndRng() * 7.0;
+      const pv = 66.0 + ndRng() * 20.0;
+      const hScale = 0.68 + ndRng() * 0.1;
+      crowdSpecs.push([pe, pv, hScale]);
+    }
+    const headInst = new T.InstancedMesh(headGeo, hairMat, crowdSpecs.length);
+    const torsoInst = new T.InstancedMesh(torsoGeo, shirtMat, crowdSpecs.length);
+    const shirtPalette = [
+      new T.Color(0x14171c),
+      new T.Color(0x1a1e24),
+      new T.Color(0x21252c),
+      new T.Color(0x171b23),
+      new T.Color(0x26292f),
+      new T.Color(0x191d22),
+      new T.Color(0x241c1e),
+    ];
+    crowdSpecs.forEach(([pe, pv, sc], idx) => {
+      const [wx, wz] = locate([pe, pv]);
+      dummy.position.set(wx, grade + 1.2 * sc, wz);
+      dummy.rotation.set(0, (ndRng() - 0.5) * 0.5, 0);
+      dummy.scale.set(sc * 1.32, sc * 1.36, sc * 1.2);
+      dummy.updateMatrix();
+      headInst.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(wx, grade + 0.74 * sc, wz);
+      dummy.scale.set(sc * 2.15, sc * 1.65, sc * 1.0);
+      dummy.updateMatrix();
+      torsoInst.setMatrixAt(idx, dummy.matrix);
+      torsoInst.setColorAt(idx, shirtPalette[idx % shirtPalette.length]);
+    });
+    headInst.instanceMatrix.needsUpdate = true;
+    torsoInst.instanceMatrix.needsUpdate = true;
+    if (torsoInst.instanceColor) torsoInst.instanceColor.needsUpdate = true;
+    headInst.castShadow = true;
+    torsoInst.castShadow = true;
+    nationalDayFlagsGroup.add(headInst, torsoInst);
   }
 
   // Athletics East Side / Sports Fence Line (#103 dusk view looking East over athletics fence & N1/trees)
@@ -739,22 +933,71 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   root.add(gaokaoBoardsGroup);
 
   // -------------------------------------------------------------------------
-  // 3. Sculpted Winter Snow Drifts & Terrace Heaps (#121 extra thick snow)
+  // 3. Mottled Winter Snow Blanket, Courtyard Paths & Bare Winter Trees (#121)
   // -------------------------------------------------------------------------
   const snowDriftsGroup = new T.Group();
   snowDriftsGroup.name = 'winter-snow-drifts';
   snowDriftsGroup.visible = false;
 
-  const driftMat = new T.MeshStandardMaterial({
-    color: 0xeef3fa,
+  const dirtySnowTex = makeDirtyWinterSnowTexture();
+  disposableTexs.push(dirtySnowTex);
+
+  const dirtySnowMat = new T.MeshStandardMaterial({
+    map: dirtySnowTex,
+    bumpMap: dirtySnowTex,
+    bumpScale: 0.02,
+    color: 0xffffff,
+    emissive: new T.Color(0x34383e),
+    emissiveIntensity: 0.24,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  dirtySnowMat.userData.finish = 'moment-prop';
+  dirtySnowMat.customProgramCacheKey = () => 'moment-dirty-snow-triplanar-v1';
+  dirtySnowMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTriScale = { value: 0.16 };
+    shader.vertexShader =
+      `varying vec3 vSnowPos;\n` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vec4 sw = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           sw = instanceMatrix * sw;
+         #endif
+         vSnowPos = (modelMatrix * sw).xyz;`,
+      );
+    shader.fragmentShader =
+      `varying vec3 vSnowPos;\nuniform float uTriScale;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+           vec4 sSample = texture2D(map, vSnowPos.xz * uTriScale);
+           diffuseColor *= sSample;
+         #endif`,
+      );
+  };
+  const wetApronMat = new T.MeshStandardMaterial({
+    color: 0x2d2a26,
+    roughness: 0.94,
+    metalness: 0.01,
+  });
+  wetApronMat.userData.finish = 'moment-prop';
+  const bareBarkMat = new T.MeshStandardMaterial({
+    color: 0x4e4337,
+    roughness: 0.95,
+    metalness: 0.0,
+  });
+  bareBarkMat.userData.finish = 'moment-prop';
+  const twigFrostMat = new T.MeshStandardMaterial({
+    color: 0xcfd4d9,
     roughness: 0.88,
     metalness: 0.0,
   });
-  driftMat.userData.finish = 'ground';
-  disposableMats.push(driftMat);
+  twigFrostMat.userData.finish = 'moment-prop';
+  disposableMats.push(dirtySnowMat, wetApronMat, bareBarkMat, twigFrostMat);
 
-  // Smooth cosine-bell snowbank geometry whose outer-rim normal tapers cleanly to (0, 1, 0)
-  // so mounds blend seamlessly into the snow-covered ground without a dark oval crease.
+  // Smooth cosine-bell snowbank geometry
   const bellGeo = new T.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
   const bellPos = bellGeo.attributes.position;
   for (let i = 0; i < bellPos.count; i++) {
@@ -766,7 +1009,9 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   }
   bellPos.needsUpdate = true;
   bellGeo.computeVertexNormals();
-  disposableGeos.push(bellGeo);
+  const courtyardPatchGeo = new T.BoxGeometry(1, 0.04, 1);
+  const twigGeo = new T.CylinderGeometry(0.45, 1.0, 1.0, 5);
+  disposableGeos.push(bellGeo, courtyardPatchGeo, twigGeo);
 
   const driftMatrices: T.Matrix4[] = [];
   const driftRng = seededRandom(20261216);
@@ -778,7 +1023,7 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
     driftMatrices.push(dummy.matrix.clone());
   };
 
-  // Courtyard thick snow mounds between T1..T5 + 4F open terraces
+  // Courtyard thick snow mounds between T1..T5 + mottled dirty courtyard blankets + 4F open terraces
   const tBlocks = [
     { x: 0, z0: -38, z1: wingWest - bay, tw: wingWest },
     ...northern.map((b) => ({ x: b.x, z0: b.z - 38, z1: b.z + 45 - bay, tw: b.z + 45 })),
@@ -802,18 +1047,40 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
       );
     }
 
-    // Thick courtyard drifts along building north plinths & tree lawn beds
+    // Mottled dirty winter courtyard overlay + dark wet concrete apron along each building's north plinth (#121)
     if (bi < tBlocks.length - 1) {
-      const midX = (blk.x + tBlocks[bi + 1].x) * 0.5;
+      const southX = blk.x - wall;
+      const northX = tBlocks[bi + 1].x + parapet;
+      const spanX = southX - northX;
+      const midX = (southX + northX) * 0.5;
+      const zMin = blk.z0 + 18;
+      const zMax = blk.tw + 38;
+      const zMid = (zMin + zMax) * 0.5;
+      const snowCarpet = new T.Mesh(courtyardPatchGeo, dirtySnowMat);
+      snowCarpet.position.set(midX - 0.4, grade + 0.024, zMid);
+      snowCarpet.scale.set(Math.max(4, spanX - 2.2), 1, zMax - zMin);
+      snowCarpet.receiveShadow = true;
+      snowDriftsGroup.add(snowCarpet);
+
+      // Narrow wet concrete walkway strictly along building north plinth (z <= blk.tw) (#121 courtyard apron)
+      const apronZ0 = blk.z0 + 18;
+      const apronZ1 = blk.tw;
+      const apron = new T.Mesh(courtyardPatchGeo, wetApronMat);
+      apron.position.set(southX - 0.85, grade + 0.036, (apronZ0 + apronZ1) * 0.5);
+      apron.scale.set(1.65, 1, apronZ1 - apronZ0);
+      apron.receiveShadow = true;
+      snowDriftsGroup.add(apron);
+
+      // Sloped dirty snowbanks along courtyard margins
       for (let m = 0; m < 12; m++) {
         const dz = blk.z0 + 4 + (m / 11) * (blk.tw - blk.z0 - 8);
         if (Math.abs(dz - (northern[0].opening ?? -999)) < 5) continue;
         pushDrift(
           midX + (driftRng() - 0.5) * 9.5,
-          grade - 0.02,
+          grade - 0.01,
           dz + (driftRng() - 0.5) * 2.5,
           2.0 + driftRng() * 2.2,
-          0.18 + driftRng() * 0.18,
+          0.16 + driftRng() * 0.16,
           1.8 + driftRng() * 2.0,
           driftRng() * Math.PI,
         );
@@ -825,27 +1092,163 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   const planDriftZones: readonly [number, number, number, number][] = [
     [221, 412, 3.2, 0.28],
     [268, 415, 3.4, 0.26],
-    [215, 378, 3.6, 0.30],
+    [215, 378, 3.6, 0.3],
     [298, 366, 3.5, 0.28],
     [214, 286, 3.2, 0.26],
     [222, 102, 2.8, 0.24],
     [234, 108, 2.8, 0.24],
     [164, 434, 3.0, 0.25],
-    [104, 438, 3.8, 0.30],
+    [104, 438, 3.8, 0.3],
   ];
   for (const [pe, pv, r, h] of planDriftZones) {
     const [wx, wz] = locate([pe, pv]);
     pushDrift(wx, grade - 0.02, wz, r, h, r * 0.82, driftRng() * Math.PI);
-    pushDrift(wx + (driftRng() - 0.5) * 3.5, grade - 0.02, wz + (driftRng() - 0.5) * 3.5, r * 0.72, h * 0.85, r * 0.75, driftRng() * Math.PI);
+    pushDrift(
+      wx + (driftRng() - 0.5) * 3.5,
+      grade - 0.02,
+      wz + (driftRng() - 0.5) * 3.5,
+      r * 0.72,
+      h * 0.85,
+      r * 0.75,
+      driftRng() * Math.PI,
+    );
   }
 
   if (driftMatrices.length > 0) {
-    const instDrifts = new T.InstancedMesh(bellGeo, driftMat, driftMatrices.length);
+    const instDrifts = new T.InstancedMesh(bellGeo, dirtySnowMat, driftMatrices.length);
     driftMatrices.forEach((m, idx) => instDrifts.setMatrixAt(idx, m));
     instDrifts.instanceMatrix.needsUpdate = true;
     instDrifts.castShadow = false;
     instDrifts.receiveShadow = true;
     snowDriftsGroup.add(instDrifts);
+  }
+
+  // Fine dark-brown bare winter deciduous trees & saplings across T1..T4 west courtyards (#121)
+  {
+    const branchMats: T.Matrix4[] = [];
+    const frostMats: T.Matrix4[] = [];
+    const upVec = new T.Vector3(0, 1, 0);
+    const tmpA = new T.Vector3();
+    const tmpB = new T.Vector3();
+    const tmpDir = new T.Vector3();
+    const tmpMid = new T.Vector3();
+    const tmpQuat = new T.Quaternion();
+    const tmpScale = new T.Vector3();
+
+    const pushSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, rad: number, addFrost = false) => {
+      tmpA.set(ax, ay, az);
+      tmpB.set(bx, by, bz);
+      tmpDir.subVectors(tmpB, tmpA);
+      const len = tmpDir.length();
+      if (len < 0.02) return;
+      tmpMid.addVectors(tmpA, tmpB).multiplyScalar(0.5);
+      tmpQuat.setFromUnitVectors(upVec, tmpDir.normalize());
+      tmpScale.set(rad, len, rad);
+      const mat = new T.Matrix4().compose(tmpMid, tmpQuat, tmpScale);
+      branchMats.push(mat);
+      if (addFrost) {
+        tmpMid.y += rad * 0.65;
+        tmpScale.set(rad * 0.55, len * 0.94, rad * 0.55);
+        frostMats.push(new T.Matrix4().compose(tmpMid, tmpQuat, tmpScale));
+      }
+    };
+
+    const winterRng = seededRandom(20261222);
+    const spawnTwigBranch = (
+      x: number,
+      y: number,
+      z: number,
+      dx: number,
+      dy: number,
+      dz: number,
+      len: number,
+      rad: number,
+      depth: number,
+    ) => {
+      const nx = x + dx * len;
+      const ny = y + dy * len;
+      const nz = z + dz * len;
+      pushSeg(x, y, z, nx, ny, nz, rad, depth >= 1 && dy < 0.72);
+      if (depth <= 0) return;
+      const children = depth === 3 ? 4 : depth === 2 ? 3 : 2;
+      for (let c = 0; c < children; c++) {
+        const yawOff = ((c - (children - 1) * 0.5) * 0.85) + (winterRng() - 0.5) * 0.45;
+        const cosY = Math.cos(yawOff);
+        const sinY = Math.sin(yawOff);
+        const rx = dx * cosY - dz * sinY;
+        const rz = dx * sinY + dz * cosY;
+        const lift = 0.25 + winterRng() * 0.38;
+        const vLen = Math.hypot(rx, dy + lift, rz) || 1;
+        spawnTwigBranch(
+          nx,
+          ny,
+          nz,
+          rx / vLen + (winterRng() - 0.5) * 0.18,
+          (dy + lift) / vLen,
+          rz / vLen + (winterRng() - 0.5) * 0.18,
+          len * (0.66 + winterRng() * 0.12),
+          rad * 0.58,
+          depth - 1,
+        );
+      }
+    };
+
+    const addBareWinterTree = (pe: number, pv: number, scale: number) => {
+      const [wx, wz] = locate([pe, pv]);
+      const trunkH = 3.45 * scale;
+      const tx1 = wx + (winterRng() - 0.5) * 0.24;
+      const tz1 = wz + (winterRng() - 0.5) * 0.24;
+      pushSeg(wx, grade, wz, tx1, grade + trunkH, tz1, 0.11 * scale, false);
+      const limbs = 6;
+      for (let b = 0; b < limbs; b++) {
+        const a = (b / limbs) * Math.PI * 2 + winterRng() * 0.6;
+        const spread = 0.72 + winterRng() * 0.35;
+        const dy = 0.58 + winterRng() * 0.28;
+        const vLen = Math.hypot(Math.cos(a) * spread, dy, Math.sin(a) * spread);
+        spawnTwigBranch(
+          tx1,
+          grade + trunkH * 0.88,
+          tz1,
+          (Math.cos(a) * spread) / vLen,
+          dy / vLen,
+          (Math.sin(a) * spread) / vLen,
+          1.38 * scale,
+          0.042 * scale,
+          3,
+        );
+      }
+    };
+
+    // Medium bare winter tree in front of West Stairwell & courtyard saplings (#121)
+    for (const [pe, pv, sc] of [
+      [101.2, 319.8, 1.32],
+      [88.5, 314.5, 0.56],
+      [94.0, 312.8, 0.48],
+      [99.5, 311.0, 0.46],
+      [99.2, 358.8, 1.66],
+      [87.4, 354.5, 0.48],
+      [92.0, 353.0, 0.44],
+      [97.8, 351.8, 0.42],
+    ] as const) {
+      addBareWinterTree(pe, pv, sc);
+    }
+
+    if (branchMats.length > 0) {
+      const twigInst = new T.InstancedMesh(twigGeo, bareBarkMat, branchMats.length);
+      branchMats.forEach((m, i) => twigInst.setMatrixAt(i, m));
+      twigInst.instanceMatrix.needsUpdate = true;
+      twigInst.castShadow = true;
+      twigInst.receiveShadow = true;
+      twigInst.computeBoundingSphere();
+      snowDriftsGroup.add(twigInst);
+    }
+    if (frostMats.length > 0) {
+      const frostInst = new T.InstancedMesh(twigGeo, twigFrostMat, frostMats.length);
+      frostMats.forEach((m, i) => frostInst.setMatrixAt(i, m));
+      frostInst.instanceMatrix.needsUpdate = true;
+      frostInst.computeBoundingSphere();
+      snowDriftsGroup.add(frostInst);
+    }
   }
   root.add(snowDriftsGroup);
 

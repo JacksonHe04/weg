@@ -652,12 +652,12 @@ const SNOW_VERT = /* glsl */ `
     vec3 right = normalize(cross(upHint, fwd));
     vec3 up = cross(fwd, right);
 
-    float rad = mix(0.015, 0.038, aSeed.w) * (1.0 + 0.028 * d);
+    float rad = mix(0.008, 0.020, aSeed.w) * (1.0 + 0.015 * d);
     vec3 worldPos = c + right * (vUv.x * rad) + up * (vUv.y * rad);
 
-    float distFade = smoothstep(0.55, 1.85, d) * (1.0 - smoothstep(14.5, 20.5, d));
+    float distFade = smoothstep(0.65, 2.0, d) * (1.0 - smoothstep(14.5, 20.5, d));
     float groundFade = smoothstep(${grade.toFixed(2)}, ${(grade + 0.32).toFixed(2)}, c.y);
-    vAlpha = (1.0 - sheltered) * distFade * groundFade * uSnow * mix(0.62, 0.94, aSeed.w);
+    vAlpha = (1.0 - sheltered) * distFade * groundFade * uSnow * mix(0.32, 0.58, aSeed.w);
 
     vec3 col = vec3(0.95, 0.97, 1.0);
     if (uLampStrength > 0.02) {
