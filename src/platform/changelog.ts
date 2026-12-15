@@ -1,6 +1,4 @@
-import { version as packageVersion } from '../../package.json'
-
-export const APP_VERSION: string = packageVersion
+export const APP_VERSION = '0.0.137'
 
 export interface ChangelogEntry {
   readonly version: string
@@ -13,11 +11,13 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
     version: APP_VERSION,
-    date: '2026-12-15',
-    title: '版本追踪与更新日志底座',
+    date: '2026-12-16',
+    title: '手机双端操控补齐与站内更新日志',
     highlight: true,
     items: [
-      '建立三位语义版本号与更新日志数据结构，支持在界面中展示当前版本与历史更新记录。',
+      '全新手机竖屏与横屏全功能触控操控：补齐跳跃、飞行升降/水池上浮下潜、情景交互 E 键与载具上下车 F 键，左侧摇杆拉满支持自动冲刺。',
+      '全面优化小屏幕竖屏与横屏安全区排布，避免顶部按钮、小地图与切换箭头遮挡。',
+      '设置面板底部新增版本号与更新日志弹窗入口，随时查看版本变化与体验优化记录。',
     ],
   },
   {

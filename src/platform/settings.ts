@@ -1,10 +1,13 @@
+import { APP_VERSION, renderChangelogHtml } from './changelog'
 import type { SchoolHostHandle } from '../worlds/school'
 import {
+  ChevronRight,
   Cloud,
   CloudLightning,
   CloudRain,
   CloudSun,
   Haze,
+  History,
   Moon,
   RefreshCw,
   Settings,
@@ -31,6 +34,8 @@ export interface SettingsPanelOptions {
   showMoment: (moment: Moment) => void
   captureScreenshot: (opts?: { pure?: boolean }) => void
   onClose?: () => void
+  onOpen?: () => void
+  onChangelogOpen?: () => void
   notice: (message: string) => void
 }
 
@@ -208,14 +213,57 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
       <div data-el="local-slot"></div>
     </div>
+    <div class="sd-footer">
+      <button type="button" class="sd-version-btn" data-act="open-changelog" title="查看版本与更新日志" aria-label="查看版本与更新日志">
+        <span class="sd-version-left">
+          <span class="sd-version-icon" aria-hidden="true"></span>
+          <span class="sd-version-text">v${APP_VERSION} · 更新日志</span>
+        </span>
+        <span class="sd-version-arrow" aria-hidden="true"></span>
+      </button>
+    </div>
   `
   document.body.append(panel)
+
+  const changelogModal = document.createElement('div')
+  changelogModal.id = 'changelog-modal'
+  changelogModal.className = 'weg-changelog-modal'
+  changelogModal.hidden = true
+  changelogModal.setAttribute('role', 'dialog')
+  changelogModal.setAttribute('aria-modal', 'true')
+  changelogModal.setAttribute('aria-label', '更新日志')
+  changelogModal.innerHTML = `
+    <div class="weg-changelog-dialog">
+      <div class="weg-changelog-topbar">
+        <div class="weg-changelog-heading">
+          <span class="weg-changelog-heading-icon" aria-hidden="true"></span>
+          <strong>更新日志</strong>
+          <code class="weg-changelog-badge">v${APP_VERSION}</code>
+        </div>
+        <button type="button" class="sd-icon-btn" data-act="close-changelog" title="关闭（Esc）" aria-label="关闭更新日志"></button>
+      </div>
+      <div class="weg-changelog-scroll" data-el="changelog-body"></div>
+    </div>
+  `
+  document.body.append(changelogModal)
 
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => panel.querySelector<T>(sel)!
   const titleIcon = q<HTMLElement>('.sd-title-icon')
   const closeBtn = q<HTMLButtonElement>('[data-act="close"]')
+  const openChangelogBtn = q<HTMLButtonElement>('[data-act="open-changelog"]')
+  const versionIcon = q<HTMLElement>('.sd-version-icon')
+  const versionArrow = q<HTMLElement>('.sd-version-arrow')
+  const changelogCloseBtn = changelogModal.querySelector<HTMLButtonElement>('[data-act="close-changelog"]')!
+  const changelogHeadingIcon = changelogModal.querySelector<HTMLElement>('.weg-changelog-heading-icon')!
+  const changelogBody = changelogModal.querySelector<HTMLElement>('[data-el="changelog-body"]')!
+
   renderIcon(titleIcon, Settings, 15, 1.9)
   renderIcon(closeBtn, X, 15, 2)
+  renderIcon(versionIcon, History, 13, 1.9)
+  renderIcon(versionArrow, ChevronRight, 13, 2)
+  renderIcon(changelogHeadingIcon, History, 16, 1.9)
+  renderIcon(changelogCloseBtn, X, 15, 2)
+  changelogBody.innerHTML = renderChangelogHtml(undefined, { showVersion: false })
 
   const timeHint = q<HTMLElement>('[data-el="time-hint"]')
   const timePresetGrid = q('[data-el="time-preset-grid"]')
@@ -309,6 +357,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   }
 
   let open = false
+  let changelogOpen = false
   let syncTimer = 0
   let spinTimer = 0
   let localSection: LocalDebugSectionHandle | undefined
@@ -392,6 +441,18 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     localSection?.refresh(forceInputs || !localSection.isInputFocused())
   }
 
+  function setChangelogOpen(next: boolean) {
+    if (changelogOpen === next) return
+    changelogOpen = next
+    changelogModal.hidden = !changelogOpen
+    if (changelogOpen) {
+      opts.getSchool()?.releasePointerLock()
+      opts.onChangelogOpen?.()
+    } else if (!open) {
+      opts.onClose?.()
+    }
+  }
+
   function setPanelOpen(next: boolean) {
     if (open === next) return
     open = next
@@ -404,13 +465,26 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       opts.getSchool()?.releasePointerLock()
       refreshFromWorld(true)
       syncTimer = window.setInterval(() => refreshFromWorld(false), 260)
-    } else {
+      opts.onOpen?.()
+    } else if (!changelogOpen) {
       opts.onClose?.()
     }
   }
 
   settingsBtn.onclick = () => setPanelOpen(!open)
   closeBtn.onclick = () => setPanelOpen(false)
+  openChangelogBtn.onclick = () => {
+    setPanelOpen(false)
+    setChangelogOpen(true)
+  }
+  changelogCloseBtn.onclick = () => setChangelogOpen(false)
+  changelogModal.addEventListener(
+    'pointerdown',
+    e => {
+      if (e.target === changelogModal) setChangelogOpen(false)
+    },
+    { signal },
+  )
 
   minutesInput.oninput = () => {
     const mins = clamp(Number(minutesInput.value) || 0, 0, 1439)
@@ -443,10 +517,11 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   window.addEventListener(
     'keydown',
     e => {
-      if (open && e.key === 'Escape') {
+      if (e.key === 'Escape' && (changelogOpen || open)) {
         e.preventDefault()
         e.stopImmediatePropagation()
-        setPanelOpen(false)
+        if (changelogOpen) setChangelogOpen(false)
+        else setPanelOpen(false)
       }
     },
     { capture: true, signal },
@@ -455,26 +530,30 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   document.addEventListener(
     'pointerdown',
     e => {
-      if (!open) return
+      if (!open || changelogOpen) return
       const target = e.target as Node | null
-      if (target && (panel.contains(target) || settingsBtn.contains(target))) return
+      if (target && (panel.contains(target) || settingsBtn.contains(target) || changelogModal.contains(target))) return
       setPanelOpen(false)
     },
     { capture: true, signal },
   )
 
   return {
-    isOpen: () => open,
-    close: () => setPanelOpen(false),
+    isOpen: () => open || changelogOpen,
+    close: () => {
+      setChangelogOpen(false)
+      setPanelOpen(false)
+    },
     bindSceneWindow(target: Window, sceneSignal?: AbortSignal) {
       const bindSignal = sceneSignal ? AbortSignal.any([signal, sceneSignal]) : signal
       target.addEventListener(
         'keydown',
         e => {
-          if (open && e.key === 'Escape') {
+          if (e.key === 'Escape' && (changelogOpen || open)) {
             e.preventDefault()
             e.stopImmediatePropagation()
-            setPanelOpen(false)
+            if (changelogOpen) setChangelogOpen(false)
+            else setPanelOpen(false)
           }
         },
         { capture: true, signal: bindSignal },
@@ -482,6 +561,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       target.addEventListener(
         'pointerdown',
         () => {
+          if (changelogOpen) setChangelogOpen(false)
           if (open) setPanelOpen(false)
         },
         { capture: true, signal: bindSignal },
@@ -493,6 +573,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       ac.abort()
       localSection?.destroy()
       panel.remove()
+      changelogModal.remove()
     },
   }
 }
