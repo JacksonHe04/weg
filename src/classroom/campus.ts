@@ -1,15 +1,16 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from './parts';
+import { UNDERGROUND_GARAGE } from './campusPlan';
 import {
   annex,
   arts,
   artsWing,
   bank,
+  creek,
   edges,
   grade,
   hall,
-  jetty,
   locate,
   stairCentre,
   stairWidth,
@@ -40,9 +41,12 @@ function strip(
     dz = b[1] - z;
   return addBox(g, mat, x + dx * 0.5, y, z + dz * 0.5, width, h, Math.hypot(dx, dz) + extend, 0, Math.atan2(dx, dz));
 }
-function patch(g: T.Group, mat: T.Material, outline: Outline, y: number, scale: number, hole?: Outline) {
+function patch(g: T.Group, mat: T.Material, outline: Outline, y: number, scale: number, holes?: Outline | Outline[]) {
   const shape = groundShape(outline);
-  if (hole) shape.holes.push(groundShape(hole));
+  if (holes) {
+    const list = Array.isArray(holes[0]?.[0]) ? (holes as Outline[]) : [holes as Outline];
+    for (const h of list) shape.holes.push(groundShape(h));
+  }
   const geo = new T.ShapeGeometry(shape);
   const { uv } = geo.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / scale, uv.getY(i) / scale);
@@ -68,7 +72,7 @@ export function lakeSurface(
   rain: { value: number } = { value: 0 },
   skyAtmosphere?: SkyAtmosphereUniforms,
 ) {
-  const lake = new Reflector(new T.ShapeGeometry(groundShape(bank)), {
+  const lake = new Reflector(new T.ShapeGeometry([groundShape(bank), groundShape(creek)]), {
     textureWidth: 768,
     textureHeight: 432,
     multisample: 0,
@@ -316,7 +320,7 @@ function architecture(g: T.Group, tex: ClassroomTextures, pal: CampusWeatheredPa
 export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: CampusNightLights } {
   const g = new T.Group();
   const pal = getCampusWeatheredPalette(tex);
-  const { lawn, paving, sidewalk, asphalt, gravel, rock, coping, slate, bronze, pale, woodDeck, wallDampBase, lineWhite } = pal;
+  const { lawn, paving, sidewalk, asphalt, gravel, rock, slate, bronze, lineWhite } = pal;
   patch(
     g,
     lawn,
@@ -328,7 +332,12 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
     ],
     grade - 0.036,
     6,
-    bank,
+    [
+      bank,
+      creek,
+      UNDERGROUND_GARAGE.carRamp.poly.map(locate),
+      UNDERGROUND_GARAGE.pedStairHouse.poly.map(locate),
+    ],
   );
   function path(outline: Outline, width: number, y: number, mat: T.Material, kerb = false) {
     for (const [a, b] of edges(outline, false)) {
@@ -472,120 +481,12 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
     grade + 0.017,
     paving,
   );
-  // Sedge clusters and low slivers of rock break up the waterline.
-  const shoreSeed = seededRandom(56374);
-  const blades: number[] = [],
-    shade: number[] = [];
-  for (const [a, b] of edges(bank)) {
-    const dx = b[0] - a[0],
-      dz = b[1] - a[1],
-      length = Math.hypot(dx, dz);
-    const nx = -dz / length,
-      nz = dx / length;
-    if (shoreSeed() < 0.61 && a[1] > -110) {
-      for (let j = 0; j < 72; j++) {
-        const d = 0.24 + shoreSeed() * 0.67,
-          t = shoreSeed();
-        const x = a[0] + t * dx + nx * d,
-          z = a[1] + t * dz + nz * d;
-        const h = 0.09 + shoreSeed() * 0.308;
-        const lean = 0.158 * shoreSeed() - 0.079;
-        const w = 0.008 + shoreSeed() * 0.019;
-        const y = grade - 0.045;
-        blades.push(x - w, y, z + w, x + w, y, z - w, x + lean, y + h, z + lean * 1.76);
-        const v = 0.24 + shoreSeed() * 0.5;
-        shade.push(0.2, 0.26, 0.2, 0.18, 0.22, 0.14, v * 1.47, v * 1.5, v * 0.72);
-        if (j % 24 === 0) addCylinder(g, rock, x, y + 0.034, z, 0.085, 0.16, 0.143, 7, 0.12, lean * 20, 0.27);
-      }
-    }
-    strip(g, slate, a, b, 0.33, grade - 0.32, 0.54, 0.07);
-    strip(g, coping, a, b, 0.425, grade - 0.028, 0.131, 0.08);
-  }
-  const sedge = new T.BufferGeometry();
-  sedge.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
-  sedge.setAttribute('color', new T.Float32BufferAttribute(shade, 3));
-  sedge.computeVertexNormals();
-  g.add(new T.Mesh(sedge, makePaint(0x94a250, 0.91, 0, { side: T.DoubleSide })));
-  // Weathered timber boardwalk jetty over the pond with stone footings, edge curbs & corner bollards
-  for (const [a, b] of jetty) {
-    strip(g, wallDampBase, a, b, 2.48, grade - 0.16, 0.28, 2.44);
-    strip(g, woodDeck, a, b, 2.28, grade + 0.005, 0.09, 2.28);
-    for (const [p, q] of edges(ribbon(a, b, 2.34)).filter((_, i) => i % 2 === 0)) {
-      strip(g, coping, p, q, 0.13, grade + 0.072, 0.13);
-    }
-    // Corner low timber/bronze bollard posts along walkway edge
-    const [ax, az] = a;
-    const [bx, bz] = b;
-    const dx = bx - ax;
-    const dz = bz - az;
-    const len = Math.hypot(dx, dz) || 1;
-    const nx = -dz / len;
-    const nz = dx / len;
-    for (const s of [-1, 1]) {
-      addBox(g, bronze, ax + nx * s * 1.12, grade + 0.28, az + nz * s * 1.12, 0.11, 0.46, 0.11);
-      addBox(g, bronze, bx + nx * s * 1.12, grade + 0.28, bz + nz * s * 1.12, 0.11, 0.46, 0.11);
-    }
-  }
-  const plaza = plan.plaza.map(locate);
-  for (const e of [223.37, 266.51]) {
-    for (const s of [408, 420, 433]) {
-      const [x, z] = locate([e, s]);
-      for (const d of [-0.58, 0.58]) {
-        addBox(g, wallDampBase, x + d, grade + 0.04, z, 0.2, 0.08, 0.58);
-        addBox(g, rock, x + d, grade + 0.23, z, 0.14, 0.4, 0.52);
-      }
-      for (let i = -2; i <= 2; i++)
-        addBox(g, woodDeck, x, grade + 0.459, z + i * 0.098, 1.73, 0.063, 0.087);
-      addObstacle(x, z, 1.73, 0.53, 'granite-bench');
-    }
-  }
-  patch(g, paving, plaza, grade + 0.021, 3.64);
-  const mapLine = (a: SitePoint, b: SitePoint, w: number) =>
-    strip(g, slate, locate(a), locate(b), w, grade + 0.024, 0.012);
-  for (const e of [220.65, 229.89, 245.21, 260.55, 269.71]) mapLine([e, 402.75], [e, 439.61], 0.14);
-  for (const s of [403.2, 412.53, 426.4, 439.17]) {
-    for (const d of [0, 0.48]) mapLine([220.62, s + d], [269.72, s + d], 0.22);
-  }
-  // Monument proportions and engraving are inferred. Its base follows the plan exactly.
-  const [mx, mz] = locate([245.21, 414.89]);
-  const screen = new T.Group();
-  screen.position.set(mx, grade + 0.03, mz);
-  screen.rotation.y = Math.PI + (plan.t1[2] * Math.PI) / 180;
-  addBox(screen, wallDampBase, 0, 0.157, 0, 2.6, 0.31, 22);
-  addBox(screen, slate, 0, 0.514, 0, 1.43, 0.476, 21.12);
-  addBox(screen, rock, 0, 1.898, 0, 0.91, 2.56, 20.56);
-  addBox(screen, slate, 0, 3.18, 0, 1.29, 0.237, 21.17);
-  addBox(screen, pale, 0, 3.349, 0, 1.48, 0.129, 21.45);
-  for (let k = -5; k <= 5; k++) addBox(screen, slate, 0, 1.92, k * 2.03, 1.026, 2.34, 0.066);
-  addBox(
-    screen,
-    new T.MeshStandardMaterial({
-      map: tex.campusSigns[2],
-      bumpMap: tex.campusSigns[2],
-      bumpScale: 0.055,
-      roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
-      roughness: 0.84,
-      metalness: 0.02,
-    }),
-    -0.545,
-    1.928,
-    0,
-    0.12,
-    2.21,
-    13.42,
-  );
-  for (const s of [-1, 1]) {
-    addBox(screen, pale, 0, 1.983, s * 10.283, 1.24, 3.317, 0.61);
-    addBox(screen, wallDampBase, 0, 0.42, s * 10.283, 1.38, 0.84, 0.74);
-    addBox(screen, slate, 0, 3.598, s * 10.283, 1.443, 0.22, 0.82);
-  }
-  g.add(screen);
-  // Subtle organic earth/grass micro-undulations strictly in open greenbelts (clear of roads, pond, courts & buildings)
+  // Subtle organic earth/grass micro-undulations strictly in open greenbelts (clear of roads, pond, pavilion, courts & buildings)
   const lawnMounds: readonly [number, number, number, number, number, number][] = [
     // Pond surrounding green embankments
     [204, 376, 6.5, 9.5, 0.28, 0.2],
     [297, 362, 5.8, 7.2, 0.24, -0.3],
-    [289, 412, 7.0, 6.2, 0.22, 0.4],
+    [301, 412, 5.2, 5.2, 0.2, 0.4],
     [214, 412, 5.2, 6.4, 0.2, -0.2],
     // Open lawns west of Arts building & south of T1
     [102, 438, 12.0, 5.5, 0.26, 0.15],
