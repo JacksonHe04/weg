@@ -169,7 +169,6 @@ function applyMovementModes(next: MovementModes) {
   if (prevMuted !== modes.muted) {
     renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
   }
-  settingsPanel?.syncMovementModes(modes)
 }
 
 function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExitReason) {
@@ -750,10 +749,6 @@ settingsPanel = mountSettingsPanel({
   showPresent: () => showPresent(world),
   showMoment: m => showMoment(m),
   captureScreenshot: triggerScreenshot,
-  onToggleFly: toggleFly,
-  onToggleBoost: toggleBoost,
-  onToggleCameraMode: toggleCameraMode,
-  onToggleMute: toggleMute,
   onClose: () => {
     if (!root.inert && !mapModalOpen) {
       root.querySelector('iframe')?.contentWindow?.focus()

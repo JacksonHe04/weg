@@ -1,34 +1,28 @@
 import type { SchoolHostHandle } from '../worlds/school'
 import {
-  Bird,
-  Camera,
   ChevronDown,
   ChevronUp,
   Cloud,
   CloudLightning,
   CloudRain,
   CloudSun,
-  Eye,
+  Haze,
   Moon,
-  Pause,
   Pin,
-  Play,
-  RotateCcw,
+  RefreshCw,
   Settings,
   Snowflake,
+  Sparkles,
   Sun,
+  SunMedium,
   Sunrise,
   Sunset,
-  Video,
-  Volume2,
-  VolumeX,
   X,
-  Zap,
   renderIcon,
 } from './icons'
 import type { IconNode } from 'lucide'
 import { isLocalDebugAllowed, mountLocalDebugSection, type LocalDebugSectionHandle } from './localDebug'
-import type { Moment, MovementModes, RarePhenomenonId, TimelineMode, WeatherId } from './world'
+import type { Moment, RarePhenomenonId, TimelineMode, WeatherId } from './world'
 
 export interface SettingsPanelOptions {
   settingsBtn: HTMLButtonElement
@@ -39,10 +33,6 @@ export interface SettingsPanelOptions {
   showPresent: () => void
   showMoment: (moment: Moment) => void
   captureScreenshot: (opts?: { pure?: boolean }) => void
-  onToggleFly: () => void
-  onToggleBoost: () => void
-  onToggleCameraMode: () => void
-  onToggleMute: () => void
   onClose?: () => void
   notice: (message: string) => void
 }
@@ -50,7 +40,6 @@ export interface SettingsPanelOptions {
 export interface SettingsPanelController {
   isOpen: () => boolean
   close: () => void
-  syncMovementModes: (modes: MovementModes) => void
   bindSceneWindow: (target: Window, signal?: AbortSignal) => void
   destroy: () => void
 }
@@ -66,10 +55,16 @@ interface TimePreset {
 const TIME_PRESETS: readonly TimePreset[] = [
   { id: 'dawn', label: '清晨', minutes: 6 * 60 + 30, icon: Sunrise, hint: '06:30' },
   { id: 'noon', label: '正午', minutes: 12 * 60 + 30, icon: Sun, hint: '12:30' },
-  { id: 'afternoon', label: '午后', minutes: 14 * 60, icon: Sun, hint: '14:00' },
-  { id: 'golden', label: '傍晚', minutes: 17 * 60 + 45, icon: Sunset, hint: '17:45 黄金时刻' },
-  { id: 'dusk', label: '黄昏', minutes: 18 * 60 + 35, icon: Sunset, hint: '18:35 暮色' },
+  { id: 'afternoon', label: '午后', minutes: 14 * 60, icon: SunMedium, hint: '14:00' },
+  { id: 'golden', label: '傍晚', minutes: 17 * 60 + 45, icon: Sunset, hint: '17:45' },
+  { id: 'dusk', label: '黄昏', minutes: 18 * 60 + 35, icon: Haze, hint: '18:35' },
   { id: 'night', label: '夜晚', minutes: 21 * 60 + 15, icon: Moon, hint: '21:15' },
+]
+
+const SKY_OPTIONS: readonly { id: RarePhenomenonId; label: string; icon: IconNode }[] = [
+  { id: 'none', label: '常态天空', icon: CloudSun },
+  { id: 'dramatic-sunset', label: '奶油晚霞', icon: Sunset },
+  { id: 'clear-milkyway', label: '璀璨银河', icon: Sparkles },
 ]
 
 const WEATHER_OPTIONS: readonly { id: WeatherId; label: string; icon: IconNode }[] = [
@@ -79,12 +74,6 @@ const WEATHER_OPTIONS: readonly { id: WeatherId; label: string; icon: IconNode }
   { id: 'rain', label: '小雨', icon: CloudRain },
   { id: 'storm', label: '暴雨', icon: CloudLightning },
   { id: 'snow', label: '大雪', icon: Snowflake },
-]
-
-const RARE_OPTIONS: readonly { id: RarePhenomenonId; label: string }[] = [
-  { id: 'none', label: '常态天空' },
-  { id: 'dramatic-sunset', label: '奶油晚霞' },
-  { id: 'clear-milkyway', label: '璀璨银河' },
 ]
 
 function clamp(v: number, min: number, max: number): number {
@@ -113,16 +102,42 @@ function closestTimePresetId(minutes: number): string | null {
   return bestDiff <= 20 ? bestId : null
 }
 
-function createIconPill(icon: IconNode, label: string, iconSize = 13): { button: HTMLButtonElement; iconEl: HTMLElement; textEl: HTMLElement } {
+function isLiveWorldTime(wt: { minutes: number; date: string }, timeScale: number | null, timeline: TimelineMode): boolean {
+  if (timeline !== 'present' || timeScale !== null) return false
+  const now = new Date()
+  const today = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
+  if (wt.date !== today) return false
+  const nowMinutes = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60
+  const rawDiff = Math.abs(wt.minutes - nowMinutes)
+  return Math.min(rawDiff, 1440 - rawDiff) < 1.5
+}
+
+function createOptionButton(opts: {
+  icon: IconNode
+  label: string
+  tooltip?: string
+  iconSize?: number
+  showLabel?: boolean
+  className: string
+}): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
-  const iconEl = document.createElement('span')
-  iconEl.className = 'sd-pill-icon'
-  renderIcon(iconEl, icon, iconSize, 1.9)
-  const textEl = document.createElement('span')
-  textEl.textContent = label
-  button.append(iconEl, textEl)
-  return { button, iconEl, textEl }
+  button.className = opts.className
+  button.title = opts.tooltip ?? opts.label
+  button.setAttribute('aria-label', opts.tooltip ?? opts.label)
+  button.setAttribute('aria-pressed', 'false')
+
+  if (opts.showLabel) {
+    const iconEl = document.createElement('span')
+    iconEl.className = 'sd-pill-icon'
+    renderIcon(iconEl, opts.icon, opts.iconSize ?? 13, 1.9)
+    const textEl = document.createElement('span')
+    textEl.textContent = opts.label
+    button.append(iconEl, textEl)
+  } else {
+    renderIcon(button, opts.icon, opts.iconSize ?? 15, 1.9)
+  }
+  return button
 }
 
 export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelController {
@@ -132,7 +147,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
   const { settingsBtn } = opts
   renderIcon(settingsBtn, Settings, 18, 1.85)
-  settingsBtn.title = localAllowed ? '设置（含本地开发调试）' : '设置 · 天气与天空调节'
+  settingsBtn.title = localAllowed ? '设置（含本地开发调试）' : '设置 · 时间、天空与天气'
   settingsBtn.setAttribute('aria-label', '设置')
   settingsBtn.setAttribute('aria-pressed', 'false')
   settingsBtn.setAttribute('aria-expanded', 'false')
@@ -167,26 +182,22 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     <div class="sd-body">
       <section class="sd-sec">
         <div class="sd-sec-head">
-          <span>天空与时间</span>
-          <output class="sd-clock-readout" data-el="time-readout">--:-- · --</output>
+          <span>时间</span>
+          <output class="sd-clock-readout" data-el="time-readout">--:--</output>
         </div>
-        <div class="sd-pill-grid" data-el="time-preset-grid"></div>
-        <label class="sd-slider-row">
-          <span>时刻</span>
+        <div class="sd-icon-grid-6" data-el="time-preset-grid"></div>
+        <div class="sd-time-slider-row">
           <input type="range" min="0" max="1439" step="1" value="840" data-el="minutes" aria-label="调整时刻">
           <output data-el="minutes-val">14:00</output>
-        </label>
-        <div class="sd-inline-actions">
-          <button type="button" class="sd-toggle sd-flex-1" data-act="freeze-time" aria-pressed="false">
-            <span class="sd-pill-icon"></span>
-            <span data-el="freeze-label">冻结时间</span>
-          </button>
-          <button type="button" class="sd-btn" data-act="reset-time" title="恢复当前自然时间">
-            <span class="sd-btn-icon"></span>
-            <span data-el="reset-time-label">恢复实时</span>
-          </button>
+          <button type="button" class="sd-live-btn" data-act="reset-time" data-live="false" title="恢复实时" aria-label="恢复实时"></button>
         </div>
-        <div class="sd-pill-grid sd-pill-grid-3" data-el="rare-grid"></div>
+      </section>
+
+      <section class="sd-sec">
+        <div class="sd-sec-head">
+          <span>天空</span>
+        </div>
+        <div class="sd-pill-grid" data-el="sky-grid"></div>
       </section>
 
       <section class="sd-sec">
@@ -194,36 +205,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
           <span>天气</span>
           <span class="sd-sec-meta" data-el="weather-label">晴朗</span>
         </div>
-        <div class="sd-pill-grid" data-el="weather-grid"></div>
-      </section>
-
-      <section class="sd-sec">
-        <div class="sd-sec-head"><span>视角与体验</span></div>
-        <div class="sd-toggle-grid">
-          <button type="button" class="sd-toggle" data-act="camera-mode" aria-pressed="false">
-            <span class="sd-pill-icon"></span>
-            <span data-el="camera-mode-label">第一视角</span>
-          </button>
-          <button type="button" class="sd-toggle" data-act="fly" aria-pressed="false">
-            <span class="sd-pill-icon"></span>
-            <span>飞行模式</span>
-          </button>
-          <button type="button" class="sd-toggle" data-act="boost" aria-pressed="false">
-            <span class="sd-pill-icon"></span>
-            <span>加速移动</span>
-          </button>
-          <button type="button" class="sd-toggle" data-act="mute" aria-pressed="false">
-            <span class="sd-pill-icon"></span>
-            <span data-el="mute-label">声音开启</span>
-          </button>
-        </div>
-        <div class="sd-row">
-          <button type="button" class="sd-btn sd-btn-primary sd-flex-1" data-act="screenshot">
-            <span class="sd-btn-icon"></span>
-            <span>拍照截图</span>
-          </button>
-        </div>
-        <p class="sd-hint">WASD 移动 · Space 跳跃/上升 · E 交互 · Esc 释放鼠标</p>
+        <div class="sd-icon-grid-6" data-el="weather-grid"></div>
       </section>
 
       <div data-el="local-slot"></div>
@@ -245,41 +227,22 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   const timePresetGrid = q('[data-el="time-preset-grid"]')
   const minutesInput = q<HTMLInputElement>('[data-el="minutes"]')
   const minutesVal = q<HTMLOutputElement>('[data-el="minutes-val"]')
-  const freezeBtn = q<HTMLButtonElement>('[data-act="freeze-time"]')
-  const freezeIcon = freezeBtn.querySelector<HTMLElement>('.sd-pill-icon')!
-  const freezeLabel = q('[data-el="freeze-label"]')
   const resetTimeBtn = q<HTMLButtonElement>('[data-act="reset-time"]')
-  const resetTimeIcon = resetTimeBtn.querySelector<HTMLElement>('.sd-btn-icon')!
-  const resetTimeLabel = q('[data-el="reset-time-label"]')
-  renderIcon(freezeIcon, Pause, 13, 2)
-  renderIcon(resetTimeIcon, RotateCcw, 13, 2)
+  renderIcon(resetTimeBtn, RefreshCw, 14, 2)
 
-  const rareGrid = q('[data-el="rare-grid"]')
+  const skyGrid = q('[data-el="sky-grid"]')
   const weatherLabel = q('[data-el="weather-label"]')
   const weatherGrid = q('[data-el="weather-grid"]')
 
-  const cameraModeBtn = q<HTMLButtonElement>('[data-act="camera-mode"]')
-  const cameraModeIcon = cameraModeBtn.querySelector<HTMLElement>('.sd-pill-icon')!
-  const cameraModeLabel = q('[data-el="camera-mode-label"]')
-  const flyBtn = q<HTMLButtonElement>('[data-act="fly"]')
-  const boostBtn = q<HTMLButtonElement>('[data-act="boost"]')
-  const muteBtn = q<HTMLButtonElement>('[data-act="mute"]')
-  const muteIcon = muteBtn.querySelector<HTMLElement>('.sd-pill-icon')!
-  const muteLabel = q('[data-el="mute-label"]')
-  const screenshotBtn = q<HTMLButtonElement>('[data-act="screenshot"]')
-  const screenshotIcon = screenshotBtn.querySelector<HTMLElement>('.sd-btn-icon')!
-
-  renderIcon(cameraModeIcon, Eye, 13, 2)
-  renderIcon(flyBtn.querySelector<HTMLElement>('.sd-pill-icon')!, Bird, 13, 2)
-  renderIcon(boostBtn.querySelector<HTMLElement>('.sd-pill-icon')!, Zap, 13, 2)
-  renderIcon(muteIcon, Volume2, 13, 2)
-  renderIcon(screenshotIcon, Camera, 13, 2)
-
   for (const preset of TIME_PRESETS) {
-    const { button } = createIconPill(preset.icon, preset.label, 12)
-    button.className = 'sd-pill sd-pill-icon-btn'
+    const button = createOptionButton({
+      icon: preset.icon,
+      label: preset.label,
+      tooltip: `${preset.label} · ${preset.hint}`,
+      iconSize: 15,
+      className: 'sd-icon-tile',
+    })
     button.dataset.presetId = preset.id
-    button.title = `${preset.label} · ${preset.hint}`
     button.onclick = () => {
       const s = opts.getSchool()
       if (!s) return
@@ -290,28 +253,35 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     timePresetGrid.append(button)
   }
 
-  for (const r of RARE_OPTIONS) {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'sd-pill'
-    btn.dataset.rare = r.id
-    btn.textContent = r.label
-    btn.onclick = () => {
+  for (const sky of SKY_OPTIONS) {
+    const button = createOptionButton({
+      icon: sky.icon,
+      label: sky.label,
+      iconSize: 13,
+      showLabel: true,
+      className: 'sd-pill sd-sky-pill',
+    })
+    button.dataset.rare = sky.id
+    button.onclick = () => {
       const s = opts.getSchool()
       if (!s) return
       const curId = s.getWeather()?.id ?? 'partly-cloudy'
       const compatibleWeather: WeatherId =
-        r.id !== 'none' && curId !== 'sunny' && curId !== 'partly-cloudy' ? 'partly-cloudy' : curId
-      s.setWeather(compatibleWeather, { rare: r.id, immediate: true })
+        sky.id !== 'none' && curId !== 'sunny' && curId !== 'partly-cloudy' ? 'partly-cloudy' : curId
+      s.setWeather(compatibleWeather, { rare: sky.id, immediate: true })
       refreshFromWorld(true)
-      opts.notice(`天空氛围 · ${r.label}`)
+      opts.notice(`天空 · ${sky.label}`)
     }
-    rareGrid.append(btn)
+    skyGrid.append(button)
   }
 
   for (const w of WEATHER_OPTIONS) {
-    const { button } = createIconPill(w.icon, w.label, 12)
-    button.className = 'sd-pill sd-pill-icon-btn'
+    const button = createOptionButton({
+      icon: w.icon,
+      label: w.label,
+      iconSize: 15,
+      className: 'sd-icon-tile',
+    })
     button.dataset.weather = w.id
     button.onclick = () => {
       const s = opts.getSchool()
@@ -328,6 +298,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   let collapsed = false
   let pinned = false
   let syncTimer = 0
+  let spinTimer = 0
   let localSection: LocalDebugSectionHandle | undefined
 
   const localSlot = q<HTMLElement>('[data-el="local-slot"]')
@@ -359,21 +330,29 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     )
   }
 
-  function syncMovementModes(modes: MovementModes) {
-    const isThird = (modes.cameraMode ?? 'first') === 'third'
-    if (cameraModeBtn.getAttribute('aria-pressed') !== String(isThird)) {
-      cameraModeBtn.setAttribute('aria-pressed', String(isThird))
-      cameraModeLabel.textContent = isThird ? '第三视角' : '第一视角'
-      renderIcon(cameraModeIcon, isThird ? Video : Eye, 13, 2)
+  function updateTimeUI(wt: { minutes: number; formatted: string; date: string; phase: string }, timeScale: number | null, forceInputs: boolean) {
+    timeReadout.textContent = `${wt.formatted.slice(0, 5)} · ${wt.phase}`
+    const presetId = closestTimePresetId(wt.minutes)
+    timePresetGrid.querySelectorAll<HTMLButtonElement>('[data-preset-id]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.presetId === presetId))
+    })
+    if (!isSharedInputFocused() || forceInputs) {
+      const mins = Math.round(wt.minutes) % 1440
+      minutesInput.value = String(mins)
+      minutesVal.textContent = formatMinutes(mins)
     }
-    flyBtn.setAttribute('aria-pressed', String(Boolean(modes.fly)))
-    boostBtn.setAttribute('aria-pressed', String(Boolean(modes.boost)))
-    const isMuted = Boolean(modes.muted)
-    if (muteBtn.getAttribute('aria-pressed') !== String(isMuted)) {
-      muteBtn.setAttribute('aria-pressed', String(isMuted))
-      muteLabel.textContent = isMuted ? '已静音' : '声音开启'
-      renderIcon(muteIcon, isMuted ? VolumeX : Volume2, 13, 2)
-    }
+
+    const timeline = opts.getTimeline()
+    const live = isLiveWorldTime(wt, timeScale, timeline)
+    resetTimeBtn.dataset.live = String(live)
+    resetTimeBtn.setAttribute('aria-pressed', String(live))
+    const label = timeline === 'moment'
+      ? '恢复此刻初始时间'
+      : live
+        ? '正在跟随实时时间（点击立即校准）'
+        : '恢复实时'
+    resetTimeBtn.title = label
+    resetTimeBtn.setAttribute('aria-label', label)
   }
 
   function refreshFromWorld(forceInputs = false) {
@@ -384,39 +363,17 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     const wt = s.getWorldTime()
     const weather = s.getWeather()
     const timeScale = s.getTimeScale()
-    const modes = s.getMovementModes()
-
-    if (modes) {
-      syncMovementModes(modes)
-    }
 
     if (wt) {
-      timeReadout.textContent = `${wt.formatted.slice(0, 5)} · ${wt.phase}`
-      const presetId = closestTimePresetId(wt.minutes)
-      timePresetGrid.querySelectorAll<HTMLButtonElement>('[data-preset-id]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.presetId === presetId))
-      })
-      if (!isSharedInputFocused() || forceInputs) {
-        const mins = Math.round(wt.minutes) % 1440
-        minutesInput.value = String(mins)
-        minutesVal.textContent = formatMinutes(mins)
-      }
+      updateTimeUI(wt, timeScale, forceInputs)
     }
-
-    const frozen = timeScale === 0
-    if (freezeBtn.getAttribute('aria-pressed') !== String(frozen)) {
-      freezeBtn.setAttribute('aria-pressed', String(frozen))
-      freezeLabel.textContent = frozen ? '已冻结 · 点击恢复' : '冻结时间'
-      renderIcon(freezeIcon, frozen ? Play : Pause, 13, 2)
-    }
-    resetTimeLabel.textContent = opts.getTimeline() === 'moment' ? '恢复此刻' : '恢复实时'
 
     if (weather) {
       weatherLabel.textContent = weather.label
       weatherGrid.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.weather === weather.id))
       })
-      rareGrid.querySelectorAll<HTMLButtonElement>('[data-rare]').forEach(btn => {
+      skyGrid.querySelectorAll<HTMLButtonElement>('[data-rare]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.rare === weather.rare))
       })
     }
@@ -456,24 +413,13 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   minutesInput.oninput = () => {
     const mins = clamp(Number(minutesInput.value) || 0, 0, 1439)
     minutesVal.textContent = formatMinutes(mins)
-    opts.getSchool()?.setWorldTime(mins)
-    const wt = opts.getSchool()?.getWorldTime()
-    if (wt) {
-      timeReadout.textContent = `${wt.formatted.slice(0, 5)} · ${wt.phase}`
-      const presetId = closestTimePresetId(wt.minutes)
-      timePresetGrid.querySelectorAll<HTMLButtonElement>('[data-preset-id]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.presetId === presetId))
-      })
-    }
-  }
-
-  freezeBtn.onclick = () => {
     const s = opts.getSchool()
     if (!s) return
-    const nextFrozen = s.getTimeScale() !== 0
-    s.setTimeScale(nextFrozen ? 0 : null)
-    refreshFromWorld(true)
-    opts.notice(nextFrozen ? '已冻结时间流动，方便取景拍照' : '已恢复时间流动')
+    s.setWorldTime(mins)
+    const wt = s.getWorldTime()
+    if (wt) {
+      updateTimeUI(wt, s.getTimeScale(), false)
+    }
   }
 
   resetTimeBtn.onclick = () => {
@@ -481,33 +427,15 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     if (!s) return
     const snap = s.resetWorldTime()
     refreshFromWorld(true)
+    resetTimeBtn.classList.remove('is-spinning')
+    void resetTimeBtn.offsetWidth
+    resetTimeBtn.classList.add('is-spinning')
+    clearTimeout(spinTimer)
+    spinTimer = window.setTimeout(() => resetTimeBtn.classList.remove('is-spinning'), 480)
     if (snap) {
-      opts.notice(`已恢复时间 · ${snap.formatted.slice(0, 5)}（${snap.phase}）`)
+      const prefix = opts.getTimeline() === 'moment' ? '已恢复此刻时间' : '已恢复实时'
+      opts.notice(`${prefix} · ${snap.formatted.slice(0, 5)}（${snap.phase}）`)
     }
-  }
-
-  cameraModeBtn.onclick = () => {
-    opts.onToggleCameraMode()
-    refreshFromWorld(true)
-  }
-
-  flyBtn.onclick = () => {
-    opts.onToggleFly()
-    refreshFromWorld(true)
-  }
-
-  boostBtn.onclick = () => {
-    opts.onToggleBoost()
-    refreshFromWorld(true)
-  }
-
-  muteBtn.onclick = () => {
-    opts.onToggleMute()
-    refreshFromWorld(true)
-  }
-
-  screenshotBtn.onclick = () => {
-    opts.captureScreenshot()
   }
 
   window.addEventListener(
@@ -536,7 +464,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   return {
     isOpen: () => open,
     close: () => setPanelOpen(false),
-    syncMovementModes,
     bindSceneWindow(target: Window, sceneSignal?: AbortSignal) {
       const bindSignal = sceneSignal ? AbortSignal.any([signal, sceneSignal]) : signal
       target.addEventListener(
@@ -560,6 +487,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     },
     destroy() {
       clearInterval(syncTimer)
+      clearTimeout(spinTimer)
       ac.abort()
       localSection?.destroy()
       panel.remove()
