@@ -1049,13 +1049,13 @@ async function create(): Promise<School> {
             fly: false,
           }
         } else if (item.id === 'gaokao-eve') {
-          const [gx, gz] = locate([175.0, 444.2])
+          const [gx, gz] = locate([164.6, 393.5])
           target = {
             x: gx,
             y: seat.standEyeY + siteLevel(gx, gz),
             z: gz,
-            yaw: planLookYaw([175.0, 444.2], [183.5, 460.5]),
-            pitch: 0.04,
+            yaw: planLookYaw([164.6, 393.5], [163.4, 398.4]),
+            pitch: 0.13,
             fov: 68,
             seated: false,
             fly: false,

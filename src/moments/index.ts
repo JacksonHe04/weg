@@ -23,9 +23,9 @@ const NATIONAL_DAY_BOUNDS: MomentSpaceBounds = {
 }
 
 const GAOKAO_EVE_BOUNDS: MomentSpaceBounds = {
-  min: [-20, -2, -110],
-  max: [95, 26, 75],
-  label: '艺术楼东广场',
+  min: [-32, -2, -38],
+  max: [24, 26, 28],
+  label: '格物楼北红砖广场',
 }
 
 export interface MomentNarrative {
@@ -89,10 +89,10 @@ export const MOMENT_NARRATIVES: Record<string, MomentNarrative> = {
   'gaokao-eve': {
     id: 'gaokao-eve',
     timeLabel: '16:40',
-    location: '格物楼南红砖广场 · 高考倒计时牌前',
+    location: '格物楼北红砖广场 · 高考倒计时牌前',
     leadQuote: '白纸手贴上去的「1」字在风里轻颤，红底金字的「战」字静静立在树荫下。',
     monologues: [
-      '距离高考只有 1 天，红砖广场上的倒计时牌已经换上了最后一张白纸。',
+      '距离高考只有 1 天，格物楼北侧广场上的倒计时牌已经换上了最后一张白纸。',
       '树荫底下的空气异常安静，大家收拾完书箱，最后看了一眼熟悉的教学楼。',
       '四年所有的早读、晚自习与并肩奔跑，都在这一块红牌前慢慢合上了页。',
     ],
@@ -166,7 +166,7 @@ const originals: Moment[] = [
     behavior: 'breeze',
     date: '2022.06.06',
     weather: 'sunny',
-    spawnLandmarkId: 'art-building',
+    spawnLandmarkId: 'teaching-blocks',
     spaceBounds: GAOKAO_EVE_BOUNDS,
     timeWindowMinutes: 45,
   },

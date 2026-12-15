@@ -335,10 +335,10 @@ function makeBrickPlazaTexture(): T.CanvasTexture {
   c.height = s;
   const ctx = c.getContext('2d')!;
   const rng = seededRandom(2026106);
-  ctx.fillStyle = '#8b8783';
+  ctx.fillStyle = '#4e4a47';
   ctx.fillRect(0, 0, s, s);
-  const rows = 16;
-  const cols = 8;
+  const rows = 20;
+  const cols = 10;
   const rh = s / rows;
   const cw = s / cols;
   for (let r = 0; r < rows; r++) {
@@ -348,19 +348,19 @@ function makeBrickPlazaTexture(): T.CanvasTexture {
       const y = r * rh + 1.5;
       const v = Math.round((rng() - 0.5) * 18);
       const warm = Math.round(rng() * 10);
-      ctx.fillStyle = `rgb(${176 + v + warm},${171 + v},${167 + v})`;
+      ctx.fillStyle = `rgb(${116 + v + warm},${108 + v},${102 + v})`;
       ctx.fillRect(x, y, cw - 3, rh - 3);
     }
   }
   for (let i = 0; i < 4200; i++) {
-    const g = Math.round(115 + rng() * 105);
-    ctx.fillStyle = `rgba(${g},${g - 2},${g - 3},0.14)`;
+    const g = Math.round(76 + rng() * 75);
+    ctx.fillStyle = `rgba(${g},${g - 2},${g - 3},0.16)`;
     ctx.fillRect(rng() * s, rng() * s, 2, 2);
   }
   const tex = new T.CanvasTexture(c);
   tex.colorSpace = T.SRGBColorSpace;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(9, 5);
+  tex.repeat.set(11, 6);
   tex.anisotropy = 8;
   return tex;
 }
@@ -811,23 +811,23 @@ export function createAtmosphereMoments(
   t1LeafMat.userData.finish = 'canopy';
   disposableMats.push(t1PlazaMat, t1KerbMat, t1TrunkMat, t1LeafMat);
 
-  // Permanent T1 South Brick Plaza (east bay south of T1, clear of A1 oval porch & lawn mounds)
+  // Permanent T1 North Brick Plaza (east courtyard north of T1 between C1 skywalk & T1 east stairwell, #106 & Moment #5)
   const t1PlazaGroup = new T.Group();
-  t1PlazaGroup.name = 't1-south-brick-plaza';
-  const [px, pz] = locate([163.0, 424.0]);
+  t1PlazaGroup.name = 't1-north-brick-plaza';
+  const [px, pz] = locate([163.2, 395.2]);
   t1PlazaGroup.position.set(px, grade, pz);
   t1PlazaGroup.rotation.y = (plan.t1[2] * Math.PI) / 180;
-  // Slightly raised interlocking brick court & granite edge kerbs (avoiding lawn mounds)
-  const plazaSlab = addBox(t1PlazaGroup, t1PlazaMat, 0, 0.026, 0, 12.8, 0.04, 24.0);
+  // Slightly raised interlocking brick court & granite edge kerbs (8.4m N-S x 15.6m E-W)
+  const plazaSlab = addBox(t1PlazaGroup, t1PlazaMat, 0, 0.034, 0, 8.4, 0.04, 15.6);
   plazaSlab.castShadow = false;
   plazaSlab.receiveShadow = true;
   for (const [kx, kz, kw, kd] of [
-    [-6.45, 0, 0.22, 24.2],
-    [6.45, 0, 0.22, 24.2],
-    [0, -12.05, 13.1, 0.22],
-    [0, 12.05, 13.1, 0.22],
+    [-4.28, 0, 0.22, 15.8],
+    [4.28, 0, 0.22, 15.8],
+    [0, -7.88, 8.78, 0.22],
+    [0, 7.88, 8.78, 0.22],
   ]) {
-    addBox(t1PlazaGroup, t1KerbMat, kx, 0.04, kz, kw, 0.08, kd);
+    addBox(t1PlazaGroup, t1KerbMat, kx, 0.046, kz, kw, 0.08, kd);
   }
   root.add(t1PlazaGroup);
 
@@ -874,12 +874,12 @@ export function createAtmosphereMoments(
     }
   };
   for (const [pe, pv, sc, sp, low] of [
-    [158.5, 432.4, 1.18, 0.95, true],
-    [164.0, 433.2, 1.24, 0.96, true],
-    [169.0, 432.8, 1.20, 0.95, true],
-    [173.6, 430.6, 1.14, 0.92, false],
-    [154.0, 431.8, 1.12, 0.90, true],
-    [173.5, 425.0, 1.06, 0.90, false],
+    [156.2, 401.6, 1.14, 0.86, true],
+    [159.8, 401.8, 1.18, 0.88, true],
+    [163.8, 402.0, 1.20, 0.88, true],
+    [167.8, 401.6, 1.16, 0.88, true],
+    [171.5, 400.6, 1.14, 0.88, false],
+    [171.8, 396.8, 1.08, 0.86, false],
   ] as const) {
     addT1ShadeTree(pe, pv, sc, sp, low);
   }
@@ -931,18 +931,18 @@ export function createAtmosphereMoments(
   boardBackMat.userData.finish = 'moment-prop';
   disposableMats.push(frameMat, heroBoardMat, sideBoardMat, boardBackMat);
 
-  // Place June 6 countdown boards on T1 South Shaded Brick Plaza [165.2, 428.4], angled gently so right edge is closer & left cards recede (#106)
-  // Viewer at [162.8, 423.8] looks South-Southeast (SSE), clear of A1 oval portal, with dense trees & grass strip behind
+  // Place June 6 countdown boards on T1 North Shaded Brick Plaza [163.4, 398.4], facing North toward viewer [164.6, 393.5] with T1 north facade directly behind (#106)
+  // Viewer looks South-Southwest toward T1 north facade; right edge (`走`) closer & left cards (`放肆拼搏`) recede
   const plazaAnchor = new T.Group();
-  const [bx, bz] = locate([165.2, 428.4]);
+  const [bx, bz] = locate([163.4, 398.4]);
   plazaAnchor.position.set(bx, grade, bz);
-  plazaAnchor.rotation.y = planLookYaw([165.2, 428.4], [162.8, 423.8]) + Math.PI - 0.22;
+  plazaAnchor.rotation.y = planLookYaw([163.4, 398.4], [164.6, 393.5]) + Math.PI - 0.20;
 
   // Green lawn border strip immediately behind the boards so the gap between hero & right board shows grass (#106)
   const grassStripMat = new T.MeshStandardMaterial({ color: 0x3b4e2b, roughness: 0.94, metalness: 0.0 });
   grassStripMat.userData.finish = 'ground';
   disposableMats.push(grassStripMat);
-  addBox(plazaAnchor, grassStripMat, 0, 0.048, -1.65, 14.5, 0.03, 3.1);
+  addBox(plazaAnchor, grassStripMat, 0, 0.056, -1.65, 14.5, 0.03, 3.1);
 
   const addBoardStand = (
     localX: number,
