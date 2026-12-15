@@ -40,6 +40,12 @@ export const characters = [
   'fatguga',
 ].map(name => 'characters/' + name + '.glb')
 
+export const vehicles = [
+  'bicycle',
+  'scooter',
+  'sedan',
+].map(name => 'vehicles/' + name + '.glb')
+
 export const shared = (file: string) => worldKey('school', file)
 export const daylight = shared('daylight-probes.bin')
 export const dusk = shared('dusk-probes.bin')

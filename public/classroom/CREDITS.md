@@ -31,3 +31,7 @@ Additional CC0 source photographs and sky panoramas are converted from locally c
 | Forest Floor | Soil | https://polyhaven.com/a/forest_floor |
 | Kloofendal 48d Partly Cloudy | Daytime sky | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky |
 | Qwantani Sunrise | Warm sky at dusk | https://polyhaven.com/a/qwantani_sunrise_puresky |
+
+## Vehicle Models (CC0 1.0 Public Domain / Original Parametric)
+
+Campus drivable vehicles (`public/classroom/vehicles/*.glb`: `bicycle.glb`, `scooter.glb`, `sedan.glb`) are strict watertight Y-up PBR GLBs authored locally with [Sculta](https://github.com/wrong-nebula/sculta) 0.4.6 (`WT=ok NM=0`) and released under **CC0 1.0**.

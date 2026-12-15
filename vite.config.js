@@ -4,7 +4,7 @@ import { resolve, relative } from 'node:path'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'
 import { blocked, distributable } from './tools/privacy.mjs'
-import { textures, characters, daylight, dusk, shared } from './src/worlds/school/keys.ts'
+import { textures, characters, vehicles, daylight, dusk, shared } from './src/worlds/school/keys.ts'
 import { endpoint } from './src/platform/storage.ts'
 
 const root = import.meta.dirname
@@ -12,6 +12,7 @@ const path = file => resolve(root, file)
 const localFiles = new Map([
   ...textures.map(name => [shared(name), name]),
   ...characters.map(name => [shared(name), name]),
+  ...vehicles.map(name => [shared(name), name]),
   [daylight, 'daylight-probes.bin'],
   [dusk, 'dusk-probes.bin'],
 ])

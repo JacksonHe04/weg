@@ -551,6 +551,34 @@ export const ASSETS = Object.freeze([
     "scope": "world:school",
     "credit": "WEG baked irradiance probes"
   }
+,
+  {
+    "key": "worlds/school/vehicles/bicycle.glb",
+    "objectPath": "worlds/school/vehicles/bicycle.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 252972,
+    "sha256": "db68cfe609864b2ee6fe0e3cb0ee018391c9a8998ce72fd15c4050e7fbd20d58",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original WEG vehicle)"
+  },
+  {
+    "key": "worlds/school/vehicles/scooter.glb",
+    "objectPath": "worlds/school/vehicles/scooter.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 155484,
+    "sha256": "e11cdbddca66deed28a55549ee3b14ae798c4e478397142584994091f629b2f1",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original WEG vehicle)"
+  },
+  {
+    "key": "worlds/school/vehicles/sedan.glb",
+    "objectPath": "worlds/school/vehicles/sedan.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 200460,
+    "sha256": "f74e6da893aca6ebaa1baae8a487619d5cb33f2c4e2173b16b01fc328a447d13",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original WEG vehicle)"
+  }
 ].map(entry => Object.freeze(entry)))
 
 export const ASSET_BY_KEY = new Map(ASSETS.map(entry => [entry.key, entry]))
