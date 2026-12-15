@@ -413,7 +413,7 @@ export const SPORTS_COMPLEX = {
   },
   flagpole: [173.4, 151.0] as PlanPoint,
   eastGate: { cx: 221.5, cy: 162.0, w: 6.5, deg: -1.5 },
-  southGate: { cx: 171.5, cy: 242.5, w: 6.5, deg: -2.0 },
+  southGate: { cx: 184.5, cy: 241.2, w: 6.5, deg: -2.0 },
   basketball: {
     cx: 189.25,
     cy: 102.5,
@@ -462,12 +462,20 @@ export const UNDERGROUND_GARAGE = {
     poly: rectPoly(219.2, 215.0, 4.8, 22.0, -1.5) as PlanPoly,
   },
   pedStairHouse: {
-    cx: 210.0,
-    cy: 236.5,
+    cx: 174.5,
+    cy: 237.8,
     w: 7.0,
     h: 6.5,
     deg: -1.5,
-    poly: rectPoly(210.0, 236.5, 7.0, 6.5, -1.5) as PlanPoly,
+    poly: rectPoly(174.5, 237.8, 7.0, 6.5, -1.5) as PlanPoly,
+  },
+  pedTunnel: {
+    cx: 182.25,
+    cy: 234.2,
+    w: 22.5,
+    h: 4.2,
+    deg: -1.5,
+    poly: rectPoly(182.25, 234.2, 22.5, 4.2, -1.5) as PlanPoly,
   },
   hall: {
     cx: 206.5,

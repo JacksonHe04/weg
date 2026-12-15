@@ -2356,36 +2356,86 @@ function registerAllBuildings(): void {
     });
   }
 
-  // --- 9. West Grandstand (Walkable 7-Tier Seating + Rear/Cheek/Column/Canopy 3D Colliders) ---
+  // --- 9. West Grandstand (Walkable 7-Tier Seating + West-Side N-S Corridor & Doors #109) ---
   {
     const st = SPORTS_COMPLEX.grandstand;
     const [gcx, gcz] = locate([st.cx, st.cy]);
     const grot = planRotToWorldYaw(st.deg);
     const gcos = Math.cos(grot);
     const gsin = Math.sin(grot);
-    const gBucket = createBucket(gcx - 70, gcx + 70, gcz - 20, gcz + 20);
+    const gBucket = createBucket(gcx - 70, gcx + 70, gcz - 22, gcz + 22);
 
-    // Rear solid wall + sloped end cheek walls + front low parapet + tensile roof canopy
+    const doorZ0 = 3.6;
+    const doorZ1 = 6.0;
+    const doorCenterZ = (doorZ0 + doorZ1) * 0.5;
+    const doorW = doorZ1 - doorZ0;
+    const doorH = 2.38;
+    const corrEastZ = 2.5;
+    const corrCenterZ = 4.8;
+    const corrWidthZ = 4.6;
+    const corrClearH = 3.05;
+
+    // Rear solid wall + sloped end cheek walls (split around west-side doorway!) + front low parapet + tensile roof canopy
     const [rearWx, rearWz] = localToWorld(gcx, gcz, gcos, gsin, 0, st.w * 0.5 - 0.6);
     pushBucketBox(gBucket, rearWx, rearWz, st.h - 0.5, 0.7, grade, grade + 7.5, grot, 'wall', 'grandstand-rear', { add2DSegment: true });
     const [frontWx, frontWz] = localToWorld(gcx, gcz, gcos, gsin, 0, -st.w * 0.5 + 0.35);
     pushBucketBox(gBucket, frontWx, frontWz, st.h - 0.8, 0.32, grade, grade + 1.15, grot, 'railing', 'grandstand-front-rail', { add2DSegment: true });
+
+    // Corridor East partition wall (separates N-S interior passage from tier substructure) + corridor ceiling slab
+    const [corrWallWx, corrWallWz] = localToWorld(gcx, gcz, gcos, gsin, 0, corrEastZ);
+    pushBucketBox(gBucket, corrWallWx, corrWallWz, st.h - 0.9, 0.28, grade, grade + corrClearH, grot, 'wall', 'grandstand-corr-east-wall', { add2DSegment: true });
+    const [corrCeilWx, corrCeilWz] = localToWorld(gcx, gcz, gcos, gsin, 0, corrCenterZ);
+    pushBucketBox(gBucket, corrCeilWx, corrCeilWz, st.h - 0.4, corrWidthZ + 0.2, grade + corrClearH, grade + corrClearH + 0.34, grot, 'slab', 'grandstand-corr-ceiling');
+
+    const wallFrontZ = -st.w * 0.5 + 0.35; // -7.65
+    const wallBackZ = st.w * 0.5 - 0.6;    // +7.4
     for (const end of [-1, 1]) {
-      const [ewx, ewz] = localToWorld(gcx, gcz, gcos, gsin, end * (st.h * 0.5 - 0.25), 0);
-      pushBucketBox(gBucket, ewx, ewz, 0.55, st.w - 0.6, grade, grade + 5.6, grot, 'wall', 'grandstand-cheek', { add2DSegment: true });
+      const ex = end * (st.h * 0.5 - 0.25);
+      // East solid cheek wall segment (-7.65 .. +3.6)
+      const eastLen = doorZ0 - wallFrontZ;
+      const [ewxE, ewzE] = localToWorld(gcx, gcz, gcos, gsin, ex, (wallFrontZ + doorZ0) * 0.5);
+      pushBucketBox(gBucket, ewxE, ewzE, 0.55, eastLen, grade, grade + 5.6, grot, 'wall', 'grandstand-cheek-east', { add2DSegment: true });
+      // West cheek pier (+6.0 .. +7.4)
+      const westLen = wallBackZ - doorZ1;
+      const [ewxW, ewzW] = localToWorld(gcx, gcz, gcos, gsin, ex, (doorZ1 + wallBackZ) * 0.5);
+      pushBucketBox(gBucket, ewxW, ewzW, 0.55, westLen, grade, grade + 5.6, grot, 'wall', 'grandstand-cheek-west', { add2DSegment: true });
+      // Lintel above doorway (+3.6 .. +6.0)
+      const [ewxL, ewzL] = localToWorld(gcx, gcz, gcos, gsin, ex, doorCenterZ);
+      pushBucketBox(gBucket, ewxL, ewzL, 0.55, doorW, grade + doorH, grade + 5.6, grot, 'wall', 'grandstand-cheek-lintel');
+
+      // Interactive [E] double glass doors at North and South ends on west side (#109)
+      const [dwx, dwz] = localToWorld(gcx, gcz, gcos, gsin, ex, doorCenterZ);
+      registerInteractiveDoor(gBucket, {
+        id: end < 0 ? 'grandstand-north-door' : 'grandstand-south-door',
+        label: end < 0 ? '西看台北侧长廊门' : '西看台南侧长廊门',
+        centerX: dwx,
+        centerZ: dwz,
+        floorY: grade + 0.08,
+        baseRotY: grot,
+        width: doorW,
+        height: doorH,
+        doubleLeaf: true,
+        swingSign: end < 0 ? -1 : 1,
+        style: 'glass',
+      });
     }
     // Roof canopy overhead
     const [canWx, canWz] = localToWorld(gcx, gcz, gcos, gsin, 0, -0.6);
     pushBucketBox(gBucket, canWx, canWz, st.h, st.w * 0.96, grade + 7.3, grade + 9.4, grot, 'roof', 'grandstand-canopy');
 
-    // Walkable stepped tiers region (player steps smoothly from east pitch side up 7 tiers to top row!)
+    // Walkable stepped tiers + west-side N-S interior corridor floor (#109)
     floorRegions.push({
       id: 'west-grandstand',
-      floorHeights: [grade + 0.65, grade + 4.88],
+      floorHeights: [grade + 0.08, grade + 0.65, grade + 4.88],
       cutouts: [],
-      customSampler: (x, z, _curY) => {
+      customSampler: (x, z, curY) => {
         const [lx, lz] = worldToLocal(gcx, gcz, gcos, gsin, x, z);
-        if (Math.abs(lx) > st.h * 0.5 - 0.5 || lz < -st.w * 0.5 - 0.4 || lz > st.w * 0.5 - 0.9) return null;
+        if (Math.abs(lx) > st.h * 0.5 + 0.4 || lz < -st.w * 0.5 - 0.4 || lz > st.w * 0.5 - 0.9) return null;
+        if (lz >= corrEastZ + 0.05) {
+          if (curY < grade + 2.2) return grade + 0.08;
+          return grade + 3.38;
+        }
+        if (Math.abs(lx) > st.h * 0.5 - 0.5) return null;
         // Outside front apron (-8.4 .. -7.3) steps onto tier 0 (0.65m), then rises 0.65m every 1.35m along +Z
         if (lz < -st.w * 0.5 + 0.55) return grade + 0.35;
         const tierIdx = T.MathUtils.clamp(Math.floor((lz - (-st.w * 0.5 + 0.55)) / 1.35), 0, 6);
@@ -2394,36 +2444,67 @@ function registerAllBuildings(): void {
     });
   }
 
-  // --- 10. Underground Garage 3D Walls, Columns, Split Ceiling Slabs, Glass Stair House Door & Roof ---
+  // --- 10. Underground Garage 3D Walls, Columns, Split Ceiling Slabs, Tunnel, Ramp & Aligned Glass Stair House ---
   {
     const hallSpec = UNDERGROUND_GARAGE.hall;
+    const tunSpec = UNDERGROUND_GARAGE.pedTunnel;
+    const st = UNDERGROUND_GARAGE.pedStairHouse;
+    const ramp = UNDERGROUND_GARAGE.carRamp;
     const [hcx, hcz] = locate([hallSpec.cx, hallSpec.cy]);
+    const [tcx, tcz] = locate([tunSpec.cx, tunSpec.cy]);
+    const [scx, scz] = locate([st.cx, st.cy]);
+    const [rcx, rcz] = locate([ramp.cx, ramp.cy]);
+    const allPts: [number, number][] = [
+      ...hallSpec.poly.map((p) => locate(p) as [number, number]),
+      ...tunSpec.poly.map((p) => locate(p) as [number, number]),
+      ...st.poly.map((p) => locate(p) as [number, number]),
+      ...ramp.poly.map((p) => locate(p) as [number, number]),
+    ];
+    let minGx = Infinity,
+      maxGx = -Infinity,
+      minGz = Infinity,
+      maxGz = -Infinity;
+    for (const [px, pz] of allPts) {
+      if (px < minGx) minGx = px;
+      if (px > maxGx) maxGx = px;
+      if (pz < minGz) minGz = pz;
+      if (pz > maxGz) maxGz = pz;
+    }
+
     const hrot = planRotToWorldYaw(hallSpec.deg);
     const hcos = Math.cos(hrot);
     const hsin = Math.sin(hrot);
     const fy = grade + hallSpec.floorYOffset;
     const ch = hallSpec.clearH;
-    const gBucket = createBucket(hcx - 25, hcx + 25, hcz - 25, hcz + 25);
+    const gBucket = createBucket(minGx - 6, maxGx + 6, minGz - 6, maxGz + 6);
 
-    // Split ceiling slabs (leaves carRamp NE opening and pedStairHouse South opening clear!)
+    // Split ceiling slabs (leaves carRamp NE opening clear!)
     const [cMainWx, cMainWz] = localToWorld(hcx, hcz, hcos, hsin, 0, 2.25);
-    pushBucketBox(gBucket, cMainWx, cMainWz, hallSpec.h - 6.5, hallSpec.w - 4.5, fy + ch, fy + ch + 0.32, hrot, 'slab', 'garage-ceil-main');
+    pushBucketBox(gBucket, cMainWx, cMainWz, hallSpec.h, hallSpec.w - 4.5, fy + ch, fy + ch + 0.32, hrot, 'slab', 'garage-ceil-main');
     const [cSeWx, cSeWz] = localToWorld(hcx, hcz, hcos, hsin, 11.0, -12.25);
     pushBucketBox(gBucket, cSeWx, cSeWz, 13.0, 4.5, fy + ch, fy + ch + 0.32, hrot, 'slab', 'garage-ceil-se');
     // Basement floor slab
     pushBucketBox(gBucket, hcx, hcz, hallSpec.h, hallSpec.w, fy - 0.25, fy, hrot, 'slab', 'garage-floor');
 
-    // Perimeter walls underground
+    // Perimeter walls underground (West wall split around pedTunnel portal X_local [+10.6, +14.8]; South wall closed)
     const [nwWx, nwWz] = localToWorld(hcx, hcz, hcos, hsin, -hallSpec.h * 0.5, 2.25);
     pushBucketBox(gBucket, nwWx, nwWz, 0.38, hallSpec.w - 4.5, fy, fy + ch, hrot, 'wall', 'garage-wall-n', { add2DSegment: true });
-    const [wwWx, wwWz] = localToWorld(hcx, hcz, hcos, hsin, 0, hallSpec.w * 0.5);
-    pushBucketBox(gBucket, wwWx, wwWz, hallSpec.h, 0.38, fy, fy + ch, hrot, 'wall', 'garage-wall-w', { add2DSegment: true });
+    const [wwNWx, wwNWz] = localToWorld(hcx, hcz, hcos, hsin, -3.45, hallSpec.w * 0.5);
+    pushBucketBox(gBucket, wwNWx, wwNWz, 28.1, 0.38, fy, fy + ch, hrot, 'wall', 'garage-wall-w-n', { add2DSegment: true });
+    const [wwSWx, wwSWz] = localToWorld(hcx, hcz, hcos, hsin, 16.15, hallSpec.w * 0.5);
+    pushBucketBox(gBucket, wwSWx, wwSWz, 2.7, 0.38, fy, fy + ch, hrot, 'wall', 'garage-wall-w-s', { add2DSegment: true });
     const [ewWx, ewWz] = localToWorld(hcx, hcz, hcos, hsin, 11.5, -hallSpec.w * 0.5);
     pushBucketBox(gBucket, ewWx, ewWz, 12.0, 0.38, fy, fy + ch, hrot, 'wall', 'garage-wall-e', { add2DSegment: true });
-    const [sw1Wx, sw1Wz] = localToWorld(hcx, hcz, hcos, hsin, hallSpec.h * 0.5, 7.25);
-    pushBucketBox(gBucket, sw1Wx, sw1Wz, 0.38, 14.5, fy, fy + ch, hrot, 'wall', 'garage-wall-sw', { add2DSegment: true });
-    const [sw2Wx, sw2Wz] = localToWorld(hcx, hcz, hcos, hsin, hallSpec.h * 0.5, -10.75);
-    pushBucketBox(gBucket, sw2Wx, sw2Wz, 0.38, 7.5, fy, fy + ch, hrot, 'wall', 'garage-wall-se', { add2DSegment: true });
+    const [swWx, swWz] = localToWorld(hcx, hcz, hcos, hsin, hallSpec.h * 0.5, 0);
+    pushBucketBox(gBucket, swWx, swWz, 0.38, hallSpec.w, fy, fy + ch, hrot, 'wall', 'garage-wall-s', { add2DSegment: true });
+
+    // SW fire-zone partition wall (#085 hero hydrant wall)
+    const [fwWx, fwWz] = localToWorld(hcx, hcz, hcos, hsin, 16.1, 3.2);
+    pushBucketBox(gBucket, fwWx, fwWz, 0.32, 9.6, fy, fy + ch, hrot, 'wall', 'garage-sw-fire-wall', { add2DSegment: true });
+    for (const fz of [-1.6, 8.0]) {
+      const [swStubX, swStubZ] = localToWorld(hcx, hcz, hcos, hsin, 16.8, fz);
+      pushBucketBox(gBucket, swStubX, swStubZ, 1.4, 0.32, fy, fy + ch, hrot, 'wall', 'garage-sw-fire-stub', { add2DSegment: true });
+    }
 
     // 9 structural columns inside underground garage
     for (const cxLocal of [-10.0, 0, 10.0]) {
@@ -2433,22 +2514,47 @@ function registerAllBuildings(): void {
       }
     }
 
-    // Pedestrian glass stair house walls, overhanging roof & [E] South glass door
-    const st = UNDERGROUND_GARAGE.pedStairHouse;
-    const [scx, scz] = locate([st.cx, st.cy]);
+    // Subterranean connecting tunnel (pedStairHouse <-> garage hall) 3D walls, floor & ceiling
+    const trot = planRotToWorldYaw(tunSpec.deg);
+    const tcos = Math.cos(trot);
+    const tsin = Math.sin(trot);
+    pushBucketBox(gBucket, tcx, tcz, tunSpec.h + 0.3, tunSpec.w, fy - 0.25, fy, trot, 'slab', 'garage-tunnel-floor');
+    pushBucketBox(gBucket, tcx, tcz, tunSpec.h + 0.5, tunSpec.w, fy + ch, fy + ch + 0.28, trot, 'slab', 'garage-tunnel-ceil');
+    const [tnWx, tnWz] = localToWorld(tcx, tcz, tcos, tsin, -tunSpec.h * 0.5, 0);
+    pushBucketBox(gBucket, tnWx, tnWz, 0.36, tunSpec.w, fy, fy + ch, trot, 'wall', 'garage-tunnel-n', { add2DSegment: true });
+    const tunSouthLen = tunSpec.w - 7.0;
+    const tunSouthCz = -tunSpec.w * 0.5 + tunSouthLen * 0.5;
+    const [tsWx, tsWz] = localToWorld(tcx, tcz, tcos, tsin, tunSpec.h * 0.5, tunSouthCz);
+    pushBucketBox(gBucket, tsWx, tsWz, 0.36, tunSouthLen, fy, fy + ch, trot, 'wall', 'garage-tunnel-s', { add2DSegment: true });
+    const [twWx, twWz] = localToWorld(tcx, tcz, tcos, tsin, 0, tunSpec.w * 0.5);
+    pushBucketBox(gBucket, twWx, twWz, tunSpec.h + 0.4, 0.36, fy, fy + ch, trot, 'wall', 'garage-tunnel-w', { add2DSegment: true });
+
+    // Pedestrian glass stair house walls (surface + underground shaft), switchback dividers, roof & [E] South glass door
     const srot = planRotToWorldYaw(st.deg);
     const scos = Math.cos(srot);
     const ssin = Math.sin(srot);
     pushBucketBox(gBucket, scx, scz, st.h + 1.05, st.w + 1.05, grade + 2.9, grade + 3.25, srot, 'roof', 'garage-stairhouse-roof');
+    // Surface north & side glass walls (grade .. grade + 3.0)
     const [shNorthWx, shNorthWz] = localToWorld(scx, scz, scos, ssin, -st.h * 0.5, 0);
-    pushBucketBox(gBucket, shNorthWx, shNorthWz, 0.28, st.w, grade, grade + 3.0, srot, 'wall', 'garage-stairhouse-n');
+    pushBucketBox(gBucket, shNorthWx, shNorthWz, 0.28, st.w, grade, grade + 3.0, srot, 'wall', 'garage-stairhouse-n', { add2DSegment: true });
     for (const side of [-1, 1]) {
       const [shSideWx, shSideWz] = localToWorld(scx, scz, scos, ssin, 0, side * st.w * 0.5);
-      pushBucketBox(gBucket, shSideWx, shSideWz, st.h, 0.28, grade, grade + 3.0, srot, 'wall', 'garage-stairhouse-side');
+      pushBucketBox(gBucket, shSideWx, shSideWz, st.h, 0.28, fy, grade + 3.0, srot, 'wall', 'garage-stairhouse-side', { add2DSegment: true });
       // South flank walls leaving central 2.2m doorway
       const [shSouthWx, shSouthWz] = localToWorld(scx, scz, scos, ssin, st.h * 0.5, side * st.w * 0.38);
       pushBucketBox(gBucket, shSouthWx, shSouthWz, 0.22, st.w * 0.24, grade, grade + 3.0, srot, 'wall', 'garage-stairhouse-s-flank', { add2DSegment: true });
     }
+    // Underground south shaft wall (fy .. grade)
+    const [shBaseSWx, shBaseSWz] = localToWorld(scx, scz, scos, ssin, st.h * 0.5, 0);
+    pushBucketBox(gBucket, shBaseSWx, shBaseSWz, 0.32, st.w + 0.2, fy, grade + 0.05, srot, 'wall', 'garage-stairhouse-shaft-s', { add2DSegment: true });
+    // Internal switchback handrail dividers guiding walker smoothly: vestibule -> East Flight 1 -> Mid-landing -> West Flight 2 -> Bottom landing -> Tunnel
+    const [div1Wx, div1Wz] = localToWorld(scx, scz, scos, ssin, 1.75, -0.35);
+    pushBucketBox(gBucket, div1Wx, div1Wz, 0.14, 3.2, grade - 0.5, grade + 1.4, srot, 'railing', 'garage-stair-div-1', { add2DSegment: true });
+    const [div2Wx, div2Wz] = localToWorld(scx, scz, scos, ssin, -0.15, 0.75);
+    pushBucketBox(gBucket, div2Wx, div2Wz, 0.14, 5.1, fy, grade + 1.4, srot, 'railing', 'garage-stair-div-2', { add2DSegment: true });
+    const [div3Wx, div3Wz] = localToWorld(scx, scz, scos, ssin, -2.25, -0.95);
+    pushBucketBox(gBucket, div3Wx, div3Wz, 0.14, 4.6, fy, grade - 0.3, srot, 'railing', 'garage-stair-div-3', { add2DSegment: true });
+
     const [shDoorWx, shDoorWz] = localToWorld(scx, scz, scos, ssin, st.h * 0.5, 0);
     registerInteractiveDoor(gBucket, {
       id: 'garage-stairhouse-door',
@@ -2464,14 +2570,19 @@ function registerAllBuildings(): void {
       style: 'glass',
     });
 
-    // Car ramp canopy & retaining walls
-    const ramp = UNDERGROUND_GARAGE.carRamp;
-    const [rcx, rcz] = locate([ramp.cx, ramp.cy]);
+    // Car ramp canopy & 3D retaining walls (West retaining wall ends at u=0.80 so bottom 4.4m enters garage hall!)
     const rrot = planRotToWorldYaw(ramp.deg);
     const rcos = Math.cos(rrot);
     const rsin = Math.sin(rrot);
     const [rcanWx, rcanWz] = localToWorld(rcx, rcz, rcos, rsin, -ramp.h * 0.5 + 3.4, 0);
     pushBucketBox(gBucket, rcanWx, rcanWz, 7.2, ramp.w + 1.0, grade + 2.65, grade + 2.9, rrot, 'roof', 'garage-ramp-canopy');
+    const [reWx, reWz] = localToWorld(rcx, rcz, rcos, rsin, 0, -(ramp.w * 0.5 + 0.2));
+    pushBucketBox(gBucket, reWx, reWz, ramp.h + 0.4, 0.36, fy, grade + 0.8, rrot, 'wall', 'garage-ramp-wall-e');
+    const rampWestLen = ramp.h * 0.8;
+    const [rwWx, rwWz] = localToWorld(rcx, rcz, rcos, rsin, -ramp.h * 0.5 + rampWestLen * 0.5, ramp.w * 0.5 + 0.2);
+    pushBucketBox(gBucket, rwWx, rwWz, rampWestLen, 0.36, fy, grade + 0.8, rrot, 'wall', 'garage-ramp-wall-w');
+    const [rsWx, rsWz] = localToWorld(rcx, rcz, rcos, rsin, ramp.h * 0.5 + 0.2, 0);
+    pushBucketBox(gBucket, rsWx, rsWz, 0.36, ramp.w + 0.8, fy, grade + 0.8, rrot, 'wall', 'garage-ramp-wall-s');
   }
 
   // --- 11. T1–T5 Teaching Buildings & Skywalks 3D Roof/Floor Slabs (prevents fly-mode roof clipping!) ---

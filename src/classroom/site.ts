@@ -421,15 +421,17 @@ function boundPoly(pts: Outline, openEdges = false): BoundedPoly {
 }
 
 const rampWorldPoly = UNDERGROUND_GARAGE.carRamp.poly.map(locate);
-// Ramp open at North edge (index 0->1: NW to NE); side & south walls prevent sideways drop into cut
-const rampRetainingCollider = boundPoly([rampWorldPoly[1], rampWorldPoly[2], rampWorldPoly[3], rampWorldPoly[0]], true);
-const stairWorldPoly = UNDERGROUND_GARAGE.pedStairHouse.poly.map(locate);
-// Stair house open at South edge (index 2->3: SE to SW); north, east, west walls enclosed
-const stairHouseCollider = boundPoly([stairWorldPoly[3], stairWorldPoly[0], stairWorldPoly[1], stairWorldPoly[2]], true);
+// Ramp open at North entry (0->1) and bottom West exit into garage hall (lower 20% of 3->0)
+const rampWestSplit: SitePoint = [
+  rampWorldPoly[0][0] + (rampWorldPoly[3][0] - rampWorldPoly[0][0]) * 0.8,
+  rampWorldPoly[0][1] + (rampWorldPoly[3][1] - rampWorldPoly[0][1]) * 0.8,
+];
+const rampRetainingCollider = boundPoly([rampWorldPoly[1], rampWorldPoly[2], rampWorldPoly[3]], true);
+const rampUpperWestCollider = boundPoly([rampWorldPoly[0], rampWestSplit], true);
 
 const extraCampusColliders: BoundedPoly[] = [
   rampRetainingCollider,
-  stairHouseCollider,
+  rampUpperWestCollider,
 ];
 const creekCollider = boundPoly(creek);
 const bridgeCenter = locate([WATER_FEATURES.archBridgeSpec.cx, WATER_FEATURES.archBridgeSpec.cy]);
@@ -450,32 +452,61 @@ function sampleGarageEntryY(x: number, z: number): number | null {
   const ramp = UNDERGROUND_GARAGE.carRamp;
   const [rE, rV] = toPlanLocal(pe, pv, ramp.cx, ramp.cy, ramp.deg);
   if (Math.abs(rE) <= ramp.w * 0.5 && Math.abs(rV) <= ramp.h * 0.5) {
-    const t = Math.max(0, Math.min(1, (rV + ramp.h * 0.5) / ramp.h));
+    const t = Math.max(0, Math.min(1, (rV + ramp.h * 0.5) / (ramp.h * 0.88)));
     return grade + UNDERGROUND_GARAGE.hall.floorYOffset * t;
   }
   const st = UNDERGROUND_GARAGE.pedStairHouse;
   const [sE, sV] = toPlanLocal(pe, pv, st.cx, st.cy, st.deg);
+  if (Math.abs(sE) <= st.w * 0.5 && sV > st.h * 0.5 && sV <= st.h * 0.5 + 1.25) {
+    // 3 exterior concrete steps rising from road curb to glass stairhouse threshold (+0.36m)
+    const stepT = Math.max(0, Math.min(1, (st.h * 0.5 + 1.25 - sV) / 1.25));
+    return grade + 0.36 * stepT;
+  }
   if (Math.abs(sE) <= st.w * 0.5 && Math.abs(sV) <= st.h * 0.5) {
-    // South (+sV) enters up a small step, then descends north/east/west switchback down to garage floor
-    const u = Math.max(0, Math.min(1, (st.h * 0.5 - sV) / st.h));
-    if (u < 0.14) return grade + (u / 0.14) * 0.36;
-    const d = (u - 0.14) / 0.86;
-    return grade + 0.36 + (UNDERGROUND_GARAGE.hall.floorYOffset - 0.36) * d;
+    // Switchback stair flights: South entry -> go East down flight 1 -> mid-landing -> go West down flight 2 -> North-West bottom landing
+    const midOffset = UNDERGROUND_GARAGE.hall.floorYOffset * 0.45;
+    if (sV >= 1.75) {
+      return grade + 0.36;
+    }
+    if (sV >= -0.15) {
+      const t = Math.max(0, Math.min(1, (sE + 1.35) / 3.2));
+      return grade + 0.36 + (midOffset - 0.36) * t;
+    }
+    if (sV >= -2.25) {
+      const t = Math.max(0, Math.min(1, (1.85 - sE) / 3.2));
+      return grade + midOffset + (UNDERGROUND_GARAGE.hall.floorYOffset - midOffset) * t;
+    }
+    return grade + UNDERGROUND_GARAGE.hall.floorYOffset;
   }
   return null;
 }
 
 /**
- * Multi-level floor sampler for the SE underground garage hall (used by floorNav in Phase 2).
+ * Multi-level floor sampler for the SE underground garage hall & connecting tunnel (used by floorNav in Phase 2).
  */
 export function sampleGarageFloorY(x: number, z: number, refFootY: number): number | null {
   const entryY = sampleGarageEntryY(x, z);
-  if (entryY !== null) return entryY;
+  if (entryY !== null) {
+    if (refFootY < grade - 1.2) {
+      const [pe, pv] = unlocate(x, z);
+      const tunnel = UNDERGROUND_GARAGE.pedTunnel;
+      const [tE, tV] = toPlanLocal(pe, pv, tunnel.cx, tunnel.cy, tunnel.deg);
+      if (Math.abs(tE) <= tunnel.w * 0.5 && Math.abs(tV) <= tunnel.h * 0.5) {
+        return grade + UNDERGROUND_GARAGE.hall.floorYOffset;
+      }
+    }
+    return entryY;
+  }
   if (refFootY >= grade - 1.2) return null;
   const [pe, pv] = unlocate(x, z);
   const hallSpec = UNDERGROUND_GARAGE.hall;
   const [hE, hV] = toPlanLocal(pe, pv, hallSpec.cx, hallSpec.cy, hallSpec.deg);
   if (Math.abs(hE) <= hallSpec.w * 0.5 && Math.abs(hV) <= hallSpec.h * 0.5) {
+    return grade + hallSpec.floorYOffset;
+  }
+  const tunnel = UNDERGROUND_GARAGE.pedTunnel;
+  const [tE, tV] = toPlanLocal(pe, pv, tunnel.cx, tunnel.cy, tunnel.deg);
+  if (Math.abs(tE) <= tunnel.w * 0.5 && Math.abs(tV) <= tunnel.h * 0.5) {
     return grade + hallSpec.floorYOffset;
   }
   return null;
@@ -749,8 +780,9 @@ export function resolveCampus3DCollision(
     }
   }
 
-  // 2. Terrain / floor support check
-  const terrainY = baseTerrainLevel(xz.x, xz.y);
+  // 2. Terrain / floor support check (respect underground garage hall & tunnel when below grade)
+  const garageFloorY = sampleGarageFloorY(xz.x, xz.y, prevPos.footY);
+  const terrainY = garageFloorY !== null ? garageFloorY : baseTerrainLevel(xz.x, xz.y);
   if (footY < terrainY) {
     footY = terrainY;
     groundedY = groundedY === null ? terrainY : Math.max(groundedY, terrainY);

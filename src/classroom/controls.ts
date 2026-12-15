@@ -839,7 +839,7 @@ export function createClassroomControls(
     } else {
       // Disable hover & immediately enter real gravitational free-fall from current altitude!
       document.body.classList.remove('fly-mode');
-      footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+      footY = eyeY - PLAYER_SEAT.standEyeY;
       const groundBelow = resolveGroundBelow(pos.x, pos.y, footY, false);
       if (footY <= groundBelow + 0.05) {
         footY = groundBelow;
@@ -901,7 +901,7 @@ export function createClassroomControls(
       // Flew elsewhere in campus: sweep gracefully down to the legal ground or upper floor directly below
       const landPos = new T.Vector2(pos.x, pos.y);
       clampToOuterRoadBoundary(landPos, PLAYER_SEAT.radius);
-      let targetFootY = resolveGroundBelow(landPos.x, landPos.y, Math.max(grade, eyeY - PLAYER_SEAT.standEyeY), false);
+      let targetFootY = resolveGroundBelow(landPos.x, landPos.y, eyeY - PLAYER_SEAT.standEyeY, false);
       updateTrackedPlayerPose(landPos.x, targetFootY, landPos.y);
       const landRes3d = resolveCampus3DCollision(
         { x: landPos.x, footY: targetFootY, z: landPos.y },
@@ -1663,7 +1663,11 @@ export function createClassroomControls(
   };
 
   const resolveMinFlyFootY = (x: number, z: number, prevFootY: number): number => {
-    let minFoot = Math.max(grade, siteLevel(x, z), resolveGroundBelow(x, z, prevFootY, false));
+    if (prevFootY < grade - 1.2) {
+      updateTrackedPlayerPose(x, z, prevFootY);
+    }
+    const groundBelow = resolveGroundBelow(x, z, prevFootY, false);
+    let minFoot = prevFootY < grade - 1.2 ? groundBelow : Math.max(grade, siteLevel(x, z), groundBelow);
     if (prevFootY >= BUILDING_FLOORS * BUILDING_STOREY_H - 0.25) {
       const topFloor = floorNav?.sampleFloorY(x, z, (BUILDING_FLOORS - 1) * BUILDING_STOREY_H);
       if (typeof topFloor === 'number' && topFloor >= (BUILDING_FLOORS - 1) * BUILDING_STOREY_H - 0.5) {
@@ -2081,7 +2085,7 @@ export function createClassroomControls(
             constrainPosition(pos, curFootY, curFootY + PLAYER_SEAT.standEyeY, doors, floorNav, true, vehicleSystem);
           }
         }
-        footY = globalAllowNoclip ? curFootY : Math.max(grade, curFootY);
+        footY = curFootY;
         visualFootY = footY;
         eyeY = footY + PLAYER_SEAT.standEyeY;
 
@@ -2600,8 +2604,9 @@ export function createClassroomControls(
       }
       const refFoot =
         typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)
-          ? Math.max(grade, explicitEyeY - PLAYER_SEAT.standEyeY)
-          : 0;
+          ? explicitEyeY - PLAYER_SEAT.standEyeY
+          : grade;
+      updateTrackedPlayerPose(pos.x, refFoot, pos.y);
       isSwimming = false;
       swimSubmerged = false;
       swimDiveWeight = 0;
@@ -2641,9 +2646,10 @@ export function createClassroomControls(
         if (globalAllowNoclip) {
           eyeY = clamp(explicitEyeY, grade - 12, 160);
         } else {
-          const minY = Math.max(grade + 0.45, resolveMinFlyFootY(pos.x, pos.y, refFoot) + PLAYER_SEAT.standEyeY);
+          const minFloor = resolveMinFlyFootY(pos.x, pos.y, refFoot);
+          const minY = minFloor + (minFloor < grade - 0.5 ? 0.12 : 0.45) + PLAYER_SEAT.standEyeY;
           eyeY = clamp(explicitEyeY, minY, 120);
-          footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+          footY = eyeY - PLAYER_SEAT.standEyeY;
         }
       } else {
         eyeY = PLAYER_SEAT.standEyeY + footY;
