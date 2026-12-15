@@ -474,7 +474,6 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   font-size: 12px;
   user-select: text;
 }
-.settings-panel.collapsed .sd-body { display: none }
 .sd-head {
   display: flex;
   align-items: center;
@@ -482,7 +481,6 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   padding: 10px 12px;
   border-bottom: 1px solid rgba(255, 250, 240, 0.11);
 }
-.settings-panel.collapsed .sd-head { border-bottom: 0 }
 .sd-title {
   display: inline-flex;
   align-items: center;
@@ -495,7 +493,7 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   place-items: center;
   color: #ffe3a3;
 }
-.sd-title-icon svg { width: 14px; height: 14px }
+.sd-title-icon svg { width: 15px; height: 15px }
 .sd-badge {
   padding: 1px 6px;
   border-radius: 999px;
@@ -516,9 +514,9 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   background: rgba(255, 255, 255, 0.06);
   color: rgba(246, 244, 236, 0.84);
 }
-.sd-icon-btn[aria-pressed="true"] {
-  background: rgba(255, 224, 154, 0.22);
-  color: #ffe3a3;
+.sd-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fffdf5;
 }
 .sd-icon-btn svg { width: 14px; height: 14px }
 .sd-body {
@@ -541,6 +539,7 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 17px;
   font-size: 11px;
   letter-spacing: 0.06em;
   color: rgba(255, 244, 214, 0.8);
@@ -548,6 +547,11 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
 .sd-sec-meta {
   font-size: 11px;
   color: rgba(246, 244, 236, 0.62);
+}
+.sd-time-hint {
+  color: rgba(255, 227, 163, 0.88);
+  letter-spacing: 0.04em;
+  pointer-events: none;
 }
 .sd-inline-btns { display: inline-flex; gap: 5px }
 .sd-row { display: flex; align-items: center; gap: 6px }
@@ -668,23 +672,33 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
 .sd-live-btn {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 250, 240, 0.16);
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(246, 244, 236, 0.85);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(246, 244, 236, 0.72);
 }
 .sd-live-btn:hover {
-  background: rgba(255, 224, 154, 0.2);
-  border-color: rgba(255, 224, 154, 0.56);
+  border: none;
+  background: transparent;
   color: #ffe9b8;
+}
+.sd-live-btn:active {
+  background: transparent;
+  transform: scale(0.9);
 }
 .sd-live-btn svg { width: 14px; height: 14px }
 .sd-live-btn[data-live="true"] {
-  background: rgba(255, 224, 154, 0.16);
-  border-color: rgba(255, 224, 154, 0.5);
+  border: none;
+  background: transparent;
   color: #ffe3a3;
+}
+.sd-live-btn[data-live="true"]:hover {
+  border: none;
+  background: transparent;
+  color: #fff1cc;
 }
 .sd-live-btn[data-live="true"] svg {
   animation: sd-spin-live 8s linear infinite;
@@ -720,19 +734,6 @@ body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #l
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  width: auto;
-}
-.sd-clock-readout {
-  position: static;
-  transform: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: #ffe1a6;
   width: auto;
 }
 .sd-local-root {

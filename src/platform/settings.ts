@@ -1,14 +1,11 @@
 import type { SchoolHostHandle } from '../worlds/school'
 import {
-  ChevronDown,
-  ChevronUp,
   Cloud,
   CloudLightning,
   CloudRain,
   CloudSun,
   Haze,
   Moon,
-  Pin,
   RefreshCw,
   Settings,
   Snowflake,
@@ -116,6 +113,8 @@ function createOptionButton(opts: {
   icon: IconNode
   label: string
   tooltip?: string
+  ariaLabel?: string
+  suppressTitle?: boolean
   iconSize?: number
   showLabel?: boolean
   className: string
@@ -123,8 +122,10 @@ function createOptionButton(opts: {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = opts.className
-  button.title = opts.tooltip ?? opts.label
-  button.setAttribute('aria-label', opts.tooltip ?? opts.label)
+  if (!opts.suppressTitle) {
+    button.title = opts.tooltip ?? opts.label
+  }
+  button.setAttribute('aria-label', opts.ariaLabel ?? opts.tooltip ?? opts.label)
   button.setAttribute('aria-pressed', 'false')
 
   if (opts.showLabel) {
@@ -169,21 +170,18 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   panel.innerHTML = `
     <div class="sd-head">
       <div class="sd-title">
-        <span class="sd-title-icon" aria-hidden="true"></span>
-        <strong>设置</strong>
+        <span class="sd-title-icon" role="img" aria-label="设置"></span>
         ${localAllowed ? '<span class="sd-badge">LOCAL</span>' : ''}
       </div>
       <div class="sd-head-actions">
-        <button type="button" class="sd-icon-btn" data-act="pin" title="固定面板（点击画面不收起）" aria-pressed="false"></button>
-        <button type="button" class="sd-icon-btn" data-act="collapse" title="折叠/展开"></button>
-        <button type="button" class="sd-icon-btn" data-act="close" title="关闭（Esc）"></button>
+        <button type="button" class="sd-icon-btn" data-act="close" title="关闭（Esc）" aria-label="关闭"></button>
       </div>
     </div>
     <div class="sd-body">
       <section class="sd-sec">
         <div class="sd-sec-head">
           <span>时间</span>
-          <output class="sd-clock-readout" data-el="time-readout">--:--</output>
+          <span class="sd-sec-meta sd-time-hint" data-el="time-hint" aria-live="polite"></span>
         </div>
         <div class="sd-icon-grid-6" data-el="time-preset-grid"></div>
         <div class="sd-time-slider-row">
@@ -215,15 +213,11 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
   const q = <T extends HTMLElement = HTMLElement>(sel: string) => panel.querySelector<T>(sel)!
   const titleIcon = q<HTMLElement>('.sd-title-icon')
-  const pinBtn = q<HTMLButtonElement>('[data-act="pin"]')
-  const collapseBtn = q<HTMLButtonElement>('[data-act="collapse"]')
   const closeBtn = q<HTMLButtonElement>('[data-act="close"]')
-  renderIcon(titleIcon, Settings, 14, 2)
-  renderIcon(pinBtn, Pin, 14, 2)
-  renderIcon(collapseBtn, ChevronUp, 15, 2)
+  renderIcon(titleIcon, Settings, 15, 1.9)
   renderIcon(closeBtn, X, 15, 2)
 
-  const timeReadout = q<HTMLOutputElement>('[data-el="time-readout"]')
+  const timeHint = q<HTMLElement>('[data-el="time-hint"]')
   const timePresetGrid = q('[data-el="time-preset-grid"]')
   const minutesInput = q<HTMLInputElement>('[data-el="minutes"]')
   const minutesVal = q<HTMLOutputElement>('[data-el="minutes-val"]')
@@ -234,16 +228,36 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   const weatherLabel = q('[data-el="weather-label"]')
   const weatherGrid = q('[data-el="weather-grid"]')
 
+  const showTimeHint = (label: string) => {
+    if (timeHint.textContent !== label) timeHint.textContent = label
+  }
+  const clearTimeHint = () => {
+    if (timeHint.textContent !== '') timeHint.textContent = ''
+  }
+
+  timePresetGrid.addEventListener('pointerleave', clearTimeHint, { signal })
+  timePresetGrid.addEventListener('mouseleave', clearTimeHint, { signal })
+
   for (const preset of TIME_PRESETS) {
     const button = createOptionButton({
       icon: preset.icon,
       label: preset.label,
-      tooltip: `${preset.label} · ${preset.hint}`,
+      ariaLabel: `${preset.label} · ${preset.hint}`,
+      suppressTitle: true,
       iconSize: 15,
       className: 'sd-icon-tile',
     })
     button.dataset.presetId = preset.id
+    button.addEventListener('pointerenter', () => showTimeHint(preset.label), { signal })
+    button.addEventListener('mouseenter', () => showTimeHint(preset.label), { signal })
+    button.addEventListener('pointerleave', clearTimeHint, { signal })
+    button.addEventListener('mouseleave', clearTimeHint, { signal })
+    button.addEventListener('focus', () => {
+      if (button.matches(':focus-visible')) showTimeHint(preset.label)
+    }, { signal })
+    button.addEventListener('blur', clearTimeHint, { signal })
     button.onclick = () => {
+      clearTimeHint()
       const s = opts.getSchool()
       if (!s) return
       s.setWorldTime(preset.minutes)
@@ -295,8 +309,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   }
 
   let open = false
-  let collapsed = false
-  let pinned = false
   let syncTimer = 0
   let spinTimer = 0
   let localSection: LocalDebugSectionHandle | undefined
@@ -331,7 +343,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   }
 
   function updateTimeUI(wt: { minutes: number; formatted: string; date: string; phase: string }, timeScale: number | null, forceInputs: boolean) {
-    timeReadout.textContent = `${wt.formatted.slice(0, 5)} · ${wt.phase}`
     const presetId = closestTimePresetId(wt.minutes)
     timePresetGrid.querySelectorAll<HTMLButtonElement>('[data-preset-id]').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.presetId === presetId))
@@ -384,6 +395,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   function setPanelOpen(next: boolean) {
     if (open === next) return
     open = next
+    clearTimeHint()
     panel.hidden = !open
     settingsBtn.setAttribute('aria-pressed', String(open))
     settingsBtn.setAttribute('aria-expanded', String(open))
@@ -399,16 +411,6 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
   settingsBtn.onclick = () => setPanelOpen(!open)
   closeBtn.onclick = () => setPanelOpen(false)
-  pinBtn.onclick = () => {
-    pinned = !pinned
-    pinBtn.setAttribute('aria-pressed', String(pinned))
-    pinBtn.title = pinned ? '已固定面板（点击可取消固定）' : '固定面板（点击画面不收起）'
-  }
-  collapseBtn.onclick = () => {
-    collapsed = !collapsed
-    panel.classList.toggle('collapsed', collapsed)
-    renderIcon(collapseBtn, collapsed ? ChevronDown : ChevronUp, 15, 2)
-  }
 
   minutesInput.oninput = () => {
     const mins = clamp(Number(minutesInput.value) || 0, 0, 1439)
@@ -453,7 +455,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   document.addEventListener(
     'pointerdown',
     e => {
-      if (!open || pinned) return
+      if (!open) return
       const target = e.target as Node | null
       if (target && (panel.contains(target) || settingsBtn.contains(target))) return
       setPanelOpen(false)
@@ -480,7 +482,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       target.addEventListener(
         'pointerdown',
         () => {
-          if (open && !pinned) setPanelOpen(false)
+          if (open) setPanelOpen(false)
         },
         { capture: true, signal: bindSignal },
       )
