@@ -94,9 +94,12 @@ export const SHARED_ATMOS_GLSL = /* glsl */ `
   ) {
     float y = ray.y;
     float h = clamp(y, 0.0, 1.0);
-    // Crisp clear-day Rayleigh curve: vibrant sky blue zenith tapering naturally to airy horizon
-    float rayleighCurve = pow(h, mix(0.38, 0.48, dusk));
-    vec3 sky = mix(skyHorizon, skyTop, rayleighCurve);
+    // Crisp clear-day Rayleigh curve: luminous Anhui azure zenith tapering cleanly to airy sky-blue horizon
+    float clearDay = (1.0 - clamp(dusk, 0.0, 1.0)) * (1.0 - smoothstep(0.18, 0.72, night)) * (1.0 - 0.85 * overcast) * (1.0 - 0.88 * storm);
+    vec3 crispTop = mix(skyTop, skyTop * vec3(1.08, 1.22, 1.15) + vec3(0.045, 0.120, 0.110), clearDay * 0.78);
+    vec3 crispHorizon = mix(skyHorizon, mix(skyHorizon, crispTop, 0.14) * vec3(0.95, 1.00, 1.04), clearDay * 0.60);
+    float rayleighCurve = pow(h, mix(0.43, 0.50, dusk));
+    vec3 sky = mix(crispHorizon, crispTop, rayleighCurve);
 
     float sunCos = dot(ray, sunDir);
     float sunAlign = max(sunCos, 0.0);
@@ -356,6 +359,25 @@ const SKY_FRAG = /* glsl */ `
     return tint * b;
   }
 
+  // Crisp non-creamy natural daytime cumulus & flocculent altocumulus sampler
+  float sampleNaturalCumulus(vec2 p, float cover, float detailWeight, float lod, out float dome) {
+    vec2 uvA = p / 9200.0 + vec2(0.17, 0.41);
+    vec2 uvB = vec2(uvA.x * 0.62 - uvA.y * 0.48, uvA.x * 0.48 + uvA.y * 0.62) + vec2(0.53, 0.29);
+    vec4 nA = textureLod(uCloudNoise, uvA, lod);
+    vec4 nB = textureLod(uCloudNoise, uvB, lod);
+    float broad = nA.r * 0.56 + nB.r * 0.44;
+    float billow = nA.g * 0.64 + nB.g * 0.36;
+    vec4 fineA = textureLod(uCloudNoise, p / 2600.0 + vec2(0.31, 0.17), max(lod - 0.35, 0.0));
+    vec4 fineB = textureLod(uCloudNoise, p / 1050.0 - vec2(0.19, 0.63), max(lod - 0.6, 0.0));
+    float tuft = fineA.g * 0.58 + fineB.b * 0.42;
+    float shape = broad * 0.48 + billow * 0.34 + tuft * 0.18;
+    float eroded = shape - (1.0 - fineB.b) * 0.16 * detailWeight;
+    float threshold = mix(0.68, 0.39, cover);
+    float dens = smoothstep(threshold, threshold + mix(0.17, 0.11, detailWeight), eroded);
+    dome = clamp(billow * 0.65 + tuft * 0.35, 0.0, 1.0);
+    return dens;
+  }
+
   // Preserved volumetric-feel creamy cloud sampler (used for rare dreamy phenomenon & storm deck)
   float sampleCumulus(vec2 p, float cover, float detailWeight, float lod, out float dome) {
     vec2 uvA = p / 18500.0;
@@ -461,51 +483,117 @@ const SKY_FRAG = /* glsl */ `
     if (y > 0.002) {
       float dayFade = 1.0 - smoothstep(0.24, 0.88, uNight);
 
-      // (A) Real CC0 Photographic Cumulus Clouds (partly-cloudy everyday sky; sunny stays spotless & radiant!)
-      float coverNorm = smoothstep(0.16, 0.34, uCloudCover);
-      float photoWeight = uHasPhotoSky * coverNorm * (1.0 - uCreamy) * (1.0 - smoothstep(0.35, 0.85, uOvercast)) * (1.0 - smoothstep(0.15, 0.65, uStorm));
-      if (photoWeight > 0.01) {
-        // Full 360-deg seamless sampling of kloofendal_48d_partly_cloudy.webp (zero mirror symmetry),
-        // cleanly patching only the small baked solar pinhole around (0.595, 0.768) from the opposite azimuth.
-        float az = atan(ray.z, ray.x) + 1.55 + uCloudDrift * 0.0018;
-        float el = asin(clamp(y, 0.0, 1.0));
-        vec2 puv = vec2(fract(az * 0.15915494), clamp(0.5 + el * 0.31830989, 0.504, 0.994));
-        float lodP = uIsProbe > 0.5 ? 2.5 : 0.0;
-        vec3 pLin = textureLod(uPhotoSky, puv, lodP).rgb;
-        float sunPatch = 1.0 - smoothstep(0.06, 0.16, length((puv - vec2(0.595, 0.768)) * vec2(2.0, 1.0)));
-        if (sunPatch > 0.001) {
-          vec3 pAlt = textureLod(uPhotoSky, vec2(fract(puv.x + 0.42), puv.y), lodP).rgb;
-          pLin = mix(pLin, pAlt, sunPatch);
+      // (A) Natural Daytime Cumulus + Flocculent Altocumulus + Photographic Cloud Blend (#115 / #139)
+      float natCloudGate = (1.0 - uCreamy) * (1.0 - smoothstep(0.35, 0.85, uOvercast)) * (1.0 - smoothstep(0.15, 0.65, uStorm));
+      float natCover = clamp((uCloudCover - 0.03) * 1.65, 0.0, 0.68);
+      if (natCloudGate > 0.01 && natCover > 0.01) {
+        vec2 windDir = vec2(0.94, 0.34);
+        float baseH = 1480.0;
+        float thickH = 920.0;
+        float t0 = shellDist(y, baseH);
+        float t1 = shellDist(y, baseH + thickH);
+        int natSteps = uIsProbe > 0.5 ? 2 : 4;
+        float fNatSteps = float(natSteps);
+        float dtN = (t1 - t0) / fNatSteps;
+        float natPhase = 0.48 + 0.28 * min(hgPhase(mu, 0.64), 5.5) + 0.12 * hgPhase(mu, -0.20);
+        float natSilver = pow(sunAlign, 12.0) * 0.28 * uSunVisible;
+        vec2 sunStepXZ = normalize(uSunDir.xz + vec2(0.0001)) * mix(340.0, 520.0, uDusk);
+        float sunElev = clamp(uSunDir.y, 0.08, 1.0);
+        float horizonFade = smoothstep(0.004, 0.042, y);
+
+        vec3 cumAcc = vec3(0.0);
+        float Tcum = 1.0;
+        for (int i = 0; i < 4; i++) {
+          if (i >= natSteps || Tcum < 0.04) break;
+          float relH = (float(i) + 0.5) / fNatSteps;
+          float dist = t0 + (t1 - t0) * relH;
+          if (dist > 46000.0) break;
+          vec2 p = ray.xz * dist + windDir * (uCloudDrift * 14.0);
+          float lod = clamp(log2(max(dist / 1800.0, 1.0)), 0.0, 4.0);
+          float dome;
+          float dens = sampleNaturalCumulus(p, natCover, 1.0 - 0.45 * uIsProbe, lod, dome);
+          float hProf = smoothstep(0.0, 0.20, relH) * (1.0 - smoothstep(0.30 + 0.62 * dome, 1.0, relH));
+          float sigma = dens * hProf * 1.15;
+          if (sigma > 0.008) {
+            float domeSun;
+            float sunOcc = sampleNaturalCumulus(p + sunStepXZ * (0.40 + 0.55 * relH), natCover, 0.5, lod + 0.5, domeSun);
+            float tau = sunOcc * 1.85 * (1.10 - 0.68 * relH) / max(sunElev + 0.26, 0.34);
+            float ms = 0.56 * exp(-tau) + 0.30 * exp(-0.26 * tau) + 0.14 * exp(-0.06 * tau);
+            float edgeThin = 1.0 - smoothstep(0.18, 0.80, sigma);
+            vec3 dayBelly = mix(horizonAir * 0.44 + vec3(0.24, 0.29, 0.36), vec3(0.56, 0.62, 0.70), relH);
+            vec3 dayLit = dayBelly * (0.62 + 0.38 * ms) + vec3(1.06, 1.08, 1.11) * (ms * natPhase * 0.74 + natSilver * (0.30 + 0.70 * edgeThin)) * max(uSunVisible, 0.12);
+            vec3 duskBelly = mix(uSkyTop * 0.68 + vec3(0.14, 0.16, 0.22), vec3(0.42, 0.39, 0.44), relH);
+            vec3 duskLit = duskBelly * 0.65 + vec3(1.02, 0.76, 0.50) * (ms * natPhase * 0.78 + natSilver * 0.65) * max(uSunVisible, 0.10);
+            vec3 nightLit = mix(uSkyHorizon * 0.38, uSkyTop * 1.32 + vec3(0.020, 0.030, 0.050), relH);
+            vec3 sampleCol = mix(mix(dayLit, duskLit, uDusk * 0.85), nightLit, smoothstep(0.22, 0.88, uNight));
+            float distHaze = 1.0 - exp(-dist * 0.000028);
+            sampleCol = mix(sampleCol, horizonAir, distHaze * 0.52);
+            float alpha = (1.0 - exp(-sigma * dtN * 0.0046)) * horizonFade * natCloudGate;
+            cumAcc += Tcum * alpha * sampleCol;
+            Tcum *= (1.0 - alpha);
+          }
         }
-        // Convert back to sRGB before measuring blue-sky chroma so shaded grey cloud bellies NEVER get punched out!
-        vec3 pSrgb = pow(max(pLin, vec3(0.0)), vec3(0.454545));
-        float skyBlueSat = (pSrgb.b - pSrgb.r) / max(0.15, pSrgb.b);
-        float satThresh = mix(0.145, 0.31, smoothstep(0.025, 0.26, y));
-        float cloudAlpha = 1.0 - smoothstep(satThresh * 0.38, satThresh, skyBlueSat);
-        cloudAlpha *= smoothstep(0.004, 0.038, y) * mix(1.0, 0.30, smoothstep(0.35, 0.88, uNight)) * photoWeight;
 
-        if (cloudAlpha > 0.003) {
-          // Real photographic 3D relief: sRGB brightness smoothly separates shaded cumulus bases (~0.52) from sunlit white tops (~0.97)
-          float sLuma = dot(pSrgb, vec3(0.26, 0.62, 0.12));
-          float relief = smoothstep(0.46, 0.96, sLuma);
-          float silver = pow(sunAlign, 10.0) * 0.24 * uSunVisible;
+        // High-altitude cottony flocculent altocumulus tufts (#115 zenith dappled cloud deck, faded cleanly above horizon)
+        float highGate = smoothstep(0.20, 0.45, natCover) * smoothstep(0.19, 0.44, y) * natCloudGate;
+        if (highGate > 0.01 && uIsProbe < 0.5) {
+          float distH = shellDist(y, 3450.0);
+          vec2 pH = ray.xz * distH + windDir * (uCloudDrift * 19.0);
+          float lodH = clamp(log2(max(distH / 2200.0, 1.0)), 0.0, 3.5);
+          vec4 hMacro = textureLod(uCloudNoise, pH / 11500.0 + vec2(0.41, 0.13), lodH);
+          vec4 hCell = textureLod(uCloudNoise, pH / 4100.0 + (hMacro.rg - 0.5) * 0.14, lodH);
+          vec4 hFine = textureLod(uCloudNoise, pH / 1450.0 - vec2(0.27, 0.51), max(lodH - 0.5, 0.0));
+          float floc = hMacro.r * 0.40 + hCell.g * 0.36 + hFine.b * 0.24;
+          float flocThresh = mix(0.64, 0.45, natCover);
+          float flocAlpha = smoothstep(flocThresh, flocThresh + 0.14, floc) * smoothstep(0.25, 0.65, hCell.g + 0.18 * hFine.b);
+          flocAlpha *= highGate * exp(-distH * 0.000045) * 0.80 * mix(1.0, 0.28, smoothstep(0.30, 0.88, uNight));
+          if (flocAlpha > 0.004) {
+            float sunSide = textureLod(uCloudNoise, (pH + sunStepXZ * 0.45) / 4100.0, lodH + 0.4).g;
+            float litT = clamp(0.60 + 0.55 * (floc - sunSide * 0.45) + 0.22 * (hFine.b - 0.5), 0.15, 1.0);
+            vec3 flocDay = mix(horizonAir * 0.40 + vec3(0.36, 0.41, 0.49), vec3(1.04, 1.06, 1.09), litT) + uSunColor * natSilver * 0.45;
+            vec3 flocDusk = mix(uSkyTop * 0.72 + vec3(0.14, 0.16, 0.22), vec3(1.00, 0.78, 0.54), litT);
+            vec3 flocCol = mix(mix(flocDay, flocDusk, uDusk * 0.82), uSkyTop * 1.25, smoothstep(0.22, 0.88, uNight));
+            cumAcc += Tcum * flocAlpha * flocCol * 0.86;
+            Tcum *= (1.0 - flocAlpha * 0.82);
+          }
+        }
 
-          // Crisp sunlit day cloud: pure snow-white lit tops + airy cool-grey shaded undersides
-          vec3 litNoon = mix(uSkyHorizon * 0.45 + vec3(0.34, 0.38, 0.45), vec3(1.12, 1.13, 1.15), relief)
-                       + uSunColor * silver;
-          // Everyday natural dusk cloud: restrained warm apricot-gold sunlit faces + clean cool twilight-blue shadows
-          vec3 litDusk = mix(uSkyTop * 0.72 + vec3(0.13, 0.15, 0.21), vec3(1.04, 0.77, 0.53), relief * (0.50 + 0.50 * sunAlign))
-                       + vec3(1.0, 0.66, 0.36) * silver * 0.75;
-          // Quiet night cloud silhouette
-          vec3 litNight = mix(uSkyHorizon * 0.42, uSkyTop * 1.35 + vec3(0.022, 0.032, 0.052), relief);
+        sky = sky * Tcum + cumAcc;
+        cloudTransmittance *= Tcum;
 
-          vec3 photoCloudCol = mix(mix(litNoon, litDusk, uDusk * 0.85), litNight, smoothstep(0.22, 0.88, uNight));
-          // Horizon aerial blend so distant photographed cumulus sit naturally in the atmosphere
-          float farHaze = 1.0 - smoothstep(0.012, 0.14, y);
-          photoCloudCol = mix(photoCloudCol, horizonAir, farHaze * 0.58);
+        // Subtle photographic cloud enrichment from kloofendal_48d_partly_cloudy.webp when partly-cloudy
+        float coverNorm = smoothstep(0.16, 0.34, uCloudCover);
+        float photoWeight = uHasPhotoSky * coverNorm * natCloudGate * 0.45;
+        if (photoWeight > 0.01) {
+          float az = atan(ray.z, ray.x) + 1.55 + uCloudDrift * 0.0018;
+          float el = asin(clamp(y, 0.0, 1.0));
+          vec2 puv = vec2(fract(az * 0.15915494), clamp(0.5 + el * 0.31830989, 0.504, 0.994));
+          float lodP = uIsProbe > 0.5 ? 2.5 : 0.0;
+          vec3 pLin = textureLod(uPhotoSky, puv, lodP).rgb;
+          float sunPatch = 1.0 - smoothstep(0.06, 0.16, length((puv - vec2(0.595, 0.768)) * vec2(2.0, 1.0)));
+          if (sunPatch > 0.001) {
+            vec3 pAlt = textureLod(uPhotoSky, vec2(fract(puv.x + 0.42), puv.y), lodP).rgb;
+            pLin = mix(pLin, pAlt, sunPatch);
+          }
+          vec3 pSrgb = pow(max(pLin, vec3(0.0)), vec3(0.454545));
+          float skyBlueSat = (pSrgb.b - pSrgb.r) / max(0.15, pSrgb.b);
+          float satThresh = mix(0.145, 0.31, smoothstep(0.025, 0.26, y));
+          float cloudAlpha = 1.0 - smoothstep(satThresh * 0.38, satThresh, skyBlueSat);
+          cloudAlpha *= smoothstep(0.004, 0.038, y) * mix(1.0, 0.30, smoothstep(0.35, 0.88, uNight)) * photoWeight;
 
-          sky = mix(sky, photoCloudCol, cloudAlpha * 0.96);
-          cloudTransmittance *= (1.0 - cloudAlpha * 0.82);
+          if (cloudAlpha > 0.003) {
+            float sLuma = dot(pSrgb, vec3(0.26, 0.62, 0.12));
+            float relief = smoothstep(0.46, 0.96, sLuma);
+            float silver = pow(sunAlign, 10.0) * 0.20 * uSunVisible;
+            vec3 litNoon = mix(uSkyHorizon * 0.45 + vec3(0.34, 0.38, 0.45), vec3(1.10, 1.11, 1.13), relief) + uSunColor * silver;
+            vec3 litDusk = mix(uSkyTop * 0.72 + vec3(0.13, 0.15, 0.21), vec3(1.04, 0.77, 0.53), relief * (0.50 + 0.50 * sunAlign));
+            vec3 litNight = mix(uSkyHorizon * 0.42, uSkyTop * 1.35 + vec3(0.022, 0.032, 0.052), relief);
+            vec3 photoCloudCol = mix(mix(litNoon, litDusk, uDusk * 0.85), litNight, smoothstep(0.22, 0.88, uNight));
+            float farHaze = 1.0 - smoothstep(0.012, 0.14, y);
+            photoCloudCol = mix(photoCloudCol, horizonAir, farHaze * 0.58);
+            sky = mix(sky, photoCloudCol, cloudAlpha * 0.85 * Tcum);
+            cloudTransmittance *= (1.0 - cloudAlpha * 0.65);
+          }
         }
       }
 
