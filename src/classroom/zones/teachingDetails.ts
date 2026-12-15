@@ -7,8 +7,8 @@ import { wall } from '../site';
 
 /**
  * Create a 512x512 alpha-cutout tropical banana leaf blade CanvasTexture (#098):
- * rich emerald/sunlit olive blade gradient, pale central midrib, crisp pinnate veins,
- * and natural wind-torn margin splits so multi-segment curved blades read unmistakably as 芭蕉叶.
+ * warm sunlit chartreuse/olive-emerald blade gradient, pale central midrib, crisp pinnate veins,
+ * and natural wind-torn margin splits so blades read as warm backlit foliage rather than cyan plastic.
  */
 function createBananaLeafTex(): T.CanvasTexture {
   const w = 512;
@@ -28,8 +28,8 @@ function createBananaLeafTex(): T.CanvasTexture {
   for (let i = 0; i <= rows; i++) {
     const t = i / rows; // 0 = base near petiole, 1 = tip
     const y = h - t * (h - 14) - 6;
-    // Broad paddle profile tapering cleanly at base and rounded-pointed tip
-    const env = Math.sin(Math.pow(t, 0.72) * Math.PI) * (0.44 + 0.06 * Math.sin(t * 9));
+    // Narrower tapered tropical paddle profile
+    const env = Math.sin(Math.pow(t, 0.72) * Math.PI) * (0.36 + 0.05 * Math.sin(t * 9));
     let tearL = 0;
     let tearR = 0;
     for (const tr of tearRows) {
@@ -38,7 +38,7 @@ function createBananaLeafTex(): T.CanvasTexture {
       if (distL < 1.3) tearL = Math.max(tearL, (1.3 - distL) * (0.14 + (tr % 3) * 0.04));
       if (distR < 1.3) tearR = Math.max(tearR, (1.3 - distR) * (0.12 + ((tr + 1) % 3) * 0.04));
     }
-    const halfW = w * (0.045 + env);
+    const halfW = w * (0.04 + env);
     leftMargin.push([w * 0.5 - halfW * (1 - tearL), y]);
     rightMargin.push([w * 0.5 + halfW * (1 - tearR), y]);
   }
@@ -51,12 +51,12 @@ function createBananaLeafTex(): T.CanvasTexture {
   ctx.closePath();
   ctx.clip();
 
-  // Deep tropical green -> sunlit chartreuse-green blade body
+  // Warm sunlit olive-green -> chartreuse-yellow-green blade body (prevents cool cyan sky cast)
   const grad = ctx.createLinearGradient(0, h, w * 0.85, 0);
-  grad.addColorStop(0, '#2a561e');
-  grad.addColorStop(0.45, '#3d7426');
-  grad.addColorStop(0.82, '#58932f');
-  grad.addColorStop(1, '#6ba638');
+  grad.addColorStop(0, '#385d1a');
+  grad.addColorStop(0.42, '#4d7f22');
+  grad.addColorStop(0.80, '#6aa02b');
+  grad.addColorStop(1, '#82b638');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
@@ -66,7 +66,7 @@ function createBananaLeafTex(): T.CanvasTexture {
     const py = rng() * h;
     const rw = 24 + rng() * 64;
     const rh = 6 + rng() * 16;
-    ctx.fillStyle = rng() > 0.45 ? 'rgba(138, 186, 70, 0.10)' : 'rgba(22, 48, 16, 0.14)';
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(156, 198, 68, 0.12)' : 'rgba(28, 52, 12, 0.14)';
     ctx.beginPath();
     ctx.ellipse(px, py, rw, rh, (rng() - 0.5) * 0.5, 0, Math.PI * 2);
     ctx.fill();
@@ -78,7 +78,7 @@ function createBananaLeafTex(): T.CanvasTexture {
     const y0 = h - t * (h - 14) - 6;
     const hw = leftMargin[i][0];
     const rw = rightMargin[i][0];
-    ctx.strokeStyle = 'rgba(176, 212, 108, 0.24)';
+    ctx.strokeStyle = 'rgba(192, 222, 108, 0.24)';
     ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.moveTo(w * 0.5, y0 + 10);
@@ -93,14 +93,14 @@ function createBananaLeafTex(): T.CanvasTexture {
 
   // Prominent pale yellow-green central midrib tapering toward tip
   const ribGrad = ctx.createLinearGradient(0, h, 0, 0);
-  ribGrad.addColorStop(0, '#8db452');
-  ribGrad.addColorStop(1, '#a9cb68');
+  ribGrad.addColorStop(0, '#9fc252');
+  ribGrad.addColorStop(1, '#bdd96a');
   ctx.fillStyle = ribGrad;
   ctx.beginPath();
-  ctx.moveTo(w * 0.5 - 10, h);
+  ctx.moveTo(w * 0.5 - 9, h);
   ctx.lineTo(w * 0.5 - 2, 10);
   ctx.lineTo(w * 0.5 + 2, 10);
-  ctx.lineTo(w * 0.5 + 10, h);
+  ctx.lineTo(w * 0.5 + 9, h);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -110,6 +110,84 @@ function createBananaLeafTex(): T.CanvasTexture {
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Light warm-grey 45-degree herringbone concrete brick courtyard material (#078).
+ */
+function createLightHerringboneBrickMat(): T.MeshStandardMaterial {
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const rng = seededRandom(7878);
+
+  // Subtle grey-sand mortar base (low contrast so herringbone texture avoids noisy false edges)
+  ctx.fillStyle = '#969187';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.5);
+  ctx.rotate(Math.PI * 0.25);
+  const cell = 32;
+  for (let gy = -14; gy < 14; gy++) {
+    for (let gx = -14; gx < 14; gx++) {
+      if ((gx + gy) % 2 !== 0) continue;
+      for (const [ox, oy, pw, ph] of [
+        [gx * cell, gy * cell, cell * 1.92, cell * 0.92],
+        [gx * cell, (gy + 1) * cell, cell * 0.92, cell * 1.92],
+      ] as const) {
+        const v = 186 + Math.floor((rng() - 0.5) * 20);
+        const warm = Math.floor((rng() - 0.15) * 14);
+        ctx.fillStyle = `rgb(${v + warm},${v + Math.floor(warm * 0.55)},${v - Math.floor(warm * 0.35)})`;
+        ctx.fillRect(ox + 1.6, oy + 1.6, pw - 3.2, ph - 3.2);
+      }
+    }
+  }
+  ctx.restore();
+
+  // Subtle joint dust and weathered variation
+  for (let i = 0; i < 360; i++) {
+    ctx.fillStyle = rng() < 0.32 ? 'rgba(92,98,74,0.08)' : 'rgba(62,59,54,0.07)';
+    ctx.beginPath();
+    ctx.arc(rng() * size, rng() * size, 3 + rng() * 14, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new T.CanvasTexture(c);
+  map.wrapS = T.RepeatWrapping;
+  map.wrapT = T.RepeatWrapping;
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+
+  const mat = new T.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    bumpMap: map,
+    bumpScale: 0.004,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  mat.userData.finish = 'courtyard-herringbone';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vHBPos;\n` +
+      shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vHBPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader =
+      `varying vec3 vHBPos;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec4 sampledDiffuseColor = texture2D(map, vHBPos.xz * 1.05);
+         diffuseColor *= sampledDiffuseColor;`,
+      );
+  };
+  return mat;
 }
 
 /**
@@ -131,8 +209,8 @@ function createCurvedBananaBladeGeo(): T.BufferGeometry {
     const pitch = Math.cos(t * Math.PI * 0.78) * 0.45 - t * 0.75;
     const nxUp = Math.cos(pitch * 0.5);
     const nzUp = -Math.sin(pitch * 0.5);
-    const halfW = 0.34;
-    const vFold = 0.045 * Math.sin(t * Math.PI);
+    const halfW = 0.25;
+    const vFold = 0.036 * Math.sin(t * Math.PI);
 
     const rowVerts: readonly [number, number, number, number, number, number, number][] = [
       [-halfW, y + vFold, z, 0, t, -0.18, nxUp],
@@ -170,7 +248,9 @@ function createCurvedBananaBladeGeo(): T.BufferGeometry {
  */
 export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   const { group: g, pal, tex, strip, patch, ribbon, rng } = ctx;
-  const { rock, wallDampBase: dampBase, sidewalk, cement, paving, mullion, bronze, slate } = pal;
+  const { rock, wallDampBase: dampBase, sidewalk, cement, paving, lawn, mullion, bronze, slate } = pal;
+  const herringboneBrick = createLightHerringboneBrickMat();
+  const courtyardCurb = makePaint(0xaba599, 0.88, 0.02);
 
   // 1. Low granite lawn edging bordering west greenbelt between west scooter sheds & perimeter wall (#015)
   strip(rock, locate([58.8, 256.0]), locate([58.2, 424.0]), 0.16, grade + 0.03, 0.09, 0.2);
@@ -194,11 +274,9 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     const westCrossPath = ribbon(locate([96.5, midV - 8.2]), locate([96.5, midV + 8.4]), 1.2);
     patch(cement, westCrossPath, grade + 0.024, 2.2);
 
-    // Subtle stone lawn curbs framing the rectangular grass bays (#113/#078)
-    for (const seg of [
-      [88.0, 128.0],
-      [146.0, 173.5],
-    ] as const) {
+    // Subtle stone lawn curbs framing the rectangular grass bays (#113/#078 — skip east segment on T2 so #078 herringbone plaza stays unbroken!)
+    const curbSegs = southBlock.code === 'T2' ? ([[88.0, 128.0]] as const) : ([[88.0, 128.0], [146.0, 173.5]] as const);
+    for (const seg of curbSegs) {
       const a = locate([seg[0], midV - 4.4]);
       const b = locate([seg[1], midV - 4.4]);
       const c = locate([seg[1], midV + 4.4]);
@@ -208,11 +286,59 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     }
 
     // Northeast stairwell approach & courtyard brick/stone paving apron (#078)
-    const eastApron = ribbon(locate([156.5, southBlock.cy - 10.6]), locate([179.5, southBlock.cy - 10.6]), 6.8);
-    patch(paving, eastApron, grade + 0.012, 2.4);
-    const stairLink = ribbon(locate([158.0, southBlock.cy - 6.8]), locate([164.0, southBlock.cy - 11.4]), 4.4);
-    patch(paving, stairLink, grade + 0.015, 2.2);
-    strip(rock, locate([154.0, southBlock.cy - 7.3]), locate([177.5, southBlock.cy - 7.3]), 0.16, grade + 0.028, 0.08);
+    if (southBlock.code === 'T2') {
+      // Wide foreground grey-white herringbone brick plaza up to north grass curb (v <= 360.8)
+      const plazaPoly = [
+        locate([138.0, 344.5]),
+        locate([187.5, 344.5]),
+        locate([187.5, 360.8]),
+        locate([138.0, 360.8]),
+      ];
+      patch(herringboneBrick, plazaPoly, grade + 0.018, 2.2);
+      // Narrow brick walkway straight into T2 NE stairwell entrance (separating north & east grass lawns!)
+      const stairWalk = [
+        locate([166.8, 360.6]),
+        locate([171.6, 360.6]),
+        locate([171.6, 365.2]),
+        locate([166.8, 365.2]),
+      ];
+      patch(herringboneBrick, stairWalk, grade + 0.019, 2.2);
+      // Distinct green grass lawn along T2 north 1F wall (v = 360.8..367.8) + curved east-side lawn (#078!)
+      const northLawn = [
+        locate([138.0, 360.8]),
+        locate([166.8, 360.8]),
+        locate([166.8, 367.8]),
+        locate([138.0, 367.8]),
+      ];
+      patch(lawn, northLawn, grade + 0.015, 2.6);
+      const eastLawnCurve: readonly [number, number][] = [
+        [181.5, 355.0],
+        [176.8, 357.0],
+        [173.4, 359.0],
+        [171.6, 361.0],
+        [171.6, 376.5],
+        [186.5, 376.5],
+        [186.5, 355.0],
+      ];
+      patch(lawn, eastLawnCurve.map(locate), grade + 0.021, 2.6);
+      // Flush light granite stone lawn curbs separating herringbone plaza from north & east grass lawns
+      const flushCurbN = strip(courtyardCurb, locate([138.0, 360.8]), locate([166.8, 360.8]), 0.13, grade + 0.016, 0.022);
+      flushCurbN.castShadow = false;
+      const flushCurbW = strip(courtyardCurb, locate([166.8, 360.8]), locate([166.8, 365.0]), 0.13, grade + 0.016, 0.022);
+      flushCurbW.castShadow = false;
+      const curbPts = eastLawnCurve.slice(0, 4).map(locate);
+      for (let ci = 0; ci < curbPts.length - 1; ci++) {
+        strip(courtyardCurb, curbPts[ci], curbPts[ci + 1], 0.16, grade + 0.032, 0.075);
+      }
+      const flushCurbE = strip(courtyardCurb, locate([171.6, 361.0]), locate([171.6, 365.2]), 0.13, grade + 0.016, 0.022);
+      flushCurbE.castShadow = false;
+    } else {
+      const eastApron = ribbon(locate([156.5, southBlock.cy - 10.6]), locate([179.5, southBlock.cy - 10.6]), 6.8);
+      patch(paving, eastApron, grade + 0.012, 2.4);
+      const stairLink = ribbon(locate([158.0, southBlock.cy - 6.8]), locate([164.0, southBlock.cy - 11.4]), 4.4);
+      patch(paving, stairLink, grade + 0.015, 2.2);
+      strip(rock, locate([154.0, southBlock.cy - 7.3]), locate([177.5, southBlock.cy - 7.3]), 0.16, grade + 0.028, 0.08);
+    }
 
     // Corner bollard / garden curb marker at west lawn
     const [wx, wz] = locate([82.0, midV]);
@@ -224,12 +350,20 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   const bananaMat = new T.MeshStandardMaterial({
     map: createBananaLeafTex(),
     alphaTest: 0.44,
-    roughness: 0.56,
-    metalness: 0.02,
+    roughness: 0.84,
+    metalness: 0.0,
     side: T.DoubleSide,
   });
   bananaMat.userData.organic = true;
   bananaMat.userData.finish = 'banana-foliage';
+  bananaMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+       float sunLeafGate = uSunVisible * (1.0 - 0.85 * uOvercast) * (1.0 - uNight);
+       reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.32, 0.38, 0.14) * sunLeafGate;`,
+    );
+  };
 
   const stemMat = makePaint(0x4f6c31, 0.86, 0.0);
   const sheathMat = makePaint(0x5b4a33, 0.9, 0.0);
@@ -270,8 +404,8 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
         dummy.updateMatrix();
         bladeMatrices.push(dummy.matrix.clone());
 
-        const tone = 0.72 + r() * 0.52;
-        bladeColors.push(new T.Color(tone * 0.94, tone * 1.04, tone * 0.82));
+        const tone = 0.78 + r() * 0.46;
+        bladeColors.push(new T.Color(tone * 0.98, tone * 1.06, tone * 0.68));
       }
     }
   };
@@ -299,13 +433,13 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [110.0, 396.5, 1.26, 9807],
     [116.5, 397.8, 1.28, 9808],
     [122.0, 397.5, 1.18, 9809],
-    // T2–T3 courtyard (keep west lawn e=82..106 clear of banana palms for #113; tuck clumps east/wallside for #098!)
-    [114.5, 364.8, 1.62, 9862],
-    [110.5, 344.2, 1.34, 9811],
-    [116.5, 345.0, 1.42, 9812],
-    [113.0, 345.2, 1.22, 9813],
-    [108.5, 359.5, 1.20, 9816],
-    [118.0, 360.5, 1.14, 9817],
+    // T2–T3 courtyard (tucked low along T2 north facade so #098 center-right grass/AC/corridor stays clear!)
+    [119.5, 367.4, 1.05, 9862],
+    [118.0, 367.5, 0.92, 9811],
+    [121.2, 367.5, 0.88, 9812],
+    [124.4, 367.4, 0.84, 9813],
+    [108.5, 344.2, 1.18, 9816],
+    [116.5, 344.8, 1.16, 9817],
     // T3–T4 courtyard (v ~ 305..327)
     [103.5, 307.2, 1.26, 9821],
     [109.5, 308.0, 1.36, 9822],
@@ -352,15 +486,23 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   const stakeWoodMat = makePaint(0x6e563f, 0.88, 0.0);
   const treeLeafMat = new T.MeshStandardMaterial({
     map: tex.leafCluster,
-    alphaTest: 0.45,
-    roughness: 0.74,
+    alphaTest: 0.44,
+    roughness: 0.84,
     metalness: 0.0,
     side: T.DoubleSide,
   });
   treeLeafMat.userData.organic = true;
   treeLeafMat.userData.finish = 'courtyard-canopy';
+  treeLeafMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+       float sunCanopyGate = uSunVisible * (1.0 - 0.85 * uOvercast) * (1.0 - uNight);
+       reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.20, 0.24, 0.08) * sunCanopyGate;`,
+    );
+  };
 
-  const treeCardGeo = new T.PlaneGeometry(1.52, 1.42);
+  const treeCardGeo = new T.PlaneGeometry(1.32, 1.24);
   const treeCardMatrices: T.Matrix4[] = [];
   const treeCardColors: T.Color[] = [];
 
@@ -397,13 +539,13 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
       }
     }
 
-    // Primary crown limbs
-    const limbCount = staked ? 3 : 6;
+    // Primary crown limbs & finer upper boughs (#098/#078)
+    const limbCount = staked ? 3 : 8;
     for (let b = 0; b < limbCount; b++) {
       const a = b * 2.15 + r() * 0.5;
-      const by = grade + totalH * (0.72 + r() * 0.25);
-      const reach = (staked ? 0.68 : 1.55) * scale;
-      const topY = by + (staked ? 0.65 : 1.25) * scale;
+      const by = grade + totalH * (0.68 + r() * 0.28);
+      const reach = (staked ? 0.68 : 1.75) * scale;
+      const topY = by + (staked ? 0.65 : 1.45) * scale;
       addRod(
         g,
         courtyardTrunkMat,
@@ -413,60 +555,115 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
         tx + Math.cos(a) * reach,
         topY,
         tz + Math.sin(a) * reach,
-        (staked ? 0.018 : 0.045) * scale,
+        (staked ? 0.018 : 0.044) * scale,
         6,
       );
+      if (!staked && b % 2 === 0) {
+        const subA = a + 0.55;
+        addRod(
+          g,
+          courtyardTrunkMat,
+          tx + Math.cos(a) * reach * 0.55,
+          by + 0.55 * scale,
+          tz + Math.sin(a) * reach * 0.55,
+          tx + Math.cos(subA) * reach * 1.15,
+          topY + 0.65 * scale,
+          tz + Math.sin(subA) * reach * 1.15,
+          0.022 * scale,
+          5,
+        );
+      }
     }
 
-    // Layered leafy canopy cards for dappled shadow casting (#098/#078/#113)
-    const layers = staked ? 16 : 34;
-    const crownCenterY = grade + totalH + (staked ? 0.65 : 1.45) * scale;
+    // Dense multi-layered leafy canopy cards for rich natural crown volume & dappled shadow casting (#098/#078/#113)
+    const layers = staked ? 18 : 74;
+    const crownCenterY = grade + totalH + (staked ? 0.65 : 1.48) * scale;
     for (let i = 0; i < layers; i++) {
       const golden = i * 2.39996323;
       const u = (i + 0.5) / layers;
-      const elev = (u - 0.45) * 1.75;
+      const elev = (u - 0.45) * 1.92;
       const rad =
-        (staked ? 0.35 + Math.sqrt(Math.max(0.1, 1 - elev * elev * 0.5)) * 0.65 : 0.3 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.5)) * (1.2 + r() * 0.65)) *
+        (staked ? 0.35 + Math.sqrt(Math.max(0.1, 1 - elev * elev * 0.5)) * 0.65 : 0.25 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.46)) * (1.45 + r() * 0.92)) *
         scale;
-      const s = (staked ? 0.44 + r() * 0.34 : 0.72 + r() * 0.68) * scale;
+      const s = (staked ? 0.44 + r() * 0.34 : 0.72 + r() * 0.74) * scale;
       dummy.position.set(
         tx + Math.cos(golden) * rad,
-        crownCenterY + elev * (staked ? 0.68 : 1.55) * scale,
+        crownCenterY + elev * (staked ? 0.68 : 1.72) * scale,
         tz + Math.sin(golden) * rad,
       );
-      dummy.rotation.set((r() - 0.5) * 1.35, r() * Math.PI, r() * Math.PI * 2);
+      dummy.rotation.set((r() - 0.5) * 1.45, r() * Math.PI, r() * Math.PI * 2);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       treeCardMatrices.push(dummy.matrix.clone());
 
-      const br = 0.42 + u * 0.36 + r() * 0.20;
-      treeCardColors.push(new T.Color(br * 0.88, br * 0.98, br * 0.72));
+      const br = 0.36 + u * 0.44 + r() * 0.18;
+      treeCardColors.push(new T.Color(br * 0.94, br * 1.04, br * 0.62));
     }
   };
+
+  const addLowLushShrub = (pe: number, pv: number, scale: number, seed: number) => {
+    const [sx, sz] = locate([pe, pv]);
+    const r = seededRandom(seed);
+    for (let b = 0; b < 4; b++) {
+      const a = b * 1.57 + r() * 0.5;
+      addRod(g, courtyardTrunkMat, sx, grade, sz, sx + Math.cos(a) * 0.85 * scale, grade + 1.8 * scale, sz + Math.sin(a) * 0.85 * scale, 0.03 * scale, 5);
+    }
+    for (let i = 0; i < 36; i++) {
+      const golden = i * 2.39996323;
+      const u = (i + 0.5) / 36;
+      const rad = (0.35 + Math.sqrt(u) * 1.35) * scale;
+      const s = (0.72 + r() * 0.62) * scale;
+      dummy.position.set(sx + Math.cos(golden) * rad, grade + (0.65 + u * 2.45) * scale, sz + Math.sin(golden) * rad);
+      dummy.rotation.set((r() - 0.5) * 1.4, r() * Math.PI, r() * Math.PI * 2);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      treeCardMatrices.push(dummy.matrix.clone());
+      const br = 0.52 + u * 0.44 + r() * 0.2;
+      treeCardColors.push(new T.Color(br * 0.96, br * 1.08, br * 0.60));
+    }
+  };
+
+  for (const [pe, pv, sc, sd] of [
+    [113.5, 360.5, 1.18, 7838],
+    [110.5, 359.5, 1.24, 7839],
+    [115.8, 361.5, 1.12, 7840],
+    [147.8, 362.6, 1.05, 7841],
+    [154.0, 362.9, 1.10, 7842],
+    [160.2, 363.0, 1.02, 7843],
+    [176.5, 361.5, 1.22, 7844],
+  ] as const) {
+    addLowLushShrub(pe, pv, sc, sd);
+  }
 
   // Place #098 large sunlit shade trees close to west-north facades (casting dappled shadow streaks!)
   // plus #078 NE magnolia/camphor line & #113 courtyard staked saplings!
   const courtyardTrees: readonly [number, number, number, number, boolean][] = [
-    // #098 West courtyard tall shade trees casting angled afternoon shadows across T1/T2/T3 north facade (set north of v=398 so sightline along T1 north wall stays clear!)
-    [100.5, 396.8, 1.52, 7800, false],
-    [110.5, 397.4, 1.44, 7804, false],
-    [94.5, 388.5, 1.50, 7801, false],
-    [112.0, 353.5, 1.46, 7802, false],
+    // #098 West courtyard tall lush shade trees (keep W2 AC pier & lower-right sunlit grass peek open!)
+    [109.5, 361.8, 1.44, 7800, false],
+    [113.5, 363.2, 1.38, 7845, false],
+    [112.2, 359.2, 1.40, 7804, false],
+    [116.2, 358.0, 1.36, 7837, false],
+    [106.8, 359.6, 1.52, 7801, false],
+    [112.5, 355.8, 1.48, 7802, false],
+    [117.0, 356.2, 1.48, 7805, false],
+    [100.5, 396.8, 1.52, 7846, false],
+    [110.5, 397.4, 1.44, 7847, false],
+    [94.5, 388.5, 1.50, 7848, false],
     [84.5, 346.5, 1.44, 7806, false],
     [77.5, 345.0, 1.55, 7807, false],
     [77.5, 352.0, 1.50, 7808, false],
     [77.5, 359.5, 1.52, 7809, false],
-    [114.5, 362.5, 1.44, 7805, false],
     [100.5, 315.5, 1.42, 7803, false],
-    // #078 North courtyard whitewashed-trunk magnolia trees (visible in front of north windows!)
-    [146.5, 362.5, 1.08, 7811, false],
-    [153.5, 362.8, 1.12, 7812, false],
-    [160.5, 363.2, 1.04, 7813, false],
-    [147.0, 325.2, 1.08, 7814, false],
-    [154.0, 325.5, 1.1, 7815, false],
-    [161.0, 326.0, 1.04, 7816, false],
-    [147.5, 288.0, 1.08, 7817, false],
-    [155.0, 288.4, 1.06, 7818, false],
+    // #078 North courtyard whitewashed-trunk magnolia trees + left lawn foreground tree!
+    [176.2, 358.8, 1.48, 7835, false],
+    [147.0, 362.5, 1.44, 7811, false],
+    [153.5, 362.8, 1.50, 7812, false],
+    [160.0, 363.0, 1.40, 7813, false],
+    [147.0, 325.2, 1.18, 7814, false],
+    [154.0, 325.5, 1.22, 7815, false],
+    [161.0, 326.0, 1.14, 7816, false],
+    [147.5, 288.0, 1.18, 7817, false],
+    [155.0, 288.4, 1.16, 7818, false],
     // #113 Young tripod-staked saplings & taller courtyard trees in T1–T2, T2–T3, T3–T4 lawns
     [125.5, 391.5, 0.95, 7821, true],
     [114.5, 389.0, 1.0, 7822, true],
@@ -502,7 +699,6 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   // 5. Parked Campus Electric Scooters along NE Courtyard Edge (#078 bottom right!)
   const scWhite = makePaint(0xebedf0, 0.32, 0.14);
   const scDark = makePaint(0x282b30, 0.62, 0.25);
-  const scBlue = makePaint(0x2c5686, 0.36, 0.18);
   const addScooter = (pe: number, pv: number, yawDeg: number, bodyMat: T.Material) => {
     const [sx, sz] = locate([pe, pv]);
     const sg = new T.Group();
@@ -523,15 +719,13 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   };
 
   for (const [pe, pv, ang, colorIdx] of [
-    [146.5, 360.8, 122, 0],
-    [148.2, 360.6, 118, 1],
-    [159.8, 360.8, 125, 0],
-    [161.4, 360.5, 118, 1],
-    [163.0, 360.3, 122, 0],
+    [142.8, 359.4, 145, 1],
+    [145.2, 359.2, 140, 0],
+    [147.6, 359.0, 138, 1],
     [160.2, 323.5, 120, 1],
     [162.0, 323.2, 115, 0],
   ] as const) {
-    addScooter(pe, pv, ang, colorIdx === 0 ? scWhite : scBlue);
+    addScooter(pe, pv, ang, colorIdx === 0 ? scWhite : scDark);
   }
   void wall;
   void bronze;
