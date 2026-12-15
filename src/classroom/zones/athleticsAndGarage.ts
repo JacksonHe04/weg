@@ -269,7 +269,6 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     wallWarmStone: warmStone,
     wallDampBase: dampBase,
     wallGateRed: gateRed,
-    dormRoof,
     paving,
     asphalt,
     cement,
@@ -1011,72 +1010,192 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
 
   // --- 5. SE Corner 2:1 Scooter Shed + Car Ramp + Glass Stair House + Underground Garage Hall (#018/#027/#044/#085/#138) ---
   {
-    // 5a. Ground 2:1 Scooter Shed (26m N-S x 13m E-W)
+    const scooterBodyMat = makePaint(0xb6bcc2, 0.42, 0.28);
+    const scooterDarkMat = makePaint(0x282c32, 0.72, 0.15);
+    const scooterSeatMat = makePaint(0x22201e, 0.82, 0.02);
+    const addElectricScooter = (parent: T.Object3D, x: number, y: number, z: number, rotY = 0, bodyColor?: T.Material) => {
+      const sc = new T.Group();
+      sc.position.set(x, y, z);
+      sc.rotation.y = rotY;
+      const bMat = bodyColor ?? scooterBodyMat;
+      // Front & rear tires
+      addCylinder(sc, scooterDarkMat, 0, 0.22, 0.56, 0.22, 0.22, 0.11, 10, 0, 0, Math.PI * 0.5);
+      addCylinder(sc, scooterDarkMat, 0, 0.22, -0.56, 0.22, 0.22, 0.12, 10, 0, 0, Math.PI * 0.5);
+      // Floor deck & frame
+      addBox(sc, scooterDarkMat, 0, 0.24, 0, 0.36, 0.08, 0.88);
+      // Front fairing & headlamp
+      addBox(sc, bMat, 0, 0.62, 0.46, 0.36, 0.58, 0.26, -0.22, 0, 0);
+      addBox(sc, floodlightHeadMat, 0, 0.78, 0.58, 0.16, 0.1, 0.04);
+      // Handlebars + mirrors
+      addCylinder(sc, scooterDarkMat, 0, 0.96, 0.38, 0.022, 0.022, 0.62, 6, Math.PI * 0.5, 0, Math.PI * 0.5);
+      for (const ms of [-1, 1]) {
+        addRod(sc, scooterDarkMat, ms * 0.24, 0.97, 0.38, ms * 0.28, 1.15, 0.36, 0.01, 4);
+        addBox(sc, scooterDarkMat, ms * 0.29, 1.17, 0.36, 0.11, 0.07, 0.03);
+      }
+      // Seat & rear body
+      addBox(sc, bMat, 0, 0.52, -0.34, 0.38, 0.36, 0.64);
+      addBox(sc, scooterSeatMat, 0, 0.74, -0.28, 0.32, 0.12, 0.58);
+      parent.add(sc);
+    };
+
+    // 5a. Ground 2:1 Scooter Shed (26m N-S x 13m E-W, #044 / #085)
     const sh = UNDERGROUND_GARAGE.shed;
     const sg = placeAtPlan(sh.cx, sh.cy, sh.deg, grade);
-    addBox(sg, cement, 0, 0.02, 0, sh.h, 0.04, sh.w);
-    // Arched steel roof canopy
+    addBox(sg, cement, 0, 0.025, 0, sh.h, 0.05, sh.w);
+    // Arched white/translucent steel roof canopy + arched truss purlins (#044)
     const archSegs = 6;
     for (let a = 0; a < archSegs; a++) {
       const u = (a + 0.5) / archSegs - 0.5;
       const offsetZ = u * sh.w;
-      const rise = Math.cos(u * Math.PI) * 0.62;
-      const tilt = -Math.sin(u * Math.PI) * 0.24;
-      addBox(sg, dormRoof, 0, 2.75 + rise, offsetZ, sh.h, 0.11, sh.w / archSegs + 0.12, tilt, 0, 0);
+      const rise = Math.cos(u * Math.PI) * 0.72;
+      const tilt = -Math.sin(u * Math.PI) * 0.26;
+      addBox(sg, canopyWhite, 0, 2.85 + rise, offsetZ, sh.h, 0.09, sh.w / archSegs + 0.14, tilt, 0, 0);
+      addBox(sg, mullion, 0, 2.78 + rise, offsetZ, sh.h, 0.06, 0.08, tilt, 0, 0);
     }
     for (let r = 0; r <= 4; r++) {
       const px = (r / 4 - 0.5) * (sh.h - 2.4);
       for (const pz of [-sh.w * 0.42, 0, sh.w * 0.42]) {
         addBox(sg, dampBase, px, 0.16, pz, 0.28, 0.32, 0.28);
-        addCylinder(sg, fenceIron, px, 1.4, pz, 0.07, 0.08, 2.8, 6);
-        addObstacle(locate([sh.cx, sh.cy])[0], locate([sh.cx, sh.cy])[1], 0.1, 0.1, 'garage-shed-post');
+        addCylinder(sg, fenceIron, px, 1.45, pz, 0.07, 0.08, 2.9, 6);
+        const [wx, wz] = locate([sh.cx + px, sh.cy - pz]);
+        addObstacle(wx, wz, 0.32, 0.32, 'garage-shed-post');
+      }
+      addRod(sg, mullion, px, 2.85, -sh.w * 0.48, px, 3.55, 0, 0.06, 6);
+      addRod(sg, mullion, px, 3.55, 0, px, 2.85, sh.w * 0.48, 0.06, 6);
+    }
+    // Parked electric scooters under ground shed (#044)
+    const blueScooterMat = makePaint(0x4b7496, 0.46, 0.22);
+    for (let row = -3; row <= 3; row++) {
+      for (const col of [-2.8, 2.8]) {
+        addElectricScooter(sg, row * 3.1, 0.05, col, col > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, row % 2 === 0 ? scooterBodyMat : blueScooterMat);
       }
     }
 
-    // 5b. Underground Garage Hall (floor at grade - 3.6m, clearH = 3.1m, solid roof slab at grade - 0.35m)
+    // 5b. Underground Garage Hall (floor at grade - 3.6m, clearH = 3.1m) (#018 / #085)
     const hall = UNDERGROUND_GARAGE.hall;
     const hg = placeAtPlan(hall.cx, hall.cy, hall.deg, grade);
     const fy = hall.floorYOffset;
     const ch = hall.clearH;
-    const orangeBandMat = makePaint(0xd96b27, 0.72, 0.08);
-    const garageLightMat = new T.MeshStandardMaterial({
-      color: 0xf4f8ff,
-      emissive: new T.Color(0xfff1d6),
-      emissiveIntensity: 1.4,
-      roughness: 0.3,
+    // Self-illuminated matte interior finishes so underground garage is cleanly lit without dropped PointLights
+    const garageWallWhite = makePaint(0xe2e0d8, 0.82, 0.02, { emissive: 0xdad7ce, emissiveIntensity: 0.46 });
+    const garageCeilingWhite = makePaint(0xe2e0d8, 0.84, 0.02, { emissive: 0xd9d6cd, emissiveIntensity: 0.48 });
+    const garageSkirtMat = makePaint(0x4d5155, 0.84, 0.04, { emissive: 0x3b3e42, emissiveIntensity: 0.22 });
+    const orangeBandMat = makePaint(0xc85c32, 0.72, 0.06, { emissive: 0xb04923, emissiveIntensity: 0.38 });
+    const garageFloorMat = makePaint(0x9b9991, 0.72, 0.04, { emissive: 0x76746e, emissiveIntensity: 0.3 });
+    const garageLineMat = makePaint(0xedeae2, 0.78, 0.02, { emissive: 0xdad7cf, emissiveIntensity: 0.3 });
+    const firePipeRedMat = makePaint(0x9e211b, 0.5, 0.25, { emissive: 0x66130f, emissiveIntensity: 0.25 });
+    const traySilverMat = makePaint(0xa9aeb2, 0.42, 0.58, { emissive: 0x767a7d, emissiveIntensity: 0.26 });
+    const hydrantMat = new T.MeshStandardMaterial({
+      map: createHydrantTexture(),
+      emissive: new T.Color(0x55221d),
+      emissiveIntensity: 0.22,
+      roughness: 0.55,
+      metalness: 0.12,
     });
-    // Basement slab, ceiling slab (staying strictly below grade), and perimeter walls
-    addBox(hg, cement, 0, fy - 0.1, 0, hall.h, 0.2, hall.w);
-    addBox(hg, dampBase, 0, fy + ch + 0.15, 0, hall.h, 0.3, hall.w);
-    addBox(hg, dampBase, -hall.h * 0.5, fy + ch * 0.5, 0, 0.35, ch, hall.w);
-    addBox(hg, dampBase, hall.h * 0.5, fy + ch * 0.5, 0, 0.35, ch, hall.w);
-    addBox(hg, dampBase, 0, fy + ch * 0.5, hall.w * 0.5, hall.h, ch, 0.35);
-    addBox(hg, dampBase, 0, fy + ch * 0.5, -hall.w * 0.5, hall.h, ch, 0.35);
-    // Iconic orange safety wall band around basement perimeter (#018)
-    addBox(hg, orangeBandMat, -hall.h * 0.5 + 0.2, fy + 1.05, 0, 0.04, 0.38, hall.w - 0.6);
-    addBox(hg, orangeBandMat, hall.h * 0.5 - 0.2, fy + 1.05, 0, 0.04, 0.38, hall.w - 0.6);
-    addBox(hg, orangeBandMat, 0, fy + 1.05, hall.w * 0.5 - 0.2, hall.h - 0.6, 0.38, 0.04);
-    addBox(hg, orangeBandMat, 0, fy + 1.05, -hall.w * 0.5 + 0.2, hall.h - 0.6, 0.38, 0.04);
-    // Structural concrete column grid + yellow/black lower bands + parking bay lines + ceiling light strips
+    const garageLightMat = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: new T.Color(0xfff4de),
+      emissiveIntensity: 1.85,
+      roughness: 0.25,
+    });
+
+    // Basement concrete slab
+    addBox(hg, garageFloorMat, 0, fy - 0.1, 0, hall.h, 0.2, hall.w);
+    // Basement ceiling slab split around carRamp (NE corner) & pedStairHouse (south edge) so openings stay clear!
+    // hall spans X_local [-17.5, +17.5] (v=204..239), Z_local [-14.5, +14.5] (e=192..221)
+    // carRamp occupies X_local [-17.5, +4.5], Z_local [-15.1, -10.3] -> keep ceiling west of Z=-10.0 and south of X=+4.5
+    addBox(hg, garageCeilingWhite, 0, fy + ch + 0.15, 2.25, hall.h - 6.5, 0.3, hall.w - 4.5); // Main west ceiling
+    addBox(hg, garageCeilingWhite, 11.0, fy + ch + 0.15, -12.25, 13.0, 0.3, 4.5); // SE corner ceiling south of carRamp
+    // Perimeter walls (with NE portal opening to carRamp and South opening to pedStairHouse)
+    // North wall (-X)
+    addBox(hg, garageWallWhite, -hall.h * 0.5, fy + ch * 0.5, 2.25, 0.35, ch, hall.w - 4.5);
+    addBox(hg, garageSkirtMat, -hall.h * 0.5 + 0.18, fy + 0.12, 2.25, 0.04, 0.24, hall.w - 4.8);
+    addBox(hg, orangeBandMat, -hall.h * 0.5 + 0.19, fy + 1.18, 2.25, 0.04, 0.58, hall.w - 4.8);
+    // West wall (+Z)
+    addBox(hg, garageWallWhite, 0, fy + ch * 0.5, hall.w * 0.5, hall.h, ch, 0.35);
+    addBox(hg, garageSkirtMat, 0, fy + 0.12, hall.w * 0.5 - 0.18, hall.h - 0.6, 0.24, 0.04);
+    addBox(hg, orangeBandMat, 0, fy + 1.18, hall.w * 0.5 - 0.19, hall.h - 0.6, 0.58, 0.04);
+    // East wall (-Z): only south segment (X > +5.5) so carRamp portal [-2..+5.5] stays open!
+    addBox(hg, garageWallWhite, 11.5, fy + ch * 0.5, -hall.w * 0.5, 12.0, ch, 0.35);
+    addBox(hg, garageSkirtMat, 11.5, fy + 0.12, -hall.w * 0.5 + 0.18, 11.8, 0.24, 0.04);
+    addBox(hg, orangeBandMat, 11.5, fy + 1.18, -hall.w * 0.5 + 0.19, 11.8, 0.58, 0.04);
+    // South wall (+X): split around pedStairHouse doorway (Z_local [-7, 0])
+    addBox(hg, garageWallWhite, hall.h * 0.5, fy + ch * 0.5, 7.25, 0.35, ch, 14.5);
+    addBox(hg, orangeBandMat, hall.h * 0.5 - 0.19, fy + 1.18, 7.25, 0.04, 0.58, 14.2);
+    addBox(hg, garageWallWhite, hall.h * 0.5, fy + ch * 0.5, -10.75, 0.35, ch, 7.5);
+    addBox(hg, orangeBandMat, hall.h * 0.5 - 0.19, fy + 1.18, -10.75, 0.04, 0.58, 7.2);
+
+    // Concrete structural column grid + continuous orange band + downstand ceiling beams (#085 / #018)
     for (const cx of [-10.0, 0, 10.0]) {
+      addBox(hg, garageCeilingWhite, cx, fy + ch - 0.22, 0, 0.45, 0.44, hall.w - 0.5);
       for (const cz of [-8.0, 0, 8.0]) {
-        addBox(hg, cement, cx, fy + ch * 0.5, cz, 0.65, ch, 0.65);
-        addBox(hg, lineYellow, cx, fy + 0.55, cz, 0.68, 0.6, 0.68);
+        addBox(hg, garageWallWhite, cx, fy + ch * 0.5, cz, 0.68, ch, 0.68);
+        addBox(hg, garageSkirtMat, cx, fy + 0.12, cz, 0.71, 0.24, 0.71);
+        addBox(hg, orangeBandMat, cx, fy + 1.18, cz, 0.71, 0.58, 0.71);
       }
-      // Ceiling fluorescent light strips
-      for (const lz of [-4.5, 4.5]) {
-        addBox(hg, garageLightMat, cx, fy + ch - 0.06, lz, 3.2, 0.08, 0.28);
+      // Ceiling LED batten light fixtures
+      for (const lz of [-4.2, 4.2]) {
+        addBox(hg, garageLightMat, cx, fy + ch - 0.05, lz, 2.8, 0.07, 0.2);
       }
     }
+    for (const cz of [-8.0, 0, 8.0]) {
+      addBox(hg, garageCeilingWhite, 0, fy + ch - 0.22, cz, hall.h - 0.6, 0.44, 0.45);
+    }
+
+    // Fire Hydrant Cabinets + Red Sprinkler Pipe Network + Galvanized Cable Trays + Dome CCTV (#085 / #018)
+    for (const hz of [-4.0, 5.5]) {
+      // Recessed fire hydrant boxes on North wall
+      addBox(hg, hydrantMat, -hall.h * 0.5 + 0.24, fy + 1.15, hz, 0.16, 1.35, 0.72);
+      addCylinder(hg, firePipeRedMat, -hall.h * 0.5 + 0.26, fy + 2.25, hz + 0.44, 0.04, 0.04, 1.5, 8);
+    }
+    for (const hx of [-6.0, 4.0]) {
+      // Recessed fire hydrant boxes on West wall
+      addBox(hg, hydrantMat, hx, fy + 1.15, hall.w * 0.5 - 0.24, 0.72, 1.35, 0.16);
+      addCylinder(hg, firePipeRedMat, hx - 0.44, fy + 2.25, hall.w * 0.5 - 0.26, 0.04, 0.04, 1.5, 8);
+    }
+    // Overhead red fire sprinkler pipe lines + vertical hanger struts + galvanized cable trays + Dome CCTV (#085)
+    for (const px of [-12.0, -4.0, 4.0]) {
+      addCylinder(hg, firePipeRedMat, px, fy + ch - 0.52, -1.0, 0.042, 0.042, hall.w - 4.0, 8, Math.PI * 0.5, 0, 0);
+      addBox(hg, traySilverMat, px + 1.2, fy + ch - 0.46, -1.0, 0.38, 0.08, hall.w - 4.0);
+      for (const hz of [-8.0, 0, 8.0]) {
+        addCylinder(hg, firePipeRedMat, px, fy + ch - 0.26, hz, 0.018, 0.018, 0.52, 6);
+      }
+    }
+    addCylinder(hg, firePipeRedMat, -1.0, fy + ch - 0.52, -11.0, 0.042, 0.042, hall.h - 4.0, 8, 0, 0, Math.PI * 0.5);
+    // Dome CCTV camera mounted on ceiling beam beside fire pipe (#085)
+    addBox(hg, traySilverMat, -10.5, fy + ch - 0.55, -2.5, 0.16, 0.18, 0.22);
+    addBox(hg, garageWallWhite, -10.3, fy + ch - 0.62, -2.5, 0.14, 0.12, 0.14);
+
+    // Parking bay lines, floor directional arrows & parked electric scooters inside garage (#085 / #018)
     for (let px = -12.0; px <= 12.0; px += 3.0) {
-      addBox(hg, lineWhite, px, fy + 0.015, -10.5, 0.1, 0.01, 4.8);
-      addBox(hg, lineWhite, px, fy + 0.015, 10.5, 0.1, 0.01, 4.8);
+      addBox(hg, garageLineMat, px, fy + 0.015, -10.5, 0.09, 0.01, 4.4);
+      addBox(hg, garageLineMat, px, fy + 0.015, 10.5, 0.09, 0.01, 4.4);
+    }
+    addBox(hg, garageLineMat, -5.0, fy + 0.016, -4.0, 1.4, 0.01, 0.14);
+    addBox(hg, garageLineMat, -4.35, fy + 0.016, -4.0, 0.35, 0.01, 0.35, 0, Math.PI * 0.25, 0);
+    // Parked scooters inside underground garage (#085 — foreground duo near column & hydrant wall + bay rows)
+    for (const [sx, sz, srot] of [
+      [-14.2, -2.6, Math.PI * 0.25],
+      [-14.0, 1.8, Math.PI * 0.3],
+      [-5.2, 2.2, Math.PI * 0.18],
+      [-2.2, -1.8, Math.PI * 0.22],
+      [-8.5, 11.2, 0],
+      [-5.5, 11.4, 0.08],
+      [-2.5, 11.1, -0.06],
+      [1.5, 11.3, 0.04],
+      [4.5, 11.2, -0.05],
+      [-8.2, -11.2, Math.PI],
+      [-5.2, -11.3, Math.PI - 0.06],
+      [1.8, -11.1, Math.PI + 0.05],
+      [4.8, -11.2, Math.PI],
+    ] as const) {
+      addElectricScooter(hg, sx, fy, sz, srot, Math.abs(sx) > 10 || sx < -4 ? scooterBodyMat : blueScooterMat);
     }
 
     // 5c. Car Ramp Entrance on East-North Side of Shed (#044 / #085)
     const ramp = UNDERGROUND_GARAGE.carRamp;
     const rg = placeAtPlan(ramp.cx, ramp.cy, ramp.deg, grade);
-    const rampSegs = 10;
+    const rampSegs = 12;
     const segLen = ramp.h / rampSegs;
     const rampTilt = Math.atan(Math.abs(fy) / ramp.h);
     for (let i = 0; i < rampSegs; i++) {
@@ -1084,58 +1203,91 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       const rx = (u - 0.5) * ramp.h;
       const ry = fy * u;
       addBox(rg, asphalt, rx, ry - 0.06, 0, segLen + 0.12, 0.12, ramp.w, 0, 0, -rampTilt);
+      // Yellow/white curb safety stripe along ramp edges
+      for (const s of [-1, 1]) {
+        addBox(rg, lineYellow, rx, ry + 0.01, s * (ramp.w * 0.44), segLen + 0.05, 0.015, 0.14, 0, 0, -rampTilt);
+      }
     }
-    // Retaining walls flanking ramp + entry rain canopy + safety portal
-    for (const s of [-1, 1]) {
-      addBox(rg, dampBase, 0, fy * 0.5 + 0.25, s * (ramp.w * 0.5 + 0.2), ramp.h + 0.4, Math.abs(fy) + 0.8, 0.36);
-      addBox(rg, coping, 0, 0.68, s * (ramp.w * 0.5 + 0.2), ramp.h + 0.4, 0.14, 0.44);
-    }
+    // East retaining wall (full length) + West retaining wall (stops at u=0.70 so bottom portal opens into garage hall!)
+    addBox(rg, dampBase, 0, fy * 0.5 + 0.25, -(ramp.w * 0.5 + 0.2), ramp.h + 0.4, Math.abs(fy) + 0.8, 0.36);
+    addBox(rg, coping, 0, 0.68, -(ramp.w * 0.5 + 0.2), ramp.h + 0.4, 0.14, 0.44);
+    const westWallLen = ramp.h * 0.68;
+    addBox(rg, dampBase, -ramp.h * 0.5 + westWallLen * 0.5, fy * 0.5 + 0.25, ramp.w * 0.5 + 0.2, westWallLen, Math.abs(fy) + 0.8, 0.36);
+    addBox(rg, coping, -ramp.h * 0.5 + westWallLen * 0.5, 0.68, ramp.w * 0.5 + 0.2, westWallLen, 0.14, 0.44);
+    // South retaining end wall
     addBox(rg, dampBase, ramp.h * 0.5 + 0.2, fy * 0.5 + 0.2, 0, 0.36, Math.abs(fy) + 0.6, ramp.w + 0.8);
-    // Entry portal canopy & yellow/black height clearance bar at north entrance
-    addBox(rg, dormRoof, -ramp.h * 0.5 + 3.2, 2.7, 0, 6.8, 0.12, ramp.w + 0.9);
-    addBox(rg, lineYellow, -ramp.h * 0.5 + 0.4, 2.2, 0, 0.18, 0.22, ramp.w + 0.3);
+    // Entry portal canopy & yellow/black height clearance bar at north entrance (#044)
+    addBox(rg, canopyWhite, -ramp.h * 0.5 + 3.4, 2.78, 0, 7.2, 0.11, ramp.w + 1.0);
+    addBox(rg, mullion, -ramp.h * 0.5 + 0.35, 2.32, 0, 0.2, 0.24, ramp.w + 0.4);
+    addBox(rg, lineYellow, -ramp.h * 0.5 + 0.35, 2.32, 0, 0.22, 0.18, ramp.w * 0.8);
     for (const s of [-1, 1]) {
-      addCylinder(rg, fenceIron, -ramp.h * 0.5 + 0.4, 1.35, s * (ramp.w * 0.5 + 0.2), 0.08, 0.08, 2.7, 8);
-      addCylinder(rg, fenceIron, -ramp.h * 0.5 + 6.0, 1.35, s * (ramp.w * 0.5 + 0.2), 0.08, 0.08, 2.7, 8);
+      addCylinder(rg, fenceIron, -ramp.h * 0.5 + 0.4, 1.4, s * (ramp.w * 0.5 + 0.2), 0.085, 0.085, 2.8, 8);
+      addCylinder(rg, fenceIron, -ramp.h * 0.5 + 6.4, 1.4, s * (ramp.w * 0.5 + 0.2), 0.085, 0.085, 2.8, 8);
     }
 
     // 5d. Glass-House Switchback Pedestrian Stair Entrance South of Shed (#027 / #085 / #138)
     const st = UNDERGROUND_GARAGE.pedStairHouse;
     const stg = placeAtPlan(st.cx, st.cy, st.deg, grade);
     const glassWallMat = new T.MeshStandardMaterial({
-      color: 0x89b3c4,
+      color: 0x7ea6b8,
       roughness: 0.14,
       metalness: 0.28,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
       side: T.DoubleSide,
     });
-    // Entry threshold steps on south side (+X local)
-    addBox(stg, cement, st.h * 0.5 - 0.45, 0.16, 0, 0.9, 0.32, st.w - 0.8);
-    // Glass enclosure walls (North, East, West; South open doorway) + steel mullions + pitched glass roof
-    addBox(stg, dampBase, -st.h * 0.5, 0.32, 0, 0.24, 0.64, st.w);
-    addBox(stg, glassWallMat, -st.h * 0.5, 1.85, 0, 0.06, 2.5, st.w - 0.2);
+    // 3 crisp exterior concrete entrance steps on South side (+X local) (#027 / #138)
+    for (let sIdx = 0; sIdx < 3; sIdx++) {
+      const stepH = (sIdx + 1) * 0.14;
+      const stepX = st.h * 0.5 + 0.72 - sIdx * 0.38;
+      addBox(stg, cement, stepX, stepH * 0.5, 0, 0.42, stepH, st.w - 0.5);
+      addBox(stg, coping, stepX, stepH + 0.015, 0, 0.44, 0.03, st.w - 0.48);
+    }
+    // Dwarf concrete plinth + tinted glass enclosure walls (North, East, West; South doorway)
+    addBox(stg, dampBase, -st.h * 0.5, 0.26, 0, 0.26, 0.52, st.w);
+    addBox(stg, glassWallMat, -st.h * 0.5, 1.65, 0, 0.05, 2.28, st.w - 0.24);
     for (const s of [-1, 1]) {
-      addBox(stg, dampBase, 0, 0.32, s * (st.w * 0.5), st.h, 0.64, 0.24);
-      addBox(stg, glassWallMat, 0, 1.85, s * (st.w * 0.5), st.h - 0.2, 2.5, 0.06);
+      addBox(stg, dampBase, 0, 0.26, s * (st.w * 0.5), st.h, 0.52, 0.26);
+      addBox(stg, glassWallMat, 0, 1.65, s * (st.w * 0.5), st.h - 0.24, 2.28, 0.05);
+      // Side steel mullions & horizontal window transoms
+      for (const mx of [-st.h * 0.5, -st.h * 0.16, st.h * 0.16, st.h * 0.5]) {
+        addBox(stg, mullion, mx, 1.5, s * (st.w * 0.5), 0.12, 2.95, 0.12);
+      }
+      addBox(stg, mullion, 0, 1.68, s * (st.w * 0.5), st.h + 0.08, 0.08, 0.09);
     }
-    // South portal frame & sloped glass roof
+    // South portal door frame & dark overhanging roof canopy (#027)
     for (const s of [-1, 1]) {
-      addBox(stg, mullion, st.h * 0.5, 1.55, s * (st.w * 0.38), 0.18, 3.1, 0.18);
+      addBox(stg, mullion, st.h * 0.5, 1.5, s * (st.w * 0.28), 0.12, 2.95, 0.12);
+      addBox(stg, glassWallMat, st.h * 0.5, 1.65, s * (st.w * 0.39), 0.05, 2.28, st.w * 0.2);
     }
-    addBox(stg, mullion, st.h * 0.5, 3.12, 0, 0.22, 0.2, st.w + 0.2);
-    addBox(stg, glassWallMat, 0, 3.25, 0, st.h + 0.4, 0.08, st.w + 0.4, 0, 0, 0.08);
-    // Internal switchback stair flights descending into underground garage
-    const stairSteps = 14;
-    for (let i = 0; i < stairSteps; i++) {
-      const u = (i + 0.5) / stairSteps;
-      const sx = st.h * 0.3 - u * (st.h * 0.72);
-      const sy = 0.32 + (fy - 0.32) * u;
-      const sz = i < 7 ? -st.w * 0.22 : st.w * 0.22;
-      addBox(stg, cement, sx, sy, sz, 0.38, 0.24, st.w * 0.38);
+    addBox(stg, mullion, st.h * 0.5, 2.86, 0, 0.18, 0.16, st.w + 0.18);
+    addBox(stg, slate, 0, 3.04, 0, st.h + 1.05, 0.22, st.w + 1.05, 0, 0, 0.04);
+    addBox(stg, coping, 0, 3.16, 0, st.h + 1.15, 0.08, st.w + 1.15, 0, 0, 0.04);
+
+    // Internal switchback stair flights matching ownerNote #027:
+    // Entry threshold (+0.42m) -> go North -> turn East down flight 1 -> mid-landing -> turn West down flight 2 -> turn East into garage
+    addBox(stg, cement, st.h * 0.32, 0.36, 0, 1.6, 0.18, st.w * 0.8);
+    for (let i = 0; i < 8; i++) {
+      const u = (i + 0.5) / 8;
+      addBox(stg, cement, st.h * 0.08 - u * 2.1, 0.36 + (fy * 0.5 - 0.36) * u, -st.w * 0.22, 0.34, 0.18, st.w * 0.36);
     }
-    // Mid-landing turning shelf inside glass stair house
-    addBox(stg, cement, -st.h * 0.36, fy * 0.48, 0, 1.4, 0.2, st.w * 0.85);
+    addBox(stg, cement, -st.h * 0.34, fy * 0.5, 0, 1.35, 0.2, st.w * 0.84); // Mid-landing
+    for (let i = 0; i < 8; i++) {
+      const u = (i + 0.5) / 8;
+      addBox(stg, cement, -st.h * 0.15 + u * 2.1, fy * 0.5 + (fy - fy * 0.5) * u, st.w * 0.22, 0.34, 0.18, st.w * 0.36);
+    }
+    // Stainless handrails inside stair house
+    addRod(stg, stainlessMat, st.h * 0.1, 1.18, -0.05, -st.h * 0.28, fy * 0.5 + 0.85, -0.05, 0.025, 6);
+    addRod(stg, stainlessMat, -st.h * 0.28, fy * 0.5 + 0.85, 0.05, st.h * 0.12, fy + 0.85, 0.05, 0.025, 6);
+
+    // Tall white CCTV security pole right behind/west of glass stair house (#027)
+    {
+      const [cx, cz] = locate([205.2, 240.2]);
+      addCylinder(g, floodlightPoleMat, cx, grade + 2.4, cz, 0.06, 0.085, 4.8, 8);
+      addBox(g, floodlightPoleMat, cx, grade + 1.9, cz, 0.32, 0.44, 0.24);
+      addRod(g, floodlightPoleMat, cx, grade + 4.75, cz, cx + 0.35, grade + 4.88, cz, 0.03, 6);
+      addBox(g, whitewashMat, cx + 0.38, grade + 4.75, cz, 0.22, 0.22, 0.22);
+    }
   }
 }
 
