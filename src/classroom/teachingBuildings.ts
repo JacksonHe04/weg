@@ -10,7 +10,7 @@ import {
 } from './buildingInteractions';
 import { CORRIDOR_WINDOW, DESK_LAYOUT, DOOR_SPECS, ROOM } from './constants';
 import { blueEnamel, jambBlue } from './doors';
-import { addBox, addRod, makePaint } from './parts';
+import { addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
 import {
   approach,
   bay,
@@ -53,7 +53,7 @@ const RESTROOM_DOOR_H = 2.15;
 const RESTROOM_CURTAIN_LOCAL_X = 1.68;
 const EAST_CORNER_W = 1.35;
 const EAST_CORNER_NORTH_X = wall - 2.4;
-const SKYWALK_WIDTH = 3.8;
+const SKYWALK_WIDTH = 3.25;
 
 /** Standard non-602 classroom north facade: 2 wide 3-pane windows per classroom (#113). */
 const CLASSROOM_NORTH_WINDOWS = [
@@ -850,6 +850,7 @@ interface BoxSpec {
   w: number;
   h: number;
   d: number;
+  rx?: number;
   ry?: number;
   color?: number;
   roughness?: number;
@@ -880,6 +881,9 @@ function mergeBoxes(specs: readonly BoxSpec[], isPaint = false): T.BufferGeometr
   let iOff = 0;
 
   for (const b of specs) {
+    const rx = b.rx ?? 0;
+    const cx = Math.cos(rx);
+    const sx = Math.sin(rx);
     const ry = b.ry ?? 0;
     const cy = Math.cos(ry);
     const sy = Math.sin(ry);
@@ -889,8 +893,10 @@ function mergeBoxes(specs: readonly BoxSpec[], isPaint = false): T.BufferGeometr
 
     for (let i = 0; i < vPerBox; i++) {
       const px = srcPos.getX(i) * b.w;
-      const py = srcPos.getY(i) * b.h;
-      const pz = srcPos.getZ(i) * b.d;
+      const py0 = srcPos.getY(i) * b.h;
+      const pz0 = srcPos.getZ(i) * b.d;
+      const py = py0 * cx - pz0 * sx;
+      const pz = py0 * sx + pz0 * cx;
       const o3 = (vBase + i) * 3;
       const o2 = (vBase + i) * 2;
 
@@ -899,8 +905,10 @@ function mergeBoxes(specs: readonly BoxSpec[], isPaint = false): T.BufferGeometr
       positions[o3 + 2] = b.z - px * sy + pz * cy;
 
       const nx = srcNorm.getX(i);
-      const ny = srcNorm.getY(i);
-      const nz = srcNorm.getZ(i);
+      const ny0 = srcNorm.getY(i);
+      const nz0 = srcNorm.getZ(i);
+      const ny = ny0 * cx - nz0 * sx;
+      const nz = ny0 * sx + nz0 * cx;
       normals[o3] = nx * cy + nz * sy;
       normals[o3 + 1] = ny;
       normals[o3 + 2] = -nx * sy + nz * cy;
@@ -939,17 +947,19 @@ function mergeBoxes(specs: readonly BoxSpec[], isPaint = false): T.BufferGeometr
 interface CanonicalClassroomGeos {
   floor: T.BufferGeometry;
   plaster: T.BufferGeometry;
+  extPlaster: T.BufferGeometry;
   tile: T.BufferGeometry;
   trim: T.BufferGeometry;
   glass: T.BufferGeometry;
   tubes: T.BufferGeometry;
   lectern: T.BufferGeometry;
-  desksBlue: T.BufferGeometry;
+  desksWood: T.BufferGeometry;
   desksFrame: T.BufferGeometry;
-  sparseDesksBlue: T.BufferGeometry;
+  sparseDesksWood: T.BufferGeometry;
   sparseDesksFrame: T.BufferGeometry;
   openDoorLeaves: T.BufferGeometry;
   openDoorCasings: T.BufferGeometry;
+  mottoPlaque: T.BufferGeometry;
 }
 
 function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
@@ -958,8 +968,9 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   // 1. Floor slab (top cleanly at y=0, bottom at -0.06, flush above lower floor's ceiling slab [-0.18..-0.06])
   const floor = mergeBoxes([{ x: 0, y: -0.03, z: 0, w: ROOM.width + wallThick * 2, h: 0.06, d: ROOM.length + wallThick * 2 }]);
 
-  // 2. Interior Plaster Walls + Ceiling + Structural Beams
+  // 2. Interior Plaster Walls + Ceiling + Structural Beams + Weathered Exterior Wall Skin
   const plasterBoxes: BoxSpec[] = [];
+  const extPlasterBoxes: BoxSpec[] = [];
   // Ceiling slab sits at y = 3.60..3.72 (flush beneath upper floor's terrazzo slab at 3.72..3.78!)
   plasterBoxes.push({ x: 0, y: height + 0.06, z: 0, w: ROOM.width + wallThick * 2, h: 0.12, d: ROOM.length + wallThick * 2 });
   const beamH = height - beamBottom;
@@ -988,13 +999,16 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     trimBoxes.push({ x: 0, y: 0.055, z: tileZ + inward * 0.005, w: ROOM.width, h: 0.11, d: 0.018, color: 0x6d6961, roughness: 0.52, metalness: 0.06 });
   }
 
-  // North window wall (x = -halfW)
+  // North window wall (x = -halfW): interior plaster + exterior weathered facade skin (#078/#098/#113!)
   const xWin = -halfW - wallThick * 0.5;
+  const xExtSkin = -halfW - wallThick - 0.008;
   plasterBoxes.push({ x: xWin, y: ROOM.windowSill * 0.5, z: 0, w: wallThick, h: ROOM.windowSill, d: bay });
+  extPlasterBoxes.push({ x: xExtSkin, y: ROOM.windowSill * 0.5, z: 0, w: 0.016, h: ROOM.windowSill, d: bay });
   tileBoxes.push({ x: -halfW + 0.008, y: ROOM.windowSill * 0.5, z: 0, w: 0.014, h: ROOM.windowSill, d: ROOM.length });
   trimBoxes.push({ x: -halfW + 0.013, y: 0.055, z: 0, w: 0.018, h: 0.11, d: ROOM.length, color: 0x6d6961, roughness: 0.52, metalness: 0.06 });
   const lintelH = height - ROOM.windowTop;
   plasterBoxes.push({ x: xWin, y: ROOM.windowTop + lintelH * 0.5, z: 0, w: wallThick, h: lintelH, d: bay });
+  extPlasterBoxes.push({ x: xExtSkin, y: ROOM.windowTop + lintelH * 0.5, z: 0, w: 0.016, h: lintelH, d: bay });
 
   const winSpanH = ROOM.windowTop - ROOM.windowSill;
   const winSpanMidY = (ROOM.windowSill + ROOM.windowTop) * 0.5;
@@ -1005,6 +1019,7 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   ];
   for (const [z0, z1] of northPiers) {
     plasterBoxes.push({ x: xWin, y: winSpanMidY, z: (z0 + z1) * 0.5, w: wallThick, h: winSpanH, d: z1 - z0 });
+    extPlasterBoxes.push({ x: xExtSkin, y: winSpanMidY, z: (z0 + z1) * 0.5, w: 0.016, h: winSpanH, d: z1 - z0 });
     const cz0 = Math.max(-halfL, z0);
     const cz1 = Math.min(halfL, z1);
     if (cz1 > cz0 && wainscotH > ROOM.windowSill) {
@@ -1080,9 +1095,33 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     plasterBoxes.push({ x: xCorr, y: transomTop + topH * 0.5, z: dz, w: wallThick, h: topH, d: dw });
     const th = transomTop - transomBot;
     const ty = (transomBot + transomTop) * 0.5;
-    trimBoxes.push({ x: xCorr, y: transomBot + 0.018, z: dz, w: 0.055, h: 0.036, d: dw, color: 0xdadbd7, roughness: 0.35, metalness: 0.47 });
-    trimBoxes.push({ x: xCorr, y: transomTop - 0.018, z: dz, w: 0.055, h: 0.036, d: dw, color: 0xdadbd7, roughness: 0.35, metalness: 0.47 });
-    trimBoxes.push({ x: xCorr, y: ty, z: dz, w: 0.04, h: th, d: 0.03, color: 0xdadbd7, roughness: 0.35, metalness: 0.47 });
+    trimBoxes.push({ x: xCorr, y: transomBot + 0.02, z: dz, w: 0.06, h: 0.04, d: dw, color: 0x3b4046, roughness: 0.45, metalness: 0.55 });
+    trimBoxes.push({ x: xCorr, y: transomTop - 0.02, z: dz, w: 0.06, h: 0.04, d: dw, color: 0x3b4046, roughness: 0.45, metalness: 0.55 });
+    trimBoxes.push({ x: xCorr, y: ty, z: door.z0 + 0.02, w: 0.06, h: th, d: 0.04, color: 0x3b4046, roughness: 0.45, metalness: 0.55 });
+    trimBoxes.push({ x: xCorr, y: ty, z: door.z1 - 0.02, w: 0.06, h: th, d: 0.04, color: 0x3b4046, roughness: 0.45, metalness: 0.55 });
+    // Diamond-mesh steel security grille inside classroom door transom (#003)
+    const diagAng = 0.72;
+    for (let mi = -6; mi <= 6; mi++) {
+      const zOff = mi * 0.14;
+      for (const sgn of [-1, 1]) {
+        const zCenter = dz + zOff;
+        if (Math.abs(zCenter - dz) > dw * 0.42) continue;
+        const barLen = Math.min(th * 1.24, (dw * 0.46 - Math.abs(zOff) * 0.45) * 1.35);
+        if (barLen < 0.08) continue;
+        trimBoxes.push({
+          x: xCorr,
+          y: ty,
+          z: zCenter,
+          w: 0.01,
+          h: barLen,
+          d: 0.011,
+          rx: sgn * diagAng,
+          color: 0x3b4046,
+          roughness: 0.5,
+          metalness: 0.65,
+        });
+      }
+    }
     glassBoxes.push({ x: xCorr, y: ty, z: dz, w: 0.008, h: th - 0.04, d: dw - 0.04 });
   }
 
@@ -1109,13 +1148,36 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   }
   glassBoxes.push({ x: xCorr, y: cwMidY, z: cwMid, w: 0.008, h: cwH - 0.05, d: cwLen - 0.05 });
 
-  // Front & rear green slate blackboards + aluminum frames
+  // Front & rear green slate blackboards + aluminum frames + smartboard screen + speaker/cam (#003)
   for (const k of [-1, 1]) {
     trimBoxes.push({ x: 0, y: 1.58, z: k * 4.53, w: 4.67, h: 1.44, d: 0.097, color: 0xdadbd6, roughness: 0.37, metalness: 0.38 });
     trimBoxes.push({ x: 0, y: 1.58, z: k * 4.47, w: 4.57, h: 1.34, d: 0.044, color: 0x163934, roughness: 0.72, metalness: 0.04 });
     // Chalk tray
     trimBoxes.push({ x: 0, y: 0.85, z: k * 4.44, w: 4.62, h: 0.045, d: 0.09, color: 0xdadbd6, roughness: 0.37, metalness: 0.38 });
   }
+  // Electronic smartboard glass insert + chalk strokes + white router box + speaker + CCTV camera (#003)
+  trimBoxes.push({ x: -1.12, y: 1.58, z: -4.445, w: 2.08, h: 1.24, d: 0.02, color: 0x26292e, roughness: 0.35, metalness: 0.16 });
+  // Subtle chalk handwriting & chemistry ring diagram on right blackboard (#003)
+  trimBoxes.push({ x: 0.72, y: 1.68, z: -4.444, w: 0.62, h: 0.012, d: 0.008, color: 0xd9dfd7, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 0.68, y: 1.50, z: -4.444, w: 0.16, h: 0.14, d: 0.008, color: 0x9aa6a0, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.88, y: 1.84, z: -4.444, w: 0.18, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.88, y: 1.66, z: -4.444, w: 0.22, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
+  trimBoxes.push({ x: 1.88, y: 1.48, z: -4.444, w: 0.2, h: 0.012, d: 0.008, color: 0xc8d0ca, roughness: 0.9, metalness: 0 });
+  // White classroom router mounted right beneath blackboard corner + cable (#003)
+  trimBoxes.push({ x: -0.05, y: 0.71, z: -4.54, w: 0.21, h: 0.14, d: 0.055, color: 0xefede7, roughness: 0.45, metalness: 0.06 });
+  trimBoxes.push({ x: -0.12, y: 0.82, z: -4.55, w: 0.012, h: 0.11, d: 0.012, color: 0xe6e4de, roughness: 0.45, metalness: 0.05 });
+  trimBoxes.push({ x: 0.02, y: 0.82, z: -4.55, w: 0.012, h: 0.11, d: 0.012, color: 0xe6e4de, roughness: 0.45, metalness: 0.05 });
+  // Framed red bulletin/duty chart beside front blackboard
+  trimBoxes.push({ x: 2.66, y: 1.72, z: -4.55, w: 0.56, h: 0.82, d: 0.025, color: 0xb8382c, roughness: 0.55, metalness: 0.08 });
+  trimBoxes.push({ x: 2.66, y: 1.72, z: -4.535, w: 0.48, h: 0.74, d: 0.012, color: 0xdf9e48, roughness: 0.65, metalness: 0.04 });
+  trimBoxes.push({ x: 2.66, y: 1.18, z: -4.54, w: 0.36, h: 0.22, d: 0.01, color: 0xede9e0, roughness: 0.8, metalness: 0 });
+  // Wall speaker & ceiling dome camera near front-right corner
+  trimBoxes.push({ x: 2.95, y: 2.68, z: -4.51, w: 0.2, h: 0.28, d: 0.12, color: 0xc8c7c2, roughness: 0.58, metalness: 0.08 });
+  trimBoxes.push({ x: 3.18, y: 3.38, z: -4.05, w: 0.14, h: 0.14, d: 0.14, color: 0xdad8d2, roughness: 0.42, metalness: 0.12 });
+  trimBoxes.push({ x: 3.18, y: 3.29, z: -4.05, w: 0.09, h: 0.07, d: 0.09, color: 0x24262b, roughness: 0.24, metalness: 0.3 });
+
+  // Motto plaque quad above front blackboard ("惜时拼搏", #003!)
+  const mottoPlaque = mergeBoxes([{ x: 0, y: 2.74, z: -4.54, w: 2.72, h: 0.54, d: 0.036 }]);
 
   // Hanging ceiling fluorescent fixtures (3 × 3 grid matching 602)
   const tubeBoxes: BoxSpec[] = [];
@@ -1130,50 +1192,85 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     }
   }
 
-  // 3. Old silver-white metal lectern (3–4 desks wide, matching 602!)
+  // 3. Warm Light-Wood / Oak Podium Lectern matching #003!
   const lectern = mergeBoxes([
-    { x: -0.22, y: 0.47, z: -3.77, w: 2.16, h: 0.94, d: 0.64 },
-    { x: -0.22, y: 0.96, z: -3.77, w: 2.22, h: 0.045, d: 0.68 },
-    { x: -0.22, y: 1.03, z: -4.08, w: 2.22, h: 0.11, d: 0.035 },
+    { x: -0.22, y: 0.52, z: -3.77, w: 2.16, h: 1.04, d: 0.64 },
+    { x: -0.22, y: 1.05, z: -3.77, w: 2.22, h: 0.045, d: 0.68 },
+    { x: -0.22, y: 1.12, z: -4.08, w: 2.22, h: 0.14, d: 0.038 },
   ]);
 
-  // 4. 56-seat Blue Desk & Chair Grid (matching DESK_LAYOUT)
-  const blueDeskBoxes: BoxSpec[] = [];
+  // 4. 56-seat Updated Oak Wood-Grain Desks & Grey Molded Chairs + Lived-In Gaokao Books (#003/#090/#126!)
+  const woodDeskBoxes: BoxSpec[] = [];
   const frameDeskBoxes: BoxSpec[] = [];
   const { rowCentersZ, pairCentersX, deskW, deskH, deskD, pairGap } = DESK_LAYOUT;
+  const spineColors = [0x2b5686, 0x8f342d, 0x35694e, 0xc99c42, 0xd86f34, 0x4b5d78, 0xeae5d9] as const;
+  let seatIdx = 0;
   for (const rz of rowCentersZ) {
     for (const px of pairCentersX) {
       for (const side of [-1, 1]) {
         const x = px + side * (deskW + pairGap) * 0.5;
-        // Blue polymer desktop, chair seat & backrest
-        blueDeskBoxes.push({ x, y: deskH - 0.02, z: rz, w: deskW, h: 0.043, d: deskD });
-        blueDeskBoxes.push({ x, y: 0.452, z: rz + 0.391, w: 0.371, h: 0.042, d: 0.341 });
-        blueDeskBoxes.push({ x, y: 0.693, z: rz + 0.545, w: 0.367, h: 0.196, d: 0.033 });
-        // Bookbox + steel legs & feet
-        frameDeskBoxes.push({ x, y: deskH - 0.108, z: rz - 0.028, w: deskW - 0.043, h: 0.146, d: deskD - 0.053, color: 0xd6d6cf, roughness: 0.66, metalness: 0.08 });
+        seatIdx++;
+        // Slim rounded-feel warm birch/oak wood desktop (#003/#090/#126)
+        woodDeskBoxes.push({ x, y: deskH - 0.013, z: rz, w: deskW, h: 0.026, d: deskD });
+        // Cool grey molded ergonomic chair seat & curved backrest (#003)
+        frameDeskBoxes.push({ x, y: 0.452, z: rz + 0.391, w: 0.378, h: 0.038, d: 0.348, color: 0x9aa0a6, roughness: 0.58, metalness: 0.06 });
+        frameDeskBoxes.push({ x, y: 0.70, z: rz + 0.545, w: 0.372, h: 0.20, d: 0.032, color: 0x9aa0a6, roughness: 0.58, metalness: 0.06 });
+        // Grey steel open-front bookbox + lower wire rack + grey steel H-legs
+        frameDeskBoxes.push({ x, y: deskH - 0.104, z: rz - 0.025, w: deskW - 0.044, h: 0.136, d: deskD - 0.06, color: 0x8d9399, roughness: 0.56, metalness: 0.32 });
+        frameDeskBoxes.push({ x, y: 0.22, z: rz - 0.02, w: deskW - 0.08, h: 0.016, d: deskD - 0.1, color: 0x7b8187, roughness: 0.46, metalness: 0.48 });
+        // Layered overflowing textbooks & test-paper stacks inside the bookbox (#003!)
+        frameDeskBoxes.push({ x: x - 0.04, y: deskH - 0.13, z: rz + 0.025, w: deskW * 0.72, h: 0.034, d: deskD * 0.66, color: 0xe6e1d5, roughness: 0.88, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.095, z: rz + 0.045, w: deskW * 0.64, h: 0.032, d: deskD * 0.62, ry: 0.04, color: spineColors[seatIdx % spineColors.length], roughness: 0.78, metalness: 0.0 });
+        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.065, z: rz + 0.035, w: deskW * 0.68, h: 0.026, d: deskD * 0.64, ry: -0.03, color: 0xf1ede4, roughness: 0.88, metalness: 0.0 });
+        // Lower shelf overflowing textbook stacks on most desks (#003!)
+        if (seatIdx % 5 !== 0) {
+          const sh = 0.055 + (seatIdx % 3) * 0.035;
+          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.02, w: deskW * 0.64, h: sh, d: deskD * 0.64, color: 0xe4dfd3, roughness: 0.88, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.012, z: rz + 0.04, w: deskW * 0.54, h: 0.022, d: deskD * 0.58, ry: (seatIdx % 3 - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
+        }
+        // Low, varied realistic tabletop notebook/exam-paper piles (~55% of desks, max ~5cm tall, NO big cubes!)
+        if (seatIdx % 7 !== 0 && seatIdx % 3 !== 2) {
+          const ox = seatIdx % 2 === 0 ? -0.07 : 0.06;
+          const oz = seatIdx % 4 < 2 ? -0.03 : 0.04;
+          const baseTilt = ((seatIdx * 37) % 15 - 7) * 0.025;
+          frameDeskBoxes.push({ x: x + ox, y: deskH + 0.012, z: rz + oz, w: 0.25, h: 0.022, d: 0.19, ry: baseTilt, color: 0xede9df, roughness: 0.88, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + ox + 0.012, y: deskH + 0.028, z: rz + oz + 0.01, w: 0.23, h: 0.014, d: 0.18, ry: baseTilt + 0.12, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.68, metalness: 0.02 });
+          if (seatIdx % 4 === 1) {
+            frameDeskBoxes.push({ x: x + ox - 0.015, y: deskH + 0.041, z: rz + oz - 0.01, w: 0.21, h: 0.012, d: 0.16, ry: baseTilt - 0.16, color: 0xf4f2ec, roughness: 0.9, metalness: 0.0 });
+          }
+          if (seatIdx % 6 === 2) {
+            // Small white thermos/bottle or pen cup near top edge (#003!)
+            frameDeskBoxes.push({ x: x - ox * 1.4, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
+          }
+        }
+        // Draped red school uniform jacket contoured naturally over several chair backs (#003!)
+        if (seatIdx % 11 === 4) {
+          frameDeskBoxes.push({ x, y: 0.69, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.045, color: 0x8f1a22, roughness: 0.88, metalness: 0.0 });
+          frameDeskBoxes.push({ x, y: 0.785, z: rz + 0.545, w: 0.36, h: 0.045, d: 0.068, color: 0x9c222a, roughness: 0.86, metalness: 0.0 });
+        }
         for (const k of [-1, 1]) {
-          frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.301, z: rz, w: 0.033, h: 0.603, d: 0.142, color: 0x737879, roughness: 0.32, metalness: 0.46 });
-          frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.027, z: rz, w: 0.044, h: 0.05, d: 0.41, color: 0x615e59, roughness: 0.73, metalness: 0.1 });
-          frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.37, z: rz + 0.51, w: 0.026, h: 0.74, d: 0.028, color: 0x737879, roughness: 0.32, metalness: 0.46 });
-          frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.219, z: rz + 0.251, w: 0.026, h: 0.438, d: 0.028, color: 0x737879, roughness: 0.32, metalness: 0.46 });
+          frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.301, z: rz, w: 0.031, h: 0.603, d: 0.11, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
+          frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.026, z: rz, w: 0.042, h: 0.048, d: 0.40, color: 0x676a6e, roughness: 0.68, metalness: 0.16 });
+          frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.37, z: rz + 0.51, w: 0.025, h: 0.74, d: 0.026, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
+          frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.219, z: rz + 0.251, w: 0.025, h: 0.438, d: 0.026, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
         }
       }
     }
   }
 
   // 4b. Sparse Desks for Empty Classrooms (3 spare desks pushed against the back wall so empty rooms feel unmistakably stark & spacious!)
-  const sparseBlueBoxes: BoxSpec[] = [];
+  const sparseWoodBoxes: BoxSpec[] = [];
   const sparseFrameBoxes: BoxSpec[] = [];
   for (const [sx, sz, sry] of [
     [-2.55, 3.85, 0.06],
     [-1.92, 3.88, -0.04],
     [1.85, 3.9, 0.14],
   ] as const) {
-    sparseBlueBoxes.push({ x: sx, y: deskH - 0.02, z: sz, w: deskW, h: 0.043, d: deskD, ry: sry });
-    sparseFrameBoxes.push({ x: sx, y: deskH - 0.108, z: sz, w: deskW - 0.043, h: 0.146, d: deskD - 0.053, ry: sry, color: 0xd6d6cf, roughness: 0.66, metalness: 0.08 });
+    sparseWoodBoxes.push({ x: sx, y: deskH - 0.02, z: sz, w: deskW, h: 0.04, d: deskD, ry: sry });
+    sparseFrameBoxes.push({ x: sx, y: deskH - 0.108, z: sz, w: deskW - 0.043, h: 0.146, d: deskD - 0.053, ry: sry, color: 0x8d9399, roughness: 0.58, metalness: 0.22 });
     for (const k of [-1, 1]) {
-      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.301, z: sz, w: 0.033, h: 0.603, d: 0.142, ry: sry, color: 0x737879, roughness: 0.32, metalness: 0.46 });
-      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.027, z: sz, w: 0.044, h: 0.05, d: 0.41, ry: sry, color: 0x615e59, roughness: 0.73, metalness: 0.1 });
+      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.301, z: sz, w: 0.033, h: 0.603, d: 0.12, ry: sry, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
+      sparseFrameBoxes.push({ x: sx + 0.223 * k, y: 0.027, z: sz, w: 0.044, h: 0.05, d: 0.41, ry: sry, color: 0x676a6e, roughness: 0.68, metalness: 0.16 });
     }
   }
 
@@ -1208,6 +1305,8 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
     const leafCX = hingeX + cz * Math.sin(rotY);
     const leafCZ = hingeZ + cz * Math.cos(rotY);
     doorLeafBoxes.push({ x: leafCX, y: leafH * 0.5 + 0.012, z: leafCZ, w: leafThick, h: leafH, d: leafW, ry: rotY });
+    // White class schedule / notice sheet pasted on center of open door leaf (#003!)
+    doorCasingBoxes.push({ x: leafCX, y: 1.48, z: leafCZ, w: leafThick + 0.008, h: 0.29, d: 0.21, ry: rotY, color: 0xf4f2eb, roughness: 0.72, metalness: 0.0 });
     // Brushed stainless kickplate + lever handle on the open leaf
     doorCasingBoxes.push({ x: leafCX, y: 0.12, z: leafCZ, w: leafThick + 0.012, h: 0.2, d: leafW - 0.06, ry: rotY, color: 0xa9b0b6, roughness: 0.3, metalness: 0.85 });
     const handleOffset = leafDirZ * (leafW - 0.1);
@@ -1219,17 +1318,19 @@ function createCanonicalClassroomGeos(): CanonicalClassroomGeos {
   return {
     floor,
     plaster: mergeBoxes(plasterBoxes),
+    extPlaster: mergeBoxes(extPlasterBoxes),
     tile: mergeBoxes(tileBoxes),
     trim: mergeBoxes(trimBoxes, true),
     glass: mergeBoxes(glassBoxes),
     tubes: mergeBoxes(tubeBoxes),
     lectern,
-    desksBlue: mergeBoxes(blueDeskBoxes),
+    desksWood: mergeBoxes(woodDeskBoxes),
     desksFrame: mergeBoxes(frameDeskBoxes, true),
-    sparseDesksBlue: mergeBoxes(sparseBlueBoxes),
+    sparseDesksWood: mergeBoxes(sparseWoodBoxes),
     sparseDesksFrame: mergeBoxes(sparseFrameBoxes, true),
     openDoorLeaves: mergeBoxes(doorLeafBoxes),
     openDoorCasings: mergeBoxes(doorCasingBoxes, true),
+    mottoPlaque,
   };
 }
 
@@ -1580,6 +1681,9 @@ function makeBuildingSignTex(name: string): T.CanvasTexture {
 
 interface SharedMats {
   facade: T.MeshStandardMaterial;
+  corridorPlaster: T.MeshStandardMaterial;
+  canopyDirty: T.MeshStandardMaterial;
+  darkBrick: T.MeshStandardMaterial;
   dampBase: T.MeshStandardMaterial;
   corridorFloor: T.MeshStandardMaterial;
   skywalkFloor: T.MeshStandardMaterial;
@@ -1588,7 +1692,10 @@ interface SharedMats {
   stone: T.MeshStandardMaterial;
   trim: T.MeshStandardMaterial;
   mullion: T.MeshStandardMaterial;
+  railRust: T.MeshStandardMaterial;
+  cableTray: T.MeshStandardMaterial;
   roof: T.MeshStandardMaterial;
+  polyRoof: T.MeshStandardMaterial;
   darkGlass: T.MeshStandardMaterial;
   glass: T.MeshPhysicalMaterial;
   whiteTile: T.MeshStandardMaterial;
@@ -1602,6 +1709,728 @@ interface SharedMats {
   officeSign: T.MeshStandardMaterial;
   menSign: T.MeshStandardMaterial;
   womenSign: T.MeshStandardMaterial;
+  noticeBoard: T.MeshStandardMaterial;
+  redFlagMat: T.MeshStandardMaterial;
+}
+
+const TEACH_VERT_WORLD = /* glsl */ `
+#include <worldpos_vertex>
+vec4 twSurf = vec4(transformed, 1.0);
+vec3 twObjN = objectNormal;
+#ifdef USE_INSTANCING
+  twSurf = instanceMatrix * twSurf;
+  twObjN = mat3(instanceMatrix) * twObjN;
+#endif
+vTWPos = (modelMatrix * twSurf).xyz;
+vTWNorm = normalize(mat3(modelMatrix) * twObjN);
+`;
+
+/** World-space triplanar + realistic neutral-charcoal rainwash grime shader for T1–T5 exteriors (#113, #078, #098). */
+function createTeachingDirtyFacadeMaterial(tex: ClassroomTextures, canopyExtraSoot = false): T.MeshStandardMaterial {
+  const pbr = tex.plaster;
+  const mat = new T.MeshStandardMaterial({
+    color: canopyExtraSoot ? 0xd7d1c6 : 0xefe9db,
+    map: pbr.map,
+    roughnessMap: pbr.roughnessMap,
+    roughness: 0.91,
+    metalness: 0.0,
+  });
+  mat.userData.finish = canopyExtraSoot ? 'teaching-canopy-dirty' : 'teaching-facade-dirty';
+  const sootBias = canopyExtraSoot ? 1.8 : 1.15;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTPatina = { value: tex.patinaNoise };
+    shader.uniforms.uTWear = { value: tex.weathering };
+    shader.uniforms.uSoot = { value: sootBias };
+    shader.vertexShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
+      shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
+    shader.fragmentShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uTPatina;\nuniform sampler2D uTWear;\nuniform float uSoot;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec3 wn = normalize(vTWNorm);
+         vec3 an = abs(wn);
+         vec2 wuv = an.y > 0.65 ? vTWPos.xz : (an.x > 0.6 ? vec2(vTWPos.z, vTWPos.y) : vec2(vTWPos.x, vTWPos.y));
+         vec3 triA = texture2D(map, wuv * 0.28).rgb;
+         vec3 triB = texture2D(map, vec2(wuv.x * 0.866 - wuv.y * 0.5, wuv.x * 0.5 + wuv.y * 0.866) * 0.14 + 0.37).rgb;
+         float brk = texture2D(uTPatina, wuv * 0.05).r;
+         vec3 baseRgb = mix(triA, triB, 0.35 * brk) * diffuse;
+         float luma = dot(baseRgb, vec3(0.299, 0.587, 0.114));
+         diffuseColor.rgb = mix(vec3(luma), baseRgb, 0.78);
+
+         float macro = texture2D(uTPatina, wuv * 0.065 + vec2(0.19, 0.43)).r;
+         float wear = pow(clamp(texture2D(uTWear, wuv * 0.24 + 0.31).r, 0.001, 1.0), 0.45);
+         float hAbove = vTWPos.y - (${grade.toFixed(3)});
+         float localY = mod(max(hAbove, 0.0) + 0.04, ${STOREY.toFixed(3)});
+         // Pronounced charcoal rainwater drips from roof coping, floor spandrels & sills (#113, #078)
+         float underSlab = smoothstep(${(STOREY * 0.58).toFixed(2)}, ${(STOREY * 0.98).toFixed(2)}, localY);
+         float underSill = smoothstep(0.42, 0.90, fract(max(hAbove - 0.12, 0.0) / ${STOREY.toFixed(3)})) * 0.55;
+         float roofRim = smoothstep(11.6, 18.2, hAbove);
+         float colStreak = texture2D(uTPatina, vec2(wuv.x * 0.78, wuv.y * 0.028)).r;
+         float fineStreak = pow(clamp(texture2D(uTWear, vec2(wuv.x * 2.1, wuv.y * 0.05)).r, 0.001, 1.0), 0.48);
+         float vertMask = smoothstep(0.42, 0.84, colStreak * 0.62 + fineStreak * 0.38);
+         float streak = (underSlab * 0.95 + underSill + roofRim * 0.78 + 0.08) * vertMask * uSoot;
+         float canopyDrip = uSoot > 1.2 ? (1.0 - smoothstep(0.0, 0.74, fract(vTWPos.y * 1.25))) * smoothstep(0.28, 0.80, colStreak) * 0.74 : 0.0;
+         float riseDamp = (1.0 - smoothstep(0.0, 0.95 + 0.25 * macro, hAbove)) * 0.45;
+         diffuseColor.rgb *= 0.97 + (macro - 0.5) * 0.18 + (wear - 0.5) * 0.14;
+         vec3 sootCol = vec3(0.15, 0.155, 0.165) * (0.72 + 0.38 * wear);
+         diffuseColor.rgb = mix(diffuseColor.rgb, sootCol, clamp(streak * 0.68 + canopyDrip + riseDamp * 0.35, 0.0, 0.80));`,
+      );
+  };
+  return mat;
+}
+
+/** Clean warm-white sheltered interior plaster for corridor ceilings, columns & skywalk walls (#011, #030, #113). */
+function createCorridorPlasterMaterial(tex: ClassroomTextures): T.MeshStandardMaterial {
+  const mat = new T.MeshStandardMaterial({
+    color: 0xfbf8f2,
+    map: tex.plaster.map,
+    roughnessMap: tex.plaster.roughnessMap,
+    roughness: 0.88,
+    metalness: 0.0,
+  });
+  mat.userData.finish = 'plaster';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCPatina = { value: tex.patinaNoise };
+    shader.vertexShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
+      shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
+    shader.fragmentShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uCPatina;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec3 wnC = abs(normalize(vTWNorm));
+         vec2 cuv = wnC.y > 0.65 ? vTWPos.xz : (wnC.x > 0.6 ? vec2(vTWPos.z, vTWPos.y) : vec2(vTWPos.x, vTWPos.y));
+         vec3 cTex = texture2D(map, cuv * 0.32).rgb * diffuse;
+         float cPat = texture2D(uCPatina, cuv * 0.08).r;
+         diffuseColor.rgb = cTex * (0.98 + (cPat - 0.5) * 0.06);`,
+      );
+  };
+  return mat;
+}
+
+/** Procedural dark-grey 1F split-tile ceramic brick wainscot PBR material (#078, #098, #030). */
+function createDarkBrickBaseMaterial(tex: ClassroomTextures): T.MeshStandardMaterial {
+  const w = 512;
+  const h = 512;
+  const rng = seededRandom(78098);
+  const dc = document.createElement('canvas');
+  dc.width = w;
+  dc.height = h;
+  const ctx = dc.getContext('2d')!;
+  ctx.fillStyle = '#8b8f94'; // crisp thin light-grey mortar joints (#078!)
+  ctx.fillRect(0, 0, w, h);
+
+  const rows = 14;
+  const cols = 5;
+  const rh = h / rows;
+  const cw = w / cols;
+  for (let r = 0; r < rows; r++) {
+    const stagger = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * cw + stagger + 2;
+      const y = r * rh + 2;
+      const shade = Math.round(58 + rng() * 20);
+      ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 7})`;
+      ctx.fillRect(x, y, cw - 4, rh - 4);
+    }
+  }
+  const map = new T.CanvasTexture(dc);
+  map.wrapS = T.RepeatWrapping;
+  map.wrapT = T.RepeatWrapping;
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const mat = new T.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    normalMap: tex.exteriorBaseConcrete.normalMap,
+    normalScale: new T.Vector2(0.42, 0.42),
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+  mat.userData.finish = 'teaching-dark-brick';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPatina = { value: tex.patinaNoise };
+    shader.vertexShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
+      shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
+    shader.fragmentShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uPatina;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec3 wnB = abs(normalize(vTWNorm));
+         vec2 buv = wnB.y > 0.65 ? vTWPos.xz : (wnB.x > 0.6 ? vec2(vTWPos.z, vTWPos.y) : vec2(vTWPos.x, vTWPos.y));
+         vec4 sampledDiffuseColor = texture2D(map, buv * vec2(0.85, 0.92));
+         float dPatch = texture2D(uPatina, buv * 0.14).r;
+         sampledDiffuseColor.rgb *= 0.85 + 0.25 * dPatch;
+         diffuseColor *= sampledDiffuseColor;`,
+      );
+  };
+  return mat;
+}
+
+/** World-space triplanar white glazed ceramic tile material for corridor parapets & column skirts (#113, #011). */
+function createTriplanarWhiteTileMat(tex: ClassroomTextures): T.MeshStandardMaterial {
+  const mat = new T.MeshStandardMaterial({
+    color: 0xf6f4ee,
+    map: tex.whiteTile.map,
+    normalMap: tex.whiteTile.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.whiteTile.roughnessMap,
+    roughness: 0.34,
+    metalness: 0.04,
+  });
+  mat.userData.finish = 'teaching-white-tile';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
+      shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
+    shader.fragmentShader =
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `vec3 wnT = abs(normalize(vTWNorm));
+         vec2 tuv = wnT.y > 0.65 ? vTWPos.xz : (wnT.x > 0.6 ? vec2(vTWPos.z, vTWPos.y) : vec2(vTWPos.x, vTWPos.y));
+         vec4 sampledDiffuseColor = texture2D(map, tuv * vec2(0.75, 0.95));
+         diffuseColor *= sampledDiffuseColor;`,
+      );
+  };
+  return mat;
+}
+
+function createNoticeBoardTex(): T.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 320;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ece9e1';
+  ctx.fillRect(0, 0, 512, 320);
+  // Dark metallic + red accent outer frame (#078!)
+  ctx.strokeStyle = '#33363b';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 502, 310);
+  ctx.strokeStyle = '#a82628';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, 484, 292);
+  // Headline & illustration panels matching #078
+  ctx.fillStyle = '#9e1d24';
+  ctx.font = 'bold 34px "PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.fillText('健康校园 · 积极向上', 34, 62);
+  ctx.fillStyle = '#2d3138';
+  ctx.font = '600 20px "PingFang SC",sans-serif';
+  ctx.fillText('我运动 · 我健康 · 我快乐 · 阳光体育每一天', 34, 98);
+  // Multi-column informative blocks + green/red campus illustration silhouette on right
+  ctx.fillStyle = '#4a4e54';
+  for (let row = 0; row < 6; row++) {
+    ctx.fillRect(34, 132 + row * 24, 220 + ((row * 37) % 45), 8);
+  }
+  ctx.fillStyle = '#6da373';
+  ctx.fillRect(324, 120, 152, 160);
+  ctx.fillStyle = '#f2efe7';
+  ctx.fillRect(334, 132, 132, 136);
+  ctx.fillStyle = '#3c7a56';
+  ctx.beginPath();
+  ctx.arc(388, 194, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#b43030';
+  ctx.fillRect(374, 224, 52, 38);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createRedFlagTex(): T.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 256, 512);
+  grad.addColorStop(0, '#d21c24');
+  grad.addColorStop(0.55, '#bd141b');
+  grad.addColorStop(1, '#980f16');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.fillStyle = '#efc04c';
+  ctx.fillRect(244, 0, 12, 512);
+  // Subtle pleated shadow folds + bold vertical gold calligraphy slogans (#030!)
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(72, 0, 26, 512);
+  ctx.fillRect(168, 0, 22, 512);
+  ctx.fillStyle = '#f6d058';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 82px "Kaiti SC","STKaiti","Songti SC",serif';
+  ['青', '春', '向', '党', '强'].forEach((ch, idx) => {
+    ctx.fillText(ch, 126, 78 + idx * 90);
+  });
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** Multi-segment soft pleated draped flag banner geometry along +Y/-Y for #030 红旗阵. */
+function createDrapeFlagGeo(): T.BufferGeometry {
+  const segW = 6;
+  const segH = 8;
+  const W = 0.56;
+  const H = 1.24;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let iy = 0; iy <= segH; iy++) {
+    const tv = iy / segH; // 0 = bottom, 1 = top edge
+    const y = (tv - 0.5) * H;
+    const taper = 0.62 + 0.38 * tv; // natural narrow triangular cloth drape
+    for (let ix = 0; ix <= segW; ix++) {
+      const tu = ix / segW; // 0 = loose hem, 1 = pole sleeve
+      const z = (tu - 0.5) * W * taper;
+      const pleatX = Math.sin(tu * Math.PI * 3.0 + tv * 0.9) * (0.045 * (1.0 - tv * 0.45));
+      const sagZ = Math.sin(tv * Math.PI) * 0.04 * (1 - tu);
+      positions.push(pleatX, y, z + sagZ);
+      uvs.push(tu, tv);
+    }
+  }
+  const stride = segW + 1;
+  for (let iy = 0; iy < segH; iy++) {
+    for (let ix = 0; ix < segW; ix++) {
+      const a = iy * stride + ix;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices.push(a, b, d, a, d, c);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createClassroomMottoTex(): T.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ece9e2';
+  ctx.fillRect(0, 0, 1024, 256);
+  const chars = ['惜', '时', '拼', '搏'] as const;
+  for (let i = 0; i < 4; i++) {
+    const ox = i * 256 + 10;
+    ctx.fillStyle = '#8e1320';
+    ctx.fillRect(ox, 10, 236, 236);
+    ctx.strokeStyle = '#efe2c2';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(ox + 8, 18, 220, 220);
+    ctx.fillStyle = '#fcf8f0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 168px "Kaiti SC","STKaiti","Songti SC",serif';
+    ctx.fillText(chars[i], ox + 118, 134);
+  }
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Single 1024x1024 atlas + single merged double-sided mesh for corridor famous university banners (#011!).
+ */
+function buildUniversityBannerAtlasMesh(
+  placements: readonly { x: number; y: number; z: number; spanX: number; idx: number }[],
+): T.Mesh {
+  const items = [
+    { name: '浙江大学', accent: '#234c8a' },
+    { name: '南京大学', accent: '#5a2d7c' },
+    { name: '北京师范大学', accent: '#24587e' },
+    { name: '武汉大学', accent: '#27644b' },
+    { name: '中国科学技术大学', accent: '#1f4f8e' },
+    { name: '复旦大学', accent: '#284a8c' },
+    { name: '上海交通大学', accent: '#80232b' },
+    { name: '同济大学', accent: '#295782' },
+  ];
+  const cellW = 1024;
+  const cellH = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = cellW;
+  canvas.height = cellH * items.length;
+  const ctx = canvas.getContext('2d')!;
+
+  items.forEach((it, i) => {
+    const oy = i * cellH;
+    const bg = ctx.createLinearGradient(0, oy, cellW, oy);
+    bg.addColorStop(0, '#9e131b');
+    bg.addColorStop(0.75, '#b61922');
+    bg.addColorStop(1, '#921118');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, oy, cellW, cellH);
+    ctx.strokeStyle = '#d79e3e';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(4, oy + 4, cellW - 8, cellH - 8);
+    // Gold calligraphy university name (#011!)
+    ctx.fillStyle = '#f2c84b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 74px "Kaiti SC","STKaiti","Songti SC",serif';
+    ctx.fillText(it.name, cellW * 0.42, oy + cellH * 0.54, cellW * 0.68);
+    // Crisp campus landmark thumbnail on right end of banner
+    const tx = 804;
+    const ty = oy + 18;
+    const tw = 192;
+    const th = 92;
+    ctx.fillStyle = '#d6e4f2';
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = it.accent;
+    ctx.fillRect(tx + 18, ty + 40, tw - 36, 36);
+    ctx.fillStyle = '#f4ede0';
+    ctx.fillRect(tx + 48, ty + 24, tw - 96, 18);
+    ctx.fillStyle = '#385e3c';
+    ctx.fillRect(tx, ty + 74, tw, 18);
+    ctx.strokeStyle = '#efe7d2';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(tx, ty, tw, th);
+  });
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const n = placements.length;
+  const positions = new Float32Array(n * 8 * 3);
+  const normals = new Float32Array(n * 8 * 3);
+  const uvs = new Float32Array(n * 8 * 2);
+  const indices = new Uint16Array(n * 12);
+  const h = 0.42;
+
+  for (let i = 0; i < n; i++) {
+    const p = placements[i];
+    const row = p.idx % items.length;
+    const vTop = 1 - (row + 0.03) / items.length;
+    const vBot = 1 - (row + 0.97) / items.length;
+    const x0 = p.x - p.spanX * 0.5;
+    const x1 = p.x + p.spanX * 0.5;
+    const y0 = p.y - h * 0.5;
+    const y1 = p.y + h * 0.5;
+
+    // Two faces (+Z looking East, -Z looking West along corridor)
+    const vb = i * 8;
+    const faces: readonly [number, number, number, number, number, number][] = [
+      // Facing +Z (viewed looking East -Z)
+      [x1, y0, p.z + 0.014, 0, vBot, 1],
+      [x0, y0, p.z + 0.014, 1, vBot, 1],
+      [x0, y1, p.z + 0.014, 1, vTop, 1],
+      [x1, y1, p.z + 0.014, 0, vTop, 1],
+      // Facing -Z (viewed looking West +Z, #011 primary view!)
+      [x0, y0, p.z - 0.014, 0, vBot, -1],
+      [x1, y0, p.z - 0.014, 1, vBot, -1],
+      [x1, y1, p.z - 0.014, 1, vTop, -1],
+      [x0, y1, p.z - 0.014, 0, vTop, -1],
+    ];
+    for (let k = 0; k < 8; k++) {
+      const o3 = (vb + k) * 3;
+      const o2 = (vb + k) * 2;
+      positions[o3] = faces[k][0];
+      positions[o3 + 1] = faces[k][1];
+      positions[o3 + 2] = faces[k][2];
+      normals[o3] = 0;
+      normals[o3 + 1] = 0;
+      normals[o3 + 2] = faces[k][5];
+      uvs[o2] = faces[k][3];
+      uvs[o2 + 1] = faces[k][4];
+    }
+    const ib = i * 12;
+    indices[ib] = vb;
+    indices[ib + 1] = vb + 1;
+    indices[ib + 2] = vb + 2;
+    indices[ib + 3] = vb;
+    indices[ib + 4] = vb + 2;
+    indices[ib + 5] = vb + 3;
+    indices[ib + 6] = vb + 4;
+    indices[ib + 7] = vb + 5;
+    indices[ib + 8] = vb + 6;
+    indices[ib + 9] = vb + 4;
+    indices[ib + 10] = vb + 6;
+    indices[ib + 11] = vb + 7;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  const mat = new T.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.04 });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.userData.noBatch = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Single 1024x1024 atlas + single merged mesh for ALL stair step riser slogans (#116!). */
+function buildStairSloganAtlasMesh(
+  placements: readonly { x: number; y: number; z: number; w: number; h: number; faceDirX: 1 | -1; idx: number }[],
+): T.Mesh {
+  const slogans = [
+    '不经一番寒彻骨，怎得梅花扑鼻香',
+    '天道酬勤 · 厚积薄发',
+    '惜时拼搏 · 决胜六月',
+    '乾坤未定 · 你我皆是黑马',
+    '星光不负赶路人 · 时光不负有心人',
+    '宁静致远 · 脚踏实地',
+    '百日竞渡 · 破茧成蝶',
+    '博观约取 · 志存高远',
+    '沉心静气 · 稳步前行',
+    '以梦为马 · 不负韶华',
+    '志在凌云 · 笃行致远',
+    '青阳学子 · 必创辉煌',
+  ];
+  const cellW = 1024;
+  const cellH = 85;
+  const canvas = document.createElement('canvas');
+  canvas.width = cellW;
+  canvas.height = cellH * slogans.length;
+  const ctx = canvas.getContext('2d')!;
+  slogans.forEach((txt, i) => {
+    const oy = i * cellH;
+    ctx.fillStyle = i % 2 === 0 ? '#b21721' : '#c0232b';
+    ctx.fillRect(0, oy, cellW, cellH);
+    ctx.strokeStyle = '#f5d276';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(6, oy + 4, cellW - 12, cellH - 8);
+    ctx.fillStyle = '#fff9ee';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 46px "Kaiti SC","STKaiti","PingFang SC",serif';
+    ctx.fillText(txt, cellW * 0.5, oy + cellH * 0.53, cellW - 60);
+  });
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const n = placements.length;
+  const positions = new Float32Array(n * 4 * 3);
+  const normals = new Float32Array(n * 4 * 3);
+  const uvs = new Float32Array(n * 4 * 2);
+  const indices = new Uint32Array(n * 6);
+
+  for (let i = 0; i < n; i++) {
+    const p = placements[i];
+    const row = p.idx % slogans.length;
+    const vTop = 1 - (row + 0.04) / slogans.length;
+    const vBot = 1 - (row + 0.96) / slogans.length;
+    const hw = p.w * 0.5;
+    const hh = p.h * 0.5;
+    const vb = i * 4;
+    // Riser faces +X (climb flight facing corridor viewer) or -X (return flight facing mid-landing)
+    const verts: readonly [number, number, number, number, number][] =
+      p.faceDirX > 0
+        ? [
+            [p.x, p.y - hh, p.z + hw, 0, vBot],
+            [p.x, p.y - hh, p.z - hw, 1, vBot],
+            [p.x, p.y + hh, p.z - hw, 1, vTop],
+            [p.x, p.y + hh, p.z + hw, 0, vTop],
+          ]
+        : [
+            [p.x, p.y - hh, p.z - hw, 0, vBot],
+            [p.x, p.y - hh, p.z + hw, 1, vBot],
+            [p.x, p.y + hh, p.z + hw, 1, vTop],
+            [p.x, p.y + hh, p.z - hw, 0, vTop],
+          ];
+    for (let k = 0; k < 4; k++) {
+      const o3 = (vb + k) * 3;
+      const o2 = (vb + k) * 2;
+      positions[o3] = verts[k][0];
+      positions[o3 + 1] = verts[k][1];
+      positions[o3 + 2] = verts[k][2];
+      normals[o3] = p.faceDirX;
+      normals[o3 + 1] = 0;
+      normals[o3 + 2] = 0;
+      uvs[o2] = verts[k][3];
+      uvs[o2 + 1] = verts[k][4];
+    }
+    const ib = i * 6;
+    indices[ib] = vb;
+    indices[ib + 1] = vb + 1;
+    indices[ib + 2] = vb + 2;
+    indices[ib + 3] = vb;
+    indices[ib + 4] = vb + 2;
+    indices[ib + 5] = vb + 3;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  const mat = new T.MeshStandardMaterial({ map: tex, roughness: 0.66, metalness: 0.04 });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.userData.noBatch = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Skywalk overhead framed motivational plaques (#030, #046!). */
+function buildSkywalkPlaqueAtlasMesh(
+  placements: readonly { x: number; y: number; z: number; spanZ: number; idx: number }[],
+): T.Mesh {
+  const quotes = [
+    '浩荡入江河，志奉心超然',
+    '书山有路勤为径，学海无涯苦作舟',
+    '千锤百炼方成钢，百折不挠终圆梦',
+    '博观约取，厚积薄发',
+  ];
+  const cellW = 1024;
+  const cellH = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = cellW;
+  canvas.height = cellH * quotes.length;
+  const ctx = canvas.getContext('2d')!;
+  quotes.forEach((q, i) => {
+    const oy = i * cellH;
+    ctx.fillStyle = '#f2ede3';
+    ctx.fillRect(0, oy, cellW, cellH);
+    ctx.strokeStyle = '#5a3a28';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, oy + 5, cellW - 10, cellH - 10);
+    ctx.strokeStyle = '#b4352c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(18, oy + 16, cellW - 36, cellH - 32);
+    // Tiny left school emblem badge (#030!)
+    ctx.strokeStyle = '#254c7c';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(84, oy + cellH * 0.5, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#2b241f';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 56px "Kaiti SC","STKaiti","Songti SC",serif';
+    ctx.fillText(q, cellW * 0.52, oy + cellH * 0.52, cellW * 0.72);
+  });
+
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const n = placements.length;
+  const positions = new Float32Array(n * 8 * 3);
+  const normals = new Float32Array(n * 8 * 3);
+  const uvs = new Float32Array(n * 8 * 2);
+  const indices = new Uint16Array(n * 12);
+  const h = 0.34;
+
+  for (let i = 0; i < n; i++) {
+    const p = placements[i];
+    const row = p.idx % quotes.length;
+    const vTop = 1 - (row + 0.04) / quotes.length;
+    const vBot = 1 - (row + 0.96) / quotes.length;
+    const z0 = p.z - p.spanZ * 0.5;
+    const z1 = p.z + p.spanZ * 0.5;
+    const y0 = p.y - h * 0.5;
+    const y1 = p.y + h * 0.5;
+    const vb = i * 8;
+    const faces: readonly [number, number, number, number, number, number][] = [
+      // Facing +X (viewed looking North -X)
+      [p.x + 0.02, y0, z0, 0, vBot, 1],
+      [p.x + 0.02, y0, z1, 1, vBot, 1],
+      [p.x + 0.02, y1, z1, 1, vTop, 1],
+      [p.x + 0.02, y1, z0, 0, vTop, 1],
+      // Facing -X (viewed looking South +X, #030!)
+      [p.x - 0.02, y0, z1, 0, vBot, -1],
+      [p.x - 0.02, y0, z0, 1, vBot, -1],
+      [p.x - 0.02, y1, z0, 1, vTop, -1],
+      [p.x - 0.02, y1, z1, 0, vTop, -1],
+    ];
+    for (let k = 0; k < 8; k++) {
+      const o3 = (vb + k) * 3;
+      const o2 = (vb + k) * 2;
+      positions[o3] = faces[k][0];
+      positions[o3 + 1] = faces[k][1];
+      positions[o3 + 2] = faces[k][2];
+      normals[o3] = faces[k][5];
+      normals[o3 + 1] = 0;
+      normals[o3 + 2] = 0;
+      uvs[o2] = faces[k][3];
+      uvs[o2 + 1] = faces[k][4];
+    }
+    const ib = i * 12;
+    indices[ib] = vb;
+    indices[ib + 1] = vb + 1;
+    indices[ib + 2] = vb + 2;
+    indices[ib + 3] = vb;
+    indices[ib + 4] = vb + 2;
+    indices[ib + 5] = vb + 3;
+    indices[ib + 6] = vb + 4;
+    indices[ib + 7] = vb + 5;
+    indices[ib + 8] = vb + 6;
+    indices[ib + 9] = vb + 4;
+    indices[ib + 10] = vb + 6;
+    indices[ib + 11] = vb + 7;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  const mat = new T.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.08 });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.userData.noBatch = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Canonical North-Facade AC Ledge + Guard Cage + 2 Outdoor Condenser Units (2F–5F & 1F variants, #098/#078/#113). */
+function createACBundleGeos(): {
+  ledgePaint: T.BufferGeometry;
+  ledgeFacade: T.BufferGeometry;
+  groundPaint: T.BufferGeometry;
+} {
+  const slabBoxes: BoxSpec[] = [{ x: -0.34, y: 0, z: 0, w: 0.66, h: 0.1, d: 2.02 }];
+  const paintBoxes: BoxSpec[] = [];
+
+  // 3-sided protective steel cage rails around the cantilevered slab (#098/#078)
+  const cageH = 0.62;
+  for (const cz of [-0.97, 0.97]) {
+    paintBoxes.push({ x: -0.63, y: cageH * 0.5, z: cz, w: 0.032, h: cageH, d: 0.032, color: 0x45494e, roughness: 0.56, metalness: 0.55 });
+    paintBoxes.push({ x: -0.33, y: cageH * 0.5, z: cz, w: 0.62, h: 0.026, d: 0.026, color: 0x45494e, roughness: 0.56, metalness: 0.55 });
+    paintBoxes.push({ x: -0.33, y: cageH - 0.02, z: cz, w: 0.62, h: 0.028, d: 0.028, color: 0x45494e, roughness: 0.56, metalness: 0.55 });
+  }
+  for (const ry of [0.22, 0.44, cageH - 0.02]) {
+    paintBoxes.push({ x: -0.63, y: ry, z: 0, w: 0.028, h: 0.028, d: 1.96, color: 0x45494e, roughness: 0.56, metalness: 0.55 });
+  }
+  for (const vz of [-0.48, 0, 0.48]) {
+    paintBoxes.push({ x: -0.63, y: cageH * 0.5, z: vz, w: 0.024, h: cageH, d: 0.024, color: 0x45494e, roughness: 0.56, metalness: 0.55 });
+  }
+
+  // Two aged off-white AC condenser boxes sitting inside cage + vertical wall PVC drain pipe (#098/#078!)
+  paintBoxes.push({ x: -0.04, y: -1.42, z: -1.04, w: 0.05, h: 3.4, d: 0.05, color: 0xb8b5ac, roughness: 0.65, metalness: 0.08 });
+  for (const az of [-0.49, 0.49]) {
+    paintBoxes.push({ x: -0.25, y: 0.34, z: az, w: 0.31, h: 0.56, d: 0.84, color: 0xdedad0, roughness: 0.68, metalness: 0.08 });
+    paintBoxes.push({ x: -0.41, y: 0.34, z: az - 0.14, w: 0.02, h: 0.42, d: 0.42, color: 0x2b2e33, roughness: 0.52, metalness: 0.32 });
+    paintBoxes.push({ x: -0.41, y: 0.44, z: az + 0.24, w: 0.02, h: 0.1, d: 0.18, color: 0x8d2b2b, roughness: 0.6, metalness: 0.05 });
+  }
+
+  // 1F Ground-mounted single/pair AC unit on concrete pad (#078)
+  const gBoxes: BoxSpec[] = [
+    { x: -0.24, y: 0.06, z: 0, w: 0.46, h: 0.12, d: 1.02, color: 0x9b9890, roughness: 0.9, metalness: 0.02 },
+    { x: -0.22, y: 0.42, z: 0, w: 0.32, h: 0.58, d: 0.86, color: 0xdcd7cd, roughness: 0.72, metalness: 0.08 },
+    { x: -0.385, y: 0.42, z: -0.14, w: 0.02, h: 0.42, d: 0.42, color: 0x2a2d31, roughness: 0.55, metalness: 0.3 },
+  ];
+
+  return {
+    ledgePaint: mergeBoxes(paintBoxes, true),
+    ledgeFacade: mergeBoxes(slabBoxes),
+    groundPaint: mergeBoxes(gBoxes, true),
+  };
 }
 
 function addDeck(g: T.Group, mat: T.Material, x: number, z: number, w: number, d: number, y = galleryY): void {
@@ -1630,14 +2459,39 @@ function addRail(
   len: number,
   axis: 'x' | 'z',
   detail = true,
+  tileClad = false,
 ): void {
   if (len <= 0.15) return;
   const alongX = axis === 'x';
   const span = (m: T.Material, h: number, w: number, t: number) =>
     addBox(g, m, x, y + h, z, alongX ? len : w, t, alongX ? w : len);
   span(wallMat, 0.43, 0.195, 0.86);
+  if (tileClad) {
+    // Glossy white ceramic tiles on both faces of corridor dwarf parapet (#113, #011!)
+    const off = 0.106;
+    addBox(
+      g,
+      mats.whiteTile,
+      x + (alongX ? 0 : off),
+      y + 0.43,
+      z + (alongX ? off : 0),
+      alongX ? len : 0.016,
+      0.86,
+      alongX ? 0.016 : len,
+    );
+    addBox(
+      g,
+      mats.whiteTile,
+      x - (alongX ? 0 : off),
+      y + 0.43,
+      z - (alongX ? off : 0),
+      alongX ? len : 0.016,
+      0.86,
+      alongX ? 0.016 : len,
+    );
+  }
   span(mats.stone, 0.878, 0.235, 0.046);
-  span(mats.mullion, ROOM.corridorRailingH - 0.02, 0.062, 0.046);
+  span(tileClad ? mats.railRust : mats.mullion, ROOM.corridorRailingH - 0.02, 0.064, 0.048);
   if (detail) {
     const count = Math.max(1, Math.ceil(len / 1.43));
     for (let j = 0; j < count; j++) {
@@ -1647,6 +2501,16 @@ function addRail(
   }
 }
 
+interface StairSloganPlacement {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  faceDirX: 1 | -1;
+  idx: number;
+}
+
 function buildStairwell(
   g: T.Group,
   bx: number,
@@ -1654,6 +2518,7 @@ function buildStairwell(
   mats: SharedMats,
   isEast: boolean,
   signTex: T.Texture | null,
+  sloganCollector: StairSloganPlacement[],
 ): void {
   const half = STAIR_HALF;
   const front = bx + stairFront;
@@ -1681,8 +2546,9 @@ function buildStairwell(
   addBox(g, mats.mullion, front + 0.06, (grade + STAIR_MID_H) * 0.5, sc - 0.04, 0.1, STAIR_MID_H - grade, 0.07);
   addBox(g, mats.mullion, front + 0.06, STAIR_MID_H - 0.035, entranceZ, 0.1, 0.07, half - 0.18);
 
-  // Under-stair neat recessed screen wall on north face of climb half (1F ground level only)
+  // Under-stair neat recessed screen wall on north face of climb half (1F ground level only) + dark brick skirt
   addBox(g, mats.facade, front + 0.096, (grade + STAIR_MID_H) * 0.5, climbZ, 0.19, STAIR_MID_H - grade, half);
+  addBox(g, mats.darkBrick, front + 0.088, grade + 0.56, climbZ, 0.21, 1.12, half);
 
   // 1F stairwell south window (on east/entrance half of x = wallX, leaving 3.02m portal open to corridor, #058)
   const swLen = 1.7;
@@ -1707,8 +2573,12 @@ function buildStairwell(
   if (isEast) {
     const flankZ = sc - half + 0.094;
     addBox(g, mats.facade, (front + wallX) * 0.5, (BUILDING_HEIGHT + grade) * 0.5, flankZ, wallX - front, BUILDING_HEIGHT - grade, 0.188);
-    addBox(g, mats.dampBase, (front + wallX) * 0.5, grade + 0.52, flankZ, wallX - front + 0.02, 1.04, 0.22);
-    for (let fi = 0; fi < BUILDING_FLOORS; fi++) {
+    // Dark charcoal ceramic brick 1F exterior skirt + corner trim + 1F Northeast Notice Board (#078!)
+    addBox(g, mats.darkBrick, (front + wallX) * 0.5, grade + 0.56, flankZ - 0.015, wallX - front + 0.04, 1.12, 0.23);
+    addBox(g, mats.darkBrick, front + 0.08, grade + 0.56, sc - half + 0.11, 0.22, 1.12, 0.22);
+    addBox(g, mats.darkBrick, front + 0.08, grade + 0.56, sc - 0.03, 0.22, 1.12, 0.22);
+    addBox(g, mats.noticeBoard, (front + wallX) * 0.5 - 0.35, grade + 1.94, sc - half - 0.02, 0.045, 1.38, 2.38, 0, Math.PI * 0.5, 0);
+    for (let fi = 1; fi < BUILDING_FLOORS; fi++) {
       addBox(g, mats.whiteTile, (front + wallX) * 0.5, fi * STOREY + 0.6, sc - half - 0.008, wallX - front, 1.2, 0.016);
     }
     addBox(g, mats.stone, bx, grade * 0.5, sc + half - 0.018, wall * 2, -grade, 0.036);
@@ -1761,12 +2631,24 @@ function buildStairwell(
           Math.atan2(dir * dy, flightRun),
         );
 
-        // Treads + anti-slip nosing + balusters
+        // Treads + anti-slip nosing + balusters + motivating riser slogan strips (#116!)
         for (let j = 0; j < steps; j++) {
           const x = ox + dir * (j + 0.5) * span;
           const h = oy + (j + 1) * STAIR_PITCH;
           addBox(g, mats.cementEdge, x, h - 0.108, z, span, 0.216, half - 0.04);
           addBox(g, mats.stone, x - dir * (span * 0.5 - 0.031), h + 0.002, z, 0.036, 0.008, half - 0.072);
+          if (i < 3 && j % 2 === 1) {
+            const riserX = x - dir * (span * 0.5 + 0.004);
+            sloganCollector.push({
+              x: riserX,
+              y: h - STAIR_PITCH * 0.5,
+              z,
+              w: half - 0.54,
+              h: 0.12,
+              faceDirX: returning ? -1 : 1,
+              idx: i * 5 + j,
+            });
+          }
           if (j % 3 === 0) {
             addBox(g, mats.mullion, x, h + 0.412, edgeZ, 0.037, 0.844, 0.037);
           }
@@ -1794,9 +2676,9 @@ function buildStairwell(
   // Stairwell ceiling slab over 5F
   addBox(g, mats.cement, (wallX + front) * 0.5, BUILDING_HEIGHT - 0.094, sc, wallX - front, 0.19, stairWidth);
 
-  // 1F north entrance lintel, drip canopy & building name plaque (on East stairwell)
+  // 1F north entrance lintel, heavily rain-sooted drip canopy & building name plaque (#078!)
   addBox(g, mats.facade, front + 0.094, (STOREY + STAIR_MID_H) * 0.5, sc, 0.188, STOREY - STAIR_MID_H, stairWidth);
-  addBox(g, mats.stone, front - 0.196, STAIR_MID_H + 0.112, sc, 0.733, 0.166, stairWidth + 0.21);
+  addBox(g, mats.canopyDirty, front - 0.24, STAIR_MID_H + 0.36, sc, 0.82, 0.72, stairWidth + 0.24);
   if (signTex) {
     const signMat = new T.MeshStandardMaterial({ map: signTex, bumpMap: signTex, bumpScale: 0.014, metalness: 0.08, roughness: 0.74 });
     const signMesh = addBox(g, signMat, front - 0.045, STAIR_MID_H + 0.947, sc, 0.096, 0.741, 2.293);
@@ -1809,6 +2691,12 @@ function buildBuildingEnvelope(
   b: TeachingBuildingSpec,
   mats: SharedMats,
   tex: ClassroomTextures,
+  collectors: {
+    slogans: StairSloganPlacement[];
+    banners: { x: number; y: number; z: number; spanX: number; idx: number }[];
+    acLedges: T.Matrix4[];
+    acGrounds: T.Matrix4[];
+  },
 ): void {
   const bx = b.x;
   const galleryX = bx + (wall + parapet) * 0.5;
@@ -1839,20 +2727,20 @@ function buildBuildingEnvelope(
     if (z1 - z0 <= 0.1) continue;
     const zm = (z0 + z1) * 0.5;
     addDeck(g, mats.dampBase, bx, zm, wall * 2, z1 - z0, -0.06);
-    addBox(g, mats.dampBase, bx - wall - 0.04, grade + 0.52, zm, 0.09, 1.04, z1 - z0);
+    addBox(g, mats.darkBrick, bx - wall - 0.04, grade + 0.56, zm, 0.095, 1.12, z1 - z0);
   }
-  // Damp concrete outer apron on south corridor edge (starts from eastCorner[0], split at incoming south skywalk on T2–T5!)
+  // Damp concrete & dark brick outer apron on south corridor edge (starts from eastCorner[0], split at incoming south skywalk on T2–T5!)
   if (southLink) {
     const eastLen = southLink.z0 - b.eastCorner[0];
     if (eastLen > 0.1) {
-      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (b.eastCorner[0] + southLink.z0) * 0.5, 0.08, 0.92, eastLen);
+      addBox(g, mats.darkBrick, bx + parapet + 0.03, grade + 0.48, (b.eastCorner[0] + southLink.z0) * 0.5, 0.08, 0.96, eastLen);
     }
     const westLen = b.zWest1F - southLink.z1;
     if (westLen > 0.1) {
-      addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, (southLink.z1 + b.zWest1F) * 0.5, 0.08, 0.92, westLen);
+      addBox(g, mats.darkBrick, bx + parapet + 0.03, grade + 0.48, (southLink.z1 + b.zWest1F) * 0.5, 0.08, 0.96, westLen);
     }
   } else {
-    addBox(g, mats.dampBase, bx + parapet + 0.03, grade + 0.46, wingCenterZ, 0.08, 0.92, wingLen);
+    addBox(g, mats.darkBrick, bx + parapet + 0.03, grade + 0.48, wingCenterZ, 0.08, 0.96, wingLen);
   }
   // Breezeway 1F floor deck
   const bwLen = b.breezeway[1] - b.breezeway[0];
@@ -1865,24 +2753,52 @@ function buildBuildingEnvelope(
 
   // East & West 1F–5F Dogleg Staircases (West stairwell adds real 1F North Door + 2F–5F stairwell windows, #121!)
   const eastSign = b.index === 0 ? tex.campusSigns[0] : makeBuildingSignTex(b.name);
-  buildStairwell(g, bx, b.eastStairZ, mats, true, eastSign);
-  buildStairwell(g, bx, b.westStairZ, mats, false, null);
+  buildStairwell(g, bx, b.eastStairZ, mats, true, eastSign, collectors.slogans);
+  buildStairwell(g, bx, b.westStairZ, mats, false, null, collectors.slogans);
 
-  // Structural Arcade Columns along South Parapet (5 floors up to zWestUpper; 3-story wing posts up to 3F top!)
+  // Structural Arcade Columns along South Parapet + Per-Floor White Ceramic Tile Column Skirts (#113/#011!)
   const postZs = getArcadePostZs(b, false);
   for (const pz of postZs) {
     if (southLink && pz > southLink.z0 + 0.2 && pz < southLink.z1 - 0.2) continue;
-    addBox(g, mats.facade, bx + parapet - 0.235, BUILDING_HEIGHT * 0.5, pz, 0.461, BUILDING_HEIGHT, 0.448);
-    addBox(g, mats.dampBase, bx + parapet - 0.235, 0.42, pz, 0.485, 0.86, 0.472);
+    addBox(g, mats.corridorPlaster, bx + parapet - 0.235, BUILDING_HEIGHT * 0.5, pz, 0.461, BUILDING_HEIGHT, 0.448);
+    addBox(g, mats.darkBrick, bx + parapet - 0.235, 0.44, pz, 0.485, 0.9, 0.472);
+    for (let fi = 1; fi < BUILDING_FLOORS; fi++) {
+      addBox(g, mats.whiteTile, bx + parapet - 0.235, fi * STOREY + 0.45, pz, 0.482, 0.9, 0.47);
+    }
   }
   for (const pz of getArcadePostZs(b, true)) {
-    addBox(g, mats.facade, bx + parapet - 0.235, 3 * STOREY * 0.5, pz, 0.461, 3 * STOREY, 0.448);
-    addBox(g, mats.dampBase, bx + parapet - 0.235, 0.42, pz, 0.485, 0.86, 0.472);
+    addBox(g, mats.corridorPlaster, bx + parapet - 0.235, 3 * STOREY * 0.5, pz, 0.461, 3 * STOREY, 0.448);
+    addBox(g, mats.darkBrick, bx + parapet - 0.235, 0.44, pz, 0.485, 0.9, 0.472);
+    for (let fi = 1; fi < 3; fi++) {
+      addBox(g, mats.whiteTile, bx + parapet - 0.235, fi * STOREY + 0.45, pz, 0.482, 0.9, 0.47);
+    }
   }
-  // East narrow corner structural columns (#028)
+  // East narrow corner structural columns (#028/#059)
   for (const cx of [bx + EAST_CORNER_NORTH_X + 0.22, bx + wall - 0.22]) {
     addBox(g, mats.facade, cx, BUILDING_HEIGHT * 0.5, b.eastCorner[0] + 0.22, 0.44, BUILDING_HEIGHT, 0.44);
     addBox(g, mats.dampBase, cx, 0.42, b.eastCorner[0] + 0.22, 0.465, 0.86, 0.465);
+  }
+  // East corner 1F cleaning bucket + broom (#059)
+  const bucketBlueMat = makePaint(0x1b4fb0, 0.42, 0.04);
+  const bucketRedMat = makePaint(0xc22b26, 0.44, 0.04);
+  const woodPoleMat = makePaint(0xb6956c, 0.78, 0.0);
+  addCylinder(g, bucketBlueMat, bx + EAST_CORNER_NORTH_X + 0.48, 0.16, b.eastCorner[0] + 0.46, 0.16, 0.12, 0.32, 10);
+  addRod(g, woodPoleMat, bx + EAST_CORNER_NORTH_X + 0.42, 0.05, b.eastCorner[0] + 0.38, bx + EAST_CORNER_NORTH_X + 0.3, 1.32, b.eastCorner[0] + 0.38, 0.015, 6);
+
+  // North facade AC pier Z coordinates between classroom windows (#098/#078/#113)
+  const e1End = endOfEastStair + bay;
+  const w1Start = b.mensRestroom[0] - bay * 2;
+  const acPierZs = [
+    endOfEastStair + bay * 0.06,
+    e1End,
+    endOfEastStair + bay * 2 - 0.35,
+    w1Start + bay,
+    b.mensRestroom[0] - 0.4,
+    b.westStairZ - STAIR_HALF - 0.4,
+  ];
+  const acWestWingPierZ = b.zWestUpper + 0.45;
+  for (const az of [...acPierZs, acWestWingPierZ]) {
+    collectors.acGrounds.push(new T.Matrix4().makeTranslation(bx - wall, grade, az));
   }
 
   const placeOfficeDoor = (y: number, z: number, side: number, signMat: T.Material) => {
@@ -1903,44 +2819,48 @@ function buildBuildingEnvelope(
     const bodyLen = floorZWest - b.zEast;
     const bodyCenterZ = (b.zEast + floorZWest) * 0.5;
 
-    // Upper floor walkable corridor slab (2F–3F full wing, 4F–5F up to zWestUpper) + East Corner alcove + 5F roof
+    // Upper floor walkable corridor slab + bright plastered corridor soffit underside (#011/#113!)
     if (f > 0) {
-      addBox(g, mats.corridorFloor, galleryX, y - 0.094, floorCenterZ, corrW + 0.16, 0.188, floorLen + 0.12);
-      addBox(g, mats.corridorFloor, cornerAlcoveX, y - 0.094, cornerMidZ, cornerAlcoveW + 0.12, 0.188, EAST_CORNER_W + 0.08);
+      addBox(g, mats.corridorFloor, galleryX, y - 0.055, floorCenterZ, corrW + 0.16, 0.11, floorLen + 0.12);
+      addBox(g, mats.corridorPlaster, galleryX, y - 0.145, floorCenterZ, corrW + 0.16, 0.075, floorLen + 0.12);
+      addBox(g, mats.corridorFloor, cornerAlcoveX, y - 0.055, cornerMidZ, cornerAlcoveW + 0.12, 0.11, EAST_CORNER_W + 0.08);
+      addBox(g, mats.corridorPlaster, cornerAlcoveX, y - 0.145, cornerMidZ, cornerAlcoveW + 0.12, 0.075, EAST_CORNER_W + 0.08);
       addBox(g, mats.skywalkFloor, bx, y - 0.094, bwMid, wall * 2 + 0.1, 0.188, bwLen);
     }
     if (f === BUILDING_FLOORS - 1) {
-      addBox(g, mats.cement, galleryX, y + STOREY - 0.094, upperCenterZ, corrW + 0.18, 0.19, upperLen + 0.14);
+      addBox(g, mats.cement, galleryX, y + STOREY - 0.055, upperCenterZ, corrW + 0.18, 0.11, upperLen + 0.14);
+      addBox(g, mats.corridorPlaster, galleryX, y + STOREY - 0.145, upperCenterZ, corrW + 0.18, 0.075, upperLen + 0.14);
       addBox(g, mats.cement, cornerAlcoveX, y + STOREY - 0.094, cornerMidZ, cornerAlcoveW + 0.14, 0.19, EAST_CORNER_W + 0.1);
       addBox(g, mats.cement, bx, y + STOREY - 0.094, bwMid, wall * 2 + 0.1, 0.19, bwLen);
     }
 
-    // Horizontal spandrel & slab edge bands (1F–3F full 90m; 4F–5F run to zWestUpper, skipping West Stairwell recess!)
-    addBox(g, mats.facade, bx + parapet - 0.17, y + STOREY - 0.274, floorCenterZ, 0.412, 0.554, floorLen);
+    // Horizontal spandrel & slab edge bands (exterior dirty plaster on outer rim, clean plaster on interior corridor face)
+    addBox(g, mats.facade, bx + parapet - 0.06, y + STOREY - 0.274, floorCenterZ, 0.19, 0.554, floorLen);
+    addBox(g, mats.corridorPlaster, bx + parapet - 0.27, y + STOREY - 0.274, floorCenterZ, 0.22, 0.554, floorLen);
     addBox(g, mats.facade, bx - wall, y + STOREY - 0.159, (endOfEastStair + westStairStart) * 0.5, 0.244, 0.318, westStairStart - endOfEastStair);
     if (f <= 2) {
       addBox(g, mats.facade, bx - wall, y + STOREY - 0.159, (b.zWestUpper + b.zWest1F) * 0.5, 0.244, 0.318, b.zWest1F - b.zWestUpper);
     }
-    addBox(g, mats.facade, bx + wall, y + STOREY - 0.266, bodyCenterZ, 0.213, 0.531, bodyLen);
+    addBox(g, mats.corridorPlaster, bx + wall, y + STOREY - 0.266, bodyCenterZ, 0.213, 0.531, bodyLen);
     for (const endZ of [b.eastCorner[0] + 0.13, floorZWest - 0.13]) {
-      addBox(g, mats.facade, galleryX, y + STOREY - 0.26, endZ, corrW, 0.52, 0.28);
+      addBox(g, mats.corridorPlaster, galleryX, y + STOREY - 0.26, endZ, corrW, 0.52, 0.28);
     }
 
-    // South corridor chest-high parapet railing (starts from eastCorner[0], split at incoming south skywalk on T2–T5!)
+    // South corridor chest-high parapet railing (tiled white ceramic wall + stone coping + rust/dark handrail, #113/#011!)
     const railX = bx + parapet - 0.12;
-    const railDetail = isHero || f === 0;
+    const railDetail = isHero || f === 0 || f === 2 || f === 3;
     if (southLink) {
       const eastLen = southLink.z0 - b.eastCorner[0];
-      if (eastLen > 0.2) addRail(g, mats, mats.facade, railX, y, (b.eastCorner[0] + southLink.z0) * 0.5, eastLen, 'z', railDetail);
+      if (eastLen > 0.2) addRail(g, mats, mats.facade, railX, y, (b.eastCorner[0] + southLink.z0) * 0.5, eastLen, 'z', railDetail, true);
       const westLen = floorZWest - southLink.z1;
-      if (westLen > 0.2) addRail(g, mats, mats.facade, railX, y, (southLink.z1 + floorZWest) * 0.5, westLen, 'z', railDetail);
+      if (westLen > 0.2) addRail(g, mats, mats.facade, railX, y, (southLink.z1 + floorZWest) * 0.5, westLen, 'z', railDetail, true);
     } else {
-      addRail(g, mats, mats.facade, railX, y, floorCenterZ, floorLen, 'z', railDetail);
+      addRail(g, mats, mats.facade, railX, y, floorCenterZ, floorLen, 'z', railDetail, true);
     }
 
     // East narrow corner perimeter railings & white tile wainscot (#028/#059)
-    addRail(g, mats, mats.facade, cornerCenterX, y, b.eastCorner[0] + 0.109, cornerDepthX, 'x', railDetail);
-    addRail(g, mats, mats.facade, bx + EAST_CORNER_NORTH_X + 0.109, y, cornerMidZ, EAST_CORNER_W, 'z', railDetail);
+    addRail(g, mats, mats.facade, cornerCenterX, y, b.eastCorner[0] + 0.109, cornerDepthX, 'x', railDetail, true);
+    addRail(g, mats, mats.facade, bx + EAST_CORNER_NORTH_X + 0.109, y, cornerMidZ, EAST_CORNER_W, 'z', railDetail, true);
 
     // West end closure across 1F–5F:
     // - 1F: Open west exit portal + glowing green exit sign (#016)
@@ -2070,6 +2990,62 @@ function buildBuildingEnvelope(
       addBox(g, mats.trim, galleryX, y + 3.514, lz, 0.092, 0.092, 1.145);
       addBox(g, mats.lampGlow, galleryX, y + 3.458, lz, 0.068, 0.027, 1.087);
     }
+
+    // Corridor galvanized ceiling cable tray (#011 top left) + university banners (#011) + buckets/bins (#011/#117)
+    if (f < 4) {
+      const trayX = bx + wall + 0.34;
+      addBox(g, mats.cableTray, trayX, y + 3.31, bodyCenterZ, 0.28, 0.065, bodyLen - 1.5);
+      for (const rz of postZs) {
+        if (rz < b.zEast + 2 || rz > floorZWest - 2) continue;
+        addBox(g, mats.mullion, trayX, y + 3.46, rz, 0.024, 0.28, 0.024);
+      }
+      // Prestigious university horizontal ceiling banners hung on slim steel rods across south corridor bays (#011!)
+      let bIdx = f * 3 + b.index;
+      for (const room of b.roomsByFloor[f]) {
+        if (room.empty && f >= 3) continue;
+        collectors.banners.push({
+          x: galleryX - 0.04,
+          y: y + 2.94,
+          z: room.z - 2.2,
+          spanX: corrW - 0.36,
+          idx: bIdx++,
+        });
+        addBox(g, mats.mullion, galleryX - 0.85, y + 3.34, room.z - 2.2, 0.016, 0.42, 0.016);
+        addBox(g, mats.mullion, galleryX + 0.77, y + 3.34, room.z - 2.2, 0.016, 0.42, 0.016);
+        // Corridor notice frame on wall piers (#011!)
+        addBox(g, mats.noticeBoard, bx + wall + 0.015, y + 1.56, room.z + 4.45, 0.02, 0.68, 0.56);
+      }
+      // Corridor blue/red buckets & brooms near columns (#011) + sorting trash bins at back doors / stair balconies (#117)
+      const binBlue = makePaint(0x1f5ca8, 0.56, 0.06);
+      const binDark = makePaint(0x454a4d, 0.62, 0.06);
+      const binRed = makePaint(0xb6282a, 0.56, 0.06);
+      for (let ri = 0; ri < b.roomsByFloor[f].length; ri++) {
+        const rm = b.roomsByFloor[f][ri];
+        if (ri % 2 === 0 && !rm.empty) {
+          const bCol = ri % 4 === 0 ? bucketRedMat : bucketBlueMat;
+          addCylinder(g, bCol, bx + parapet - 0.52, y + 0.16, rm.z + 1.85, 0.155, 0.125, 0.32, 10);
+          addRod(g, woodPoleMat, bx + parapet - 0.56, y + 0.04, rm.z + 1.48, bx + parapet - 0.46, y + 1.24, rm.z + 1.42, 0.014, 6);
+        }
+      }
+      // Sorting dual-compartment trash bins on stairwell exit edge (#117!)
+      for (const tz of [b.eastStairZ + STAIR_HALF + 0.52, b.westStairZ - STAIR_HALF - 0.52]) {
+        const tx = bx + parapet - 0.52;
+        addBox(g, binBlue, tx, y + 0.36, tz - 0.18, 0.32, 0.72, 0.32);
+        addBox(g, binDark, tx, y + 0.36, tz + 0.18, 0.32, 0.72, 0.32);
+        addBox(g, binRed, tx, y + 0.74, tz - 0.18, 0.34, 0.06, 0.34);
+        addBox(g, mats.mullion, tx, y + 0.74, tz + 0.18, 0.34, 0.06, 0.34);
+      }
+    }
+
+    // North facade cantilevered 2F–5F AC condenser ledges + guard cages (#098/#078/#113)
+    if (f >= 1) {
+      for (const az of acPierZs) {
+        collectors.acLedges.push(new T.Matrix4().makeTranslation(bx - wall, y + 0.82, az));
+      }
+      if (f <= 2) {
+        collectors.acLedges.push(new T.Matrix4().makeTranslation(bx - wall, y + 0.82, acWestWingPierZ));
+      }
+    }
   }
 
   // Exterior north-wall rain drainpipes (3-story wing W4 stops at 3F roof; 5-story span goes full height)
@@ -2095,7 +3071,11 @@ function buildBuildingEnvelope(
   addBox(g, mats.roof, bx, BUILDING_HEIGHT + 1.54, upperCenterZ, 0.223, 0.166, roofLen + 0.08);
 }
 
-function buildSkywalks(g: T.Group, mats: SharedMats): void {
+function buildSkywalks(
+  g: T.Group,
+  mats: SharedMats,
+  plaqueCollector: { x: number; y: number; z: number; spanZ: number; idx: number }[],
+): void {
   for (const sw of SKYWALK_SPECS) {
     const d = sw.xb - sw.xa;
     const xMid = (sw.xa + sw.xb) * 0.5;
@@ -2108,9 +3088,10 @@ function buildSkywalks(g: T.Group, mats: SharedMats): void {
     for (let floor = 0; floor < BUILDING_FLOORS; floor++) {
       const y = floor * STOREY;
 
-      // Upper floor walkable deck (2F–5F) & 5F roof slab
+      // Upper floor walkable deck (2F–5F) & clean sheltered soffit ceiling + 5F roof slab
       if (floor > 0) {
-        addBox(g, mats.skywalkFloor, xMid, y - 0.1, sw.zMid, d, 0.2, wZ);
+        addBox(g, mats.skywalkFloor, xMid, y - 0.055, sw.zMid, d, 0.11, wZ);
+        addBox(g, mats.corridorPlaster, xMid, y - 0.145, sw.zMid, d, 0.075, wZ);
       }
       if (floor === BUILDING_FLOORS - 1) {
         addBox(g, mats.cement, xMid, y + STOREY - 0.12, sw.zMid, d, 0.25, wZ);
@@ -2127,11 +3108,66 @@ function buildSkywalks(g: T.Group, mats: SharedMats): void {
         }
       }
 
-      // 1F open colonnade vs 2F–5F narrowed multi-pane windowed skywalk gallery
+      // Skywalk ceiling-hung framed motivational plaques (#030/#046!)
+      if (floor <= 2) {
+        plaqueCollector.push({ x: sw.xa + d * 0.24, y: y + 3.06, z: sw.zMid, spanZ: wZ - 0.65, idx: floor + sw.index });
+        plaqueCollector.push({ x: sw.xb - d * 0.24, y: y + 3.06, z: sw.zMid, spanZ: wZ - 0.65, idx: floor + sw.index + 1 });
+      }
+
+      // 1F skywalk: East (z0, side=-1) OPEN colonnade + curb + exterior translucent polycarbonate rain canopy (#030/#032)
+      // West (z1, side=+1) clean white solid wall + 10-flag pleated Red Flag Array on chrome twin-post racks (#030!)
+      const flagGeo = floor === 0 ? createDrapeFlagGeo() : null;
       for (const side of [-1, 1]) {
         const edgeZ = sw.zMid + side * (wZ * 0.5 - 0.177);
         if (floor === 0) {
-          addRail(g, mats, mats.cement, xMid, y, edgeZ, d, 'x', true);
+          if (side === -1) {
+            // Open colonnade curb down to courtyard apron (#030 left side!) + vaulted translucent rain canopy
+            addBox(g, mats.stone, xMid, 0.075, edgeZ, d, 0.15, 0.24);
+            addBox(g, mats.skywalkFloor, xMid, -0.02, edgeZ - 1.05, d, 0.08, 1.9);
+            const cSpanZ = 2.15;
+            const cCenterZ = edgeZ - cSpanZ * 0.5 - 0.12;
+            const canopySheet = addBox(g, mats.polyRoof, xMid, 2.92, cCenterZ, d, 0.028, cSpanZ, -0.13, 0, 0);
+            canopySheet.castShadow = false;
+            for (let bj = 0; bj <= 6; bj++) {
+              const bxArm = sw.xa + (bj * d) / 6;
+              addBox(g, mats.mullion, bxArm, 2.85, cCenterZ, 0.068, 0.095, cSpanZ + 0.1, -0.13, 0, 0);
+              addRod(g, mats.mullion, bxArm, 2.28, edgeZ - 0.18, bxArm, 2.86, cCenterZ - 0.45, 0.028, 6);
+            }
+            for (const pFrac of [0.22, 0.56, 0.92]) {
+              addBox(g, mats.mullion, xMid, 2.87 - pFrac * 0.2, edgeZ - 0.12 - pFrac * cSpanZ, d, 0.042, 0.042);
+            }
+          } else {
+            // West solid white wall on 1F skywalk (#030 right side!) + white tile wainscot
+            addBox(g, mats.corridorPlaster, xMid, STOREY * 0.5, edgeZ, d, STOREY, 0.22);
+            addBox(g, mats.whiteTile, xMid, 0.55, edgeZ - 0.118, d, 1.1, 0.018);
+
+            // Red Flag Array (红旗阵) on chrome twin-leg stanchion rack along west wall (#030!)
+            const rackStart = sw.xa + 2.6;
+            const rackEnd = sw.xb - 2.6;
+            const rackLen = rackEnd - rackStart;
+            const rackZ = edgeZ - 0.48;
+            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.82, rackZ, rackLen, 0.025, 0.025);
+            addBox(g, mats.cableTray, (rackStart + rackEnd) * 0.5, 0.04, rackZ, rackLen, 0.03, 0.03);
+            for (const footX of [rackStart + 0.4, (rackStart + rackEnd) * 0.5, rackEnd - 0.4]) {
+              addBox(g, mats.cableTray, footX, 0.025, rackZ - 0.08, 0.05, 0.05, 0.42);
+              addCylinder(g, mats.cableTray, footX, 0.45, rackZ, 0.026, 0.026, 0.9, 8);
+              addBox(g, mats.cableTray, footX, 0.92, rackZ, 0.065, 0.065, 0.065);
+            }
+            const flagCount = 10;
+            for (let fi = 0; fi < flagCount; fi++) {
+              const fx = rackStart + (rackLen * (fi + 0.5)) / flagCount;
+              // Leaning chrome flagpole + soft pleated crimson gold-character flag (#030!)
+              addRod(g, mats.cableTray, fx, 0.05, rackZ + 0.08, fx, 2.38, rackZ - 0.26, 0.015, 6);
+              if (flagGeo) {
+                const fm = new T.Mesh(flagGeo, mats.redFlagMat);
+                fm.position.set(fx, 1.62, rackZ - 0.22);
+                fm.rotation.set(-0.15, 0.14, 0.04);
+                fm.castShadow = true;
+                fm.receiveShadow = true;
+                g.add(fm);
+              }
+            }
+          }
         } else {
           // Waist wall (0..1.04m) + interior tile wainscot + stone sill + upper lintel
           addBox(g, mats.facade, xMid, y + 0.52, edgeZ, d, 1.04, 0.2);
@@ -2159,7 +3195,7 @@ function buildSkywalks(g: T.Group, mats: SharedMats): void {
         }
         for (let j = 1; j < 6; j++) {
           const px = sw.xa + (j * d) / 6;
-          addBox(g, mats.facade, px, y + STOREY * 0.5, edgeZ, 0.48, STOREY, 0.439);
+          addBox(g, floor === 0 ? mats.corridorPlaster : mats.facade, px, y + STOREY * 0.5, edgeZ, 0.48, STOREY, 0.439);
         }
       }
     }
@@ -2231,17 +3267,32 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   const tubeMat = makePaint(0xfffdfa, 0.28, 0, { emissiveIntensity: 5.2 });
 
   const lecternMat = new T.MeshStandardMaterial({
-    color: 0xe2e6ea,
-    map: tex.lecternMetal.map,
-    normalMap: tex.lecternMetal.normalMap,
-    normalScale: new T.Vector2(0.36, 0.36),
-    roughnessMap: tex.lecternMetal.roughnessMap,
-    roughness: 0.62,
-    metalness: 0.4,
+    color: 0xd4ad76,
+    map: tex.deskWood.map,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.deskWood.roughnessMap,
+    roughness: 0.72,
+    metalness: 0.04,
   });
-  lecternMat.userData.finish = 'metal';
+  lecternMat.userData.finish = 'wood';
 
-  const blueDeskMat = makePaint(0x4669ac, 0.47, 0.06, { finish: 'polymer' });
+  const woodDeskMat = new T.MeshStandardMaterial({
+    color: 0xdcb580,
+    map: tex.deskWood.map,
+    normalMap: tex.deskWood.normalMap,
+    normalScale: new T.Vector2(0.45, 0.45),
+    roughnessMap: tex.deskWood.roughnessMap,
+    roughness: 0.68,
+    metalness: 0.02,
+  });
+  woodDeskMat.userData.finish = 'wood';
+
+  const mottoPlaqueMat = new T.MeshStandardMaterial({
+    map: createClassroomMottoTex(),
+    roughness: 0.55,
+    metalness: 0.06,
+  });
   const enamelBlue = blueEnamel(tex);
 
   const corridorFloor = new T.MeshStandardMaterial({
@@ -2256,7 +3307,16 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   corridorFloor.userData.finish = 'floor';
 
   const pal = getCampusWeatheredPalette(tex);
-  const skywalkFloor = pal.skywalkFloor;
+  const skywalkFloor = new T.MeshStandardMaterial({
+    color: 0xdeddd5,
+    map: tex.terrazzo.map,
+    normalMap: tex.terrazzo.normalMap,
+    normalScale: new T.Vector2(0.24, 0.24),
+    roughnessMap: tex.terrazzo.roughnessMap,
+    roughness: 0.68,
+    metalness: 0.02,
+  });
+  skywalkFloor.userData.finish = 'floor';
 
   const officeFloor = pal.officeFloorTile;
 
@@ -2271,8 +3331,17 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   });
   officeDeskWood.userData.finish = 'wood';
 
+  const dirtyFacade = createTeachingDirtyFacadeMaterial(tex, false);
+  const corridorPlaster = createCorridorPlasterMaterial(tex);
+  const canopyDirty = createTeachingDirtyFacadeMaterial(tex, true);
+  const darkBrick = createDarkBrickBaseMaterial(tex);
+  const whiteTileTriplanar = createTriplanarWhiteTileMat(tex);
+
   const sharedMats: SharedMats = {
-    facade: pal.wallStucco,
+    facade: dirtyFacade,
+    corridorPlaster,
+    canopyDirty,
+    darkBrick,
     dampBase: pal.wallDampBase,
     corridorFloor,
     skywalkFloor,
@@ -2281,16 +3350,21 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     stone: pal.stone,
     trim: pal.trim,
     mullion: pal.mullion,
+    railRust: makePaint(0x6c483d, 0.76, 0.34),
+    cableTray: makePaint(0xc8cdd2, 0.28, 0.82),
     roof: pal.steelRoof,
+    polyRoof: new T.MeshPhysicalMaterial({
+      color: 0xdfe8ee,
+      roughness: 0.24,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.56,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
     darkGlass: pal.glass,
     glass: glassMat,
-    whiteTile: new T.MeshStandardMaterial({
-      map: tex.whiteTile.map,
-      normalMap: tex.whiteTile.normalMap,
-      normalScale: new T.Vector2(0.45, 0.45),
-      roughnessMap: tex.whiteTile.roughnessMap,
-      roughness: 0.85,
-    }),
+    whiteTile: whiteTileTriplanar,
     officeFloor,
     officeDeskWood,
     darkDoor: makePaint(0x4b382d, 0.68, 0.08),
@@ -2301,6 +3375,8 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     officeSign: new T.MeshStandardMaterial({ map: tex.wingSigns[0], metalness: 0.1, roughness: 0.62 }),
     menSign: new T.MeshStandardMaterial({ map: makeRestroomGenderSignTex('男'), metalness: 0.1, roughness: 0.56 }),
     womenSign: new T.MeshStandardMaterial({ map: makeRestroomGenderSignTex('女'), metalness: 0.1, roughness: 0.56 }),
+    noticeBoard: new T.MeshStandardMaterial({ map: createNoticeBoardTex(), roughness: 0.42, metalness: 0.1 }),
+    redFlagMat: new T.MeshStandardMaterial({ map: createRedFlagTex(), roughness: 0.72, metalness: 0.02, side: T.DoubleSide }),
   };
 
   // --- Tier 1: GPU-Instanced Real Classrooms (active 6xx/5xx/4xx rooms + empty 3F/4F/5F rooms; 602 stays untouched!) ---
@@ -2367,9 +3443,10 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     root.add(im);
   };
 
-  // Classroom shells, fixtures, blackboards, lecterns & open blue doors
+  // Classroom shells, exterior weathered north wall skins, fixtures, blackboards, lecterns & open blue doors
   addInstanced(canonical.floor, floorMat, allClassroomMats, false, true);
   addInstanced(canonical.plaster, plasterMat, allClassroomMats, true, true);
+  addInstanced(canonical.extPlaster, dirtyFacade, allClassroomMats, true, true);
   addInstanced(canonical.tile, tileMat, allClassroomMats, false, true);
   addInstanced(canonical.trim, paintVertexMat, allClassroomMats, true, true);
   addInstanced(canonical.glass, glassMat, allClassroomMats, false, false);
@@ -2377,19 +3454,20 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   addInstanced(canonical.lectern, lecternMat, allClassroomMats, true, true);
   addInstanced(canonical.openDoorLeaves, enamelBlue, openDoorRoomMats, true, true);
   addInstanced(canonical.openDoorCasings, paintVertexMat, openDoorRoomMats, true, true);
+  addInstanced(canonical.mottoPlaque, mottoPlaqueMat, allClassroomMats, false, true);
 
   // 1 draw call for ALL pure-number grade plaques (607-618, 501-518, 401-418)!
   if (plaquePlacements.length > 0) {
     root.add(buildRoomPlaqueAtlasMesh(plaquePlacements));
   }
 
-  // Per-building instanced full 56-seat desks for active classrooms + 2 draw calls for sparse empty classrooms!
+  // Per-building instanced full 56-seat oak wood-grain desks for active classrooms + 2 draw calls for sparse empty classrooms!
   for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
     const matsList = perBuildingFullDeskMats[bi];
-    addInstanced(canonical.desksBlue, blueDeskMat, matsList, true, true);
+    addInstanced(canonical.desksWood, woodDeskMat, matsList, true, true);
     addInstanced(canonical.desksFrame, paintVertexMat, matsList, false, true);
   }
-  addInstanced(canonical.sparseDesksBlue, blueDeskMat, sparseDeskMats, true, true);
+  addInstanced(canonical.sparseDesksWood, woodDeskMat, sparseDeskMats, true, true);
   addInstanced(canonical.sparseDesksFrame, paintVertexMat, sparseDeskMats, false, true);
 
   // --- Tier 1b: GPU-Instanced Men's (25x) & Women's (25x) Real Walk-In Restrooms ---
@@ -2409,12 +3487,34 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   // --- Tier 2 & 3: All 5 Teaching Building Envelopes, Corridors, Offices, WCs & 10 Stairwells ---
   const envelopes = new T.Group();
   envelopes.name = 'teaching-envelopes';
+  const collectors = {
+    slogans: [] as StairSloganPlacement[],
+    banners: [] as { x: number; y: number; z: number; spanX: number; idx: number }[],
+    skyPlaques: [] as { x: number; y: number; z: number; spanZ: number; idx: number }[],
+    acLedges: [] as T.Matrix4[],
+    acGrounds: [] as T.Matrix4[],
+  };
   for (const b of BUILDING_SPECS) {
-    buildBuildingEnvelope(envelopes, b, sharedMats, tex);
+    buildBuildingEnvelope(envelopes, b, sharedMats, tex, collectors);
   }
 
   // --- Tier 4: All 4 Five-Story Skywalks (T1↔T2↔T3↔T4↔T5) ---
-  buildSkywalks(envelopes, sharedMats);
+  buildSkywalks(envelopes, sharedMats, collectors.skyPlaques);
+
+  // --- Tier 5: Batched / Instanced Inverse Props (AC Ledges, Banners, Stair Slogans, Skywalk Plaques) ---
+  const acGeos = createACBundleGeos();
+  addInstanced(acGeos.ledgeFacade, dirtyFacade, collectors.acLedges, true, true);
+  addInstanced(acGeos.ledgePaint, paintVertexMat, collectors.acLedges, true, true);
+  addInstanced(acGeos.groundPaint, paintVertexMat, collectors.acGrounds, true, true);
+  if (collectors.banners.length > 0) {
+    root.add(buildUniversityBannerAtlasMesh(collectors.banners));
+  }
+  if (collectors.slogans.length > 0) {
+    root.add(buildStairSloganAtlasMesh(collectors.slogans));
+  }
+  if (collectors.skyPlaques.length > 0) {
+    root.add(buildSkywalkPlaqueAtlasMesh(collectors.skyPlaques));
+  }
 
   root.add(envelopes);
   return root;
