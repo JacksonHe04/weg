@@ -10,7 +10,22 @@ import {
   type BuildingInteractionHit,
 } from './buildingInteractions';
 import { resolveCharacterCollision } from './characterCollision';
-import { clampToOuterRoadBoundary, grade, shoreLimit, siteLevel, unlocate } from './site';
+import {
+  getDefaultPlayerAvatar,
+  type CameraMode,
+  type PlayerAvatarBuild,
+  type PlayerAvatarPosture,
+} from './playerAvatar';
+import {
+  bank,
+  clampToOuterRoadBoundary,
+  edges,
+  grade,
+  isInsideOuterRoadBoundary,
+  shoreLimit,
+  siteLevel,
+  unlocate,
+} from './site';
 import { BUILDING_FLOORS, BUILDING_STOREY_H, getBuildingObstacles, sampleBuildingFloorY } from './teachingBuildings';
 import {
   computeOverviewPose,
@@ -26,12 +41,27 @@ const GRAVITY = 13.8; // m/s^2 natural gravity for jump & V-toggle free-fall
 const JUMP_VELOCITY = 5.45; // m/s -> ~1.07m apex, ~0.79s airtime
 const FLY_VERTICAL_SPEED = 8.5; // m/s steady climb/descent speed
 
+let globalAllowNoclip = false;
+
+/**
+ * Controls whether fly mode bypasses solid buildings, walls, floors, roofs and characters.
+ * Strictly defaults to false; exposed for Wave 3D local-only debug tooling.
+ */
+export function setAllowNoclip(enabled: boolean): void {
+  globalAllowNoclip = Boolean(enabled);
+}
+
+export function isAllowNoclip(): boolean {
+  return globalAllowNoclip;
+}
+
 export interface MovementModes {
   fly: boolean;
   boost: boolean;
   seated: boolean;
   muted: boolean;
   airborne: boolean;
+  cameraMode?: CameraMode;
 }
 
 export interface CameraStateSnapshot {
@@ -46,6 +76,8 @@ export interface CameraStateSnapshot {
   airborne: boolean;
   grounded: boolean;
   verticalVel: number;
+  cameraMode?: CameraMode;
+  noclip?: boolean;
 }
 
 export interface FloorNavProvider {
@@ -62,6 +94,14 @@ export interface ControlsAPI {
   getFlyMode: () => boolean;
   setBoostMode: (on: boolean) => void;
   getBoostMode: () => boolean;
+  getCameraMode: () => CameraMode;
+  setCameraMode: (mode: CameraMode) => void;
+  toggleCameraMode: () => CameraMode;
+  onCameraModeChange: (cb: (mode: CameraMode) => void) => () => void;
+  setAllowNoclip: (enabled: boolean) => void;
+  isAllowNoclip: () => boolean;
+  attachPlayerAvatar: (avatar: PlayerAvatarBuild | null) => void;
+  setAvatarPostureOverride: (posture: PlayerAvatarPosture | null) => void;
   landToGround: () => void;
   enterOverview: () => void;
   toggleMute: () => boolean;
@@ -83,6 +123,43 @@ export interface ControlsAPI {
   ) => void;
   setPaused: (paused: boolean) => void;
   triggerLookedTarget: () => string | null;
+}
+
+type LayeredStaticObstacle = StaticObstacle & { minY?: number; maxY?: number };
+
+function segKey(ax: number, az: number, bx: number, bz: number): string {
+  return `${ax.toFixed(2)},${az.toFixed(2)}|${bx.toFixed(2)},${bz.toFixed(2)}`;
+}
+
+const pondBankSegmentKeys = new Set(edges(bank).map(([[ax, az], [bx, bz]]) => segKey(ax, az, bx, bz)));
+
+function resolveStaticObstacleBounds(obs: LayeredStaticObstacle): [number, number] {
+  if (typeof obs.minY === 'number' && typeof obs.maxY === 'number') {
+    return [obs.minY, obs.maxY];
+  }
+  const tag = obs.tag ?? '';
+  if (tag === 'podium') return [-0.5, 0.35];
+  if (tag.startsWith('desk-pair')) return [-0.5, 0.85];
+  if (tag === 'granite-bench') return [-0.5, 0.65];
+  if (tag === 'a1-plaza-bollard' || tag === 'flagpole-dais') return [-0.5, 1.3];
+  if (tag === 'yongquan-stone') return [-0.5, 2.2];
+  if (tag === 'pergola-post' || tag === 'garage-shed-post') return [-0.5, 3.2];
+  if (
+    tag === 'front-wall' ||
+    tag === 'back-wall' ||
+    tag === 'north-wall' ||
+    tag === 'corridor-pier' ||
+    tag === 'corridor-window-wall'
+  ) {
+    return [-0.5, 3.55];
+  }
+  if (tag === 'tree' || tag === 'willow-tree' || tag === 'pergola-lawn-tree') return [-0.5, 6.5];
+  if (tag === 'lamp' || tag === 'campus-lamp' || tag === 'courtyard-lamp') return [-0.5, 5.5];
+  if (tag === 'art-entrance' || tag === 'zhixiu-pavilion' || tag === 'qyzx-sculpture') return [-0.5, 5.2];
+  if (tag === 'art-column') return [-0.5, 10.5];
+  if (tag === 'library-north-wing') return [-0.5, 14.5];
+  if (tag === 'stadium-floodlight') return [-0.5, 22.0];
+  return [-0.6, 3.6];
 }
 
 /**
@@ -144,38 +221,59 @@ function constrainPosition(
   currentEyeY: number,
   doors: DoorController[],
   floorNav: FloorNavProvider | null,
+  flying = false,
 ): void {
   const r = PLAYER_SEAT.radius;
   clampToOuterRoadBoundary(pos, r);
   const boundaries = shoreLimit(pos);
-  const floorObs = floorNav?.getObstacles ? floorNav.getObstacles(pos.x, pos.y, currentFootY) : undefined;
-  const applyGroundObstacles = currentFootY < 2.6;
-  const applyFirstFloorDoors = currentFootY < 2.4;
+  const floorObsLow = floorNav?.getObstacles ? floorNav.getObstacles(pos.x, pos.y, currentFootY) : undefined;
+  const floorObsHigh =
+    flying && floorNav?.getObstacles
+      ? floorNav.getObstacles(pos.x, pos.y, Math.max(currentFootY, currentEyeY - 0.12))
+      : undefined;
+  const spanMinY = currentFootY;
+  const spanMaxY = currentEyeY + 0.16;
+  const applyDoors = spanMaxY >= -0.4 && spanMinY <= 2.35;
+  const skipPondShore = flying && currentFootY > 0.25;
+  const applyShoreWalls = currentFootY < 18.5;
 
   // Two solver iterations prevent corner tunneling when sliding along desk + wall + human figures simultaneously
   for (let iter = 0; iter < 2; iter++) {
-    if (applyGroundObstacles) {
-      for (const obs of staticObstacles) {
+    for (let i = 0; i < staticObstacles.length; i++) {
+      const obs = staticObstacles[i] as LayeredStaticObstacle;
+      if (flying || typeof obs.minY === 'number' || typeof obs.maxY === 'number') {
+        const [oMinY, oMaxY] = resolveStaticObstacleBounds(obs);
+        if (spanMaxY < oMinY || spanMinY > oMaxY) continue;
+      } else if (currentFootY >= 2.6) {
+        continue;
+      }
+      pushCircleOutOfObstacle(pos, r, obs);
+    }
+    if (floorObsLow) {
+      for (const obs of floorObsLow) {
         pushCircleOutOfObstacle(pos, r, obs);
       }
     }
-    if (floorObs) {
-      for (const obs of floorObs) {
+    if (floorObsHigh) {
+      for (const obs of floorObsHigh) {
         pushCircleOutOfObstacle(pos, r, obs);
       }
     }
 
-    for (const [[ax, az], [bx, bz]] of boundaries) {
-      pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.095);
+    if (applyShoreWalls) {
+      for (const [[ax, az], [bx, bz]] of boundaries) {
+        if (skipPondShore && pondBankSegmentKeys.has(segKey(ax, az, bx, bz))) continue;
+        pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.095);
+      }
     }
     // Live dynamic door leaf collision (driven by exact same door.angle as 3D hinge!)
-    if (applyFirstFloorDoors) {
+    if (applyDoors) {
       for (const door of doors) {
         const [ax, az, bx, bz] = door.getLeafSegment();
         pushCircleOutOfSegment(pos, r, ax, az, bx, bz, 0.045);
       }
     }
-    const charRes = resolveCharacterCollision(pos.x, pos.y, currentFootY, currentEyeY, r);
+    const charRes = resolveCharacterCollision(pos.x, pos.y, currentFootY, currentEyeY, r, { flying });
     if (charRes.hit) {
       pos.x = charRes.x;
       pos.y = charRes.z;
@@ -210,6 +308,11 @@ export function createClassroomControls(
   let seated = true;
   let flyMode = false;
   let boostMode = false;
+  let cameraMode: CameraMode = 'first';
+  let thirdPersonArmT = 1;
+  let explicitAvatar: PlayerAvatarBuild | null = null;
+  let avatarPostureOverride: PlayerAvatarPosture | null = null;
+  let lastMovedSpeed = 0;
   let grounded = true;
   let verticalVel = 0;
   let lastAirborne = false;
@@ -247,6 +350,7 @@ export function createClassroomControls(
   let walkCycle = 0;
   let walkWeight = 0;
   const modeListeners = new Set<(state: MovementModes) => void>();
+  const cameraModeListeners = new Set<(mode: CameraMode) => void>();
 
   const resolveGroundBelow = (x: number, z: number, refFootY: number, isGrounded: boolean): number => {
     const bldgY = floorNav?.sampleFloorY(x, z, refFootY);
@@ -277,6 +381,7 @@ export function createClassroomControls(
     seated,
     muted: audio.isMuted,
     airborne: computeAirborne(),
+    cameraMode,
   });
 
   const emitModeChange = () => {
@@ -289,6 +394,29 @@ export function createClassroomControls(
         /* ignore subscriber errors */
       }
     }
+  };
+
+  const setCameraMode = (mode: CameraMode) => {
+    const next: CameraMode = mode === 'third' ? 'third' : 'first';
+    if (cameraMode === next) return;
+    cameraMode = next;
+    document.body.classList.toggle('third-person', cameraMode === 'third');
+    if (cameraMode === 'third') {
+      thirdPersonArmT = 1;
+    }
+    for (const cb of cameraModeListeners) {
+      try {
+        cb(cameraMode);
+      } catch {
+        /* ignore subscriber errors */
+      }
+    }
+    emitModeChange();
+  };
+
+  const toggleCameraMode = (): CameraMode => {
+    setCameraMode(cameraMode === 'first' ? 'third' : 'first');
+    return cameraMode;
   };
 
   let dragging = false;
@@ -816,6 +944,12 @@ export function createClassroomControls(
       toggleMute();
       return;
     }
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      markInteracted();
+      toggleCameraMode();
+      return;
+    }
     if (e.code === 'KeyV') {
       e.preventDefault();
       setFlyMode(!flyMode);
@@ -858,7 +992,7 @@ export function createClassroomControls(
       }
       return;
     }
-    if (/^(Key[WASD]|ShiftLeft|ShiftRight|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
+    if (/^(Key[WASD]|ShiftLeft|ShiftRight)$/.test(e.code)) {
       e.preventDefault();
       markInteracted();
       if (/^Key[WASD]$/.test(e.code)) activeArc = null;
@@ -923,7 +1057,15 @@ export function createClassroomControls(
 
     // 1. 602 1F doors & seat (only active near 1F floor height)
     if (Math.abs(footY) <= 1.8) {
-      raycaster.setFromCamera(screenCenter, camera);
+      if (cameraMode === 'third') {
+        const cosP = Math.cos(pitch);
+        raycaster.set(
+          new T.Vector3(pos.x, eyeY, pos.y),
+          new T.Vector3(-Math.sin(yaw) * cosP, Math.sin(pitch), -Math.cos(yaw) * cosP).normalize(),
+        );
+      } else {
+        raycaster.setFromCamera(screenCenter, camera);
+      }
       raycaster.far = 2.6;
       const hits = raycaster.intersectObjects(allInteractMeshes, false);
 
@@ -1024,7 +1166,195 @@ export function createClassroomControls(
       airborne: computeAirborne(),
       grounded,
       verticalVel: +verticalVel.toFixed(3),
+      cameraMode,
+      noclip: globalAllowNoclip,
     };
+  };
+
+  const resolveCeilingFootMaxY = (x: number, z: number, refFootY: number): number | null => {
+    const bldgHere = floorNav?.sampleFloorY(x, z, refFootY);
+    if (typeof bldgHere !== 'number' || !Number.isFinite(bldgHere)) return null;
+    const upperFloor = floorNav?.sampleFloorY(x, z, refFootY + BUILDING_STOREY_H);
+    const hasUpperFloor = typeof upperFloor === 'number' && Number.isFinite(upperFloor) && upperFloor > bldgHere + 1.5;
+    const isUnderTopRoof =
+      bldgHere >= (BUILDING_FLOORS - 1) * BUILDING_STOREY_H - 0.5 && refFootY < BUILDING_FLOORS * BUILDING_STOREY_H - 0.3;
+    if (!hasUpperFloor && !isUnderTopRoof) return null;
+    const floorIdx = Math.max(0, Math.floor((refFootY + 0.35) / BUILDING_STOREY_H));
+    if (floorIdx >= BUILDING_FLOORS) return null;
+    // Allow stairwells to climb smoothly along angled flights while keeping classroom ceilings solid
+    const baseCeilFootY = floorIdx * BUILDING_STOREY_H + 3.38 - PLAYER_SEAT.standEyeY;
+    if (bldgHere > floorIdx * BUILDING_STOREY_H + 0.35 && hasUpperFloor) {
+      return Math.max(baseCeilFootY, bldgHere + 3.38 - PLAYER_SEAT.standEyeY);
+    }
+    return baseCeilFootY;
+  };
+
+  const resolveMinFlyFootY = (x: number, z: number, prevFootY: number): number => {
+    let minFoot = Math.max(grade, siteLevel(x, z), resolveGroundBelow(x, z, prevFootY, false));
+    if (prevFootY >= BUILDING_FLOORS * BUILDING_STOREY_H - 0.25) {
+      const topFloor = floorNav?.sampleFloorY(x, z, (BUILDING_FLOORS - 1) * BUILDING_STOREY_H);
+      if (typeof topFloor === 'number' && topFloor >= (BUILDING_FLOORS - 1) * BUILDING_STOREY_H - 0.5) {
+        minFoot = Math.max(minFoot, BUILDING_FLOORS * BUILDING_STOREY_H);
+      }
+    }
+    return minFoot;
+  };
+
+  const isCameraProbeBlocked = (sx: number, sy: number, sz: number, refFootY: number): boolean => {
+    if (!isInsideOuterRoadBoundary(sx, sz)) return true;
+    const probeR = 0.22;
+    for (let i = 0; i < staticObstacles.length; i++) {
+      const obs = staticObstacles[i] as LayeredStaticObstacle;
+      const [oMinY, oMaxY] = resolveStaticObstacleBounds(obs);
+      if (sy < oMinY || sy > oMaxY) continue;
+      if (Math.abs(sx - obs.x) < obs.hw + probeR && Math.abs(sz - obs.z) < obs.hd + probeR) {
+        return true;
+      }
+    }
+    const bldgObs = floorNav?.getObstacles ? floorNav.getObstacles(sx, sz, sy - 0.35) : undefined;
+    if (bldgObs) {
+      for (const obs of bldgObs) {
+        if (Math.abs(sx - obs.x) < obs.hw + probeR && Math.abs(sz - obs.z) < obs.hd + probeR) {
+          return true;
+        }
+      }
+    }
+    if (sy < 2.35) {
+      for (const door of doors) {
+        const [ax, az, bx, bz] = door.getLeafSegment();
+        const vx = bx - ax;
+        const vz = bz - az;
+        const lenSq = vx * vx + vz * vz;
+        if (lenSq < 1e-6) continue;
+        const t = clamp(((sx - ax) * vx + (sz - az) * vz) / lenSq, 0, 1);
+        const dx = sx - (ax + vx * t);
+        const dz = sz - (az + vz * t);
+        if (dx * dx + dz * dz < (probeR + 0.05) * (probeR + 0.05)) return true;
+      }
+    }
+    if (sy < 18.5) {
+      const boundaries = shoreLimit({ x: sx, y: sz });
+      const skipPond = sy > refFootY + 0.35;
+      for (const [[ax, az], [bx, bz]] of boundaries) {
+        if (skipPond && pondBankSegmentKeys.has(segKey(ax, az, bx, bz))) continue;
+        const vx = bx - ax;
+        const vz = bz - az;
+        const lenSq = vx * vx + vz * vz;
+        if (lenSq < 1e-6) continue;
+        const t = clamp(((sx - ax) * vx + (sz - az) * vz) / lenSq, 0, 1);
+        const dx = sx - (ax + vx * t);
+        const dz = sz - (az + vz * t);
+        if (dx * dx + dz * dz < (probeR + 0.095) * (probeR + 0.095)) return true;
+      }
+    }
+    return false;
+  };
+
+  const applySharedCameraPose = (
+    dt: number,
+    firstPersonX: number,
+    firstPersonY: number,
+    firstPersonZ: number,
+    firstPersonPitch: number,
+    firstPersonYaw: number,
+    firstPersonRoll: number,
+  ) => {
+    if (cameraMode === 'first') {
+      camera.position.set(firstPersonX, firstPersonY, firstPersonZ);
+      camera.rotation.set(firstPersonPitch, firstPersonYaw, firstPersonRoll, 'YXZ');
+      return;
+    }
+
+    const pivotX = pos.x;
+    const pivotY = footY + (seated ? 1.02 : 1.24);
+    const pivotZ = pos.y;
+    const armDist = 3.85;
+    const camPitch = clamp(pitch - 0.35, -1.18, 0.62);
+    const cosCamP = Math.cos(camPitch);
+    const backX = Math.sin(yaw) * cosCamP * armDist;
+    const backZ = Math.cos(yaw) * cosCamP * armDist;
+    let desiredY = pivotY - Math.sin(camPitch) * armDist + 0.3;
+
+    const ceilFootMax = resolveCeilingFootMaxY(pivotX, pivotZ, footY);
+    if (ceilFootMax !== null) {
+      desiredY = Math.min(desiredY, ceilFootMax + PLAYER_SEAT.standEyeY - 0.14);
+    }
+
+    const desiredX = pivotX + backX;
+    const desiredZ = pivotZ + backZ;
+
+    let hitT = 1;
+    const samples = 16;
+    for (let s = 1; s <= samples; s++) {
+      const t = s / samples;
+      const sx = T.MathUtils.lerp(pivotX, desiredX, t);
+      const sy = T.MathUtils.lerp(pivotY, desiredY, t);
+      const sz = T.MathUtils.lerp(pivotZ, desiredZ, t);
+      if (isCameraProbeBlocked(sx, sy, sz, footY)) {
+        hitT = Math.max(0.18, (s - 0.9) / samples);
+        break;
+      }
+    }
+
+    thirdPersonArmT = damp(thirdPersonArmT, hitT, hitT < thirdPersonArmT ? 26 : 8, Math.max(dt, 0.001));
+    const finalT = Math.min(thirdPersonArmT, hitT);
+    const camVec = new T.Vector2(
+      T.MathUtils.lerp(pivotX, desiredX, finalT),
+      T.MathUtils.lerp(pivotZ, desiredZ, finalT),
+    );
+    clampToOuterRoadBoundary(camVec, 0.25);
+
+    let camY = T.MathUtils.lerp(pivotY, desiredY, finalT);
+    const groundHere = siteLevel(camVec.x, camVec.y);
+    const floorHere = floorNav?.sampleFloorY(camVec.x, camVec.y, footY);
+    const minCamY = Math.max(groundHere, typeof floorHere === 'number' && floorHere <= footY + 0.5 ? floorHere : groundHere) + 0.28;
+    camY = Math.max(camY, minCamY);
+
+    const ceilAtCam = resolveCeilingFootMaxY(camVec.x, camVec.y, footY);
+    if (ceilAtCam !== null) {
+      camY = Math.min(camY, ceilAtCam + PLAYER_SEAT.standEyeY - 0.14);
+    }
+
+    camera.position.set(camVec.x, camY, camVec.y);
+    const lookTargetX = pivotX - Math.sin(yaw) * 0.65;
+    const lookTargetY = pivotY + 0.06 + Math.sin(pitch) * 0.85;
+    const lookTargetZ = pivotZ - Math.cos(yaw) * 0.65;
+    camera.lookAt(lookTargetX, lookTargetY, lookTargetZ);
+  };
+
+  const syncPlayerAvatar = (dt: number, time: number, hidden = false) => {
+    const avatar = explicitAvatar ?? getDefaultPlayerAvatar();
+    if (!avatar) return;
+    let posture: PlayerAvatarPosture;
+    if (avatarPostureOverride) {
+      posture = avatarPostureOverride;
+    } else if (flyMode) {
+      posture = 'fly';
+    } else if (seated) {
+      posture = 'sit';
+    } else if (!grounded) {
+      posture = 'jump';
+    } else if (lastMovedSpeed > 3.2) {
+      posture = 'run';
+    } else if (lastMovedSpeed > 0.14) {
+      posture = 'walk';
+    } else {
+      posture = 'stand';
+    }
+
+    avatar.update(dt, time, {
+      x: pos.x,
+      footY,
+      z: pos.y,
+      yaw,
+      pitch,
+      speed: lastMovedSpeed,
+      walkCycle,
+      walkWeight,
+      posture,
+      cameraMode,
+      hidden,
+    });
   };
 
   syncPostureButton();
@@ -1052,8 +1382,8 @@ export function createClassroomControls(
         yaw = targetYaw = T.MathUtils.lerp(windowVault.fromYaw, windowVault.toYaw, s);
         pitch = damp(pitch, clamp(targetPitch, -0.45, 0.35), 14, dt);
         roll = damp(roll, 0, 12, dt);
-        camera.position.set(pos.x, eyeY, pos.y);
-        camera.rotation.set(pitch, yaw, roll, 'YXZ');
+        applySharedCameraPose(dt, pos.x, eyeY, pos.y, pitch, yaw, roll);
+        syncPlayerAvatar(dt, time, false);
         if (u >= 1) {
           const endFoot = windowVault.toFootY;
           windowVault = null;
@@ -1087,6 +1417,7 @@ export function createClassroomControls(
             camera.fov = sample.fov;
             camera.updateProjectionMatrix();
           }
+          syncPlayerAvatar(dt, time, cameraMode === 'first');
           if (sample.u >= 1) {
             const finished = activeArc;
             activeArc = null;
@@ -1107,24 +1438,17 @@ export function createClassroomControls(
               flyVelocity.set(0, 0, 0);
               yaw = targetYaw = end.yaw;
               pitch = targetPitch = end.pitch;
-              camera.position.set(pos.x, eyeY, pos.y);
-              camera.rotation.set(pitch, yaw, 0, 'YXZ');
+              applySharedCameraPose(dt, pos.x, eyeY, pos.y, pitch, yaw, 0);
               camera.fov = end.fov;
               camera.updateProjectionMatrix();
               syncPostureButton();
               emitModeChange();
+              syncPlayerAvatar(dt, time, false);
             }
           }
           updateInteractionTarget();
           return;
         }
-      }
-
-      // Arrow-key look fallback
-      const arrowLookX = isDown('ArrowRight') - isDown('ArrowLeft');
-      const arrowLookY = isDown('ArrowDown') - isDown('ArrowUp');
-      if (arrowLookX || arrowLookY) {
-        applyLookDelta(arrowLookX * 620 * dt, arrowLookY * 460 * dt);
       }
 
       yaw = damp(yaw, targetYaw, 22, dt);
@@ -1174,35 +1498,45 @@ export function createClassroomControls(
         flyVelocity.y = T.MathUtils.lerp(flyVelocity.y, desiredFlyVel.y, vAlpha);
         if (vertical === 0 && Math.abs(flyVelocity.y) < 0.02) flyVelocity.y = 0;
 
+        prevPos.copy(pos);
         const horizDist = Math.hypot(flyVelocity.x, flyVelocity.z) * dt;
-        const steps = Math.max(1, Math.ceil(horizDist / 0.5));
+        const steps = Math.max(1, Math.ceil(horizDist / (globalAllowNoclip ? 0.5 : 0.14)));
         for (let i = 0; i < steps; i++) {
           pos.x += (flyVelocity.x * dt) / steps;
           pos.y += (flyVelocity.z * dt) / steps;
-          const charFly = resolveCharacterCollision(pos.x, pos.y, footY, eyeY, PLAYER_SEAT.radius, { flying: true });
-          if (charFly.hit) {
-            pos.x = charFly.x;
-            pos.y = charFly.z;
+          if (!globalAllowNoclip) {
+            constrainPosition(pos, footY, eyeY, doors, floorNav, true);
           }
-          clampToOuterRoadBoundary(pos, PLAYER_SEAT.radius);
         }
 
-        const minY = Math.max(grade + 0.45, siteLevel(pos.x, pos.y) + 0.35);
-        eyeY = clamp(eyeY + flyVelocity.y * dt, minY, 120);
-        footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+        const prevFootY = eyeY - PLAYER_SEAT.standEyeY;
+        const nextEyeY = eyeY + flyVelocity.y * dt;
+        if (globalAllowNoclip) {
+          eyeY = clamp(nextEyeY, grade - 12, 160);
+          footY = eyeY - PLAYER_SEAT.standEyeY;
+        } else {
+          const minFoot = resolveMinFlyFootY(pos.x, pos.y, prevFootY);
+          const minEye = Math.max(grade + 0.45, minFoot + PLAYER_SEAT.standEyeY);
+          const ceilFootMax = resolveCeilingFootMaxY(pos.x, pos.y, prevFootY);
+          const maxEye = ceilFootMax !== null ? Math.max(minEye, ceilFootMax + PLAYER_SEAT.standEyeY) : 120;
+          eyeY = clamp(nextEyeY, minEye, maxEye);
+          footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+        }
+
+        lastMovedSpeed = pos.distanceTo(prevPos) / Math.max(dt, 0.0001);
         grounded = false;
         verticalVel = 0;
         velocity.set(0, 0);
         walkWeight = damp(walkWeight, 0, 12, dt);
         roll = damp(roll, clamp((yaw - targetYaw) * 0.06, -0.04, 0.04) - 0.014 * strafe, 9, dt);
 
-        camera.position.set(pos.x, eyeY, pos.y);
-        camera.rotation.set(pitch, yaw, roll, 'YXZ');
+        applySharedCameraPose(dt, pos.x, eyeY, pos.y, pitch, yaw, roll);
       } else if (seated) {
         // Smoothly glide back onto the window-side seat
         pos.x = damp(pos.x, PLAYER_SEAT.seatEyeX, 6.5, dt);
         pos.y = damp(pos.y, PLAYER_SEAT.seatEyeZ, 6.5, dt);
         footY = 0;
+        lastMovedSpeed = 0;
         grounded = true;
         verticalVel = 0;
         velocity.set(0, 0);
@@ -1210,8 +1544,7 @@ export function createClassroomControls(
         const breath = 0.0032 * Math.sin(time * 1.55);
         eyeY = damp(eyeY, PLAYER_SEAT.seatEyeY + breath, 12, dt);
         roll = damp(roll, clamp((yaw - targetYaw) * 0.05, -0.03, 0.03), 10, dt);
-        camera.position.set(pos.x, eyeY, pos.y);
-        camera.rotation.set(pitch + breath * 0.35, yaw, roll, 'YXZ');
+        applySharedCameraPose(dt, pos.x, eyeY, pos.y, pitch + breath * 0.35, yaw, roll);
       } else {
         // During initial rise out of chair, glide smoothly from desk seat into the adjacent aisle
         if (prevTransition < 0.72) {
@@ -1245,7 +1578,7 @@ export function createClassroomControls(
         const steps = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
         for (let i = 0; i < steps; i++) {
           pos.addScaledVector(velocity, dt / steps);
-          if (seatTransition > 0.62) constrainPosition(pos, footY, eyeY, doors, floorNav);
+          if (seatTransition > 0.62 && !globalAllowNoclip) constrainPosition(pos, footY, eyeY, doors, floorNav);
           if (grounded) {
             const nextFloor = resolveGroundBelow(pos.x, pos.y, footY, true);
             if (nextFloor < footY - 0.55) {
@@ -1265,17 +1598,11 @@ export function createClassroomControls(
           footY += verticalVel * dt;
 
           // Prevent head-clipping into indoor ceilings when jumping
-          if (verticalVel > 0) {
-            const bldgProbe = floorNav?.sampleFloorY(pos.x, pos.y, prevFootY);
-            if (typeof bldgProbe === 'number' && Number.isFinite(bldgProbe)) {
-              const floorIdx = Math.max(0, Math.floor((prevFootY + 0.35) / BUILDING_STOREY_H));
-              if (floorIdx < BUILDING_FLOORS) {
-                const maxFootY = floorIdx * BUILDING_STOREY_H + 3.38 - PLAYER_SEAT.standEyeY;
-                if (footY > maxFootY) {
-                  footY = maxFootY;
-                  verticalVel = 0;
-                }
-              }
+          if (verticalVel > 0 && !globalAllowNoclip) {
+            const ceilMax = resolveCeilingFootMaxY(pos.x, pos.y, prevFootY);
+            if (ceilMax !== null && footY > ceilMax) {
+              footY = ceilMax;
+              verticalVel = 0;
             }
           }
 
@@ -1289,7 +1616,9 @@ export function createClassroomControls(
               footY = catchFloor;
               verticalVel = 0;
               grounded = true;
-              constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+              if (!globalAllowNoclip) {
+                constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
+              }
               if (impact > 2.2) {
                 audio.playStep(Math.min(impact, 7.5), footY < -0.1 || pos.x > ROOM.halfW + 0.15);
               }
@@ -1299,6 +1628,7 @@ export function createClassroomControls(
 
         const moved = pos.distanceTo(prevPos);
         const speed = moved / Math.max(dt, 0.0001);
+        lastMovedSpeed = speed;
         const stride = 0.64 + 0.07 * speed;
         const prevStepIdx = Math.floor(walkCycle / Math.PI);
         if (grounded) {
@@ -1311,7 +1641,10 @@ export function createClassroomControls(
         walkWeight = damp(walkWeight, grounded ? clamp(speed / 1.72, 0, 1.3) : 0, 11, dt);
         const shift = Math.sin(walkCycle);
         const bob = -Math.cos(walkCycle * 2);
-        const sway = walkWeight * 0.032 * shift + (grounded ? 0.0018 * Math.sin(time * 1.3) : 0);
+        const sway =
+          cameraMode === 'first'
+            ? walkWeight * 0.032 * shift + (grounded ? 0.0018 * Math.sin(time * 1.3) : 0)
+            : 0;
         const breath = grounded ? 0.0036 * Math.sin(time * 1.7) : 0;
         const targetEyeY =
           footY +
@@ -1327,14 +1660,18 @@ export function createClassroomControls(
           dt,
         );
 
-        camera.position.set(pos.x + cosY * sway, eyeY, pos.y - sinY * sway);
-        camera.rotation.set(
+        applySharedCameraPose(
+          dt,
+          pos.x + cosY * sway,
+          eyeY,
+          pos.y - sinY * sway,
           pitch + walkWeight * (bob * 0.0048) + breath * 0.35,
           yaw + 0.006 * shift * walkWeight,
           roll + 0.0014 * Math.cos(time * 0.85),
-          'YXZ',
         );
       }
+
+      syncPlayerAvatar(dt, time, false);
 
       const nowAirborne = computeAirborne();
       if (nowAirborne !== lastAirborne) {
@@ -1362,6 +1699,29 @@ export function createClassroomControls(
     getFlyMode: () => flyMode,
     setBoostMode,
     getBoostMode: () => boostMode,
+    getCameraMode: () => cameraMode,
+    setCameraMode,
+    toggleCameraMode,
+    onCameraModeChange(cb) {
+      cameraModeListeners.add(cb);
+      return () => {
+        cameraModeListeners.delete(cb);
+      };
+    },
+    setAllowNoclip,
+    isAllowNoclip,
+    attachPlayerAvatar(avatar) {
+      const prevDefault = getDefaultPlayerAvatar();
+      if (avatar && prevDefault && prevDefault !== avatar) {
+        prevDefault.setVisible(false);
+      } else if (!avatar && prevDefault) {
+        prevDefault.setVisible(true);
+      }
+      explicitAvatar = avatar;
+    },
+    setAvatarPostureOverride(posture) {
+      avatarPostureOverride = posture;
+    },
     landToGround,
     enterOverview,
     toggleMute,
@@ -1403,13 +1763,15 @@ export function createClassroomControls(
       dragging = false;
       seatTransition = isSeat ? 0 : 1;
       pos.set(x, z);
-      clampToOuterRoadBoundary(pos, PLAYER_SEAT.radius);
+      if (!globalAllowNoclip) {
+        clampToOuterRoadBoundary(pos, PLAYER_SEAT.radius);
+      }
       const refFoot =
         typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)
           ? Math.max(grade, explicitEyeY - PLAYER_SEAT.standEyeY)
           : 0;
       footY = isSeat ? 0 : flyMode ? refFoot : resolveGroundBelow(pos.x, pos.y, refFoot, true);
-      if (!isSeat && !flyMode) {
+      if (!isSeat && !flyMode && !globalAllowNoclip) {
         constrainPosition(pos, footY, footY + PLAYER_SEAT.standEyeY, doors, floorNav);
         footY = resolveGroundBelow(pos.x, pos.y, footY, true);
       }
@@ -1423,11 +1785,17 @@ export function createClassroomControls(
       pitch = targetPitch = clamp(newPitch, minPitch, maxPitch);
       roll = 0;
       walkWeight = 0;
+      lastMovedSpeed = 0;
       if (isSeat) {
         eyeY = PLAYER_SEAT.seatEyeY;
       } else if (flyMode && typeof explicitEyeY === 'number' && Number.isFinite(explicitEyeY)) {
-        const minY = Math.max(grade + 0.45, siteLevel(pos.x, pos.y) + 0.35);
-        eyeY = clamp(explicitEyeY, minY, 120);
+        if (globalAllowNoclip) {
+          eyeY = clamp(explicitEyeY, grade - 12, 160);
+        } else {
+          const minY = Math.max(grade + 0.45, resolveMinFlyFootY(pos.x, pos.y, refFoot) + PLAYER_SEAT.standEyeY);
+          eyeY = clamp(explicitEyeY, minY, 120);
+          footY = Math.max(grade, eyeY - PLAYER_SEAT.standEyeY);
+        }
       } else {
         eyeY = PLAYER_SEAT.standEyeY + footY;
       }
@@ -1439,8 +1807,8 @@ export function createClassroomControls(
             ? 68
             : REAR_VIEW.fov;
       camera.updateProjectionMatrix();
-      camera.position.set(pos.x, eyeY, pos.y);
-      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      applySharedCameraPose(0.016, pos.x, eyeY, pos.y, pitch, yaw, 0);
+      syncPlayerAvatar(0.016, 0, false);
       syncPostureButton();
       updateInteractionTarget();
       emitModeChange();
