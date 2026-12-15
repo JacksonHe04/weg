@@ -1,10 +1,11 @@
 {
   "name": "weg",
-  "version": "0.1.0",
+  "version": "0.0.131",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
   "scripts": {
+    "prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "dev": "vite --config vite.config.js",
     "dev:local": "vite --config vite.config.js --mode local-assets",
     "build": "tsc --noEmit && vite build --config vite.config.js",
