@@ -1108,10 +1108,28 @@ async function create(): Promise<School> {
       savePresentState(true)
     },
     setTimeScale(scale: number | null) {
-      timeScaleOverride = typeof scale === 'number' && Number.isFinite(scale) ? Math.max(0, scale) : null
+      const next = typeof scale === 'number' && Number.isFinite(scale) ? Math.max(0, scale) : null
+      if (next === null && timeScaleOverride !== null && currentTimeline === 'present') {
+        presentManualOffsetMs = worldClock.epochMs - getLivePresentEpochMs()
+      }
+      timeScaleOverride = next
     },
     getTimeScale() {
       return timeScaleOverride
+    },
+    resetWorldTime() {
+      if (fastForward) return worldClock.snapshot()
+      timeScaleOverride = null
+      if (currentTimeline === 'present') {
+        presentManualOffsetMs = 0
+        worldClock.setEpochMs(getLivePresentEpochMs())
+      } else {
+        const dtPreset = initialDateTimeForMoment(current.id, current.behavior, current.date)
+        worldClock.setEpochMs(dtPreset.epochMs)
+      }
+      applyWorldLighting(true)
+      savePresentState(true)
+      return worldClock.snapshot()
     },
     cycleWorldTime() {
       if (fastForward) return worldClock.snapshot()
@@ -1130,7 +1148,9 @@ async function create(): Promise<School> {
       weatherState = weatherEngine.setWeather(id, options)
       applyWorldLighting(true)
       const rainNow = Math.max(weatherState.rainStrength, cut ? 1.0 : 0)
+      const snowNow = cut ? 0 : weatherState.snowStrength
       stormWeather.update(elapsed, rainNow, camera.position, nearestLampPositions)
+      snowWeather.update(elapsed, snowNow, camera.position, nearestLampPositions)
       return weatherEngine.snapshot()
     },
     teleportTo(landmarkId: string) {

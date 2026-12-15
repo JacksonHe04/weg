@@ -31,7 +31,7 @@ export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, 
     const blockedInput = (event: Event) => {
       const element = event.target as HTMLElement | null
       return paused() || !!element?.isContentEditable ||
-        !!element?.closest?.('input, textarea, select, [role="textbox"], dialog')
+        !!element?.closest?.('input, textarea, select, [role="textbox"], dialog, #settings-panel')
     }
     const blockedWheel = (event: Event) => {
       return blockedInput(event) || !!target.document.pointerLockElement

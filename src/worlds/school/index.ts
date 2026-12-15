@@ -88,6 +88,7 @@ export interface School extends Stage {
   setWorldEpochMs(epochMs: number): void
   setTimeScale(scale: number | null): void
   getTimeScale(): number | null
+  resetWorldTime(): WorldTimeSnapshot
   setPersonaMode(mode: WorldPersonaMode): void
   getPersonaMode(): WorldPersonaMode
   getDebugStats(): SchoolDebugStats
@@ -108,6 +109,8 @@ export interface SchoolHostHandle {
   setWorldEpochMs(epochMs: number): void
   setTimeScale(scale: number | null): void
   getTimeScale(): number | null
+  resetWorldTime(): WorldTimeSnapshot | undefined
+  releasePointerLock(): void
   cycleWorldTime(): WorldTimeSnapshot | undefined
   getWeather(): WeatherSnapshot | undefined
   setWeather(id: WeatherId, options?: WeatherSetOptions): WeatherSnapshot | undefined
@@ -206,12 +209,12 @@ export function mount(host: Host): Stage {
   }
 
   const refocus = () => {
-    const debugPanel = document.getElementById('local-debug-panel')
+    const settingsPanel = document.getElementById('settings-panel')
     if (
       school &&
       !host.root.inert &&
       !mapUI.isModalOpen() &&
-      !(debugPanel && !debugPanel.hidden && debugPanel.contains(document.activeElement))
+      !(settingsPanel && !settingsPanel.hidden)
     ) {
       frame.contentWindow?.focus()
     }
@@ -325,6 +328,15 @@ export function mount(host: Host): Stage {
     setWorldEpochMs: epochMs => school?.setWorldEpochMs(epochMs),
     setTimeScale: scale => school?.setTimeScale(scale),
     getTimeScale: () => school?.getTimeScale() ?? null,
+    resetWorldTime: () => school?.resetWorldTime(),
+    releasePointerLock: () => {
+      try {
+        if (document.pointerLockElement) document.exitPointerLock?.()
+        if (frame.contentDocument?.pointerLockElement) frame.contentDocument.exitPointerLock?.()
+      } catch {
+        /* ignore pointer lock exit restrictions */
+      }
+    },
     cycleWorldTime: () => school?.cycleWorldTime(),
     getWeather: () => school?.getWeather(),
     setWeather: (id, options) => school?.setWeather(id, options),

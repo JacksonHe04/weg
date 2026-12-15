@@ -1,10 +1,10 @@
 import type { SchoolHostHandle } from '../worlds/school'
-import type { Moment, RarePhenomenonId, TimelineMode, WeatherId } from './world'
-import { ChevronDown, ChevronUp, Copy, RotateCcw, SlidersHorizontal, X, renderIcon } from './icons'
+import type { Moment, TimelineMode } from './world'
+import { Copy, RotateCcw, renderIcon } from './icons'
 
-export interface LocalDebugOptions {
-  topbarMount: HTMLElement
-  modalMount: HTMLElement
+export interface LocalDebugSectionOptions {
+  container: HTMLElement
+  panel: HTMLElement
   getSchool: () => SchoolHostHandle | undefined
   getTimeline: () => TimelineMode
   getActiveMoment: () => Moment
@@ -13,6 +13,14 @@ export interface LocalDebugOptions {
   showMoment: (moment: Moment) => void
   captureScreenshot: (opts?: { pure?: boolean }) => void
   notice: (message: string) => void
+  onRefresh: () => void
+  isPanelOpen: () => boolean
+}
+
+export interface LocalDebugSectionHandle {
+  refresh: (forceInputs?: boolean) => void
+  isInputFocused: () => boolean
+  destroy: () => void
 }
 
 const WORLD_BOUNDS = {
@@ -23,21 +31,6 @@ const WORLD_BOUNDS = {
   minZ: -310,
   maxZ: 210,
 } as const
-
-const WEATHER_OPTIONS: readonly { id: WeatherId; label: string }[] = [
-  { id: 'sunny', label: '晴朗' },
-  { id: 'partly-cloudy', label: '多云' },
-  { id: 'overcast', label: '阴天' },
-  { id: 'rain', label: '小雨' },
-  { id: 'storm', label: '暴雨' },
-  { id: 'snow', label: '大雪' },
-]
-
-const RARE_OPTIONS: readonly { id: RarePhenomenonId; label: string }[] = [
-  { id: 'none', label: '常态天空' },
-  { id: 'dramatic-sunset', label: '奶油晚霞' },
-  { id: 'clear-milkyway', label: '璀璨银河' },
-]
 
 const TIME_SCALES: readonly { label: string; value: number | null }[] = [
   { label: '默认', value: null },
@@ -51,143 +44,92 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v))
 }
 
-function formatMinutes(minutes: number): string {
-  const norm = ((Math.round(minutes) % 1440) + 1440) % 1440
-  const h = Math.floor(norm / 60)
-  const m = norm % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-}
-
 export function isLocalDebugAllowed(): boolean {
   if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('prod') === '1' || params.get('localDebug') === '0') return false
   return Boolean(import.meta.env.DEV || ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname))
 }
 
-export function mountLocalDebug(opts: LocalDebugOptions): () => void {
-  if (!isLocalDebugAllowed()) {
-    return () => {}
-  }
-
+export function mountLocalDebugSection(opts: LocalDebugSectionOptions): LocalDebugSectionHandle {
   const ac = new AbortController()
   const { signal } = ac
 
-  const debugBtn = document.createElement('button')
-  debugBtn.id = 'btn-debug'
-  debugBtn.className = 'hud-icon-btn'
-  debugBtn.type = 'button'
-  debugBtn.title = '本地调试模式'
-  debugBtn.setAttribute('aria-label', '本地调试模式')
-  debugBtn.setAttribute('aria-pressed', 'false')
-  renderIcon(debugBtn, SlidersHorizontal, 18, 1.85)
-  opts.topbarMount.append(debugBtn)
-
-  const panel = document.createElement('aside')
-  panel.id = 'local-debug-panel'
-  panel.className = 'local-debug-panel'
-  panel.hidden = true
-  panel.setAttribute('aria-label', '本地调试面板')
-
-  panel.innerHTML = `
-    <div class="ld-head">
-      <div class="ld-title">
-        <span class="ld-badge">LOCAL</span>
-        <strong>WEG 调试台</strong>
-      </div>
-      <div class="ld-head-actions">
-        <button type="button" class="ld-icon-btn" data-act="collapse" title="折叠/展开"></button>
-        <button type="button" class="ld-icon-btn" data-act="close" title="关闭"></button>
-      </div>
+  const root = document.createElement('div')
+  root.className = 'sd-local-root'
+  root.innerHTML = `
+    <div class="sd-local-divider">
+      <span class="sd-badge">LOCAL DEV</span>
+      <span>本地开发调试</span>
     </div>
-    <div class="ld-body">
-      <div class="ld-stats" data-el="stats">
-        <span data-el="stat-perf">FPS -- · DC -- · TRI --</span>
-        <span data-el="stat-zone">区域 --</span>
-      </div>
 
-      <section class="ld-sec">
-        <div class="ld-sec-head">
-          <span>三维瞬移 &amp; 机位</span>
-          <div class="ld-inline-btns">
-            <button type="button" class="ld-chip" data-act="sync-pose">同步</button>
-            <button type="button" class="ld-chip ld-chip-accent" data-act="copy-pose"><span class="ld-chip-icon"></span>复制 JSON</button>
-          </div>
-        </div>
-        <div class="ld-row">
-          <select class="ld-select" data-el="landmark"></select>
-          <button type="button" class="ld-btn" data-act="teleport">传送</button>
-        </div>
-        <div class="ld-grid-3">
-          <label class="ld-field"><span>X</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minX}" max="${WORLD_BOUNDS.maxX}" data-el="pose-x"></label>
-          <label class="ld-field"><span>Y</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minY}" max="${WORLD_BOUNDS.maxY}" data-el="pose-y"></label>
-          <label class="ld-field"><span>Z</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minZ}" max="${WORLD_BOUNDS.maxZ}" data-el="pose-z"></label>
-          <label class="ld-field"><span>Yaw</span><input type="number" step="0.05" min="-3.1416" max="3.1416" data-el="pose-yaw"></label>
-          <label class="ld-field"><span>Pitch</span><input type="number" step="0.05" min="-1.48" max="1.48" data-el="pose-pitch"></label>
-          <label class="ld-field"><span>FOV</span><input type="number" step="1" min="25" max="115" data-el="pose-fov"></label>
-        </div>
-        <div class="ld-row ld-row-end">
-          <button type="button" class="ld-btn" data-act="reset-fov" title="恢复自动 FOV"><span class="ld-btn-icon"></span>自动 FOV</button>
-          <button type="button" class="ld-btn ld-btn-primary" data-act="apply-pose">瞬移到位</button>
-        </div>
-      </section>
-
-      <section class="ld-sec">
-        <div class="ld-sec-head"><span>移动 · 碰撞 · 视角</span></div>
-        <div class="ld-toggle-grid">
-          <button type="button" class="ld-toggle" data-act="noclip" aria-pressed="false">允许穿模</button>
-          <button type="button" class="ld-toggle" data-act="fly" aria-pressed="false">飞行模式</button>
-          <button type="button" class="ld-toggle" data-act="camera-mode" aria-pressed="false">第三视角</button>
-          <button type="button" class="ld-toggle" data-act="hud-toggle" aria-pressed="false">隐藏全部 HUD</button>
-        </div>
-        <label class="ld-slider-row">
-          <span>移动速度</span>
-          <input type="range" min="0.25" max="6" step="0.25" value="1" data-el="speed">
-          <output data-el="speed-val">1.00×</output>
-        </label>
-      </section>
-
-      <section class="ld-sec">
-        <div class="ld-sec-head"><span>天气 &amp; 天空</span></div>
-        <div class="ld-pill-grid" data-el="weather-grid"></div>
-        <div class="ld-pill-grid ld-pill-grid-3" data-el="rare-grid"></div>
-      </section>
-
-      <section class="ld-sec">
-        <div class="ld-sec-head">
-          <span>时间 &amp; 世界态</span>
-          <output class="ld-clock-readout" data-el="time-readout">--:--</output>
-        </div>
-        <div class="ld-row">
-          <input type="date" class="ld-input" data-el="date">
-          <div class="ld-pill-row" data-el="scale-grid"></div>
-        </div>
-        <label class="ld-slider-row">
-          <span>时段</span>
-          <input type="range" min="0" max="1439" step="1" value="840" data-el="minutes">
-          <output data-el="minutes-val">14:00</output>
-        </label>
-        <div class="ld-pill-row ld-moment-row" data-el="moment-grid"></div>
-      </section>
-
-      <section class="ld-sec">
-        <div class="ld-sec-head"><span>角色 &amp; 截图调试</span></div>
-        <div class="ld-row">
-          <button type="button" class="ld-toggle" data-act="persona-present" aria-pressed="true">现世咕嘎</button>
-          <button type="button" class="ld-toggle" data-act="persona-moment" aria-pressed="false">真人师生</button>
-          <button type="button" class="ld-btn ld-btn-primary" data-act="pure-shot">纯净截图</button>
-        </div>
-      </section>
+    <div class="sd-stats" data-el="stats">
+      <span data-el="stat-perf">FPS -- · DC -- · TRI --</span>
+      <span data-el="stat-zone">区域 --</span>
     </div>
+
+    <section class="sd-sec">
+      <div class="sd-sec-head">
+        <span>三维瞬移 &amp; 机位</span>
+        <div class="sd-inline-btns">
+          <button type="button" class="sd-chip" data-act="sync-pose">同步</button>
+          <button type="button" class="sd-chip sd-chip-accent" data-act="copy-pose"><span class="sd-chip-icon"></span>复制 JSON</button>
+        </div>
+      </div>
+      <div class="sd-row">
+        <select class="sd-select" data-el="landmark"></select>
+        <button type="button" class="sd-btn" data-act="teleport">传送</button>
+      </div>
+      <div class="sd-grid-3">
+        <label class="sd-field"><span>X</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minX}" max="${WORLD_BOUNDS.maxX}" data-el="pose-x"></label>
+        <label class="sd-field"><span>Y</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minY}" max="${WORLD_BOUNDS.maxY}" data-el="pose-y"></label>
+        <label class="sd-field"><span>Z</span><input type="number" step="0.5" min="${WORLD_BOUNDS.minZ}" max="${WORLD_BOUNDS.maxZ}" data-el="pose-z"></label>
+        <label class="sd-field"><span>Yaw</span><input type="number" step="0.05" min="-3.1416" max="3.1416" data-el="pose-yaw"></label>
+        <label class="sd-field"><span>Pitch</span><input type="number" step="0.05" min="-1.48" max="1.48" data-el="pose-pitch"></label>
+        <label class="sd-field"><span>FOV</span><input type="number" step="1" min="25" max="115" data-el="pose-fov"></label>
+      </div>
+      <div class="sd-row sd-row-end">
+        <button type="button" class="sd-btn" data-act="reset-fov" title="恢复自动 FOV"><span class="sd-btn-icon"></span>自动 FOV</button>
+        <button type="button" class="sd-btn sd-btn-primary" data-act="apply-pose">瞬移到位</button>
+      </div>
+    </section>
+
+    <section class="sd-sec">
+      <div class="sd-sec-head"><span>碰撞 · 速度 · HUD 调试</span></div>
+      <div class="sd-toggle-grid">
+        <button type="button" class="sd-toggle" data-act="noclip" aria-pressed="false">允许穿模</button>
+        <button type="button" class="sd-toggle" data-act="hud-toggle" aria-pressed="false">隐藏全部 HUD (H)</button>
+      </div>
+      <label class="sd-slider-row">
+        <span>移动速度</span>
+        <input type="range" min="0.25" max="6" step="0.25" value="1" data-el="speed">
+        <output data-el="speed-val">1.00×</output>
+      </label>
+    </section>
+
+    <section class="sd-sec">
+      <div class="sd-sec-head"><span>时间流速 · 日期 · 时刻切换</span></div>
+      <div class="sd-row">
+        <input type="date" class="sd-input" data-el="date">
+        <div class="sd-pill-row" data-el="scale-grid"></div>
+      </div>
+      <div class="sd-pill-row sd-moment-row" data-el="moment-grid"></div>
+    </section>
+
+    <section class="sd-sec">
+      <div class="sd-sec-head"><span>角色 &amp; 截图调试</span></div>
+      <div class="sd-row">
+        <button type="button" class="sd-toggle" data-act="persona-present" aria-pressed="true">现世咕嘎</button>
+        <button type="button" class="sd-toggle" data-act="persona-moment" aria-pressed="false">真人师生</button>
+        <button type="button" class="sd-btn sd-btn-primary" data-act="pure-shot">纯净截图</button>
+      </div>
+    </section>
   `
+  opts.container.append(root)
 
-  document.body.append(panel)
-
-  const q = <T extends HTMLElement = HTMLElement>(sel: string) => panel.querySelector<T>(sel)!
-  const collapseBtn = q<HTMLButtonElement>('[data-act="collapse"]')
-  const closeBtn = q<HTMLButtonElement>('[data-act="close"]')
-  const copyIconSpan = q<HTMLElement>('[data-act="copy-pose"] .ld-chip-icon')
-  const resetFovIconSpan = q<HTMLElement>('[data-act="reset-fov"] .ld-btn-icon')
-  renderIcon(collapseBtn, ChevronUp, 15, 2)
-  renderIcon(closeBtn, X, 15, 2)
+  const q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!
+  const copyIconSpan = q<HTMLElement>('[data-act="copy-pose"] .sd-chip-icon')
+  const resetFovIconSpan = q<HTMLElement>('[data-act="reset-fov"] .sd-btn-icon')
   renderIcon(copyIconSpan, Copy, 12, 2)
   renderIcon(resetFovIconSpan, RotateCcw, 12, 2)
 
@@ -201,69 +143,26 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
   const posePitch = q<HTMLInputElement>('[data-el="pose-pitch"]')
   const poseFov = q<HTMLInputElement>('[data-el="pose-fov"]')
   const noclipBtn = q<HTMLButtonElement>('[data-act="noclip"]')
-  const flyBtn = q<HTMLButtonElement>('[data-act="fly"]')
-  const camModeBtn = q<HTMLButtonElement>('[data-act="camera-mode"]')
   const hudToggleBtn = q<HTMLButtonElement>('[data-act="hud-toggle"]')
   const speedInput = q<HTMLInputElement>('[data-el="speed"]')
   const speedVal = q<HTMLOutputElement>('[data-el="speed-val"]')
-  const weatherGrid = q('[data-el="weather-grid"]')
-  const rareGrid = q('[data-el="rare-grid"]')
   const dateInput = q<HTMLInputElement>('[data-el="date"]')
   const scaleGrid = q('[data-el="scale-grid"]')
-  const minutesInput = q<HTMLInputElement>('[data-el="minutes"]')
-  const minutesVal = q<HTMLOutputElement>('[data-el="minutes-val"]')
-  const timeReadout = q<HTMLOutputElement>('[data-el="time-readout"]')
   const momentGrid = q('[data-el="moment-grid"]')
   const personaPresentBtn = q<HTMLButtonElement>('[data-act="persona-present"]')
   const personaMomentBtn = q<HTMLButtonElement>('[data-act="persona-moment"]')
 
-  for (const w of WEATHER_OPTIONS) {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'ld-pill'
-    btn.dataset.weather = w.id
-    btn.textContent = w.label
-    btn.onclick = () => {
-      const s = opts.getSchool()
-      if (!s) return
-      const curRare = s.getWeather()?.rare ?? 'none'
-      s.setWeather(w.id, { rare: w.id === 'sunny' || w.id === 'partly-cloudy' ? curRare : 'none', immediate: true })
-      refreshFromWorld(true)
-      opts.notice(`调试天气 · ${w.label}`)
-    }
-    weatherGrid.append(btn)
-  }
-
-  for (const r of RARE_OPTIONS) {
-    const btn = document.createElement('button')
-    btn.type = 'button'
-    btn.className = 'ld-pill'
-    btn.dataset.rare = r.id
-    btn.textContent = r.label
-    btn.onclick = () => {
-      const s = opts.getSchool()
-      if (!s) return
-      const curId = s.getWeather()?.id ?? 'partly-cloudy'
-      const compatibleWeather: WeatherId =
-        r.id !== 'none' && curId !== 'sunny' && curId !== 'partly-cloudy' ? 'partly-cloudy' : curId
-      s.setWeather(compatibleWeather, { rare: r.id, immediate: true })
-      refreshFromWorld(true)
-      opts.notice(`调试天空 · ${r.label}`)
-    }
-    rareGrid.append(btn)
-  }
-
   for (const sc of TIME_SCALES) {
     const btn = document.createElement('button')
     btn.type = 'button'
-    btn.className = 'ld-pill'
+    btn.className = 'sd-pill'
     btn.dataset.scale = sc.value === null ? 'auto' : String(sc.value)
     btn.textContent = sc.label
     btn.onclick = () => {
       const s = opts.getSchool()
       if (!s) return
       s.setTimeScale(sc.value)
-      refreshFromWorld(true)
+      opts.onRefresh()
       opts.notice(`调试时间流速 · ${sc.label}`)
     }
     scaleGrid.append(btn)
@@ -271,9 +170,6 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
 
   let landmarksPopulated = false
   let momentsPopulated = false
-  let open = false
-  let collapsed = false
-  let syncTimer = 0
 
   function populateLandmarks() {
     if (landmarksPopulated) return
@@ -293,25 +189,25 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     const buttons: HTMLButtonElement[] = []
     const presentBtn = document.createElement('button')
     presentBtn.type = 'button'
-    presentBtn.className = 'ld-pill'
+    presentBtn.className = 'sd-pill'
     presentBtn.dataset.timelineTarget = 'present'
     presentBtn.textContent = '现实世界'
     presentBtn.onclick = () => {
       opts.showPresent()
-      setTimeout(() => refreshFromWorld(true), 80)
+      setTimeout(() => opts.onRefresh(), 80)
     }
     buttons.push(presentBtn)
 
     for (const m of list) {
       const btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'ld-pill'
+      btn.className = 'sd-pill'
       btn.dataset.momentId = m.id
       btn.textContent = m.title.split(' · ')[0]
       btn.title = `${m.date ?? ''} ${m.title}`.trim()
       btn.onclick = () => {
         opts.showMoment(m)
-        setTimeout(() => refreshFromWorld(true), 80)
+        setTimeout(() => opts.onRefresh(), 80)
       }
       buttons.push(btn)
     }
@@ -329,17 +225,16 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     poseFov.value = String(Math.round(cam.fov))
   }
 
-  function isPoseInputFocused(): boolean {
+  function isInputFocused(): boolean {
     const activeEl = document.activeElement
     return Boolean(
       activeEl &&
-        panel.contains(activeEl) &&
+        root.contains(activeEl) &&
         (activeEl.tagName === 'INPUT' || activeEl.tagName === 'SELECT'),
     )
   }
 
-  function refreshFromWorld(forceInputs = false) {
-    if (!open) return
+  function refresh(forceInputs = false) {
     populateLandmarks()
     populateMoments()
 
@@ -347,7 +242,6 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     if (!s) return
     const stats = s.getDebugStats()
     const cam = s.getCameraState()
-    const weather = s.getWeather()
     const wt = s.getWorldTime()
 
     if (stats && cam) {
@@ -361,70 +255,32 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
       scaleGrid.querySelectorAll<HTMLButtonElement>('[data-scale]').forEach(btn => {
         btn.setAttribute('aria-pressed', String(btn.dataset.scale === scaleKey))
       })
-      if (!isPoseInputFocused() || forceInputs) {
+      if (!isInputFocused() || forceInputs) {
         speedInput.value = String(stats.speedMultiplier)
         speedVal.textContent = `${stats.speedMultiplier.toFixed(2)}×`
       }
     }
 
-    if (cam) {
-      flyBtn.setAttribute('aria-pressed', String(cam.fly))
-      camModeBtn.setAttribute('aria-pressed', String(cam.cameraMode === 'third'))
-      if (!isPoseInputFocused() || forceInputs) {
-        syncPoseInputs()
-      }
+    if (cam && (!isInputFocused() || forceInputs)) {
+      syncPoseInputs()
     }
 
     hudToggleBtn.setAttribute('aria-pressed', String(document.body.classList.contains('hud-hidden')))
 
-    if (weather) {
-      weatherGrid.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.weather === weather.id))
-      })
-      rareGrid.querySelectorAll<HTMLButtonElement>('[data-rare]').forEach(btn => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.rare === weather.rare))
-      })
-    }
-
-    if (wt) {
-      timeReadout.textContent = `${wt.date} ${wt.formatted} · ${wt.phase}`
-      if (!isPoseInputFocused() || forceInputs) {
-        const isoDate = wt.date.replaceAll('.', '-')
-        if (dateInput.value !== isoDate) dateInput.value = isoDate
-        const mins = Math.round(wt.minutes) % 1440
-        minutesInput.value = String(mins)
-        minutesVal.textContent = formatMinutes(mins)
-      }
+    if (wt && (!isInputFocused() || forceInputs)) {
+      const isoDate = wt.date.replaceAll('.', '-')
+      if (dateInput.value !== isoDate) dateInput.value = isoDate
     }
 
     const tl = opts.getTimeline()
     const activeM = opts.getActiveMoment()
-    momentGrid.querySelectorAll<HTMLButtonElement>('.ld-pill').forEach(btn => {
+    momentGrid.querySelectorAll<HTMLButtonElement>('.sd-pill').forEach(btn => {
       if (btn.dataset.timelineTarget === 'present') {
         btn.setAttribute('aria-pressed', String(tl === 'present'))
       } else {
         btn.setAttribute('aria-pressed', String(tl === 'moment' && btn.dataset.momentId === activeM.id))
       }
     })
-  }
-
-  function setPanelOpen(next: boolean) {
-    open = next
-    panel.hidden = !open
-    debugBtn.setAttribute('aria-pressed', String(open))
-    clearInterval(syncTimer)
-    if (open) {
-      refreshFromWorld(true)
-      syncTimer = window.setInterval(() => refreshFromWorld(false), 260)
-    }
-  }
-
-  debugBtn.onclick = () => setPanelOpen(!open)
-  closeBtn.onclick = () => setPanelOpen(false)
-  collapseBtn.onclick = () => {
-    collapsed = !collapsed
-    panel.classList.toggle('collapsed', collapsed)
-    renderIcon(collapseBtn, collapsed ? ChevronDown : ChevronUp, 15, 2)
   }
 
   q('[data-act="sync-pose"]').addEventListener('click', () => {
@@ -461,7 +317,7 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     const s = opts.getSchool()
     if (!s || !landmarkSelect.value) return
     if (s.teleportTo(landmarkSelect.value)) {
-      refreshFromWorld(true)
+      opts.onRefresh()
       opts.notice('已传送到地标')
     }
   })
@@ -478,13 +334,13 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     const explicitFov = Number.isFinite(fovVal) ? clamp(fovVal, 25, 115) : null
     const shouldFly = y > 2.2 || s.getFlyMode() || s.isAllowNoclip()
     s.setPose(x, z, yaw, pitch, false, y, shouldFly, explicitFov)
-    refreshFromWorld(true)
+    opts.onRefresh()
     opts.notice(`已瞬移至 (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`)
   })
 
   q('[data-act="reset-fov"]').addEventListener('click', () => {
     opts.getSchool()?.setFovOverride(null)
-    refreshFromWorld(true)
+    opts.onRefresh()
     opts.notice('已恢复自动 FOV')
   })
 
@@ -494,22 +350,8 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     const next = !s.isAllowNoclip()
     s.setAllowNoclip(next)
     if (next && !s.getFlyMode()) s.setFlyMode(true)
-    refreshFromWorld(true)
+    opts.onRefresh()
     opts.notice(next ? '允许穿模（No-clip）已开启' : '已恢复 3D 物理碰撞')
-  }
-
-  flyBtn.onclick = () => {
-    const s = opts.getSchool()
-    if (!s) return
-    s.setFlyMode(!s.getFlyMode())
-    refreshFromWorld(true)
-  }
-
-  camModeBtn.onclick = () => {
-    const s = opts.getSchool()
-    if (!s) return
-    s.toggleCameraMode()
-    refreshFromWorld(true)
   }
 
   hudToggleBtn.onclick = () => {
@@ -535,26 +377,18 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     const mins = s.getWorldTime()?.minutes ?? 840
     const epochMs = Date.UTC(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0) + mins * 60_000
     s.setWorldEpochMs(epochMs)
-    refreshFromWorld(true)
-  }
-
-  minutesInput.oninput = () => {
-    const mins = clamp(Number(minutesInput.value) || 0, 0, 1439)
-    minutesVal.textContent = formatMinutes(mins)
-    opts.getSchool()?.setWorldTime(mins)
-    const wt = opts.getSchool()?.getWorldTime()
-    if (wt) timeReadout.textContent = `${wt.date} ${wt.formatted} · ${wt.phase}`
+    opts.onRefresh()
   }
 
   personaPresentBtn.onclick = () => {
     opts.getSchool()?.setPersonaMode('present')
-    refreshFromWorld(true)
+    opts.onRefresh()
     opts.notice('已强制切换：全员咕嘎')
   }
 
   personaMomentBtn.onclick = () => {
     opts.getSchool()?.setPersonaMode('moment')
-    refreshFromWorld(true)
+    opts.onRefresh()
     opts.notice('已强制切换：真人师生')
   }
 
@@ -569,7 +403,7 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.code !== 'KeyH') return
       const target = e.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable]')) return
-      if (!document.body.classList.contains('hud-hidden') && !open) return
+      if (!document.body.classList.contains('hud-hidden') && !opts.isPanelOpen()) return
       const nextHidden = !document.body.classList.contains('hud-hidden')
       document.body.classList.toggle('hud-hidden', nextHidden)
       hudToggleBtn.setAttribute('aria-pressed', String(nextHidden))
@@ -577,10 +411,12 @@ export function mountLocalDebug(opts: LocalDebugOptions): () => void {
     { signal },
   )
 
-  return () => {
-    clearInterval(syncTimer)
-    ac.abort()
-    debugBtn.remove()
-    panel.remove()
+  return {
+    refresh,
+    isInputFocused,
+    destroy() {
+      ac.abort()
+      root.remove()
+    },
   }
 }

@@ -17,7 +17,7 @@ import {
   renderIcon,
 } from './icons'
 import { navigation, type Move } from './input'
-import { mountLocalDebug } from './localDebug'
+import { mountSettingsPanel, type SettingsPanelController } from './settings'
 import type {
   ClockMeta,
   HostHud,
@@ -45,6 +45,7 @@ const boostBtn = el<HTMLButtonElement>('#btn-boost')
 const cameraModeBtn = el<HTMLButtonElement>('#btn-camera-mode')
 const screenshotBtn = el<HTMLButtonElement>('#btn-screenshot')
 const muteBtn = el<HTMLButtonElement>('#btn-mute')
+const settingsBtn = el<HTMLButtonElement>('#btn-settings')
 const shutterFlash = el('#shutter-flash')
 const worldClock = el<HTMLButtonElement>('#world-clock')
 const clockDateFull = worldClock.querySelector<HTMLElement>('.weg-clock-date-full')!
@@ -94,6 +95,7 @@ let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
+let settingsPanel: SettingsPanelController | undefined
 let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false, cameraMode: 'first' }
 
 renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
@@ -167,6 +169,7 @@ function applyMovementModes(next: MovementModes) {
   if (prevMuted !== modes.muted) {
     renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
   }
+  settingsPanel?.syncMovementModes(modes)
 }
 
 function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExitReason) {
@@ -236,7 +239,7 @@ elevationBtn.onclick = () => {
   if (updated) applyMovementModes(updated)
 }
 
-flyBtn.onclick = () => {
+function toggleFly() {
   if (!stage?.setFlyMode) return
   const next = !modes.fly
   stage.setFlyMode(next)
@@ -245,7 +248,7 @@ flyBtn.onclick = () => {
   notice(next ? '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）' : '已关闭飞行模式')
 }
 
-boostBtn.onclick = () => {
+function toggleBoost() {
   if (!stage?.setBoostMode) return
   const next = !modes.boost
   stage.setBoostMode(next)
@@ -254,13 +257,24 @@ boostBtn.onclick = () => {
   notice(next ? '加速模式已开启' : '已关闭加速模式')
 }
 
-cameraModeBtn.onclick = () => {
+function toggleCameraMode() {
   if (!stage?.toggleCameraMode) return
   const nextMode = stage.toggleCameraMode()
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, cameraMode: nextMode })
   notice(nextMode === 'third' ? '已切换至第三视角（P 切回）' : '已切换至第一视角（P 切换）')
 }
+
+function toggleMute() {
+  if (!stage?.toggleMute) return
+  const muted = stage.toggleMute()
+  const updated = stage.getMovementModes?.()
+  applyMovementModes(updated ?? { ...modes, muted })
+}
+
+flyBtn.onclick = toggleFly
+boostBtn.onclick = toggleBoost
+cameraModeBtn.onclick = toggleCameraMode
 
 function triggerScreenshot() {
   const dataUrl =
@@ -296,12 +310,7 @@ function triggerScreenshot() {
 
 screenshotBtn.onclick = () => triggerScreenshot()
 
-muteBtn.onclick = () => {
-  if (!stage?.toggleMute) return
-  const muted = stage.toggleMute()
-  const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, muted })
-}
+muteBtn.onclick = toggleMute
 
 const hud: HostHud = {
   minimapMount,
@@ -330,9 +339,13 @@ const hud: HostHud = {
     minimapMount.hidden = !activeMap
     document.body.classList.toggle('has-minimap', activeMap)
     hudToolbar.hidden = !activeMap
+    settingsBtn.hidden = !activeMap
+    if (!activeMap) settingsPanel?.close()
   },
   setControlsReady(ready) {
     hudToolbar.hidden = !ready
+    settingsBtn.hidden = !ready
+    if (!ready) settingsPanel?.close()
   },
   setMovementModes(state) {
     applyMovementModes(state)
@@ -463,7 +476,7 @@ const move: Move = (axis, step) => {
   else showMoment(stop.moment)
 }
 
-const bind = navigation(move, el('nav'), () => mapModalOpen, () => !loading.hidden)
+const bind = navigation(move, el('nav'), () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset
@@ -555,7 +568,10 @@ async function start() {
         revealed?.()
         releaseLoadingAudio()
       },
-      bindInput: target => bind(target, signal),
+      bindInput: target => {
+        bind(target, signal)
+        settingsPanel?.bindSceneWindow(target, signal)
+      },
     })
     unsubModes = stage.onMovementModeChange?.(applyMovementModes)
     unsubTimeline = stage.onTimelineChange?.(handleTimelineChange)
@@ -725,9 +741,8 @@ heart.onclick = () => {
   } catch { notice('浏览器未允许保存') }
 }
 
-mountLocalDebug({
-  topbarMount: el('.hud-topbar-primary'),
-  modalMount,
+settingsPanel = mountSettingsPanel({
+  settingsBtn,
   getSchool: () => window.__school,
   getTimeline: () => timeline,
   getActiveMoment: () => active,
@@ -735,6 +750,15 @@ mountLocalDebug({
   showPresent: () => showPresent(world),
   showMoment: m => showMoment(m),
   captureScreenshot: triggerScreenshot,
+  onToggleFly: toggleFly,
+  onToggleBoost: toggleBoost,
+  onToggleCameraMode: toggleCameraMode,
+  onToggleMute: toggleMute,
+  onClose: () => {
+    if (!root.inert && !mapModalOpen) {
+      root.querySelector('iframe')?.contentWindow?.focus()
+    }
+  },
   notice,
 })
 
