@@ -96,6 +96,10 @@ interface InteriorDoorState {
   rightIdx?: number;
 }
 
+let interactionsRoot: T.Group | null = null;
+let hiddenStaticClassroomDoorsDone = false;
+const probeMat4 = new T.Matrix4();
+
 const curtainStates = new Map<string, CurtainState>();
 const terraceWindowRegs = new Map<string, TerraceWindowRegistration>();
 const floor5LockStates = new Map<string, Floor5LockState>();
@@ -115,7 +119,8 @@ function syncInteriorDoorStates(): void {
     if (existing) {
       existing.spec = spec;
     } else {
-      interiorDoorStates.set(spec.id, { spec, isOpen: false, anim: 0 });
+      const openInit = Boolean(spec.initialOpen);
+      interiorDoorStates.set(spec.id, { spec, isOpen: openInit, anim: openInit ? 1 : 0 });
     }
   }
   for (const id of [...interiorDoorStates.keys()]) {
@@ -140,13 +145,14 @@ function writeInteriorDoorMatrices(state: InteriorDoorState): void {
     return;
   }
 
-  const maxAngle = s.doubleLeaf ? 1.54 : 1.58;
+  const maxAngle = s.maxOpenAngle ?? (s.doubleLeaf ? 1.54 : 1.58);
   const openAngle = state.anim * maxAngle * s.swingSign;
   const leafW = s.doubleLeaf ? s.width * 0.5 : s.width;
+  const yOffset = s.style === 'enamel' ? 0.012 : 0;
 
   const setLeaf = (idx: number | undefined, px: number, pz: number, rotY: number) => {
     if (idx === undefined) return;
-    tmpObj.position.set(px, s.floorY, pz);
+    tmpObj.position.set(px, s.floorY + yOffset, pz);
     tmpObj.rotation.set(0, rotY, 0);
     tmpObj.scale.set(1, s.height, leafW);
     tmpObj.updateMatrix();
@@ -165,6 +171,45 @@ function writeInteriorDoorMatrices(state: InteriorDoorState): void {
     const hx2 = s.centerX + s.sinY * (s.width * 0.5);
     const hz2 = s.centerZ + s.cosY * (s.width * 0.5);
     setLeaf(state.rightIdx, hx2, hz2, s.baseRotY + Math.PI - openAngle);
+  }
+}
+
+/**
+ * Returns the top-level Three.js scene containing the building interactions group,
+ * enabling decoupled zone particle/ripple effects without passing scene references around.
+ */
+export function getBuildingInteractionsSceneRoot(): T.Object3D | null {
+  if (!interactionsRoot) return null;
+  let root: T.Object3D = interactionsRoot;
+  while (root.parent) root = root.parent;
+  return root === interactionsRoot ? null : root;
+}
+
+function hideStaticTeachingClassroomDoors(): void {
+  if (hiddenStaticClassroomDoorsDone) return;
+  const sceneRoot = getBuildingInteractionsSceneRoot();
+  if (!sceneRoot) return;
+
+  let hiddenCount = 0;
+  sceneRoot.traverse((obj) => {
+    if (!(obj instanceof T.InstancedMesh)) return;
+    const isOpenBatch = obj.count === 124;
+    const isClosedBatch = obj.count === 5;
+    if (!isOpenBatch && !isClosedBatch) return;
+    obj.getMatrixAt(0, probeMat4);
+    const ex = probeMat4.elements[12];
+    const ey = probeMat4.elements[13];
+    if (Math.abs(ex) > 0.1) return;
+    if (isOpenBatch && Math.abs(ey - 3.78) > 0.1) return;
+    if (isClosedBatch && Math.abs(ey - 11.34) > 0.1) return;
+    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    const bb = obj.geometry.boundingBox;
+    if (!bb || bb.min.x < 3.4) return;
+    obj.visible = false;
+    hiddenCount++;
+  });
+  if (hiddenCount >= 4) {
+    hiddenStaticClassroomDoorsDone = true;
   }
 }
 
@@ -380,6 +425,8 @@ function makeCurtainFabricTexture(baseHex: string, stripeHex: string): T.CanvasT
 export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group {
   const root = new T.Group();
   root.name = 'building-interactions';
+  interactionsRoot = root;
+  hiddenStaticClassroomDoorsDone = false;
 
   const menCurtainMat = new T.MeshStandardMaterial({
     map: makeCurtainFabricTexture('#4c6b8a', '#35506c'),
@@ -623,6 +670,7 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
     const glassList = allInteriorDoors.filter((s) => s.spec.style === 'glass' || s.spec.style === 'wood');
     const scrollList = allInteriorDoors.filter((s) => s.spec.style === 'scroll');
     const metalList = allInteriorDoors.filter((s) => s.spec.style === 'metal');
+    const enamelList = allInteriorDoors.filter((s) => s.spec.style === 'enamel');
     const gateList = allInteriorDoors.filter((s) => s.spec.style === 'gate');
 
     const mountSwingBatch = (
@@ -630,10 +678,11 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
       frameMat: T.Material,
       panelMat: T.Material,
       paneGeo: T.BufferGeometry,
+      overrideFrameGeo?: T.BufferGeometry,
     ) => {
       if (list.length === 0) return;
       const leafCount = list.reduce((sum, s) => sum + (s.spec.doubleLeaf ? 2 : 1), 0);
-      const frameInst = new T.InstancedMesh(leafFrameGeo, frameMat, leafCount);
+      const frameInst = new T.InstancedMesh(overrideFrameGeo ?? leafFrameGeo, frameMat, leafCount);
       const panelInst = new T.InstancedMesh(paneGeo, panelMat, leafCount);
       frameInst.castShadow = true;
       frameInst.receiveShadow = true;
@@ -655,6 +704,41 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
     mountSwingBatch(glassList, glassDoorFrameMat, glassDoorPaneMat, leafPaneGeo);
     mountSwingBatch(scrollList, glassDoorFrameMat, makeScrollMat(), leafPaneGeo);
     mountSwingBatch(metalList, glassDoorFrameMat, metalDoorMat, metalLeafGeo);
+
+    if (enamelList.length > 0) {
+      const enamelLeafGeo = mergeLocalBoxes([{ x: 0, y: 0.5, z: 0.5, w: 0.046, h: 1.0, d: 1.0 }]);
+      const enamelHardwareGeo = mergeLocalBoxes([
+        { x: 0, y: 0.055, z: 0.5, w: 0.058, h: 0.09, d: 0.94 },
+        { x: 0, y: 0.44, z: 0.89, w: 0.145, h: 0.016, d: 0.09 },
+      ]);
+      const enamelBlueMat = makePaint(0x0c428f, 0.42, 0.08);
+      const enamelHardwareMat = makePaint(0xaab1b7, 0.3, 0.85);
+      mountSwingBatch(enamelList, enamelBlueMat, enamelHardwareMat, enamelHardwareGeo, enamelLeafGeo);
+
+      // Doorway blue jamb frames + steel thresholds replacing hidden static casings on T1 2F-5F & T2-T5 1F-5F
+      const jambW = 0.042;
+      const dh = 2.28;
+      const jambFrameGeo = mergeLocalBoxes([
+        { x: 0, y: dh * 0.5, z: -0.5 + jambW * 0.5, w: 0.24, h: dh, d: jambW },
+        { x: 0, y: dh * 0.5, z: 0.5 - jambW * 0.5, w: 0.24, h: dh, d: jambW },
+        { x: 0, y: dh - jambW * 0.5, z: 0, w: 0.24, h: jambW, d: 1.0 },
+        { x: 0, y: 0.006, z: 0, w: 0.24, h: 0.012, d: 1.0 - jambW * 2 },
+      ]);
+      const jambBlueMat = makePaint(0x1e4d82, 0.52, 0.04);
+      const jambInst = new T.InstancedMesh(jambFrameGeo, jambBlueMat, enamelList.length);
+      jambInst.castShadow = true;
+      jambInst.receiveShadow = true;
+      jambInst.frustumCulled = false;
+      enamelList.forEach((st, idx) => {
+        tmpObj.position.set(st.spec.centerX - 0.102, st.spec.floorY, st.spec.centerZ);
+        tmpObj.rotation.set(0, 0, 0);
+        tmpObj.scale.set(1, 1, 1);
+        tmpObj.updateMatrix();
+        jambInst.setMatrixAt(idx, tmpObj.matrix);
+      });
+      jambInst.instanceMatrix.needsUpdate = true;
+      root.add(jambInst);
+    }
 
     if (gateList.length > 0) {
       const gateInst = new T.InstancedMesh(gateBarGeo, gateSteelMat, gateList.length);
@@ -811,6 +895,10 @@ export function triggerBuildingInteraction(
       }
     }
     bDoor.isOpen = !bDoor.isOpen;
+    if (r.pairedId) {
+      const paired = interiorDoorStates.get(r.pairedId);
+      if (paired) paired.isOpen = bDoor.isOpen;
+    }
     return {
       sound: 'unlock',
       message: bDoor.isOpen ? `已打开${r.label}` : `已关闭${r.label}`,
@@ -824,6 +912,7 @@ export function triggerBuildingInteraction(
  * Advances curtain sweep animations, 4F->5F iron gate opening swing, building door swings, and flush water flow.
  */
 export function updateBuildingInteractions(dt: number): void {
+  hideStaticTeachingClassroomDoors();
   const safeDt = Math.min(Math.max(dt, 0), 0.1);
   simTime += safeDt;
 

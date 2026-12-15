@@ -2,7 +2,7 @@ import * as T from 'three';
 import { CAMPUS_PERIMETER, SPORTS_COMPLEX, UNDERGROUND_GARAGE } from '../campusPlan';
 import type { CampusZoneContext } from '../campusLandmarks3d';
 import { mountExtraCampusInteriorVisuals } from '../buildingInteriors';
-import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
+import { addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, siteLevel } from '../site';
 import { plan } from '../plan';
 
@@ -1186,6 +1186,38 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     }
     addBox(eastGateGroup, gateRed, 0, 3.05, 0, eg.w + 1.4, 0.54, 0.56);
     addBox(eastGateGroup, coping, 0, 3.36, 0, eg.w + 1.6, 0.12, 0.68);
+    {
+      const eRot = eastGateGroup.rotation.y;
+      const eCos = Math.cos(eRot);
+      const eSin = Math.sin(eRot);
+      const ex = eastGateGroup.position.x;
+      const ez = eastGateGroup.position.z;
+      for (const s of [-1, 1]) {
+        const lx = s * (eg.w * 0.5 + 0.35);
+        addCollider3D({
+          x: ex + lx * eCos,
+          z: ez - lx * eSin,
+          hw: 0.38,
+          hd: 0.38,
+          minY: grade - 0.5,
+          maxY: grade + 3.45,
+          rotY: eRot,
+          kind: 'wall',
+          tag: 'athletics-east-gate-pier',
+        });
+      }
+      addCollider3D({
+        x: ex,
+        z: ez,
+        hw: (eg.w + 1.6) * 0.5,
+        hd: 0.34,
+        minY: grade + 2.75,
+        maxY: grade + 3.45,
+        rotY: eRot,
+        kind: 'roof',
+        tag: 'athletics-east-gate-header',
+      });
+    }
     // Paved east-west entry passage from East Gate (aligned with Canteen south edge v~162) + mowed grass lawn strip (#043!)
     patch(paving, [locate([222.2, 159.8]), locate([176.5, 159.8]), locate([176.5, 164.2]), locate([222.2, 164.2])], grade + 0.016, 2.4);
     patch(fenceLawnMat, [locate([221.0, 145.1]), locate([176.8, 145.1]), locate([176.8, 159.8]), locate([221.0, 159.8])], grade + 0.02, 0.5);
@@ -1210,6 +1242,38 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     addBox(southGateGroup, southArchMat, -0.36, 3.55, 0, 0.06, 0.66, sgSpec.w * 0.82);
     // Red ceremonial runner strip through South Gate (#077)
     addBox(southGateGroup, gateRed, 0, 0.015, 0, 7.5, 0.014, 3.2);
+    {
+      const sRot = southGateGroup.rotation.y;
+      const sCos = Math.cos(sRot);
+      const sSin = Math.sin(sRot);
+      const sx = southGateGroup.position.x;
+      const sz = southGateGroup.position.z;
+      for (const s of [-1, 1]) {
+        const lz = s * (sgSpec.w * 0.5 + 0.45);
+        addCollider3D({
+          x: sx + lz * sSin,
+          z: sz + lz * sCos,
+          hw: 0.44,
+          hd: 0.44,
+          minY: grade - 0.5,
+          maxY: grade + 4.12,
+          rotY: sRot,
+          kind: 'wall',
+          tag: 'athletics-south-gate-pier',
+        });
+      }
+      addCollider3D({
+        x: sx,
+        z: sz,
+        hw: 0.42,
+        hd: (sgSpec.w + 1.9) * 0.5,
+        minY: grade + 3.12,
+        maxY: grade + 4.15,
+        rotY: sRot,
+        kind: 'roof',
+        tag: 'athletics-south-gate-header',
+      });
+    }
 
     // Perimeter chain-link fence segments framing courts & track (strictly NO fence between basketballNorth & tableTennis!)
     const fenceSegments: readonly [readonly [number, number], readonly [number, number]][] = [
@@ -1252,6 +1316,18 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
         const t = i / posts;
         addCylinder(g, fenceIron, wa[0] + dx * t, grade + 1.88, wa[1] + dz * t, 0.045, 0.045, 3.74, 6);
       }
+      // Solid 3D chain-link fence collider blocking both walking & flying across the wire mesh
+      addCollider3D({
+        x: (wa[0] + wb[0]) * 0.5,
+        z: (wa[1] + wb[1]) * 0.5,
+        hw: 0.18,
+        hd: dist * 0.5 + 0.14,
+        minY: grade - 0.8,
+        maxY: grade + 3.95,
+        rotY: Math.atan2(dx, dz),
+        kind: 'wall',
+        tag: 'athletics-chainlink-fence',
+      });
     }
 
     // Diagonal brace strut on south fence of basketballNorth attached to post k=3 (e=187.09, #043 left)

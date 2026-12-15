@@ -46,10 +46,11 @@ import {
   type SitePoint,
   type WallSegment,
 } from './site';
+import { ROOM } from './constants';
 import type { ClassroomTextures } from './textures';
 import type { CampusWeatheredPalette } from './weathering';
 
-export type BuildingDoorStyle = 'glass' | 'wood' | 'metal' | 'scroll' | 'gate';
+export type BuildingDoorStyle = 'glass' | 'wood' | 'metal' | 'scroll' | 'gate' | 'enamel';
 
 export interface BuildingDoorSpec {
   id: string;
@@ -68,6 +69,10 @@ export interface BuildingDoorSpec {
   cosY: number;
   sinY: number;
   thickness: number;
+  /** Optional initial open state (true for pre-opened classroom doors) */
+  initialOpen?: boolean;
+  /** Optional custom max open angle in radians */
+  maxOpenAngle?: number;
   /** Optional paired door ID (toggles together, e.g. adjacent portal leaves) */
   pairedId?: string;
 }
@@ -388,6 +393,8 @@ function registerInteractiveDoor(
     swingSign: 1 | -1;
     style: BuildingDoorStyle;
     thickness?: number;
+    initialOpen?: boolean;
+    maxOpenAngle?: number;
     pairedId?: string;
   },
 ): void {
@@ -412,10 +419,12 @@ function registerInteractiveDoor(
     cosY,
     sinY,
     thickness,
+    initialOpen: params.initialOpen,
+    maxOpenAngle: params.maxOpenAngle,
     pairedId: params.pairedId,
   };
   doorSpecs.push(spec);
-  doorEntries.set(spec.id, { spec, isOpen: false });
+  doorEntries.set(spec.id, { spec, isOpen: Boolean(params.initialOpen) });
   pushBucketBox(
     bucket,
     params.centerX,
@@ -685,6 +694,22 @@ function sampleSingleStairwell(sw: StairwellSpec, x: number, z: number, currentF
     if (d < bestDist) {
       bestDist = d;
       best = candidates[i];
+    }
+  }
+  // Keep vertical stair tracking anchored on active flight when turning cleanly on landings
+  if (bestDist > 0.85 && Math.abs(lx - (sw.climbDirX === 1 ? -halfRun : halfRun)) <= 0.18) {
+    const landingCandidates: number[] = [];
+    for (let f = 0; f < n - 1; f++) {
+      const y0 = sw.floorHeights[f];
+      const y1 = sw.floorHeights[f + 1];
+      landingCandidates.push(y0 + (y1 - y0) * 0.5);
+    }
+    for (const c of landingCandidates) {
+      const d = Math.abs(c - currentFootY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
     }
   }
   return best;
@@ -1592,14 +1617,16 @@ function registerAllBuildings(): void {
       { id: 'main-n', label: `${d.code}宿舍正门`, side: 'north', offset: 0, width: 2.2, height: 2.35, floorIdx: 0, doubleLeaf: true, style: 'glass' },
       { id: 'main-s', label: `${d.code}宿舍南门`, side: 'south', offset: 0, width: 2.2, height: 2.35, floorIdx: 0, doubleLeaf: true, style: 'glass' },
     ];
-    // Connect E1–E4 to West skywalk corridors DC1–DC3 on ALL 6 floors (zLocal ≈ +28.5 on N/S walls)
+    // Connect E1–E4 to West skywalk corridors DC1–DC3 on ALL 6 floors (zLocal ≈ +28.7..31.5 on N/S walls)
+    const dormCorrPortalOffset = d.w * 0.5 - 2.35;
+    const dormCorrPortalWidth = 5.2;
     for (let f = 0; f < d.floors; f++) {
       // North wall connects toward E(idx+1) corridor (idx=0 is E4, idx=3 is E1!)
       if (idx > 0) {
-        openings.push({ id: `corr-n-${f}`, label: `${d.code}连廊`, side: 'north', offset: d.w * 0.5 - 3.6, width: 3.4, height: 2.4, floorIdx: f, openPortal: true });
+        openings.push({ id: `corr-n-${f}`, label: `${d.code}连廊`, side: 'north', offset: dormCorrPortalOffset, width: dormCorrPortalWidth, height: 2.5, floorIdx: f, openPortal: true });
       }
       if (idx < STUDENT_DORMS.length - 1) {
-        openings.push({ id: `corr-s-${f}`, label: `${d.code}连廊`, side: 'south', offset: d.w * 0.5 - 3.6, width: 3.4, height: 2.4, floorIdx: f, openPortal: true });
+        openings.push({ id: `corr-s-${f}`, label: `${d.code}连廊`, side: 'south', offset: dormCorrPortalOffset, width: dormCorrPortalWidth, height: 2.5, floorIdx: f, openPortal: true });
       }
       // South balcony doors on 2F–6F so player can walk out onto balconies
       if (f >= 1) {
@@ -1634,12 +1661,24 @@ function registerAllBuildings(): void {
     const dcos = Math.cos(drot);
     const dsin = Math.sin(drot);
     const dormBucket = buckets[buckets.length - 1];
+    const hasSouthCorr = idx < STUDENT_DORMS.length - 1;
+    const balcFloorRegion = floorRegions.find((r) => r.id === d.id);
+    if (balcFloorRegion?.obb) {
+      balcFloorRegion.obb.hw += 0.85;
+    }
+    const { solidSegs: balcRailSegs } = hasSouthCorr
+      ? splitWallIntervals(-d.w * 0.5 + 0.4, d.w * 0.5 - 0.4, [{ center: dormCorrPortalOffset, width: dormCorrPortalWidth, height: 2.5 }])
+      : { solidSegs: [[-d.w * 0.5 + 0.4, d.w * 0.5 - 0.4]] as [number, number][] };
     for (let f = 1; f < d.floors; f++) {
       const by = heights[f];
       const [bx, bz] = localToWorld(dcx, dcz, dcos, dsin, d.h * 0.5 + 0.38, 0);
       pushBucketBox(dormBucket, bx, bz, 0.85, d.w - 0.8, by - 0.2, by, drot, 'slab', `${d.id}-balcony-${f}`);
-      const [rx, rz] = localToWorld(dcx, dcz, dcos, dsin, d.h * 0.5 + 0.72, 0);
-      pushBucketBox(dormBucket, rx, rz, 0.14, d.w - 0.8, by, by + 1.15, drot, 'railing', `${d.id}-balc-rail-${f}`, { add2DSegment: true });
+      for (const [sa, sb] of balcRailSegs) {
+        const segLen = sb - sa;
+        if (segLen <= 0.2) continue;
+        const [rx, rz] = localToWorld(dcx, dcz, dcos, dsin, d.h * 0.5 + 0.72, (sa + sb) * 0.5);
+        pushBucketBox(dormBucket, rx, rz, 0.14, segLen, by, by + 1.15, drot, 'railing', `${d.id}-balc-rail-${f}`, { add2DSegment: true });
+      }
     }
     // Rooftop parapet collider around dormRoof
     for (const s of [-1, 1]) {
@@ -1716,6 +1755,10 @@ function registerAllBuildings(): void {
     const tcos = Math.cos(trot);
     const tsin = Math.sin(trot);
     const tBucket = buckets[buckets.length - 1];
+    const e5FloorRegion = floorRegions.find((r) => r.id === td.id);
+    if (e5FloorRegion?.obb) {
+      e5FloorRegion.obb.hw += 0.85;
+    }
     for (let f = 1; f < td.floors; f++) {
       const by = heights[f];
       const [bx, bz] = localToWorld(tcx, tcz, tcos, tsin, td.h * 0.5 + 0.38, 0);
@@ -2149,6 +2192,29 @@ function registerAllBuildings(): void {
       interiorStyle: 'sw-rear',
       interiorOnly: false,
     });
+    // Cut visual holes in gatesAndPerimeter swStuccoMat outer cladding at SW rear terrace door & inner links
+    {
+      const [tdWx, tdWz] = localToWorld(swCx, swCz, swCos, swSin, 7.8, 0.34);
+      registerDoorwayCutout({
+        x: tdWx,
+        z: tdWz,
+        width: 0.75,
+        depth: 1.65,
+        minY: grade + 7.65,
+        maxY: grade + 9.9,
+        rotY: swRot,
+      });
+      const [lkWx, lkWz] = localToWorld(swCx, swCz, swCos, swSin, 0.8, 0.34);
+      registerDoorwayCutout({
+        x: lkWx,
+        z: lkWz,
+        width: 0.75,
+        depth: 4.1,
+        minY: grade + 0.3,
+        maxY: grade + 6.9,
+        rotY: swRot,
+      });
+    }
   }
 
   // --- 8. Gate Guardrooms (East & North) + Campus Gate Scissor Gates + South Gate 3D Piers/Header ---
@@ -2441,6 +2507,109 @@ function registerAllBuildings(): void {
     for (const link of links) {
       const xMid = (link.x0 + link.x1) * 0.5;
       pushBucketBox(tbBucket, xMid, link.z, Math.abs(link.x1 - link.x0) + 14, 3.25, B_HEIGHT - 0.25, B_HEIGHT, 0, 'roof', 'tb-skywalk-roof');
+    }
+
+    // Register all 258 non-T1-1F classroom doors (T1 2F-5F + T2-T5 1F-5F) as fully interactive [E] doors + colliders
+    const jambW = 0.042;
+    const leafW = 1.0 - jambW * 2 - 0.008;
+    const leafH = ROOM.doorHeight - jambW - 0.012;
+    const RESTROOM_W = 3.4;
+    const GRADE_PREFIXES: readonly (number | null)[] = [6, 5, 4, null, null];
+    const fmtClass = (p: number | null, n: number) => (p === null ? null : `${p}${String(n).padStart(2, '0')}`);
+    const doorSpecsMeta = [
+      { id: 'front', z0: -4.25, z1: -3.25, hingeAtStart: true, maxAngle: 1.62 },
+      { id: 'back', z0: 3.25, z1: 4.25, hingeAtStart: false, maxAngle: 1.74 },
+    ] as const;
+
+    for (let bIdx = 0; bIdx < bSpecs.length; bIdx++) {
+      const b = bSpecs[bIdx];
+      const code = `T${bIdx + 1}`;
+      const gradePrefix = GRADE_PREFIXES[bIdx] ?? null;
+      const zEast = b.zCenter - 45;
+      const zWest1F = b.zCenter + 45;
+      const zWestUpper = zWest1F - bay;
+      const endOfEastStair = zEast + stairWidth;
+      const westStairStart = zWestUpper - stairWidth;
+      const w3Start = westStairStart - bay;
+      const slotW2End = w3Start - RESTROOM_W * 2;
+      const slotZs = [
+        endOfEastStair + bay * 1.5, // 0: E2
+        endOfEastStair + bay * 0.5, // 1: E1
+        slotW2End - bay * 1.5, // 2: W1
+        slotW2End - bay * 0.5, // 3: W2
+        w3Start + bay * 0.5, // 4: W3
+        zWestUpper + bay * 0.5, // 5: W4
+      ];
+      const floorRooms: readonly (readonly [number, number | null])[][] = [
+        [
+          [0, 2],
+          [1, 1],
+          [2, 3],
+          [3, 4],
+          [4, 5],
+          [5, 6],
+        ],
+        [
+          [0, 8],
+          [1, 7],
+          [2, 9],
+          [3, 10],
+          [5, null],
+        ],
+        [
+          [0, 12],
+          [1, 11],
+          [2, 13],
+          [3, null],
+          [4, null],
+          [5, null],
+        ],
+        [
+          [0, 16],
+          [1, 15],
+          [2, 17],
+          [3, 18],
+          [4, null],
+        ],
+        [
+          [0, null],
+          [1, null],
+          [2, null],
+          [3, null],
+          [4, null],
+        ],
+      ];
+
+      const doorX = b.x + wall - 0.018;
+      for (let f = 0; f < FLOORS; f++) {
+        if (bIdx === 0 && f === 0) continue; // T1 1F classroom doors belong to doors.ts
+        const fy = f * STOREY;
+        const startsOpen = !(bIdx === 0 && f === 3); // T1 4F starts closed; other floors start open
+        for (const [slotIdx, classNum] of floorRooms[f]) {
+          const roomZ = slotZs[slotIdx];
+          const label = classNum !== null ? fmtClass(gradePrefix, classNum) : null;
+          const roomName = label ?? `${code} ${f + 1}F教室`;
+          for (const ds of doorSpecsMeta) {
+            const centerZ = roomZ + (ds.z0 + ds.z1) * 0.5;
+            registerInteractiveDoor(tbBucket, {
+              id: `tb-${code}-f${f + 1}-s${slotIdx}-${ds.id}`,
+              label: `${roomName}${ds.id === 'front' ? '前门' : '后门'}`,
+              centerX: doorX,
+              centerZ,
+              floorY: fy,
+              baseRotY: ds.hingeAtStart ? 0 : Math.PI,
+              width: leafW,
+              height: leafH,
+              doubleLeaf: false,
+              swingSign: ds.hingeAtStart ? 1 : -1,
+              style: 'enamel',
+              thickness: 0.046,
+              initialOpen: startsOpen,
+              maxOpenAngle: ds.maxAngle,
+            });
+          }
+        }
+      }
     }
   }
 
