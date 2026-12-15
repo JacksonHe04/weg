@@ -245,24 +245,24 @@ function buildMoonGate(
   eaveH: number,
   plaqueMat?: T.Material,
 ): void {
-  // Scale circular arch cleanly to narrower clearHalfW (~1.10m) while sitting solidly on pedestals
-  const ringCy = 1.24;
-  const ringR = clearHalfW * 0.86;
-  const ringThick = 0.095;
-  const ringDepth = 0.13;
+  // Scale circular arch to fill portal width & height cleanly up to the upper lintel (#026)
+  const ringCy = 1.36;
+  const ringR = clearHalfW * 0.94;
+  const ringThick = 0.105;
+  const ringDepth = 0.14;
   const arcSegs = 28;
-  const pedTopY = 0.54;
+  const pedTopY = 0.56;
   const endAngle = Math.asin(Math.max(-0.92, Math.min(0, (pedTopY - 0.04 - ringCy) / ringR)));
   const startA = endAngle;
   const endA = Math.PI - endAngle;
 
-  // Carved granite drum plinths & square wooden paneled pedestals on left & right
+  // Carved granite drum plinths & square wooden paneled pedestals aligned to ring landing points
   for (const s of [-1, 1]) {
-    const px = s * (clearHalfW - 0.22);
+    const px = s * (clearHalfW - 0.27);
     addCylinder(parent, stoneMat, px, 0.08, 0, 0.17, 0.20, 0.16, 12);
-    addBox(parent, woodMat, px, 0.34, 0, 0.42, 0.40, 0.16);
+    addBox(parent, woodMat, px, 0.35, 0, 0.42, 0.42, 0.16);
     addBox(parent, woodMat, px, pedTopY, 0, 0.46, 0.05, 0.19);
-    addBox(parent, woodMat, px, 0.34, 0, 0.28, 0.24, 0.19);
+    addBox(parent, woodMat, px, 0.35, 0, 0.28, 0.25, 0.19);
   }
 
   // Circular wooden Moon Gate arch ring + subtle decorative boss studs
@@ -283,12 +283,12 @@ function buildMoonGate(
   addBox(parent, woodMat, 0, eaveH - 0.06, 0, clearHalfW * 2, 0.12, 0.15);
   for (const s of [-1, 1]) {
     const postX = s * clearHalfW;
-    addBox(parent, woodMat, s * (clearHalfW - 0.25), eaveH - 0.34, 0, 0.48, 0.05, 0.08);
-    for (const deg of [12, 28, 44, 60, 75]) {
+    addBox(parent, woodMat, s * (clearHalfW - 0.22), eaveH - 0.30, 0, 0.42, 0.05, 0.08);
+    for (const deg of [16, 34, 52, 70]) {
       const rad = (deg * Math.PI) / 180;
       const sx = s * Math.cos(rad) * (ringR + 0.02);
       const sy = ringCy + Math.sin(rad) * (ringR + 0.02);
-      const tx = Math.abs(sx) < clearHalfW - 0.18 ? sx : postX;
+      const tx = Math.abs(sx) < clearHalfW - 0.14 ? sx : postX;
       const ty = eaveH - 0.08;
       if (ty > sy + 0.05) {
         addRod(parent, woodMat, sx, sy, 0, tx, ty, 0, 0.022, 6);
@@ -298,10 +298,10 @@ function buildMoonGate(
 
   // Hanging 「唯是廊」 plaque under upper arch apex
   if (plaqueMat) {
-    addBox(parent, woodMat, 0, ringCy + ringR - 0.20, 0, 0.96, 0.30, 0.05);
-    addBox(parent, plaqueMat, 0, ringCy + ringR - 0.20, 0, 0.92, 0.27, 0.062);
-    for (const s of [-0.34, 0.34]) {
-      addBox(parent, woodMat, s, ringCy + ringR - 0.02, 0, 0.03, 0.12, 0.03);
+    addBox(parent, woodMat, 0, ringCy + ringR - 0.22, 0, 1.04, 0.32, 0.05);
+    addBox(parent, plaqueMat, 0, ringCy + ringR - 0.22, 0, 1.00, 0.29, 0.062);
+    for (const s of [-0.36, 0.36]) {
+      addBox(parent, woodMat, s, ringCy + ringR - 0.03, 0, 0.03, 0.12, 0.03);
     }
   }
 }
@@ -325,9 +325,9 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     glass,
   } = pal;
 
-  // Warm dark mahogany pergola timber & clear olive-moss bench paint (#025/#026/#048)
-  const pergolaWood = makeTexturedMaterial(0x6b3d29, tex.doorWood, 0.82, 0.02, 0.48);
-  const benchGreen = makeTexturedMaterial(0x788c42, tex.deskWood, 0.72, 0.02, 0.42);
+  // Warm chestnut-mahogany pergola timber & olive-moss bench paint (#025/#026/#048/#094)
+  const pergolaWood = makeTexturedMaterial(0xbf6e46, tex.doorWood, 0.72, 0.03, 0.46);
+  const benchGreen = makeTexturedMaterial(0x889948, tex.deskWood, 0.76, 0.02, 0.42);
   // Crisp weathered grey-white concrete facade for Library courtyard & M1 curved shell (#115/#094)
   const courtyardConcrete = makeTexturedMaterial(
     0xe2e0da,
@@ -344,28 +344,28 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     roughness: 0.14,
     metalness: 0.38,
   });
-  // Matte dark-medium natural grey granite slabs for pergola floor (no bright white marble shine!)
+  // Matte warm-neutral natural dark-grey speckled granite slabs for pergola floor (cancels sky-blue cast)
   const pergolaFloorMat = makeTexturedMaterial(
-    0xa2a4a2,
+    0xc4bdb0,
     {
-      map: makeRunningBondTileTexture(2026048, '#666866', 4, 3, 5, [136, 138, 136], 16, 0, 6500, 0.24),
+      map: makeRunningBondTileTexture(2026048, '#524f49', 6, 4, 4, [132, 128, 120], 18, 4, 16000, 0.28),
       normalMap: tex.worn.normalMap,
       roughnessMap: tex.worn.roughnessMap,
     },
-    0.95,
-    0.01,
-    0.52,
+    0.97,
+    0.0,
+    0.58,
   );
   const brickPlazaMat = makeTexturedMaterial(
-    0xc9c0bc,
+    0xb6aaa4,
     {
-      map: makeRunningBondTileTexture(2026094, '#847b78', 12, 6, 3, [164, 153, 150], 20, 10, 3600, 0.16),
+      map: makeRunningBondTileTexture(2026094, '#6f6663', 12, 6, 3, [148, 136, 133], 20, 10, 4200, 0.18),
       normalMap: tex.worn.normalMap,
       roughnessMap: tex.worn.roughnessMap,
     },
-    0.89,
-    0.02,
-    0.48,
+    0.90,
+    0.01,
+    0.50,
   );
   const whitewashMat = new T.MeshStandardMaterial({
     color: 0xe6e3da,
@@ -713,10 +713,23 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
 
     const leafMatrices: T.Matrix4[] = [];
     const leafColors: T.Color[] = [];
+    const fineLeafMatrices: T.Matrix4[] = [];
+    const fineLeafColors: T.Color[] = [];
     const dummy = new T.Object3D();
     const vineRng = seededRandom(2026135);
 
-    const pushLeafCluster = (cx: number, cy: number, cz: number, count: number, sx: number, sy: number, sz: number, sMin: number, sMax: number) => {
+    const pushLeafCluster = (
+      cx: number,
+      cy: number,
+      cz: number,
+      count: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      sMin: number,
+      sMax: number,
+      greenBoost = 0,
+    ) => {
       for (let i = 0; i < count; i++) {
         dummy.position.set(cx + (vineRng() - 0.5) * sx, cy + (vineRng() - 0.5) * sy, cz + (vineRng() - 0.5) * sz);
         dummy.rotation.set((vineRng() - 0.5) * 1.4, vineRng() * Math.PI * 2, (vineRng() - 0.5) * 1.2);
@@ -724,8 +737,31 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
         dummy.scale.set(s, s, s);
         dummy.updateMatrix();
         leafMatrices.push(dummy.matrix.clone());
-        const b = 0.65 + vineRng() * 0.45;
-        leafColors.push(new T.Color(b * 0.94, b * 1.05, b * 0.7));
+        const b = 0.65 + vineRng() * 0.45 + greenBoost;
+        leafColors.push(new T.Color(b * 0.94, b * 1.08, b * 0.68));
+      }
+    };
+
+    const pushFineVineCluster = (
+      cx: number,
+      cy: number,
+      cz: number,
+      count: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      sMin: number,
+      sMax: number,
+    ) => {
+      for (let i = 0; i < count; i++) {
+        dummy.position.set(cx + (vineRng() - 0.5) * sx, cy + (vineRng() - 0.5) * sy, cz + (vineRng() - 0.5) * sz);
+        dummy.rotation.set((vineRng() - 0.5) * 1.6, vineRng() * Math.PI * 2, (vineRng() - 0.5) * 1.5);
+        const s = sMin + vineRng() * (sMax - sMin);
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        fineLeafMatrices.push(dummy.matrix.clone());
+        const b = 0.78 + vineRng() * 0.42;
+        fineLeafColors.push(new T.Color(b * 0.96, b * 1.15, b * 0.62));
       }
     };
 
@@ -751,7 +787,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       // Extend raised floor slab slightly under steps to prevent grass seam
       const floorA: SitePoint = isMid ? [wa[0] - ux * 0.14, wa[1] - uz * 0.14] : wa;
       const floorB: SitePoint = isMid ? [wb[0] + ux * 0.14, wb[1] + uz * 0.14] : wb;
-      patch(pergolaFloorMat, ribbon(floorA, floorB, corrW + 0.16), deckY, 2.0);
+      patch(pergolaFloorMat, ribbon(floorA, floorB, corrW + 0.16), deckY, 2.4);
 
       if (isMid) {
         for (const s of [-1, 1]) {
@@ -781,46 +817,6 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
           const kb: SitePoint = [wb[0] + nx * s * (corrW * 0.5 + 0.05), wb[1] + nz * s * (corrW * 0.5 + 0.05)];
           strip(rock, ka, kb, 0.14, grade + 0.032, 0.08, 0.12);
         }
-      }
-
-      // Eaves beams, frieze rails & backrest handrails
-      for (const s of [-1, 1]) {
-        strip(
-          pergolaWood,
-          [wa[0] + nx * s * postHalfW, wa[1] + nz * s * postHalfW],
-          [wb[0] + nx * s * postHalfW, wb[1] + nz * s * postHalfW],
-          0.055,
-          deckY + 0.47,
-          0.045,
-          -0.25,
-        );
-        strip(
-          pergolaWood,
-          [wa[0] + nx * s * postHalfW, wa[1] + nz * s * postHalfW],
-          [wb[0] + nx * s * postHalfW, wb[1] + nz * s * postHalfW],
-          0.09,
-          deckY + 1.03,
-          0.055,
-          -0.2,
-        );
-        strip(
-          pergolaWood,
-          [wa[0] + nx * s * postHalfW, wa[1] + nz * s * postHalfW],
-          [wb[0] + nx * s * postHalfW, wb[1] + nz * s * postHalfW],
-          0.16,
-          deckY + 2.68,
-          0.16,
-          0.25,
-        );
-        strip(
-          pergolaWood,
-          [wa[0] + nx * s * postHalfW, wa[1] + nz * s * postHalfW],
-          [wb[0] + nx * s * postHalfW, wb[1] + nz * s * postHalfW],
-          0.08,
-          deckY + 2.2,
-          0.075,
-          0.15,
-        );
       }
 
       const bays = Math.max(5, Math.round(len / 2.75));
@@ -859,12 +855,17 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
 
           // Skip bench planks directly through Moon Gate pedestal bays in pergola-mid
           const skipMoonGateBench = isMid && (i === 0 || i === 2);
-          // Also leave one viewing balustrade bay on east side of pergola-sw for #094 SE overlook
+          // Viewing bay on SE side of pergola-sw for #094 SE overlook (i===3 low rail, i===4 open to lawn)
           const isSwViewingBay = seg.id === 'pergola-sw' && i === 3;
+          const isSwOpenBay = seg.id === 'pergola-sw' && i === 4;
+          // Open sides (no curved backrest slats) in foreground approach to 「唯是廊」 (#026) and south section of pergola-mid (#048)
+          const skipBackrest =
+            (seg.id === 'pergola-north' && i === bays - 1) ||
+            (isMid && i >= 3);
 
           if (!skipMoonGateBench) {
             for (const s of [-1, 1]) {
-              if (isSwViewingBay && s === -1) continue;
+              if ((isSwViewingBay || isSwOpenBay) && s === -1) continue;
               const midBx = (ax + bx) * 0.5;
               const midBz = (az + bz) * 0.5;
               for (const plankShift of [-0.095, 0.095]) {
@@ -880,8 +881,8 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
             }
           }
 
-          for (let r = 1; r <= 5; r++) {
-            const rt = r / 6;
+          for (let r = 1; r <= 7; r++) {
+            const rt = r / 8;
             addBox(
               g,
               pergolaWood,
@@ -906,43 +907,68 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
             addRod(g, pergolaWood, p0x, deckY + 2.16, p0z, p0x + ux * 0.52, deckY + 2.66, p0z + uz * 0.52, 0.032, 6);
             addRod(g, pergolaWood, p1x, deckY + 2.16, p1z, p1x - ux * 0.52, deckY + 2.66, p1z - uz * 0.52, 0.032, 6);
 
-            const slatCount = Math.max(10, Math.round((bayLen - 0.24) / 0.16));
-            const outwardYaw = Math.atan2(nx * s, nz * s);
-            for (let k = 1; k < slatCount; k++) {
-              const u = k / slatCount;
-              const sx = p0x + (p1x - p0x) * u;
-              const sz = p0z + (p1z - p0z) * u;
-              const slat = new T.Mesh(curvedSlatGeo, pergolaWood);
-              slat.position.set(sx, deckY + 0.47, sz);
-              slat.rotation.y = outwardYaw;
-              slat.castShadow = true;
-              slat.receiveShadow = true;
-              g.add(slat);
+            if (isSwViewingBay && s === -1) {
+              // Low straight balustrade rail for #094 SE overlook (matches bottom-left low railing in 094.jpg)
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.068, deckY + 0.76, 0.055, -0.14);
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.05, deckY + 0.14, 0.04, -0.14);
+              for (let k = 1; k < 8; k++) {
+                const u = k / 8;
+                addBox(g, pergolaWood, p0x + (p1x - p0x) * u, deckY + 0.45, p0z + (p1z - p0z) * u, 0.036, 0.60, 0.036, 0, yaw, 0);
+              }
+            } else if (isSwOpenBay && s === -1) {
+              // Open step-out bay on SE side of pergola-sw so #094 bottom-right opens to lawn
+            } else if (!skipBackrest) {
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.055, deckY + 0.47, 0.045, -0.16);
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.09, deckY + 1.03, 0.055, -0.14);
+              const slatCount = Math.max(10, Math.round((bayLen - 0.24) / 0.16));
+              const outwardYaw = Math.atan2(nx * s, nz * s);
+              for (let k = 1; k < slatCount; k++) {
+                const u = k / slatCount;
+                const sx = p0x + (p1x - p0x) * u;
+                const sz = p0z + (p1z - p0z) * u;
+                const slat = new T.Mesh(curvedSlatGeo, pergolaWood);
+                slat.position.set(sx, deckY + 0.47, sz);
+                slat.rotation.y = outwardYaw;
+                slat.castShadow = true;
+                slat.receiveShadow = true;
+                g.add(slat);
+              }
             }
 
-            const latSteps = Math.max(8, Math.round(bayLen / 0.24));
-            const friezeBot = deckY + 2.23;
-            const friezeTop = deckY + 2.6;
-            const stepD = (bayLen - 0.22) / latSteps;
-            for (let k = 0; k < latSteps; k++) {
-              const u0 = 0.11 + k * stepD;
-              const u1 = u0 + 0.36;
-              if (u1 <= bayLen - 0.08) {
-                const f0x = p0x + ux * u0;
-                const f0z = p0z + uz * u0;
-                const f1x = p0x + ux * u1;
-                const f1z = p0z + uz * u1;
-                addRod(g, pergolaWood, f0x, friezeBot, f0z, f1x, friezeTop, f1z, 0.013, 4);
-                addRod(g, pergolaWood, f0x, friezeTop, f0z, f1x, friezeBot, f1z, 0.013, 4);
+            if (!(isSwViewingBay && s === -1)) {
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.16, deckY + 2.68, 0.16, 0.12);
+              strip(pergolaWood, [p0x, p0z], [p1x, p1z], 0.08, deckY + 2.2, 0.075, 0.12);
+              const latSteps = Math.max(8, Math.round(bayLen / 0.24));
+              const friezeBot = deckY + 2.23;
+              const friezeTop = deckY + 2.6;
+              const stepD = (bayLen - 0.22) / latSteps;
+              for (let k = 0; k < latSteps; k++) {
+                const u0 = 0.11 + k * stepD;
+                const u1 = u0 + 0.36;
+                if (u1 <= bayLen - 0.08) {
+                  const f0x = p0x + ux * u0;
+                  const f0z = p0z + uz * u0;
+                  const f1x = p0x + ux * u1;
+                  const f1z = p0z + uz * u1;
+                  addRod(g, pergolaWood, f0x, friezeBot, f0z, f1x, friezeTop, f1z, 0.013, 4);
+                  addRod(g, pergolaWood, f0x, friezeTop, f0z, f1x, friezeBot, f1z, 0.013, 4);
+                }
               }
             }
           }
 
-          // Slender winter woody climbing stems & muted overhead canopy so sightlines through pergola stay clear (#025/#048)
-          const vineDensity = segIdx === 0 ? 7 : 12;
+          // Overhead green wisteria vines + fine trailing leaf tendrils for crisp dappled shadows (#026/#048)
+          const vineDensity = isMid ? 28 : segIdx === 0 ? 14 : 14;
+          const fineDensity = isMid ? 48 : 28;
           const midX = (ax + bx) * 0.5;
           const midZ = (az + bz) * 0.5;
-          pushLeafCluster(midX, deckY + 2.98, midZ, vineDensity, corrW * 0.85, 0.28, bayLen * 0.85, 0.48, 0.82);
+          pushLeafCluster(midX, deckY + 2.98, midZ, vineDensity, corrW * 1.02, 0.24, bayLen * 0.96, 0.48, 0.84, 0.08);
+          pushFineVineCluster(midX, deckY + 2.86, midZ, fineDensity, corrW * 0.98, 0.42, bayLen * 0.96, 0.48, 0.92);
+          if (seg.id === 'pergola-north' && i === bays - 1) {
+            // Subtle sunlit hanging vine shoot on upper-right & lush right-side foliage (#026)
+            pushFineVineCluster(midX - nx * 0.45, deckY + 2.55, midZ - nz * 0.45, 14, 0.95, 0.45, 1.1, 0.36, 0.64);
+            pushFineVineCluster(midX - nx * 1.18, deckY + 1.55, midZ - nz * 1.18, 34, 0.65, 1.75, 1.6, 0.44, 0.78);
+          }
           if (i % 2 === 0 && !(seg.id === 'pergola-sw' && i === 2)) {
             const sidePick = (i + segIdx) % 2 === 0 ? -1 : 1;
             const vx = ax + nx * sidePick * (postHalfW + 0.10);
@@ -994,7 +1020,7 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
     for (const pt of [
       [221.2, 270.0],
       [223.2, 286.0],
-      [221.4, 307.6],
+      [218.6, 311.6],
     ] as const) {
       const [bx, bz] = locate([pt[0], pt[1]]);
       addBox(g, bronze, bx, grade + 0.28, bz, 0.14, 0.56, 0.14);
@@ -1012,12 +1038,49 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       metalness: 0.0,
       side: T.DoubleSide,
     });
-    for (const [pe, pv, r] of [
-      [224.2, 311.2, 0.96],
-      [227.4, 316.2, 0.78],
-    ] as const) {
-      const [sx, sz] = locate([pe, pv]);
-      pushLeafCluster(sx, grade + r * 0.44, sz, 56, r * 1.45, r * 0.85, r * 1.45, 0.52, 0.88);
+    const brightBushMat = new T.MeshStandardMaterial({
+      map: tex.leafCluster,
+      alphaTest: 0.46,
+      color: 0xb6ee54,
+      emissive: new T.Color(0x3a6412),
+      emissiveIntensity: 0.85,
+      roughness: 0.68,
+      metalness: 0.0,
+      side: T.DoubleSide,
+    });
+    brightBushMat.userData.organic = true;
+    brightBushMat.userData.finish = 'canopy';
+    {
+      const bushDummy = new T.Object3D();
+      const bushGeo = new T.PlaneGeometry(0.95, 0.88);
+      const bushInst = new T.InstancedMesh(bushGeo, brightBushMat, 133);
+      const br = seededRandom(20260941);
+      let bi = 0;
+      for (const [pe, pv, r, cnt] of [
+        [220.6, 313.6, 1.48, 95],
+        [227.6, 316.2, 0.92, 38],
+      ] as const) {
+        const [sx, sz] = locate([pe, pv]);
+        for (let k = 0; k < cnt; k++) {
+          const theta = br() * Math.PI * 2;
+          const phi = br() * Math.PI * 0.48;
+          const rad = r * (0.45 + 0.55 * Math.cbrt(br()));
+          bushDummy.position.set(
+            sx + Math.cos(theta) * Math.sin(phi) * rad,
+            grade + Math.cos(phi) * rad * 0.72 + 0.12,
+            sz + Math.sin(theta) * Math.sin(phi) * rad,
+          );
+          bushDummy.rotation.set((br() - 0.5) * 1.4, br() * Math.PI * 2, (br() - 0.5) * 1.2);
+          const sc = 0.65 + br() * 0.48;
+          bushDummy.scale.set(sc, sc, sc);
+          bushDummy.updateMatrix();
+          bushInst.setMatrixAt(bi++, bushDummy.matrix);
+        }
+      }
+      bushInst.instanceMatrix.needsUpdate = true;
+      bushInst.castShadow = true;
+      bushInst.receiveShadow = true;
+      g.add(bushInst);
     }
     // Low dark winter shrub + slender whitewashed winter tree inside pergola bend (#025)
     {
@@ -1080,15 +1143,101 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       }
     }
 
+    // Dense green foliage enclosure flanking pergola-north & pergola-mid East side (screens bright M1 wall in #026/#048)
+    // Kept strictly outside corridor width (e >= post + 1.1m) so zero leaves intrude onto benches/walkway
+    for (const [pe, pv, r, h, yBase] of [
+      [216.8, 269.6, 1.30, 3.6, 0.0],
+      [217.5, 271.2, 1.35, 3.8, 0.0],
+      [218.4, 274.0, 1.45, 4.4, 0.0],
+      [219.2, 277.4, 1.50, 4.6, 0.0],
+      [217.8, 279.0, 1.35, 3.8, 0.0],
+      [219.8, 281.5, 1.45, 4.0, 0.0],
+      [220.6, 284.8, 1.50, 4.4, 0.0],
+      [219.4, 286.6, 1.35, 4.0, 0.0],
+      [223.0, 298.5, 1.85, 4.8, 0.0],
+      [221.2, 298.8, 1.55, 5.5, 0.2],
+      [221.0, 295.0, 1.45, 3.2, 2.2],
+      [219.2, 273.2, 1.65, 3.0, 2.4],
+      [220.6, 276.6, 1.80, 3.2, 2.4],
+      [221.8, 280.8, 1.85, 3.4, 2.4],
+      [222.4, 285.0, 1.85, 3.4, 2.4],
+      [212.8, 271.2, 0.85, 2.8, 0.2],
+      [213.4, 271.5, 0.95, 2.4, 0.2],
+      [213.1, 272.2, 0.95, 2.6, 1.6],
+      [213.0, 274.2, 0.90, 2.8, 0.2],
+      [213.4, 277.4, 0.90, 2.8, 0.2],
+      [205.5, 307.2, 1.65, 4.2, 0.0],
+      [209.5, 307.5, 1.65, 4.2, 0.0],
+      [213.5, 308.0, 1.65, 4.0, 0.0],
+    ] as const) {
+      const [sx, sz] = locate([pe, pv]);
+      pushLeafCluster(sx, grade + yBase + h * 0.46, sz, 60, r * 1.35, h * 0.85, r * 1.45, 0.55, 0.95, 0.16);
+      pushFineVineCluster(sx, grade + yBase + h * 0.54, sz, 38, r * 1.25, h * 0.88, r * 1.35, 0.55, 0.95);
+    }
+
+    // Photinia reddish-purple ornamental shrub on far-right lawn south of pergola-sw (#048 right)
+    {
+      const [px, pz] = locate([210.8, 297.6]);
+      const photiniaMat = new T.MeshStandardMaterial({
+        map: tex.leafCluster,
+        alphaTest: 0.46,
+        color: 0xa4384e,
+        emissive: new T.Color(0x280c12),
+        emissiveIntensity: 0.35,
+        roughness: 0.72,
+        metalness: 0.0,
+        side: T.DoubleSide,
+      });
+      const card = new T.PlaneGeometry(0.72, 0.68);
+      const pDummy = new T.Object3D();
+      const pInst = new T.InstancedMesh(card, photiniaMat, 48);
+      const pRng = seededRandom(20260482);
+      for (let i = 0; i < 48; i++) {
+        pDummy.position.set(px + (pRng() - 0.5) * 1.4, grade + 0.18 + pRng() * 0.72, pz + (pRng() - 0.5) * 1.4);
+        pDummy.rotation.set((pRng() - 0.5) * 1.4, pRng() * Math.PI * 2, (pRng() - 0.5) * 1.2);
+        const sc = 0.65 + pRng() * 0.5;
+        pDummy.scale.set(sc, sc, sc);
+        pDummy.updateMatrix();
+        pInst.setMatrixAt(i, pDummy.matrix);
+      }
+      pInst.instanceMatrix.needsUpdate = true;
+      pInst.castShadow = true;
+      pInst.receiveShadow = true;
+      g.add(pInst);
+    }
+
+    // Slender climbing green sapling hugging the left post of #094 SE overlook bay + upper-left & right pergola vine framing (#094)
+    {
+      const [vx, vz] = locate([215.1, 297.8]);
+      addCylinder(g, trunkMat, vx, grade + 1.35, vz, 0.032, 0.045, 2.7, 8);
+      addRod(g, trunkMat, vx, grade + 2.1, vz, vx + 0.65, grade + 3.4, vz + 0.45, 0.018, 5);
+      addRod(g, trunkMat, vx, grade + 2.3, vz, vx - 0.45, grade + 3.6, vz - 0.45, 0.016, 5);
+      pushLeafCluster(vx + 0.4, grade + 3.15, vz + 0.4, 34, 2.6, 1.4, 2.6, 0.52, 0.88, 0.14);
+      pushFineVineCluster(vx + 0.5, grade + 3.00, vz + 0.5, 76, 2.8, 1.5, 2.8, 0.52, 0.92);
+      const [rx, rz] = locate([212.4, 300.6]);
+      pushLeafCluster(rx, grade + 1.75, rz, 28, 1.4, 2.3, 1.4, 0.52, 0.88, 0.10);
+      pushFineVineCluster(rx, grade + 1.65, rz, 68, 1.5, 2.4, 1.5, 0.52, 0.92);
+      // Tall green tree crown behind right side of M1 Oval (#094 top-right, cleanly outside m1Oval shell)
+      const [m1tx, m1tz] = locate([232.0, 348.0]);
+      pushLeafCluster(m1tx, grade + 14.5, m1tz, 64, 7.5, 6.5, 7.5, 1.1, 1.6, 0.16);
+    }
+
     // Whitewashed-base lawn trees framing pergola & Library lawn (#021/#025/#048/#094/#125)
+    // Note: [217.5, 299.2] moved to [213.2, 308.0] (south of #094 central sightline) so Library forecourt axis stays unobstructed
     for (const [pe, pv, hs] of [
       [220.4, 286.5, 1.04],
       [220.8, 292.0, 1.02],
-      [217.5, 299.2, 0.98],
+      [213.2, 308.0, 0.96],
       [222.8, 274.5, 1.05],
       [222.4, 265.0, 1.02],
       [211.8, 282.5, 1.0],
       [203.8, 292.0, 1.08],
+      [202.5, 294.8, 1.28],
+      [202.0, 298.5, 1.30],
+      [204.2, 299.5, 1.05],
+      [205.5, 303.8, 1.02],
+      [203.0, 304.0, 1.48],
+      [200.0, 308.0, 1.48],
     ] as const) {
       const [tx, tz] = locate([pe, pv]);
       addObstacle(tx, tz, 0.3, 0.3, 'pergola-lawn-tree');
@@ -1118,6 +1267,22 @@ export function buildLibraryAndPergolaZone(ctx: CampusZoneContext): void {
       inst.renderOrder = 2;
       inst.computeBoundingSphere();
       g.add(inst);
+    }
+
+    if (fineLeafMatrices.length > 0) {
+      const fineGeo = new T.PlaneGeometry(0.62, 0.56);
+      const fineInst = new T.InstancedMesh(fineGeo, vineLeafMat, fineLeafMatrices.length);
+      for (let i = 0; i < fineLeafMatrices.length; i++) {
+        fineInst.setMatrixAt(i, fineLeafMatrices[i]);
+        fineInst.setColorAt(i, fineLeafColors[i]);
+      }
+      fineInst.instanceMatrix.needsUpdate = true;
+      if (fineInst.instanceColor) fineInst.instanceColor.needsUpdate = true;
+      fineInst.castShadow = true;
+      fineInst.receiveShadow = true;
+      fineInst.renderOrder = 2;
+      fineInst.computeBoundingSphere();
+      g.add(fineInst);
     }
   }
 
