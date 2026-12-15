@@ -1,16 +1,269 @@
 import * as T from 'three';
-import { SPORTS_COMPLEX, UNDERGROUND_GARAGE } from '../campusPlan';
+import { CAMPUS_PERIMETER, SPORTS_COMPLEX, UNDERGROUND_GARAGE } from '../campusPlan';
 import type { CampusZoneContext } from '../campusLandmarks3d';
-import { addBox, addCylinder, addObstacle, addRod, makePaint } from '../parts';
+import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, siteLevel } from '../site';
+import { plan } from '../plan';
+
+function makeCanvasTex(
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  repeat = false,
+): T.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  draw(ctx, w, h);
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 8;
+  if (repeat) {
+    tex.wrapS = T.RepeatWrapping;
+    tex.wrapT = T.RepeatWrapping;
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createChainLinkTexture(alphaColor = '#3f474e'): T.CanvasTexture {
+  return makeCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = alphaColor;
+      ctx.lineWidth = 2.6;
+      const step = 42.66;
+      for (let x = -h; x < w + h; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + h, h);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x + h, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(220,228,235,0.22)';
+      ctx.lineWidth = 1.0;
+      for (let x = -h; x < w + h; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x - 1, 0);
+        ctx.lineTo(x + h - 1, h);
+        ctx.stroke();
+      }
+    },
+    true,
+  );
+}
+
+function createFootballNetTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    128,
+    128,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(246,248,250,0.92)';
+      ctx.lineWidth = 2.3;
+      const step = 21.33;
+      for (let i = 0; i <= w + 1; i += step) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, h);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(w, i);
+        ctx.stroke();
+      }
+    },
+    true,
+  );
+}
+
+function createGrandstandTileTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rng = seededRandom(109112);
+      ctx.fillStyle = '#9aa0a6';
+      ctx.fillRect(0, 0, w, h);
+      const cols = 4;
+      const rows = 4;
+      const cw = w / cols;
+      const ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const shade = 148 + Math.round((rng() - 0.5) * 16);
+          ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 4})`;
+          ctx.fillRect(c * cw + 3, r * ch + 3, cw - 6, ch - 6);
+        }
+      }
+      for (let i = 0; i < 4200; i++) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(25,28,32,0.06)';
+        ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 4, 2 + rng() * 3);
+      }
+      ctx.strokeStyle = '#23282d';
+      ctx.lineWidth = 6;
+      for (let c = 0; c <= cols; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * cw, 0);
+        ctx.lineTo(c * cw, h);
+        ctx.stroke();
+      }
+      for (let r = 0; r <= rows; r++) {
+        ctx.beginPath();
+        ctx.moveTo(0, r * ch);
+        ctx.lineTo(w, r * ch);
+        ctx.stroke();
+      }
+    },
+    true,
+  );
+}
+
+function createDreamSignTexture(): T.CanvasTexture {
+  return makeCanvasTex(512, 512, (ctx, w, h) => {
+    const rng = seededRandom(4343);
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, '#6a2a28');
+    grad.addColorStop(0.5, '#7c3330');
+    grad.addColorStop(1, '#682826');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Subtle vertical composite panel seams
+    ctx.strokeStyle = 'rgba(28,12,10,0.28)';
+    ctx.lineWidth = 3;
+    for (let x = 128; x < w; x += 128) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,240,220,0.03)' : 'rgba(20,8,8,0.04)';
+      ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 3, 2 + rng() * 3);
+    }
+    ctx.strokeStyle = '#401816';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.52)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 6;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = '#e7e2da';
+    ctx.font = 'bold 310px "Kaiti SC", "STKaiti", "Songti SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('梦', w * 0.5, h * 0.54);
+    ctx.restore();
+  });
+}
+
+function createValuesBulletinTexture(): T.CanvasTexture {
+  return makeCanvasTex(512, 384, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#d8e3e8');
+    g.addColorStop(0.5, '#e8e4d4');
+    g.addColorStop(1, '#c9dae4');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#9a3028';
+    ctx.fillRect(16, 16, w - 32, 62);
+    ctx.fillStyle = '#f5e5bd';
+    ctx.font = 'bold 30px "Songti SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('社会主义核心价值观', w * 0.5, 48);
+    ctx.fillStyle = '#6c5a32';
+    ctx.font = 'bold 28px "Kaiti SC", serif';
+    const rows = ['富强  民主  文明  和谐', '自由  平等  公正  法治', '爱国  敬业  诚信  友善'];
+    rows.forEach((line, i) => {
+      ctx.fillText(line, w * 0.5, 138 + i * 74);
+    });
+    ctx.strokeStyle = '#9ca6ad';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
+  });
+}
+
+function createHydrantTexture(): T.CanvasTexture {
+  return makeCanvasTex(256, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#bd2b24';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#e5e2dc';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    // Upper recessed glass window showing coiled red fire hose reel
+    ctx.fillStyle = '#2b2020';
+    ctx.fillRect(26, 28, w - 52, 260);
+    ctx.fillStyle = '#c83e2b';
+    ctx.beginPath();
+    ctx.arc(w * 0.5, 128, 66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8b2317';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, 128, 42, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#d4c8b4';
+    ctx.fillRect(w * 0.5 - 20, 215, 40, 56);
+    // Lower red panel with yellow/white signage
+    ctx.fillStyle = '#cc2c22';
+    ctx.fillRect(22, 308, w - 44, 178);
+    ctx.fillStyle = '#f8e68c';
+    ctx.font = 'bold 40px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('消 火 栓', w * 0.5, 362);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px "PingFang SC", sans-serif';
+    ctx.fillText('使用方法', w * 0.5, 402);
+    ctx.fillRect(36, 420, w - 72, 46);
+    ctx.fillStyle = '#b4251e';
+    ctx.font = '15px "PingFang SC", sans-serif';
+    ctx.fillText('1.打开箱门  2.接水带', w * 0.5, 449);
+  });
+}
+
+function addMeshPanel(
+  parent: T.Object3D,
+  mat: T.Material,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  rotY: number,
+  repeatU: number,
+  repeatV: number,
+): T.Mesh {
+  const geo = new T.PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * repeatU, uv.getY(i) * repeatV);
+  }
+  const m = new T.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.y = rotY;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
 
 /**
  * Zone D: Athletics track & football pitch, west grandstand + north concrete apron/columns (#109/#129),
- * athletics east/south gates (#077/#103), E-W north basketball (green) + ping-pong (red) (#103),
- * south basketball + 2 side-by-side badminton courts (#043), and SE 2:1 scooter shed + underground garage (#018/#027/#044/#085/#138).
+ * athletics east/south gates (#077/#103), E-W north basketball (green/blue) + ping-pong (red) (#103/#043),
+ * south basketball + 2 side-by-side badminton courts (#043), north perimeter wall (#129),
+ * and SE 2:1 scooter shed + car ramp + glass switchback stair house + underground garage (#018/#027/#044/#085/#138).
  */
 export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
-  const { group: g, pal, placeAtPlan, strip, patch, buildRoundedRectOutline } = ctx;
+  const { group: g, tex, pal, placeAtPlan, strip, patch, buildRoundedRectOutline, makePlaqueTexture } = ctx;
   const {
     wallStucco: wall,
     wallWarmStone: warmStone,
@@ -22,11 +275,9 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     cement,
     trackRed,
     turfLight,
-    turfDark,
     lineWhite,
     lineYellow,
     canopyWhite,
-    courtTeal,
     courtApron,
     tableBlue,
     flagRed,
@@ -38,31 +289,239 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     pale,
   } = pal;
 
-  const buildBasketballCourt = (parent: T.Group, cx: number, cz: number, lengthX: number, widthZ: number) => {
-    addBox(parent, courtTeal, cx, 0.014, cz, lengthX, 0.014, widthZ);
-    // Outer boundary & center line
-    addBox(parent, lineWhite, cx - lengthX * 0.5, 0.025, cz, 0.14, 0.01, widthZ);
-    addBox(parent, lineWhite, cx + lengthX * 0.5, 0.025, cz, 0.14, 0.01, widthZ);
-    addBox(parent, lineWhite, cx, 0.025, cz - widthZ * 0.5, lengthX, 0.01, 0.14);
-    addBox(parent, lineWhite, cx, 0.025, cz + widthZ * 0.5, lengthX, 0.01, 0.14);
-    addBox(parent, lineWhite, cx, 0.025, cz, 0.14, 0.01, widthZ);
-    for (const end of [-1, 1]) {
-      const kx = cx + end * (lengthX * 0.5 - 2.9);
-      addBox(parent, lineWhite, cx + end * (lengthX * 0.5 - 5.8), 0.025, cz, 0.12, 0.01, 4.9);
-      for (const ks of [-1, 1]) {
-        addBox(parent, lineWhite, kx, 0.025, cz + ks * 2.45, 5.8, 0.01, 0.12);
-      }
-      const hx = cx + end * (lengthX * 0.5 + 0.75);
-      addBox(parent, dampBase, hx, 0.16, cz, 0.42, 0.32, 0.42);
-      addCylinder(parent, fenceIron, hx, 1.65, cz, 0.1, 0.12, 3.3, 8);
-      addRod(parent, fenceIron, hx, 3.2, cz, hx - end * 1.4, 3.35, cz, 0.08, 6);
-      addBox(parent, mullion, hx - end * 1.46, 3.35, cz, 0.05, 1.22, 1.84);
-      addBox(parent, lineWhite, hx - end * 1.5, 3.35, cz, 0.06, 1.1, 1.72);
-      addBox(parent, gateRed, hx - end * 1.85, 3.05, cz, 0.45, 0.06, 0.45);
+  // Shared Zone D procedural materials (batched efficiently by material UUID)
+  const chainLinkTex = createChainLinkTexture('#3c434a');
+  const chainLinkMat = new T.MeshStandardMaterial({
+    map: chainLinkTex,
+    alphaTest: 0.36,
+    roughness: 0.72,
+    metalness: 0.28,
+    side: T.DoubleSide,
+  });
+  const footballNetTex = createFootballNetTexture();
+  const footballNetMat = new T.MeshStandardMaterial({
+    map: footballNetTex,
+    alphaTest: 0.38,
+    roughness: 0.85,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+
+  const courtSageGreen = makePaint(0x639d82, 0.9, 0.0, { finish: 'sport-acrylic' });
+  const courtBlueBorder = makePaint(0x73a5cc, 0.9, 0.0, { finish: 'sport-acrylic' });
+  const hoopGreenMat = makePaint(0x286e46, 0.64, 0.14);
+  const rimOrangeMat = makePaint(0xd85522, 0.54, 0.25);
+  const backboardGlassMat = new T.MeshStandardMaterial({
+    color: 0xd9eef7,
+    roughness: 0.15,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.46,
+    side: T.DoubleSide,
+  });
+  const floodlightPoleMat = makePaint(0xdce0e2, 0.56, 0.25);
+  const floodlightHeadMat = new T.MeshStandardMaterial({
+    color: 0x2a2f35,
+    emissive: new T.Color(0xfff5e0),
+    emissiveIntensity: 0.22,
+    roughness: 0.45,
+    metalness: 0.35,
+  });
+  const stainlessMat = makePaint(0xc8cdd1, 0.32, 0.72);
+  const whitewashMat = makePaint(0xe8e5dd, 0.92, 0.0);
+  const trunkMat = makePaint(0x675b4e, 0.94, 0.0);
+  const hedgeMat = makePaint(0x2d4a2b, 0.94, 0.0);
+  const leafCardMat = new T.MeshStandardMaterial({
+    map: tex.leafCluster,
+    alphaTest: 0.45,
+    roughness: 0.78,
+    metalness: 0.0,
+    side: T.DoubleSide,
+  });
+  const turfStripeMat = makePaint(0x3f7b3e, 0.94, 0.0);
+  const tentRedMat = makePaint(0xb92c27, 0.78, 0.04, { side: T.DoubleSide });
+  const mottoBoardMat = new T.MeshStandardMaterial({
+    map: makePlaqueTexture('团结拼搏  奋勇争先', { bg: '#722823', fg: '#f4e8cd', border: '#c9a66b', fontSize: 64 }),
+    roughness: 0.76,
+    metalness: 0.04,
+  });
+  const mottoBoardMat2 = new T.MeshStandardMaterial({
+    map: makePlaqueTexture('强身健体  逐梦青春', { bg: '#722823', fg: '#f4e8cd', border: '#c9a66b', fontSize: 64 }),
+    roughness: 0.76,
+    metalness: 0.04,
+  });
+  const dreamSignMat = new T.MeshStandardMaterial({
+    map: createDreamSignTexture(),
+    roughness: 0.72,
+    metalness: 0.06,
+  });
+  const valuesBulletinMat = new T.MeshStandardMaterial({
+    map: createValuesBulletinTexture(),
+    roughness: 0.38,
+    metalness: 0.08,
+  });
+  const grandstandTileMat = new T.MeshStandardMaterial({
+    map: createGrandstandTileTexture(),
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+  const seatYellowMat = makePaint(0xd5a432, 0.74, 0.04);
+  const seatBlueMat = makePaint(0x2d68a2, 0.74, 0.04);
+
+  const addZoneTree = (e: number, v: number, scale = 1.0, whitewashed = false, seed = 101) => {
+    const [wx, wz] = locate([e, v]);
+    const rng = seededRandom(seed);
+    const trunkH = (2.6 + rng() * 0.7) * scale;
+    if (whitewashed) {
+      addCylinder(g, whitewashMat, wx, grade + 0.62, wz, 0.16 * scale, 0.2 * scale, 1.24, 9);
+      addCylinder(g, trunkMat, wx, grade + 1.24 + (trunkH - 1.24) * 0.5, wz, 0.1 * scale, 0.16 * scale, trunkH - 1.24, 9);
+    } else {
+      addCylinder(g, trunkMat, wx, grade + trunkH * 0.5, wz, 0.1 * scale, 0.18 * scale, trunkH, 9);
+    }
+    for (let b = 0; b < 5; b++) {
+      const ang = (b / 5) * Math.PI * 2 + rng() * 0.4;
+      const bx = wx + Math.cos(ang) * 0.85 * scale;
+      const bz = wz + Math.sin(ang) * 0.85 * scale;
+      addRod(g, trunkMat, wx, grade + trunkH * 0.78, wz, bx, grade + trunkH + 0.75 * scale, bz, 0.05 * scale, 6);
+    }
+    const crownY = grade + trunkH + 1.15 * scale;
+    for (let i = 0; i < 16; i++) {
+      const golden = i * 2.39996323;
+      const u = (i + 0.5) / 16;
+      const elev = (u - 0.45) * 1.8;
+      const rad = (0.4 + Math.sqrt(Math.max(0.1, 1 - elev * elev * 0.5)) * (1.05 + rng() * 0.45)) * scale;
+      const card = new T.Mesh(new T.PlaneGeometry(1.7 * scale, 1.55 * scale), leafCardMat);
+      card.position.set(wx + Math.cos(golden) * rad, crownY + elev * 1.25 * scale, wz + Math.sin(golden) * rad);
+      card.rotation.set((rng() - 0.5) * 1.2, rng() * Math.PI, rng() * Math.PI * 2);
+      card.castShadow = true;
+      card.receiveShadow = true;
+      g.add(card);
     }
   };
 
-  // --- 1. Athletics Field (400m EPDM Track + Dual-Tone Turf + West Grandstand + North Apron & Columns) ---
+  const addHighMastFloodlight = (e: number, v: number, aimE: number, aimV: number, height = 20.5) => {
+    const [wx, wz] = locate([e, v]);
+    const [ax, az] = locate([aimE, aimV]);
+    const yaw = Math.atan2(ax - wx, az - wz);
+    const poleGroup = new T.Group();
+    poleGroup.position.set(wx, grade, wz);
+    poleGroup.rotation.y = yaw;
+    addBox(poleGroup, dampBase, 0, 0.36, 0, 0.76, 0.72, 0.76);
+    addCylinder(poleGroup, floodlightPoleMat, 0, height * 0.5 + 0.35, 0, 0.095, 0.24, height, 10);
+    // Top service crossbar + 3x3 LED floodlight bank tilted down toward field
+    addBox(poleGroup, mullion, 0, height + 0.4, 0.18, 2.35, 0.14, 0.22);
+    addBox(poleGroup, mullion, 0, height + 1.1, 0.24, 2.25, 1.25, 0.16, 0.22, 0, 0);
+    for (let r = -1; r <= 1; r++) {
+      for (let c = -1; c <= 1; c++) {
+        addBox(poleGroup, floodlightHeadMat, c * 0.68, height + 1.1 + r * 0.38, 0.34, 0.5, 0.28, 0.12, 0.22, 0, 0);
+      }
+    }
+    addObstacle(wx, wz, 0.78, 0.78, 'stadium-floodlight');
+    g.add(poleGroup);
+  };
+
+  const addCourtFloodlightPole = (e: number, v: number, aimE: number, aimV: number, height = 8.4) => {
+    const [wx, wz] = locate([e, v]);
+    const [ax, az] = locate([aimE, aimV]);
+    const yaw = Math.atan2(ax - wx, az - wz);
+    const pg = new T.Group();
+    pg.position.set(wx, grade, wz);
+    pg.rotation.y = yaw;
+    addCylinder(pg, floodlightPoleMat, 0, height * 0.5, 0, 0.06, 0.11, height, 8);
+    addBox(pg, mullion, 0, height, 0.18, 1.15, 0.09, 0.12);
+    for (const sx of [-0.36, 0.36]) {
+      addBox(pg, floodlightHeadMat, sx, height + 0.12, 0.3, 0.42, 0.26, 0.14, 0.28, 0, 0);
+    }
+    g.add(pg);
+  };
+
+  const addSmallFootballGoal = (e: number, v: number, deg: number, gw = 4.0, gh = 1.95, gd = 1.35) => {
+    const gg = placeAtPlan(e, v, deg, grade + 0.025);
+    // Front posts + crossbar + rear ground bar + angled side supports
+    for (const s of [-1, 1]) {
+      addCylinder(gg, lineWhite, 0, gh * 0.5, s * (gw * 0.5), 0.042, 0.042, gh, 8);
+      addRod(gg, lineWhite, 0, gh, s * (gw * 0.5), -gd * 0.65, gh * 0.88, s * (gw * 0.5), 0.032, 6);
+      addRod(gg, lineWhite, -gd * 0.65, gh * 0.88, s * (gw * 0.5), -gd, 0.04, s * (gw * 0.5), 0.032, 6);
+      addRod(gg, lineWhite, 0, 0.04, s * (gw * 0.5), -gd, 0.04, s * (gw * 0.5), 0.032, 6);
+    }
+    addCylinder(gg, lineWhite, 0, gh, 0, 0.042, 0.042, gw + 0.08, 8, Math.PI * 0.5, 0, 0);
+    addCylinder(gg, lineWhite, -gd * 0.65, gh * 0.88, 0, 0.03, 0.03, gw + 0.06, 6, Math.PI * 0.5, 0, 0);
+    addCylinder(gg, lineWhite, -gd, 0.04, 0, 0.032, 0.032, gw + 0.06, 6, Math.PI * 0.5, 0, 0);
+    // Visible white mesh netting (rear, top, and both sides)
+    addMeshPanel(gg, footballNetMat, -gd * 0.84, gh * 0.45, 0, gw, gh * 0.94, Math.PI * 0.5, 10, 5);
+    const topGeo = new T.PlaneGeometry(gd * 0.72, gw);
+    const tuv = topGeo.attributes.uv;
+    for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tuv.getX(i) * 3, tuv.getY(i) * 10);
+    const topNet = new T.Mesh(topGeo, footballNetMat);
+    topNet.position.set(-gd * 0.34, gh * 0.94, 0);
+    topNet.rotation.x = Math.PI * 0.5;
+    topNet.rotation.y = 0.14;
+    gg.add(topNet);
+    for (const s of [-1, 1]) {
+      addMeshPanel(gg, footballNetMat, -gd * 0.48, gh * 0.47, s * (gw * 0.5), gd * 0.94, gh * 0.9, 0, 4, 5);
+    }
+  };
+
+  const buildBasketballCourt = (parent: T.Group, cx: number, cz: number, lengthX: number, widthZ: number) => {
+    // Blue outer border apron + sage-green inner playing rectangle (#043)
+    addBox(parent, courtBlueBorder, cx, 0.014, cz, lengthX, 0.014, widthZ);
+    addBox(parent, courtSageGreen, cx, 0.02, cz, lengthX - 1.2, 0.012, widthZ - 1.2);
+    // Outer boundary & center line
+    addBox(parent, lineWhite, cx - lengthX * 0.5 + 0.6, 0.029, cz, 0.1, 0.008, widthZ - 1.2);
+    addBox(parent, lineWhite, cx + lengthX * 0.5 - 0.6, 0.029, cz, 0.1, 0.008, widthZ - 1.2);
+    addBox(parent, lineWhite, cx, 0.029, cz - widthZ * 0.5 + 0.6, lengthX - 1.2, 0.008, 0.1);
+    addBox(parent, lineWhite, cx, 0.029, cz + widthZ * 0.5 - 0.6, lengthX - 1.2, 0.008, 0.1);
+    addBox(parent, lineWhite, cx, 0.029, cz, 0.1, 0.008, widthZ - 1.2);
+    // Center jump circle
+    const cSegs = 20;
+    for (let i = 0; i < cSegs; i++) {
+      const a0 = (i / cSegs) * Math.PI * 2;
+      const a1 = ((i + 1) / cSegs) * Math.PI * 2;
+      const r = 1.8;
+      addRod(parent, lineWhite, cx + Math.cos(a0) * r, 0.03, cz + Math.sin(a0) * r, cx + Math.cos(a1) * r, 0.03, cz + Math.sin(a1) * r, 0.045, 4);
+    }
+    for (const end of [-1, 1]) {
+      const baseX = cx + end * (lengthX * 0.5 - 0.6);
+      const kx = baseX - end * 2.9;
+      addBox(parent, lineWhite, baseX - end * 5.8, 0.029, cz, 0.1, 0.008, 4.9);
+      for (const ks of [-1, 1]) {
+        addBox(parent, lineWhite, kx, 0.029, cz + ks * 2.45, 5.8, 0.008, 0.1);
+      }
+      // 3-point arc
+      const arcCenterX = baseX - end * 1.575;
+      const arcR = 6.25;
+      const arcSegs = 14;
+      for (let i = 0; i < arcSegs; i++) {
+        const t0 = -Math.PI * 0.42 + (i / arcSegs) * Math.PI * 0.84;
+        const t1 = -Math.PI * 0.42 + ((i + 1) / arcSegs) * Math.PI * 0.84;
+        const p0x = arcCenterX - end * Math.cos(t0) * arcR;
+        const p0z = cz + Math.sin(t0) * arcR;
+        const p1x = arcCenterX - end * Math.cos(t1) * arcR;
+        const p1z = cz + Math.sin(t1) * arcR;
+        addRod(parent, lineWhite, p0x, 0.03, p0z, p1x, 0.03, p1z, 0.042, 4);
+      }
+      // Green padded basketball stanchion with counterweight base box & glass backboard (#043)
+      const hx = baseX + end * 1.25;
+      addBox(parent, hoopGreenMat, hx + end * 0.2, 0.25, cz, 1.35, 0.46, 1.05);
+      addBox(parent, hoopGreenMat, hx, 1.55, cz, 0.22, 2.75, 0.22);
+      addRod(parent, hoopGreenMat, hx, 2.85, cz, hx - end * 1.55, 3.28, cz, 0.09, 6);
+      addRod(parent, hoopGreenMat, hx, 2.15, cz, hx - end * 1.1, 3.05, cz, 0.045, 6);
+      // Tempered glass backboard + white frame + shooter's box + orange rim + net
+      const bx = hx - end * 1.62;
+      addBox(parent, backboardGlassMat, bx, 3.35, cz, 0.04, 1.08, 1.82);
+      addBox(parent, lineWhite, bx, 3.89, cz, 0.055, 0.055, 1.84);
+      addBox(parent, lineWhite, bx, 2.81, cz, 0.055, 0.055, 1.84);
+      for (const bs of [-1, 1]) {
+        addBox(parent, lineWhite, bx, 3.35, cz + bs * 0.91, 0.055, 1.1, 0.055);
+      }
+      addBox(parent, lineWhite, bx - end * 0.02, 3.19, cz, 0.045, 0.04, 0.59);
+      addBox(parent, lineWhite, bx - end * 0.02, 3.64, cz, 0.045, 0.04, 0.59);
+      addBox(parent, rimOrangeMat, bx - end * 0.26, 3.05, cz, 0.46, 0.04, 0.46);
+      addCylinder(parent, lineWhite, bx - end * 0.26, 2.84, cz, 0.22, 0.14, 0.4, 8);
+    }
+  };
+
+  // --- 1. Athletics Field (400m EPDM Track + Dual-Tone Turf + West Grandstand + North Apron + Floodlights) ---
   {
     const tr = SPORTS_COMPLEX.track;
     const outerTrack = buildRoundedRectOutline(tr.cx, tr.cy, tr.outerW, tr.outerH, tr.outerW * 0.5, tr.deg);
@@ -81,36 +540,36 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     for (const [a, b] of edges(innerTrack)) strip(rock, a, b, 0.24, grade + 0.032, 0.055, 0.06);
 
     const fg = placeAtPlan(tr.cx, tr.cy, tr.deg, grade + 0.032);
-    const stripes = 12;
-    const stripeLen = tr.pitchH / stripes;
+    const stripes = 18;
+    const stripeLen = (tr.pitchH + 22) / stripes;
     for (let i = 0; i < stripes; i++) {
       if (i % 2 === 0) continue;
-      const sx = -tr.pitchH * 0.5 + (i + 0.5) * stripeLen;
-      addBox(fg, turfDark, sx, 0.001, 0, stripeLen, 0.008, tr.pitchW);
+      const sx = -(tr.pitchH + 22) * 0.5 + (i + 0.5) * stripeLen;
+      addBox(fg, turfStripeMat, sx, 0.003, 0, stripeLen, 0.006, tr.pitchW + 4.0);
     }
-    const lw = 0.24;
-    addBox(fg, lineWhite, -tr.pitchH * 0.5, 0.008, 0, lw, 0.01, tr.pitchW);
-    addBox(fg, lineWhite, tr.pitchH * 0.5, 0.008, 0, lw, 0.01, tr.pitchW);
-    addBox(fg, lineWhite, 0, 0.008, -tr.pitchW * 0.5, tr.pitchH, 0.01, lw);
-    addBox(fg, lineWhite, 0, 0.008, tr.pitchW * 0.5, tr.pitchH, 0.01, lw);
-    addBox(fg, lineWhite, 0, 0.008, 0, lw, 0.01, tr.pitchW);
+    const lw = 0.22;
+    addBox(fg, lineWhite, -tr.pitchH * 0.5, 0.01, 0, lw, 0.01, tr.pitchW);
+    addBox(fg, lineWhite, tr.pitchH * 0.5, 0.01, 0, lw, 0.01, tr.pitchW);
+    addBox(fg, lineWhite, 0, 0.01, -tr.pitchW * 0.5, tr.pitchH, 0.01, lw);
+    addBox(fg, lineWhite, 0, 0.01, tr.pitchW * 0.5, tr.pitchH, 0.01, lw);
+    addBox(fg, lineWhite, 0, 0.01, 0, lw, 0.01, tr.pitchW);
     const ringSegs = 24;
     for (let i = 0; i < ringSegs; i++) {
       const a0 = (i / ringSegs) * Math.PI * 2;
       const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
       const r = 9.15;
-      addRod(fg, lineWhite, Math.cos(a0) * r, 0.01, Math.sin(a0) * r, Math.cos(a1) * r, 0.01, Math.sin(a1) * r, 0.11, 5);
+      addRod(fg, lineWhite, Math.cos(a0) * r, 0.012, Math.sin(a0) * r, Math.cos(a1) * r, 0.012, Math.sin(a1) * r, 0.11, 5);
     }
     for (const end of [-1, 1]) {
       const gx = end * (tr.pitchH * 0.5);
       const px = end * (tr.pitchH * 0.5 - 16.5);
-      addBox(fg, lineWhite, px, 0.008, 0, lw, 0.01, 40.3);
+      addBox(fg, lineWhite, px, 0.01, 0, lw, 0.01, 40.3);
       for (const s of [-1, 1]) {
-        addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 8.25), 0.008, s * 20.15, 16.5, 0.01, lw);
+        addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 8.25), 0.01, s * 20.15, 16.5, 0.01, lw);
       }
-      addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 5.5), 0.008, 0, lw, 0.01, 18.3);
+      addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 5.5), 0.01, 0, lw, 0.01, 18.3);
       for (const s of [-1, 1]) {
-        addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 2.75), 0.008, s * 9.15, 5.5, 0.01, lw);
+        addBox(fg, lineWhite, end * (tr.pitchH * 0.5 - 2.75), 0.01, s * 9.15, 5.5, 0.01, lw);
       }
       const gw = 7.32;
       const gh = 2.44;
@@ -121,6 +580,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       }
       addCylinder(fg, lineWhite, gx, gh, 0, 0.07, 0.07, gw + 0.14, 8, Math.PI * 0.5, 0, 0);
       addCylinder(fg, lineWhite, gx + end * 1.8, 0.08, 0, 0.04, 0.04, gw, 6, Math.PI * 0.5, 0, 0);
+      addMeshPanel(fg, footballNetMat, gx + end * 1.65, gh * 0.5, 0, gw, gh, Math.PI * 0.5, 14, 5);
     }
     for (let l = 1; l <= 4; l++) {
       const laneW = tr.outerW - l * 2.5;
@@ -129,22 +589,85 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       for (const [a, b] of edges(pts)) strip(lineWhite, a, b, 0.14, grade + 0.022, 0.008);
     }
 
-    // West Grandstand
+    // West Grandstand with sloped grey-tiled North/South end walls & 3-rail stainless handrail (#109 / #112)
     const st = SPORTS_COMPLEX.grandstand;
     const sg = placeAtPlan(st.cx, st.cy, st.deg, grade);
-    addBox(sg, warmStone, 0, 1.5, 1.5, st.h, 3.0, st.w - 2);
-    addBox(sg, dampBase, 0, 0.52, 1.5, st.h + 0.28, 1.04, st.w - 1.72);
+    addBox(sg, warmStone, 0, 1.5, 1.5, st.h - 1.0, 3.0, st.w - 2);
+    addBox(sg, dampBase, 0, 0.52, 1.5, st.h - 0.85, 1.04, st.w - 1.72);
     for (let t = 0; t < 7; t++) {
       const tierY = 0.65 + t * 0.65;
       const tierZ = -st.w * 0.5 + 1.2 + t * 1.35;
-      addBox(sg, t % 2 === 0 ? coping : pale, 0, tierY, tierZ, st.h - 2, 0.55, 1.3);
-      addBox(sg, slate, 0, tierY + 0.28, tierZ - 0.62, st.h - 2, 0.045, 0.09);
+      addBox(sg, t % 2 === 0 ? coping : pale, 0, tierY, tierZ, st.h - 1.2, 0.55, 1.3);
+      addBox(sg, slate, 0, tierY + 0.28, tierZ - 0.62, st.h - 1.2, 0.045, 0.09);
+      if (t >= 1 && t <= 5) {
+        const seatMat = t % 2 === 1 ? seatYellowMat : seatBlueMat;
+        addBox(sg, seatMat, 0, tierY + 0.34, tierZ + 0.1, st.h - 6.0, 0.08, 0.52);
+      }
     }
-    addBox(sg, dampBase, 0, 0.46, -st.w * 0.5 + 0.35, st.h, 0.92, 0.28);
-    addBox(sg, mullion, 0, 1.08, -st.w * 0.5 + 0.35, st.h, 0.05, 0.06);
-    addBox(sg, wall, 0, 3.6, st.w * 0.5 - 0.6, st.h, 7.2, 0.6);
-    addBox(sg, dampBase, 0, 0.55, st.w * 0.5 - 0.6, st.h + 0.16, 1.1, 0.72);
-    addBox(sg, coping, 0, 7.35, st.w * 0.5 - 0.6, st.h + 0.3, 0.32, 0.85);
+    // Front low parapet + handrail
+    addBox(sg, dampBase, 0, 0.46, -st.w * 0.5 + 0.35, st.h - 0.8, 0.92, 0.28);
+    addBox(sg, stainlessMat, 0, 1.08, -st.w * 0.5 + 0.35, st.h - 0.8, 0.05, 0.06);
+    // Rear solid wall
+    addBox(sg, wall, 0, 3.6, st.w * 0.5 - 0.6, st.h - 0.8, 7.2, 0.6);
+    addBox(sg, dampBase, 0, 0.55, st.w * 0.5 - 0.6, st.h - 0.7, 1.1, 0.72);
+    addBox(sg, coping, 0, 7.35, st.w * 0.5 - 0.6, st.h - 0.5, 0.32, 0.85);
+
+    // Sloped grey-tiled North & South end cheek walls + 3-bar stainless handrail (#109)
+    const wallFrontZ = -st.w * 0.5 + 0.35; // -7.65
+    const wallBackZ = st.w * 0.5 - 0.6;    // +7.4
+    const wallFrontH = 1.65;
+    const wallKneeZ = -3.4;
+    const wallKneeH = 3.25;
+    const wallTopH = 5.45;
+    for (const end of [-1, 1]) {
+      const ex = end * (st.h * 0.5 - 0.25);
+      // Build watertight sloped side wall via stepped/chamfered prism geometry
+      // Note: extrudeGeo.rotateY(+PI/2) maps shape.x -> -localZ, so pass -z to align with local Z!
+      const shape = new T.Shape();
+      shape.moveTo(-wallFrontZ, 0);
+      shape.lineTo(-wallBackZ, 0);
+      shape.lineTo(-wallBackZ, wallTopH);
+      shape.lineTo(-wallKneeZ, wallKneeH);
+      shape.lineTo(-wallFrontZ, wallFrontH);
+      shape.closePath();
+      const extrudeGeo = new T.ExtrudeGeometry(shape, { depth: 0.48, bevelEnabled: false });
+      extrudeGeo.rotateY(Math.PI * 0.5);
+      // Scale UVs so tile grid repeats cleanly at ~1.4m x 1.1m
+      const uv = extrudeGeo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.42, uv.getY(i) * 0.48);
+      const cheekMesh = new T.Mesh(extrudeGeo, grandstandTileMat);
+      cheekMesh.position.set(ex - 0.24, 0, 0);
+      cheekMesh.castShadow = true;
+      cheekMesh.receiveShadow = true;
+      sg.add(cheekMesh);
+
+      // Weathered concrete bottom skirt strip along cheek wall (#109)
+      addBox(sg, dampBase, ex, 0.14, -0.1, 0.56, 0.28, wallBackZ - wallFrontZ + 0.2);
+
+      // Sloped concrete coping & 3-rail stainless tubular handrail atop the north/south end walls (#109)
+      const railSegs: readonly [number, number, number, number][] = [
+        [wallFrontZ, wallFrontH, wallKneeZ, wallKneeH],
+        [wallKneeZ, wallKneeH, wallBackZ, wallTopH],
+      ];
+      for (const [z0, y0, z1, y1] of railSegs) {
+        const len = Math.hypot(z1 - z0, y1 - y0);
+        const tilt = Math.atan2(y1 - y0, z1 - z0);
+        addBox(sg, coping, ex, (y0 + y1) * 0.5, (z0 + z1) * 0.5, 0.56, 0.14, len + 0.15, -tilt, 0, 0);
+        // 3 horizontal stainless tubes
+        for (const hOff of [0.34, 0.68, 1.02]) {
+          addRod(sg, stainlessMat, ex, y0 + hOff, z0, ex, y1 + hOff, z1, 0.032, 8);
+        }
+        // Vertical stanchion posts
+        const posts = 3;
+        for (let p = 0; p <= posts; p++) {
+          const t = p / posts;
+          const pz = z0 + (z1 - z0) * t;
+          const py = y0 + (y1 - y0) * t;
+          addCylinder(sg, stainlessMat, ex, py + 0.52, pz, 0.032, 0.032, 1.04, 8);
+        }
+      }
+    }
+
     const bayLen = st.h / st.bays;
     for (let b = 0; b < st.bays; b++) {
       const bx = -st.h * 0.5 + (b + 0.5) * bayLen;
@@ -157,31 +680,48 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       addBox(sg, mullion, bx, 8.64, -0.6, 0.14, 0.14, st.w * 0.98, 0.14, 0, 0);
     }
 
-    // West Grandstand North Concrete Apron + Columns (#109 / #112 / #129; grass lies north of this apron)
+    // West Grandstand North Concrete Apron + Manhole Covers (#109 — ~4m wide apron north of wall, grass & manholes beyond)
     const na = SPORTS_COMPLEX.grandstandNorthApron;
-    const nag = placeAtPlan(na.cx, na.cy, na.deg, grade);
-    addBox(nag, cement, 0, 0.02, 0, na.h, 0.05, na.w);
-    addBox(nag, rock, -na.h * 0.5, 0.05, 0, 0.24, 0.1, na.w);
-    for (const px of [-4.2, 0.8, 5.2]) {
-      for (const pz of [-na.w * 0.38, na.w * 0.28]) {
-        addBox(nag, dampBase, px, 0.3, pz, 0.62, 0.6, 0.62);
-        addBox(nag, wall, px, 2.0, pz, 0.48, 3.4, 0.48);
-        addBox(nag, coping, px, 3.76, pz, 0.6, 0.16, 0.6);
+    const nag = placeAtPlan(na.cx + 1.5, 89.4, na.deg, grade);
+    addBox(nag, cement, 0, 0.025, 0, 4.2, 0.05, na.w - 1.5);
+    addBox(nag, rock, -2.1, 0.055, 0, 0.24, 0.11, na.w - 1.5);
+    // Two cast-iron manhole covers in the grass just north of the concrete apron curb (#109)
+    for (const [me, mv] of [
+      [62.2, 86.2],
+      [64.5, 84.3],
+    ] as const) {
+      const [mx, mz] = locate([me, mv]);
+      addCylinder(g, dampBase, mx, grade + 0.02, mz, 0.48, 0.5, 0.05, 16);
+      addCylinder(g, slate, mx, grade + 0.032, mz, 0.41, 0.41, 0.04, 16);
+    }
+
+    // 2 Small Practice Football Goals with white mesh nets (#129)
+    addSmallFootballGoal(114.0, 67.5, -1.5, 4.1, 1.95, 1.35);
+    addSmallFootballGoal(137.0, 91.5, 76.0, 4.1, 1.95, 1.35);
+
+    // 5 High-Mast Stadium Floodlight Poles around the 400m track (#109 / #129 / #103)
+    addHighMastFloodlight(115.5, 57.5, 121.8, 151.6, 20.5);
+    addHighMastFloodlight(142.0, 66.0, 121.8, 151.6, 20.5);
+    addHighMastFloodlight(76.0, 74.0, 121.8, 151.6, 20.5);
+    addHighMastFloodlight(76.0, 230.0, 121.8, 151.6, 20.5);
+    addHighMastFloodlight(166.0, 230.0, 121.8, 151.6, 20.5);
+
+    // 2 Red Pop-up Activity Tents along north track edge (#109 / #129)
+    for (const [te, tv] of [
+      [102.0, 61.5],
+      [92.5, 63.0],
+    ] as const) {
+      const tg = placeAtPlan(te, tv, -1.5, grade);
+      for (const sx of [-1.45, 1.45]) {
+        for (const sz of [-1.45, 1.45]) {
+          addCylinder(tg, stainlessMat, sx, 1.12, sz, 0.025, 0.025, 2.24, 6);
+        }
       }
+      addBox(tg, tentRedMat, 0, 2.25, 0, 3.1, 0.18, 3.1);
+      addCylinder(tg, tentRedMat, 0, 2.68, 0, 0.06, 2.18, 0.72, 4, 0, Math.PI * 0.25, 0);
     }
 
-    // Small practice football goal net on north edge of field (#129)
-    const pg = SPORTS_COMPLEX.northPracticeGoal;
-    const ngg = placeAtPlan(pg.cx, pg.cy, pg.deg, grade + 0.02);
-    const smallW = 3.2;
-    const smallH = 1.85;
-    for (const s of [-1, 1]) {
-      addCylinder(ngg, lineWhite, 0, smallH * 0.5, s * (smallW * 0.5), 0.04, 0.04, smallH, 8);
-      addRod(ngg, lineWhite, 0, smallH, s * (smallW * 0.5), -1.1, 0.06, s * (smallW * 0.5), 0.03, 6);
-    }
-    addCylinder(ngg, lineWhite, 0, smallH, 0, 0.04, 0.04, smallW + 0.08, 8, Math.PI * 0.5, 0, 0);
-
-    // East Flagpole & Ceremonial Dais
+    // East Flagpole & Ceremonial Dais (#006 / #103)
     const [fx, fz] = locate(SPORTS_COMPLEX.flagpole);
     addBox(g, dampBase, fx, grade + 0.2, fz, 6.2, 0.4, 6.2);
     addBox(g, coping, fx, grade + 0.52, fz, 5.4, 0.38, 5.4);
@@ -192,72 +732,215 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     addObstacle(fx, fz, 5.8, 5.8, 'flagpole-dais');
   }
 
-  // --- 2. Athletics East Gate (操场东门), South Gate (操场南门 #077), and Enclosure Fence ---
+  // --- 1b. North Campus Perimeter Wall (#129/#109: White Stucco Wall + Piers + Top Grille + Trees/Hedges) ---
+  {
+    const northPerim = [CAMPUS_PERIMETER[0], CAMPUS_PERIMETER[1], CAMPUS_PERIMETER[2]].map(locate);
+    for (const [a, b] of edges(northPerim, false)) {
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      // Solid white stucco masonry wall bay (overlaps lower pickets to match #129 solid white wall + top rail)
+      strip(dampBase, a, b, 0.44, grade + 0.22, 0.44, 0.2);
+      strip(wall, a, b, 0.34, grade + 1.1, 1.4, 0.18);
+      strip(coping, a, b, 0.44, grade + 1.84, 0.11, 0.2);
+      strip(fenceIron, a, b, 0.06, grade + 2.28, 0.06, 0.04);
+      const piers = Math.max(2, Math.floor(len / 6.5));
+      for (let i = 0; i <= piers; i++) {
+        const t = i / piers;
+        const px = a[0] + dx * t;
+        const pz = a[1] + dz * t;
+        addBox(g, dampBase, px, grade + 0.25, pz, 0.6, 0.5, 0.6);
+        addBox(g, wall, px, grade + 1.38, pz, 0.52, 1.9, 0.52);
+        addBox(g, coping, px, grade + 2.38, pz, 0.64, 0.14, 0.64);
+        addBox(g, slate, px, grade + 2.49, pz, 0.44, 0.1, 0.44);
+      }
+    }
+    // Dense green hedge + mature trees inside north perimeter wall (#129)
+    strip(hedgeMat, locate([62, 56.2]), locate([198, 50.8]), 1.35, grade + 0.55, 1.1, 0.3);
+    for (let e = 66; e <= 205; e += 14) {
+      const vOff = e < 200 ? 55.2 - (e - 58.5) * 0.042 : 52.0;
+      addZoneTree(e, vOff + 1.8, 1.05 + ((e * 17) % 5) * 0.08, false, e * 31);
+    }
+  }
+
+  // --- 2. Athletics East Gate (操场东门 #103), South Gate (操场南门 #077), Chain-Link Fence & Signboards (#043) ---
   {
     const eg = SPORTS_COMPLEX.eastGate;
     const eastGateGroup = placeAtPlan(eg.cx, eg.cy, eg.deg, grade);
     for (const s of [-1, 1]) {
-      addBox(eastGateGroup, dampBase, s * (eg.w * 0.5 + 0.35), 0.35, 0, 0.7, 0.7, 0.7);
-      addBox(eastGateGroup, warmStone, s * (eg.w * 0.5 + 0.35), 1.6, 0, 0.56, 2.4, 0.56);
-      addBox(eastGateGroup, coping, s * (eg.w * 0.5 + 0.35), 2.86, 0, 0.68, 0.14, 0.68);
+      addBox(eastGateGroup, dampBase, s * (eg.w * 0.5 + 0.35), 0.35, 0, 0.72, 0.7, 0.72);
+      addBox(eastGateGroup, warmStone, s * (eg.w * 0.5 + 0.35), 1.65, 0, 0.58, 2.4, 0.58);
+      addBox(eastGateGroup, coping, s * (eg.w * 0.5 + 0.35), 2.92, 0, 0.7, 0.14, 0.7);
+      // Open gate leaves swung inward
+      addBox(eastGateGroup, fenceIron, s * (eg.w * 0.5 - 0.12), 1.25, 1.45, 0.08, 2.1, 2.7);
     }
-    addBox(eastGateGroup, gateRed, 0, 2.95, 0, eg.w + 1.4, 0.48, 0.52);
+    addBox(eastGateGroup, gateRed, 0, 3.05, 0, eg.w + 1.4, 0.54, 0.56);
+    addBox(eastGateGroup, coping, 0, 3.36, 0, eg.w + 1.6, 0.12, 0.68);
     // Paved east-west entry passage from East Gate toward track flagpole
     patch(paving, [locate([222.0, 146.8]), locate([176.5, 146.8]), locate([176.5, 153.2]), locate([222.0, 153.2])], grade + 0.016, 2.4);
 
     // Athletics South Gate (#077)
     const sgSpec = SPORTS_COMPLEX.southGate;
     const southGateGroup = placeAtPlan(sgSpec.cx, sgSpec.cy, sgSpec.deg, grade);
+    const southArchMat = new T.MeshStandardMaterial({
+      map: makePlaqueTexture('青阳中学田径场', { bg: '#8a2b24', fg: '#f6e8c8', border: '#d9b56c', fontSize: 64 }),
+      roughness: 0.72,
+      metalness: 0.06,
+    });
     for (const s of [-1, 1]) {
-      addBox(southGateGroup, dampBase, 0, 0.35, s * (sgSpec.w * 0.5 + 0.35), 0.7, 0.7, 0.7);
-      addBox(southGateGroup, warmStone, 0, 1.55, s * (sgSpec.w * 0.5 + 0.35), 0.56, 2.3, 0.56);
-      addBox(southGateGroup, coping, 0, 2.78, s * (sgSpec.w * 0.5 + 0.35), 0.68, 0.14, 0.68);
+      addBox(southGateGroup, dampBase, 0, 0.4, s * (sgSpec.w * 0.5 + 0.45), 0.85, 0.8, 0.85);
+      addBox(southGateGroup, warmStone, 0, 1.85, s * (sgSpec.w * 0.5 + 0.45), 0.68, 2.6, 0.68);
+      addBox(southGateGroup, gateRed, 0, 3.25, s * (sgSpec.w * 0.5 + 0.45), 0.74, 0.42, 0.74);
+      addBox(southGateGroup, coping, 0, 3.55, s * (sgSpec.w * 0.5 + 0.45), 0.86, 0.16, 0.86);
     }
-    addBox(southGateGroup, gateRed, 0, 2.88, 0, 0.52, 0.45, sgSpec.w + 1.4);
+    addBox(southGateGroup, gateRed, 0, 3.55, 0, 0.66, 0.78, sgSpec.w + 1.6);
+    addBox(southGateGroup, coping, 0, 4.02, 0, 0.82, 0.18, sgSpec.w + 1.9);
+    addBox(southGateGroup, southArchMat, 0.36, 3.55, 0, 0.06, 0.66, sgSpec.w * 0.82);
+    addBox(southGateGroup, southArchMat, -0.36, 3.55, 0, 0.06, 0.66, sgSpec.w * 0.82);
+    // Red ceremonial runner strip through South Gate (#077)
+    addBox(southGateGroup, gateRed, 0, 0.015, 0, 7.5, 0.014, 3.2);
 
-    // Perimeter fence segments framing courts & track (strictly NO fence between basketballNorth & tableTennis!)
+    // Perimeter chain-link fence segments framing courts & track (strictly NO fence between basketballNorth & tableTennis!)
     const fenceSegments: readonly [readonly [number, number], readonly [number, number]][] = [
       [[176.8, 59.5], [176.8, 145.5]],
-      [[176.8, 154.5], [176.8, 212.0]],
+      [[176.8, 154.5], [176.8, 238.5]],
       [[221.4, 59.5], [221.4, 146.5]],
-      [[221.4, 153.5], [221.4, 192.0]],
+      [[221.4, 153.5], [221.4, 202.0]],
       [[176.8, 59.5], [221.4, 59.5]],
       [[176.8, 145.5], [221.4, 145.5]],
       [[176.8, 154.5], [221.4, 154.5]],
+      [[176.8, 241.5], [206.0, 241.5]], // South fence bordering road west of glass stair house (#027/#138)
     ];
     for (const [pa, pb] of fenceSegments) {
       const wa = locate(pa);
       const wb = locate(pb);
-      strip(fenceIron, wa, wb, 0.06, grade + 0.08, 0.16);
-      strip(fenceIron, wa, wb, 0.05, grade + 1.85, 0.06);
-      strip(fenceIron, wa, wb, 0.05, grade + 3.6, 0.06);
-      const dist = Math.hypot(wb[0] - wa[0], wb[1] - wa[1]);
+      const dx = wb[0] - wa[0];
+      const dz = wb[1] - wa[1];
+      const dist = Math.hypot(dx, dz);
+      const rotY = Math.atan2(dx, dz) + Math.PI * 0.5;
+      strip(dampBase, wa, wb, 0.16, grade + 0.08, 0.16);
+      strip(fenceIron, wa, wb, 0.055, grade + 1.88, 0.06);
+      strip(fenceIron, wa, wb, 0.065, grade + 3.65, 0.07);
+      // Actual diamond chain-link wire mesh panel
+      addMeshPanel(g, chainLinkMat, (wa[0] + wb[0]) * 0.5, grade + 1.9, (wa[1] + wb[1]) * 0.5, dist, 3.44, rotY, dist * 1.85, 6.2);
       const posts = Math.max(2, Math.round(dist / 3.5));
       for (let i = 0; i <= posts; i++) {
         const t = i / posts;
-        addCylinder(g, fenceIron, wa[0] + (wb[0] - wa[0]) * t, grade + 1.85, wa[1] + (wb[1] - wa[1]) * t, 0.045, 0.045, 3.7, 6);
+        addCylinder(g, fenceIron, wa[0] + dx * t, grade + 1.88, wa[1] + dz * t, 0.045, 0.045, 3.74, 6);
+      }
+    }
+
+    // Diagonal brace strut on south fence of basketballNorth (#043 left)
+    {
+      const [bx0, bz0] = locate([188.6, 146.7]);
+      const [bx1, bz1] = locate([189.8, 145.5]);
+      addRod(g, fenceIron, bx0, grade + 0.04, bz0, bx1, grade + 1.88, bz1, 0.036, 6);
+    }
+
+    // Iconic red 「梦」 signboard mounted on south fence of basketballNorth (#043)
+    {
+      const [dx, dz] = locate([191.5, 145.65]);
+      const sgSign = new T.Group();
+      sgSign.position.set(dx, grade + 2.02, dz);
+      sgSign.rotation.y = ((plan.t1[2] - -1.5) * Math.PI) / 180;
+      addBox(sgSign, mullion, 0, 0, 0, 0.08, 1.98, 1.98);
+      addBox(sgSign, dreamSignMat, 0.05, 0, 0, 0.03, 1.92, 1.92);
+      g.add(sgSign);
+    }
+
+    // Campus values glass bulletin box in right foreground of #043
+    {
+      const [vx, vz] = locate([195.6, 148.2]);
+      const vg = new T.Group();
+      vg.position.set(vx, grade, vz);
+      vg.rotation.y = ((plan.t1[2] - -1.5) * Math.PI) / 180;
+      addBox(vg, mullion, 0, 0.88, 0, 0.18, 1.76, 1.45);
+      addBox(vg, coping, 0, 1.8, 0, 0.24, 0.09, 1.55);
+      addBox(vg, valuesBulletinMat, 0.1, 1.08, 0, 0.04, 1.18, 1.32);
+      g.add(vg);
+    }
+
+    // Red motto boards along south fence facing road (#027 / #138)
+    for (let idx = 0; idx < 4; idx++) {
+      const me = 181.5 + idx * 6.5;
+      const [mx, mz] = locate([me, 241.62]);
+      const mg = new T.Group();
+      mg.position.set(mx, grade + 1.85, mz);
+      mg.rotation.y = ((plan.t1[2] - -1.5) * Math.PI) / 180;
+      addBox(mg, idx % 2 === 0 ? mottoBoardMat : mottoBoardMat2, 0.04, 0, 0, 0.06, 1.28, 2.6);
+      g.add(mg);
+    }
+
+    // Foreground & east-fence trees, rounded shrubs & festive red flag strings (#103 / #043 / #027)
+    addZoneTree(188.6, 149.2, 1.15, true, 4301); // Whitewashed trunk tree (#043 left foreground)
+    addZoneTree(203.8, 238.2, 1.15, false, 2701); // Tree behind glass stair house (#027)
+    addZoneTree(193.5, 238.5, 1.18, false, 2702); // Tree along south fence (#027)
+    for (let sv = 76; sv <= 142; sv += 3.2) {
+      const [sx, sz] = locate([220.6, sv]);
+      for (const [ox, oy, oz, rad] of [
+        [0, 0.42, 0, 0.55],
+        [0.25, 0.32, 0.2, 0.42],
+        [-0.22, 0.34, -0.18, 0.45],
+      ] as const) {
+        const card = new T.Mesh(new T.PlaneGeometry(rad * 2.1, rad * 1.9), leafCardMat);
+        card.position.set(sx + ox, grade + oy, sz + oz);
+        card.rotation.set(0.2, sv * 0.7 + ox, 0.15);
+        card.castShadow = true;
+        card.receiveShadow = true;
+        g.add(card);
+      }
+    }
+    for (const [te, tv, sc] of [
+      [223.8, 81.0, 1.25],
+      [223.8, 94.5, 1.28],
+      [223.8, 105.0, 1.26],
+      [223.8, 121.0, 1.22],
+      [223.8, 138.0, 1.15],
+      [223.8, 162.0, 1.2],
+      [223.8, 180.0, 1.22],
+    ] as const) {
+      addZoneTree(te, tv, sc, false, Math.round(te * 10 + tv));
+    }
+    // Red flag bunting strings overhead between the east-fence trees (#103)
+    for (let row = 0; row < 5; row++) {
+      const eOff = 223.0 + row * 0.42;
+      const [ax, az] = locate([eOff, 95.0]);
+      const [bx, bz] = locate([eOff, 104.5]);
+      const baseY = grade + 3.15 + (row % 2) * 0.48;
+      addRod(g, fenceIron, ax, baseY, az, bx, baseY, bz, 0.01, 4);
+      for (let f = 1; f <= 9; f++) {
+        const t = f / 10;
+        const fx = ax + (bx - ax) * t;
+        const fz = az + (bz - az) * t;
+        const fy = baseY - Math.sin(t * Math.PI) * 0.28;
+        addBox(g, flagRed, fx, fy - 0.14, fz, 0.015, 0.24, 0.38, 0.08, 0.2 * f, 0.15);
       }
     }
   }
 
-  // --- 3. North of East Gate: East-West Green Basketball & Red Table Tennis (NO railing between!) (#103) ---
+  // --- 3. North of East Gate: East-West Green/Blue Basketball & Red Table Tennis (NO railing between!) (#103/#043) ---
   {
     const bbn = SPORTS_COMPLEX.basketballNorth;
     const bgN = placeAtPlan(bbn.cx, bbn.cy, bbn.deg, grade + 0.02);
-    addBox(bgN, courtTeal, 0, 0, 0, bbn.h, 0.02, bbn.w);
-    // 2 standard basketball courts stacked N-S inside green zone
+    addBox(bgN, courtApron, 0, -0.002, 0, bbn.h, 0.02, bbn.w);
+    // 2 standard basketball courts stacked N-S inside green/blue zone
     for (const row of [-1, 1]) {
       buildBasketballCourt(bgN, row * 20.5, 0, 32, 17);
     }
 
     const tt = SPORTS_COMPLEX.tableTennis;
     const tg = placeAtPlan(tt.cx, tt.cy, tt.deg, grade + 0.02);
-    // Red terracotta ping-pong surface flush with green basketball zone on its west (-Z) edge
-    addBox(tg, courtApron, 0, 0, 0, tt.h, 0.02, tt.w);
-    // Concrete curb ONLY on North, South, East edges (NO barrier on West edge touching basketball!)
+    // Red terracotta ping-pong surface flush with basketball zone on its west (+Z local) edge (NO barrier!)
+    addBox(tg, courtApron, 0, 0, 0, tt.h, 0.024, tt.w);
+    // Concrete curb ONLY on North, South, East edges
     addBox(tg, rock, -tt.h * 0.5, 0.04, 0, 0.24, 0.1, tt.w);
     addBox(tg, rock, tt.h * 0.5, 0.04, 0, 0.24, 0.1, tt.w);
     addBox(tg, rock, 0, 0.04, -tt.w * 0.5, tt.h, 0.1, 0.24);
+    // Two green planter/utility boxes on south apron of table tennis platform (#043 right)
+    for (const bz of [-1.8, -5.2]) {
+      addBox(tg, hoopGreenMat, tt.h * 0.5 - 1.9, 0.34, bz, 1.3, 0.56, 0.9);
+      addBox(tg, rock, tt.h * 0.5 - 1.9, 0.06, bz, 1.5, 0.12, 1.1);
+    }
     // 2 columns x 6 rows = 12 outdoor ping-pong tables spanning full 85m N-S length
     const rows = 6;
     const cols = 2;
@@ -269,11 +952,22 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
         const tz = -(tt.w - 5) * 0.5 + cellZ * (col + 0.5);
         addBox(tg, tableBlue, tx, 0.76, tz, 1.55, 0.06, 2.74);
         addBox(tg, lineWhite, tx, 0.793, tz, 1.56, 0.008, 0.03);
+        addBox(tg, lineWhite, tx, 0.793, tz - 1.35, 1.55, 0.006, 0.03);
+        addBox(tg, lineWhite, tx, 0.793, tz + 1.35, 1.55, 0.006, 0.03);
         addBox(tg, lineWhite, tx, 0.85, tz, 1.62, 0.14, 0.04);
         addBox(tg, rock, tx, 0.37, tz - 0.85, 1.1, 0.74, 0.12);
         addBox(tg, rock, tx, 0.37, tz + 0.85, 1.1, 0.74, 0.12);
       }
     }
+
+    // Court floodlight poles along East & West court margins (#043 / #103)
+    addCourtFloodlightPole(201.4, 72.0, 189.2, 82.0);
+    addCourtFloodlightPole(201.4, 102.5, 189.2, 102.5);
+    addCourtFloodlightPole(201.4, 134.0, 189.2, 124.0);
+    addCourtFloodlightPole(221.0, 82.0, 211.0, 82.0);
+    addCourtFloodlightPole(221.0, 122.0, 211.0, 122.0);
+    addCourtFloodlightPole(177.2, 82.0, 189.2, 82.0);
+    addCourtFloodlightPole(177.2, 122.0, 189.2, 122.0);
   }
 
   // --- 4. South of East Gate: South Basketball Courts + 2 Side-by-Side Badminton Courts (#043) ---
@@ -281,32 +975,36 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     const bbs = SPORTS_COMPLEX.basketballSouth;
     const bgS = placeAtPlan(bbs.cx, bbs.cy, bbs.deg, grade + 0.02);
     addBox(bgS, courtApron, 0, -0.005, 0, bbs.h, 0.015, bbs.w);
-    addBox(bgS, courtTeal, 0, 0.005, 0, bbs.h - 2, 0.015, bbs.w - 2);
     for (const col of [-1, 1]) {
       buildBasketballCourt(bgS, 0, col * 10.5, 29, 16);
     }
 
     const bd = SPORTS_COMPLEX.badminton;
     const bdg = placeAtPlan(bd.cx, bd.cy, bd.deg, grade + 0.02);
-    addBox(bdg, courtTeal, 0, 0, 0, bd.h, 0.02, bd.w);
+    addBox(bdg, courtBlueBorder, 0, 0, 0, bd.h, 0.02, bd.w);
     for (const s of [-1, 1]) {
       addBox(bdg, rock, s * (bd.h * 0.5), 0.04, 0, 0.22, 0.09, bd.w);
       addBox(bdg, rock, 0, 0.04, s * (bd.w * 0.5), bd.h, 0.09, 0.22);
     }
-    const netMat = makePaint(0xe8ece8, 0.85, 0, { transparent: true, opacity: 0.6, side: T.DoubleSide });
     for (const col of [-1, 1]) {
       const cz = col * 4.8;
       const cw = 6.1;
       const cl = 13.4;
-      addBox(bdg, lineWhite, -cl * 0.5, 0.018, cz, 0.08, 0.008, cw);
-      addBox(bdg, lineWhite, cl * 0.5, 0.018, cz, 0.08, 0.008, cw);
-      addBox(bdg, lineWhite, 0, 0.018, cz - cw * 0.5, cl, 0.008, 0.08);
-      addBox(bdg, lineWhite, 0, 0.018, cz + cw * 0.5, cl, 0.008, 0.08);
-      addBox(bdg, lineWhite, 0, 0.018, cz, 0.08, 0.008, cw);
-      // Badminton net posts + net
-      addCylinder(bdg, fenceIron, 0, 0.78, cz - cw * 0.5 - 0.15, 0.03, 0.03, 1.56, 6);
-      addCylinder(bdg, fenceIron, 0, 0.78, cz + cw * 0.5 + 0.15, 0.03, 0.03, 1.56, 6);
-      addBox(bdg, netMat, 0, 1.15, cz, 0.02, 0.72, cw);
+      addBox(bdg, courtSageGreen, 0, 0.013, cz, cl, 0.01, cw);
+      addBox(bdg, lineWhite, -cl * 0.5, 0.02, cz, 0.06, 0.008, cw);
+      addBox(bdg, lineWhite, cl * 0.5, 0.02, cz, 0.06, 0.008, cw);
+      addBox(bdg, lineWhite, 0, 0.02, cz - cw * 0.5, cl, 0.008, 0.06);
+      addBox(bdg, lineWhite, 0, 0.02, cz + cw * 0.5, cl, 0.008, 0.06);
+      addBox(bdg, lineWhite, 0, 0.02, cz, 0.06, 0.008, cw);
+      // Service lines
+      addBox(bdg, lineWhite, -1.98, 0.02, cz, 0.05, 0.008, cw);
+      addBox(bdg, lineWhite, 1.98, 0.02, cz, 0.05, 0.008, cw);
+      // Badminton net posts + weighted green base blocks + mesh net
+      for (const s of [-1, 1]) {
+        addBox(bdg, hoopGreenMat, 0, 0.11, cz + s * (cw * 0.5 + 0.16), 0.34, 0.22, 0.34);
+        addCylinder(bdg, fenceIron, 0, 0.78, cz + s * (cw * 0.5 + 0.16), 0.03, 0.03, 1.56, 6);
+      }
+      addMeshPanel(bdg, footballNetMat, 0, 1.15, cz, cw, 0.72, Math.PI * 0.5, 22, 3);
       addBox(bdg, lineWhite, 0, 1.53, cz, 0.03, 0.05, cw);
     }
   }
