@@ -153,8 +153,8 @@ export const OUTER_ROADS: readonly PlanRoad[] = [
 
 export const INTERNAL_ROADS: readonly PlanRoad[] = [
   { id: 'inroad-central-ns', pts: [[195.74, 439.89], [195.74, 249.47]], width: 12.0 },
-  { id: 'inroad-north-ns', pts: [[227.66, 247.34], [227.66, 57.98]], width: 8.5 },
-  { id: 'inroad-mid-ew', pts: [[75.53, 251.6], [227.66, 245.21], [311.17, 242.02], [352.13, 253.72]], width: 8.5 },
+  { id: 'inroad-north-ns', pts: [[227.66, 247.34], [227.66, 30.32]], width: 8.5 },
+  { id: 'inroad-mid-ew', pts: [[75.53, 251.6], [227.66, 245.21], [311.17, 242.02], [352.13, 253.72], [364.36, 256.8]], width: 8.5 },
   {
     id: 'inroad-south-ew',
     pts: [
@@ -168,15 +168,31 @@ export const INTERNAL_ROADS: readonly PlanRoad[] = [
     ],
     width: 8.0,
   },
-  { id: 'inroad-west-loop', pts: [[73.4, 429.26], [71.28, 265.96], [75.53, 251.6]], width: 7.5 },
+  { id: 'inroad-west-loop', pts: [[75.2, 444.0], [73.4, 429.26], [71.28, 265.96], [75.53, 251.6]], width: 7.5 },
   { id: 'inroad-south-entry', pts: [[228.19, 516.49], [228.19, 439.89]], width: 11.0 },
+  { id: 'inroad-pergola-lib', pts: [[196.0, 313.0], [231.5, 310.5]], width: 3.6 },
+  { id: 'inroad-pond-bridge', pts: [[196.0, 357.0], [244.0, 357.5], [268.0, 361.0], [278.19, 356.91], [295.0, 356.0]], width: 3.4 },
+  { id: 'inroad-canteen-pond', pts: [[268.5, 207.0], [269.5, 272.0]], width: 3.2 },
 ];
 
 export const CAMPUS_PLAZAS: readonly { id: string; pts: PlanPoly; grid?: boolean }[] = [
   { id: 'plaza-south-axis', pts: [[220.21, 402.66], [270.21, 402.66], [270.21, 439.89], [220.21, 439.89]], grid: true },
-  { id: 'plaza-gate-west-lot', pts: [[172.34, 444.15], [217.02, 444.15], [217.02, 472.87], [172.34, 472.87]] },
+  {
+    id: 'plaza-a1-east',
+    pts: [
+      [163.5, 441.0],
+      [194.5, 441.0],
+      [194.5, 473.0],
+      [172.0, 473.0],
+      [170.0, 460.5],
+      [163.5, 456.0],
+    ],
+    grid: true,
+  },
+  { id: 'plaza-gate-west-lot', pts: [[195.5, 444.15], [217.02, 444.15], [217.02, 472.87], [195.5, 472.87]] },
   { id: 'plaza-gate-east-lot', pts: [[239.36, 444.15], [286.17, 444.15], [286.17, 472.87], [239.36, 472.87]] },
   { id: 'plaza-canteen-forecourt', pts: [[232.98, 163.3], [319.15, 163.3], [319.15, 206.91], [232.98, 206.91]] },
+  { id: 'plaza-south-gate-apron', pts: [[204.0, 480.0], [252.0, 480.0], [252.0, 501.0], [204.0, 501.0]], grid: true },
 ];
 
 export const WATER_FEATURES = {
@@ -187,7 +203,7 @@ export const WATER_FEATURES = {
     [239.36, 364.36],
     [257.98, 368.62],
     [270.21, 364.36],
-    [277.66, 357.98],
+    [277.66, 358.3],
     [285.11, 361.17],
     [294.68, 370.74],
     [294.68, 381.38],
@@ -201,16 +217,25 @@ export const WATER_FEATURES = {
     [213.83, 393.09],
   ] as PlanPoly,
   pondCreek: [
-    [274.47, 355.85],
-    [268.62, 327.13],
-    [263.3, 297.87],
+    [273.5, 355.2],
+    [264.0, 338.0],
+    [262.0, 315.0],
+    [263.5, 294.0],
     [257.45, 273.94],
     [262.77, 269.68],
     [270.21, 275.0],
-    [273.4, 299.47],
-    [278.72, 328.19],
-    [282.98, 355.85],
+    [275.5, 297.0],
+    [281.5, 318.0],
+    [283.5, 338.0],
+    [282.5, 355.2],
   ] as PlanPoly,
+  yongquanPond: {
+    cx: 273.0,
+    cy: 326.0,
+    rockery: [272.5, 318.0] as PlanPoint,
+    stoneTablet: [285.2, 344.5] as PlanPoint,
+    stoneDeg: -18.0,
+  },
   zWalkway: [
     [282.98, 382.45],
     [272.34, 382.45],
@@ -220,6 +245,7 @@ export const WATER_FEATURES = {
   ] as PlanPoly,
   archBridge: rectPoly(278.19, 356.91, 11.0, 4.2, -12.0) as PlanPoly,
   archBridgeSpec: { cx: 278.19, cy: 356.91, length: 11.0, width: 4.2, deg: -12.0 },
+  zhixiuPavilion: { cx: 291.5, cy: 412.5, radius: 3.4, deg: -135.0 },
   stoneScreen: [
     [234.21, 413.59],
     [256.21, 413.59],
@@ -293,6 +319,12 @@ export const BINGGONG_BLDG: PlanPolyBuilding = {
 export const MAIN_COMPLEX = {
   m1Oval: { cx: 242.55, cy: 333.51, rx: 21.5, ry: 18.0, deg: -12.0 },
   m1Rotunda: { cx: 237.23, cy: 287.77, rx: 10.5, ry: 10.5, innerR: 5.5, deg: 0.0 },
+  libraryWing: [
+    [228.5, 290.0],
+    [255.0, 286.0],
+    [258.5, 316.0],
+    [231.0, 318.0],
+  ] as PlanPoly,
   m1SeAnnex: [
     [248.96, 344.37],
     [262.55, 340.98],
@@ -324,54 +356,147 @@ export const MAIN_COMPLEX = {
   ] as PlanPoly,
 } as const;
 
+export const PERGOLA_SEGMENTS: readonly { id: string; a: PlanPoint; b: PlanPoint; width: number }[] = [
+  { id: 'pergola-north', a: [216.0, 256.0], b: [215.0, 272.5], width: 3.4 },
+  { id: 'pergola-mid', a: [215.0, 272.5], b: [218.5, 290.0], width: 3.4 },
+  { id: 'pergola-sw', a: [218.5, 290.0], b: [207.5, 305.5], width: 3.4 },
+];
+
+export const SW_CORNER_BLDG = {
+  id: 'bldg-sw-corner',
+  name: '西南角建筑',
+  cx: 67.0,
+  cy: 456.0,
+  deg: -6.0,
+  frontPortico: makeRect('bldg-sw-front', 'SW_FRONT', '西南角前廊', 72.5, 455.0, 10.5, 23.0, -6.0, 2),
+  rearMain: makeRect('bldg-sw-rear', 'SW_REAR', '西南角主翼', 61.5, 457.5, 11.5, 26.0, -6.0, 4),
+  domeCenter: [72.5, 455.0] as PlanPoint,
+  poly: [
+    [55.5, 443.0],
+    [77.5, 441.5],
+    [79.5, 467.5],
+    [65.0, 472.5],
+    [56.5, 469.5],
+  ] as PlanPoly,
+} as const;
+
 export const SPORTS_COMPLEX = {
   track: {
     cx: 121.81,
-    cy: 153.72,
+    cy: 151.6,
     outerW: 94.7,
-    outerH: 187.2,
+    outerH: 184.0,
     pitchW: 68.1,
     pitchH: 107.4,
     deg: -1.5,
   },
   grandstand: {
     cx: 62.77,
-    cy: 153.72,
+    cy: 152.5,
     w: 16.0,
     h: 122.0,
     deg: -1.5,
     bays: 10,
-    poly: rectPoly(62.77, 153.72, 16.0, 122.0, -1.5) as PlanPoly,
+    poly: rectPoly(62.77, 152.5, 16.0, 122.0, -1.5) as PlanPoly,
   },
-  flagpole: [173.4, 152.66] as PlanPoint,
+  grandstandNorthApron: {
+    cx: 63.5,
+    cy: 84.5,
+    w: 18.5,
+    h: 14.0,
+    deg: -1.5,
+    poly: rectPoly(63.5, 84.5, 18.5, 14.0, -1.5) as PlanPoly,
+  },
+  northPracticeGoal: {
+    cx: 102.0,
+    cy: 64.5,
+    deg: -1.5,
+  },
+  flagpole: [173.4, 151.0] as PlanPoint,
+  eastGate: { cx: 221.5, cy: 150.0, w: 6.5, deg: -1.5 },
+  southGate: { cx: 171.5, cy: 242.5, w: 6.5, deg: -2.0 },
   basketball: {
-    cx: 197.87,
-    cy: 114.89,
-    w: 44.5,
-    h: 111.5,
+    cx: 189.25,
+    cy: 102.5,
+    w: 24.5,
+    h: 85.0,
+    deg: -1.5,
+  },
+  basketballNorth: {
+    cx: 189.25,
+    cy: 102.5,
+    w: 24.5,
+    h: 85.0,
     deg: -1.5,
   },
   tableTennis: {
-    cx: 196.81,
-    cy: 210.11,
-    w: 36.2,
-    h: 66.0,
+    cx: 211.25,
+    cy: 102.5,
+    w: 19.5,
+    h: 85.0,
+    deg: -1.5,
+  },
+  basketballSouth: {
+    cx: 199.0,
+    cy: 173.0,
+    w: 44.0,
+    h: 36.0,
+    deg: -1.5,
+  },
+  badminton: {
+    cx: 189.5,
+    cy: 201.5,
+    w: 23.0,
+    h: 17.5,
     deg: -1.5,
   },
 } as const;
 
+export const UNDERGROUND_GARAGE = {
+  shed: makeRect('shed-garage-se', 'GARAGE_SHED', '操场东南车棚', 210.0, 218.0, 13.0, 26.0, -1.5, 1),
+  carRamp: {
+    cx: 219.2,
+    cy: 215.0,
+    w: 4.8,
+    h: 22.0,
+    deg: -1.5,
+    poly: rectPoly(219.2, 215.0, 4.8, 22.0, -1.5) as PlanPoly,
+  },
+  pedStairHouse: {
+    cx: 210.0,
+    cy: 236.5,
+    w: 7.0,
+    h: 6.5,
+    deg: -1.5,
+    poly: rectPoly(210.0, 236.5, 7.0, 6.5, -1.5) as PlanPoly,
+  },
+  hall: {
+    cx: 206.5,
+    cy: 221.5,
+    w: 29.0,
+    h: 35.0,
+    deg: -1.5,
+    floorYOffset: -3.6,
+    clearH: 3.1,
+    poly: rectPoly(206.5, 221.5, 29.0, 35.0, -1.5) as PlanPoly,
+  },
+} as const;
+
 export const CAMPUS_GATES: readonly PlanGate[] = [
-  { id: 'gate-south', name: '南大门', pos: [228.19, 478.19], w: 31.0, h: 8.5, deg: 1.0 },
-  { id: 'gate-north', name: '北门', pos: [230.32, 57.98], w: 24.0, h: 6.0, deg: -1.5 },
-  { id: 'gate-east', name: '东门', pos: [352.13, 254.79], w: 7.0, h: 16.0, deg: -12.0 },
+  { id: 'gate-south', name: '南大门', pos: [228.19, 479.0], w: 34.0, h: 10.0, deg: 1.0 },
+  { id: 'gate-north', name: '北门', pos: [227.66, 57.98], w: 22.0, h: 6.5, deg: -1.5 },
+  { id: 'gate-east', name: '东门', pos: [352.13, 254.79], w: 5.5, h: 12.5, deg: -12.0 },
 ];
 
 export const CAMPUS_SHEDS: readonly PlanRectBuilding[] = [
-  makeRect('shed-west', '', '车棚', 63.83, 343.09, 6.5, 148.0, -2.5, 1),
-  makeRect('shed-canteen-w', '', '车棚', 234.04, 198.4, 6.0, 62.0, -2.0, 1),
+  makeRect('shed-west-1', '', '车棚', 62.6, 278.0, 6.5, 26.0, -2.5, 1),
+  makeRect('shed-west-2', '', '车棚', 63.2, 310.0, 6.5, 26.0, -2.5, 1),
+  makeRect('shed-west-3', '', '车棚', 63.8, 342.0, 6.5, 26.0, -2.5, 1),
+  makeRect('shed-west-4', '', '车棚', 64.4, 374.0, 6.5, 26.0, -2.5, 1),
+  makeRect('shed-west-5', '', '车棚', 65.0, 406.0, 6.5, 26.0, -2.5, 1),
+  makeRect('shed-canteen-w', '', '车棚', 237.5, 190.0, 7.5, 46.0, -2.0, 1),
   makeRect('shed-e5-s', '', '车棚', 300.0, 233.51, 46.0, 6.5, -2.5, 1),
-  makeRect('shed-courts-e', '', '车棚', 220.21, 203.19, 8.5, 22.0, -2.0, 1),
-  makeRect('shed-gate-w1', '', '车棚', 175.0, 457.98, 5.5, 27.0, 0.0, 1),
+  makeRect('shed-gate-w1', '', '车棚', 182.0, 474.5, 24.0, 4.8, 0.0, 1),
   makeRect('shed-gate-w2', '', '车棚', 209.04, 457.98, 5.5, 27.0, 0.0, 1),
   makeRect('shed-gate-e', '', '车棚', 262.77, 470.21, 23.0, 5.0, 0.0, 1),
   makeRect('shed-se-e', '', '车棚', 367.02, 463.83, 5.0, 28.0, 0.0, 1),

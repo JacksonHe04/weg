@@ -13,11 +13,14 @@ import {
   MAIN_COMPLEX,
   N1_BLDG,
   OUTER_ROADS,
+  PERGOLA_SEGMENTS,
   SPORTS_COMPLEX,
   STUDENT_DORMS,
+  SW_CORNER_BLDG,
   TEACHER_DORM,
   TEACHING_BLOCKS,
   TEACHING_CORRIDORS,
+  UNDERGROUND_GARAGE,
   WATER_FEATURES,
   type PlanPoly,
 } from './campusPlan';
@@ -71,8 +74,13 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
 
   const tr = SPORTS_COMPLEX.track;
   const st = SPORTS_COMPLEX.grandstand;
-  const bb = SPORTS_COMPLEX.basketball;
+  const na = SPORTS_COMPLEX.grandstandNorthApron;
+  const bbn = SPORTS_COMPLEX.basketballNorth;
   const tt = SPORTS_COMPLEX.tableTennis;
+  const bbs = SPORTS_COMPLEX.basketballSouth;
+  const bd = SPORTS_COMPLEX.badminton;
+  const eg = SPORTS_COMPLEX.eastGate;
+  const sg = SPORTS_COMPLEX.southGate;
   const [fpx, fpy] = SPORTS_COMPLEX.flagpole;
 
   const trackMarkup = `
@@ -83,6 +91,7 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
       <line x1="${(-tr.pitchW / 2).toFixed(1)}" y1="0" x2="${(tr.pitchW / 2).toFixed(1)}" y2="0" stroke="#dcecd8" stroke-width="0.55"/>
       <circle cx="0" cy="0" r="9.15" fill="none" stroke="#dcecd8" stroke-width="0.55"/>
     </g>
+    <polygon points="${ptsStr(na.poly)}" fill="#9da5ab" stroke="#cfd5da" stroke-width="0.5"/>
     <g transform="translate(${st.cx},${st.cy}) rotate(${st.deg})">
       <rect x="${(-st.w / 2).toFixed(1)}" y="${(-st.h / 2).toFixed(1)}" width="${st.w}" height="${st.h}" rx="1.2" fill="#d9dfe3" stroke="#7d8a94" stroke-width="0.7"/>
     </g>
@@ -90,30 +99,51 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
   `;
 
   const courtsMarkup = `
-    <g transform="translate(${bb.cx},${bb.cy}) rotate(${bb.deg})">
-      <rect x="${(-bb.w / 2).toFixed(1)}" y="${(-bb.h / 2).toFixed(1)}" width="${bb.w}" height="${bb.h}" rx="1.2" fill="#9c5845" stroke="#c88d7b" stroke-width="0.6"/>
-      ${[0, 1]
-        .flatMap((r) =>
-          [0, 1].map((col) => {
-            const ux = -bb.w / 2 + (bb.w / 2) * (col + 0.5);
-            const uy = -bb.h / 2 + (bb.h / 2) * (r + 0.5);
-            return `<rect x="${(ux - 8.5).toFixed(1)}" y="${(uy - 17.5).toFixed(1)}" width="17" height="35" fill="#3b7d65" stroke="#dfece6" stroke-width="0.55"/>`;
-          }),
+    <g transform="translate(${bbn.cx},${bbn.cy}) rotate(${bbn.deg})">
+      <rect x="${(-bbn.w / 2).toFixed(1)}" y="${(-bbn.h / 2).toFixed(1)}" width="${bbn.w}" height="${bbn.h}" fill="#3b7d65" stroke="#dfece6" stroke-width="0.55"/>
+      ${[-20.5, 20.5]
+        .map(
+          (uy) =>
+            `<rect x="-8.5" y="${(uy - 16).toFixed(1)}" width="17" height="32" fill="none" stroke="#dfece6" stroke-width="0.5"/>`,
         )
         .join('')}
     </g>
     <g transform="translate(${tt.cx},${tt.cy}) rotate(${tt.deg})">
-      <rect x="${(-tt.w / 2).toFixed(1)}" y="${(-tt.h / 2).toFixed(1)}" width="${tt.w}" height="${tt.h}" rx="1.2" fill="#9a5c4a" stroke="#c58f7d" stroke-width="0.6"/>
-      ${[0, 1, 2, 3]
+      <rect x="${(-tt.w / 2).toFixed(1)}" y="${(-tt.h / 2).toFixed(1)}" width="${tt.w}" height="${tt.h}" fill="#a45946" stroke="#d19888" stroke-width="0.55"/>
+      ${[0, 1, 2, 3, 4, 5]
         .flatMap((r) =>
           [0, 1].map((col) => {
-            const ux = -(tt.w - 6) / 2 + ((tt.w - 6) / 2) * (col + 0.5);
-            const uy = -(tt.h - 6) / 2 + ((tt.h - 6) / 4) * (r + 0.5);
-            return `<rect x="${(ux - 2.8).toFixed(1)}" y="${(uy - 1.7).toFixed(1)}" width="5.6" height="3.4" rx="0.4" fill="#2f6c9a" stroke="#dbe9f4" stroke-width="0.35"/>`;
+            const ux = -(tt.w - 5) / 2 + ((tt.w - 5) / 2) * (col + 0.5);
+            const uy = -(tt.h - 10) / 2 + ((tt.h - 10) / 6) * (r + 0.5);
+            return `<rect x="${(ux - 2.3).toFixed(1)}" y="${(uy - 1.3).toFixed(1)}" width="4.6" height="2.6" rx="0.35" fill="#2f6c9a" stroke="#dbe9f4" stroke-width="0.32"/>`;
           }),
         )
         .join('')}
     </g>
+    <g transform="translate(${bbs.cx},${bbs.cy}) rotate(${bbs.deg})">
+      <rect x="${(-bbs.w / 2).toFixed(1)}" y="${(-bbs.h / 2).toFixed(1)}" width="${bbs.w}" height="${bbs.h}" rx="1.0" fill="#3b7d65" stroke="#c88d7b" stroke-width="0.6"/>
+      ${[-10.5, 10.5]
+        .map(
+          (ux) =>
+            `<rect x="${(ux - 8).toFixed(1)}" y="-14.5" width="16" height="29" fill="none" stroke="#dfece6" stroke-width="0.5"/>`,
+        )
+        .join('')}
+    </g>
+    <g transform="translate(${bd.cx},${bd.cy}) rotate(${bd.deg})">
+      <rect x="${(-bd.w / 2).toFixed(1)}" y="${(-bd.h / 2).toFixed(1)}" width="${bd.w}" height="${bd.h}" rx="0.8" fill="#3b7d65" stroke="#dfece6" stroke-width="0.5"/>
+      ${[-4.8, 4.8]
+        .map(
+          (ux) =>
+            `<rect x="${(ux - 3.05).toFixed(1)}" y="-6.7" width="6.1" height="13.4" fill="none" stroke="#dfece6" stroke-width="0.4"/>`,
+        )
+        .join('')}
+    </g>
+    <rect x="176.5" y="146.8" width="45.5" height="6.4" fill="#637079"/>
+    <circle cx="${eg.cx}" cy="${eg.cy}" r="1.8" fill="#d9634e" stroke="#fff4e6" stroke-width="0.5"/>
+    <circle cx="${sg.cx}" cy="${sg.cy}" r="1.8" fill="#d9634e" stroke="#fff4e6" stroke-width="0.5"/>
+    <polygon points="${ptsStr(UNDERGROUND_GARAGE.shed.poly)}" fill="#7f8c94" fill-opacity="0.65" stroke="#c9d3da" stroke-width="0.55"/>
+    <polygon points="${ptsStr(UNDERGROUND_GARAGE.carRamp.poly)}" fill="#3d4954" stroke="#e2a54f" stroke-width="0.55"/>
+    <polygon points="${ptsStr(UNDERGROUND_GARAGE.pedStairHouse.poly)}" fill="#69a5bd" fill-opacity="0.72" stroke="#d9f0fa" stroke-width="0.55"/>
   `;
 
   const teachingMarkup = TEACHING_BLOCKS.map((b) => {
@@ -172,10 +202,13 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
   const m1r = MAIN_COMPLEX.m1Rotunda;
   const a1o = MAIN_COMPLEX.a1Oval;
   const curvedMarkup = `
+    <polygon points="${ptsStr(SW_CORNER_BLDG.poly)}" fill="#d5cfc1" stroke="#f0eadc" stroke-width="0.8"/>
+    <ellipse cx="${SW_CORNER_BLDG.domeCenter[0]}" cy="${SW_CORNER_BLDG.domeCenter[1]}" rx="6.5" ry="5.0" fill="#ebe6da" stroke="#ffffff" stroke-width="0.5"/>
     <polygon points="${ptsStr(MAIN_COMPLEX.a1Wing)}" fill="#cfc8ba" stroke="#eee8da" stroke-width="0.8"/>
     <g transform="translate(${a1o.cx},${a1o.cy}) rotate(${a1o.deg})">
       <ellipse cx="0" cy="0" rx="${a1o.rx}" ry="${a1o.ry}" fill="#dcd6c8" stroke="#f2ece0" stroke-width="0.85"/>
     </g>
+    <polygon points="${ptsStr(MAIN_COMPLEX.libraryWing)}" fill="#d4cec0" stroke="#f0eadc" stroke-width="0.75"/>
     <polygon points="${ptsStr(MAIN_COMPLEX.m1EastWing)}" fill="#c5bfb0" stroke="#e7e1d4" stroke-width="0.75"/>
     <circle cx="${m1r.cx}" cy="${m1r.cy}" r="${m1r.rx}" fill="#cfc9bb" stroke="#ece6d8" stroke-width="0.8"/>
     <circle cx="${m1r.cx}" cy="${m1r.cy}" r="${m1r.innerR}" fill="#44624c" stroke="#7ea085" stroke-width="0.5"/>
@@ -186,12 +219,23 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
     </g>
   `;
 
+  const pergolaMarkup = PERGOLA_SEGMENTS.map(
+    (seg) =>
+      `<line x1="${seg.a[0]}" y1="${seg.a[1]}" x2="${seg.b[0]}" y2="${seg.b[1]}" stroke="#8f6c4c" stroke-width="${seg.width.toFixed(1)}" stroke-linecap="round"/>` +
+      `<line x1="${seg.a[0]}" y1="${seg.a[1]}" x2="${seg.b[0]}" y2="${seg.b[1]}" stroke="#c2b29b" stroke-width="1.5" stroke-dasharray="1.6,1.2"/>`,
+  ).join('');
+
+  const zp = WATER_FEATURES.zhixiuPavilion;
+  const yq = WATER_FEATURES.yongquanPond;
   const waterMarkup = `
     <path d="${smoothClosedPath(WATER_FEATURES.pondCreek)}" fill="#3e82a8" stroke="#7cb7d6" stroke-width="0.75"/>
     <path d="${smoothClosedPath(WATER_FEATURES.pondMain)}" fill="#468eb8" stroke="#85c1e0" stroke-width="0.9"/>
-    <polyline points="${ptsStr(WATER_FEATURES.zWalkway)}" fill="none" stroke="#e8dec6" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/>
+    <circle cx="${yq.rockery[0]}" cy="${yq.rockery[1]}" r="2.1" fill="#77746d" stroke="#b0aba0" stroke-width="0.45"/>
+    <circle cx="${yq.stoneTablet[0]}" cy="${yq.stoneTablet[1]}" r="1.4" fill="#9c483c" stroke="#eee0c8" stroke-width="0.4"/>
+    <polyline points="${ptsStr(WATER_FEATURES.zWalkway)}" fill="none" stroke="#bcb7ac" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/>
     <polygon points="${ptsStr(WATER_FEATURES.archBridge)}" fill="#dfd6c3" stroke="#6d6556" stroke-width="0.7"/>
     <polygon points="${ptsStr(WATER_FEATURES.stoneScreen)}" fill="#d7d0c2" stroke="#f6f1e4" stroke-width="0.6"/>
+    <circle cx="${zp.cx}" cy="${zp.cy}" r="${zp.radius}" fill="#a44233" stroke="#f2dec0" stroke-width="0.65"/>
   `;
 
   const shedsMarkup = CAMPUS_SHEDS.map(
@@ -228,6 +272,7 @@ export function buildCampusMapLayersMarkup(prefix: string): string {
     ${canteenAndN1}
     ${adminMarkup}
     ${curvedMarkup}
+    ${pergolaMarkup}
     ${gatesMarkup}
   `;
 }

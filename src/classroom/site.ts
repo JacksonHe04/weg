@@ -11,7 +11,9 @@ import {
   OUTER_ROADS,
   SPORTS_COMPLEX,
   STUDENT_DORMS,
+  SW_CORNER_BLDG,
   TEACHER_DORM,
+  UNDERGROUND_GARAGE,
   WATER_FEATURES,
 } from './campusPlan';
 export type SitePoint = readonly [number, number];
@@ -351,6 +353,8 @@ export const rotunda = oval([
   MAIN_COMPLEX.m1Rotunda.ry,
 ]);
 export const m1EastWing = MAIN_COMPLEX.m1EastWing.map(locate);
+export const libraryWing = MAIN_COMPLEX.libraryWing.map(locate);
+export const swCorner = SW_CORNER_BLDG.poly.map(locate);
 export const creek = WATER_FEATURES.pondCreek.map(locate);
 export const archBridge = WATER_FEATURES.archBridge.map(locate);
 export const annex = plan.annex.map(locate),
@@ -368,7 +372,7 @@ interface BoundedPoly {
   maxZ: number;
   segments: readonly WallSegment[];
 }
-function boundPoly(pts: Outline): BoundedPoly {
+function boundPoly(pts: Outline, openEdges = false): BoundedPoly {
   let minX = Infinity,
     maxX = -Infinity,
     minZ = Infinity,
@@ -379,8 +383,15 @@ function boundPoly(pts: Outline): BoundedPoly {
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
   }
-  return { minX: minX - 2, maxX: maxX + 2, minZ: minZ - 2, maxZ: maxZ + 2, segments: edges(pts) };
+  return { minX: minX - 2, maxX: maxX + 2, minZ: minZ - 2, maxZ: maxZ + 2, segments: edges(pts, !openEdges) };
 }
+
+const rampWorldPoly = UNDERGROUND_GARAGE.carRamp.poly.map(locate);
+// Ramp open at North edge (index 0->1: NW to NE); side & south walls prevent sideways drop into cut
+const rampRetainingCollider = boundPoly([rampWorldPoly[1], rampWorldPoly[2], rampWorldPoly[3], rampWorldPoly[0]], true);
+const stairWorldPoly = UNDERGROUND_GARAGE.pedStairHouse.poly.map(locate);
+// Stair house open at South edge (index 2->3: SE to SW); north, east, west walls enclosed
+const stairHouseCollider = boundPoly([stairWorldPoly[3], stairWorldPoly[0], stairWorldPoly[1], stairWorldPoly[2]], true);
 
 const extraCampusColliders: BoundedPoly[] = [
   ...STUDENT_DORMS.map((b) => boundPoly(b.poly.map(locate))),
@@ -393,11 +404,60 @@ const extraCampusColliders: BoundedPoly[] = [
   boundPoly(SPORTS_COMPLEX.grandstand.poly.map(locate)),
   boundPoly(rotunda),
   boundPoly(m1EastWing),
+  boundPoly(libraryWing),
+  boundPoly(swCorner),
+  rampRetainingCollider,
+  stairHouseCollider,
 ];
 const creekCollider = boundPoly(creek);
 const bridgeCenter = locate([WATER_FEATURES.archBridgeSpec.cx, WATER_FEATURES.archBridgeSpec.cy]);
 const bridgeCos = Math.cos(((WATER_FEATURES.archBridgeSpec.deg - rotation) * Math.PI) / 180);
 const bridgeSin = Math.sin(((WATER_FEATURES.archBridgeSpec.deg - rotation) * Math.PI) / 180);
+
+function toPlanLocal(pe: number, pv: number, cx: number, cy: number, deg: number): [number, number] {
+  const de = pe - cx;
+  const dv = pv - cy;
+  const rad = (deg * Math.PI) / 180;
+  const ca = Math.cos(rad);
+  const sa = Math.sin(rad);
+  return [de * ca + dv * sa, -de * sa + dv * ca];
+}
+
+function sampleGarageEntryY(x: number, z: number): number | null {
+  const [pe, pv] = unlocate(x, z);
+  const ramp = UNDERGROUND_GARAGE.carRamp;
+  const [rE, rV] = toPlanLocal(pe, pv, ramp.cx, ramp.cy, ramp.deg);
+  if (Math.abs(rE) <= ramp.w * 0.5 && Math.abs(rV) <= ramp.h * 0.5) {
+    const t = Math.max(0, Math.min(1, (rV + ramp.h * 0.5) / ramp.h));
+    return grade + UNDERGROUND_GARAGE.hall.floorYOffset * t;
+  }
+  const st = UNDERGROUND_GARAGE.pedStairHouse;
+  const [sE, sV] = toPlanLocal(pe, pv, st.cx, st.cy, st.deg);
+  if (Math.abs(sE) <= st.w * 0.5 && Math.abs(sV) <= st.h * 0.5) {
+    // South (+sV) enters up a small step, then descends north/east/west switchback down to garage floor
+    const u = Math.max(0, Math.min(1, (st.h * 0.5 - sV) / st.h));
+    if (u < 0.14) return grade + (u / 0.14) * 0.36;
+    const d = (u - 0.14) / 0.86;
+    return grade + 0.36 + (UNDERGROUND_GARAGE.hall.floorYOffset - 0.36) * d;
+  }
+  return null;
+}
+
+/**
+ * Multi-level floor sampler for the SE underground garage hall (used by floorNav in Phase 2).
+ */
+export function sampleGarageFloorY(x: number, z: number, refFootY: number): number | null {
+  const entryY = sampleGarageEntryY(x, z);
+  if (entryY !== null) return entryY;
+  if (refFootY >= grade - 1.2) return null;
+  const [pe, pv] = unlocate(x, z);
+  const hallSpec = UNDERGROUND_GARAGE.hall;
+  const [hE, hV] = toPlanLocal(pe, pv, hallSpec.cx, hallSpec.cy, hallSpec.deg);
+  if (Math.abs(hE) <= hallSpec.w * 0.5 && Math.abs(hV) <= hallSpec.h * 0.5) {
+    return grade + hallSpec.floorYOffset;
+  }
+  return null;
+}
 
 function onArchBridge(x: number, z: number): boolean {
   const dx = x - bridgeCenter[0];
@@ -475,6 +535,8 @@ export function siteLevel(x: number, z: number) {
     const t = Math.max(0, 1 - localAlong / (WATER_FEATURES.archBridgeSpec.length * 0.5));
     return grade + 0.1 + 0.85 * Math.sin(t * Math.PI * 0.5);
   }
+  const garageEntryY = sampleGarageEntryY(x, z);
+  if (garageEntryY !== null) return garageEntryY;
   if (z >= wingEast && z < wingEast + stairWidth && x <= wall) {
     return x >= landingX || z < stairCentre ? entranceLevel(x) : grade;
   }
