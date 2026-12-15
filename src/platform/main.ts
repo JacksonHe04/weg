@@ -17,7 +17,9 @@ import {
   renderIcon,
 } from './icons'
 import { navigation, type Move } from './input'
+import { mountMobileControls, type MobileControlsController } from './mobileControls'
 import { mountSettingsPanel, type SettingsPanelController } from './settings'
+import { createTelemetry, type HeartbeatSample } from './telemetry'
 import type {
   ClockMeta,
   HostHud,
@@ -96,7 +98,38 @@ let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
 let settingsPanel: SettingsPanelController | undefined
+let mobileControls: MobileControlsController | undefined
 let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false, cameraMode: 'first' }
+
+const telemetry = createTelemetry()
+telemetry.bindWindowErrors(window, 'host')
+telemetry.trackBoot({
+  world: initialParams.get('world') || 'school',
+  moment: initialParams.get('moment') || null,
+})
+
+function collectSample(): HeartbeatSample {
+  const s = window.__school
+  const stats = s?.getDebugStats?.()
+  const cam = s?.getCameraState?.()
+  const m = modes as MovementModes & { swimming?: boolean }
+  return {
+    zoneName: stats?.zoneName,
+    x: cam?.worldPos.x,
+    y: cam?.worldPos.y,
+    z: cam?.worldPos.z,
+    fps: stats?.fps,
+    drawCalls: stats?.drawCalls,
+    fly: m.fly,
+    swimming: Boolean(m.swimming),
+    driving: Boolean(m.driving),
+    boost: m.boost,
+    seated: m.seated,
+    cameraMode: m.cameraMode,
+    timeline,
+    momentId: timeline === 'moment' ? active.id : undefined,
+  }
+}
 
 renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
 renderIcon(elevationBtn, ScanEye, 18, 1.85)
@@ -169,6 +202,7 @@ function applyMovementModes(next: MovementModes) {
   if (prevMuted !== modes.muted) {
     renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
   }
+  mobileControls?.syncModes(modes)
 }
 
 function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExitReason) {
@@ -244,6 +278,7 @@ function toggleFly() {
   stage.setFlyMode(next)
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, fly: next, airborne: next || modes.airborne })
+  telemetry.trackAction('fly_toggle', { fly: next }, collectSample())
   notice(next ? '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）' : '已关闭飞行模式')
 }
 
@@ -253,6 +288,7 @@ function toggleBoost() {
   stage.setBoostMode(next)
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, boost: next })
+  telemetry.trackAction('boost_toggle', { boost: next }, collectSample())
   notice(next ? '加速模式已开启' : '已关闭加速模式')
 }
 
@@ -261,6 +297,7 @@ function toggleCameraMode() {
   const nextMode = stage.toggleCameraMode()
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, cameraMode: nextMode })
+  telemetry.trackAction('camera_1p3p', { cameraMode: nextMode }, collectSample())
   notice(nextMode === 'third' ? '已切换至第三视角（P 切回）' : '已切换至第一视角（P 切换）')
 }
 
@@ -269,6 +306,7 @@ function toggleMute() {
   const muted = stage.toggleMute()
   const updated = stage.getMovementModes?.()
   applyMovementModes(updated ?? { ...modes, muted })
+  telemetry.trackAction('mute_toggle', { muted }, collectSample())
 }
 
 flyBtn.onclick = toggleFly
@@ -304,6 +342,7 @@ function triggerScreenshot() {
   screenshotBtn.classList.remove('flash')
   void screenshotBtn.offsetWidth
   screenshotBtn.classList.add('flash')
+  telemetry.trackAction('screenshot', { filename }, collectSample())
   notice(`已保存截图 · ${filename}`)
 }
 
@@ -345,6 +384,7 @@ const hud: HostHud = {
     hudToolbar.hidden = !ready
     settingsBtn.hidden = !ready
     if (!ready) settingsPanel?.close()
+    mobileControls?.setSceneReady(ready && loading.hidden)
   },
   setMovementModes(state) {
     applyMovementModes(state)
@@ -355,8 +395,17 @@ const hud: HostHud = {
   },
   setMapModalOpen(open) {
     mapModalOpen = open
+    mobileControls?.setSceneReady(loading.hidden)
   },
   showLandmarkArrival(name, subtitle) {
+    const sample = collectSample()
+    telemetry.trackZoneEnter({
+      zoneName: name,
+      subtitle,
+      x: sample.x,
+      y: sample.y,
+      z: sample.z,
+    })
     showLandmarkArrival(name, subtitle)
   },
 }
@@ -502,6 +551,7 @@ function leave(preservePreload = false) {
   hud.setHasMinimap(false)
   hud.setControlsReady?.(false)
   hud.setMapModalOpen(false)
+  mobileControls?.setSceneReady(false)
   applyMovementModes({ fly: false, boost: false, seated: true, muted: false, airborne: false })
   minimapMount.replaceChildren()
   modalMount.replaceChildren()
@@ -512,6 +562,18 @@ async function start() {
   const target = world
   leave(!session && target.id === 'school' && !!root.querySelector('[data-preload]'))
   const { signal } = session = new AbortController()
+  const loadStartMs = performance.now()
+  let assetsRecorded = false
+  let firstFrameRecorded = false
+  const readAssetCounts = () => {
+    const body = root.querySelector('iframe')?.contentDocument?.body
+    const tex = Number(body?.dataset.loadedTextures)
+    const chars = Number(body?.dataset.loadedCharacters)
+    return {
+      loadedTextures: Number.isFinite(tex) ? tex : undefined,
+      loadedCharacters: Number.isFinite(chars) ? chars : undefined,
+    }
+  }
   root.inert = true
   loading.hidden = false
   loading.dataset.state = 'loading'
@@ -525,6 +587,13 @@ async function start() {
   retry.hidden = true
   function fail(message: string) {
     if (signal.aborted) return
+    telemetry.trackAssetsLoaded({
+      durationMs: performance.now() - loadStartMs,
+      outcome: message.includes('超时') ? 'timeout' : 'error',
+      ...readAssetCounts(),
+      message,
+    })
+    telemetry.trackError('scene_load_fail', message)
     leave()
     loading.hidden = false
     loading.dataset.state = 'error'
@@ -546,12 +615,31 @@ async function start() {
         if (signal.aborted || loading.hidden) return
         sceneProgress.value = scene
         loading.dataset.picture = picture
-        if (picture === 'drawing') pictureProgress.removeAttribute('value')
-        else pictureProgress.value = picture === 'done' ? 1 : 0
+        if (picture === 'drawing') {
+          pictureProgress.removeAttribute('value')
+          if (!assetsRecorded) {
+            assetsRecorded = true
+            telemetry.trackAssetsLoaded({
+              durationMs: performance.now() - loadStartMs,
+              outcome: 'ok',
+              ...readAssetCounts(),
+            })
+          }
+        } else {
+          pictureProgress.value = picture === 'done' ? 1 : 0
+        }
       },
       async ready(revealed) {
         if (signal.aborted || loading.dataset.state !== 'loading') return
         clearTimeout(deadline)
+        if (!assetsRecorded) {
+          assetsRecorded = true
+          telemetry.trackAssetsLoaded({
+            durationMs: performance.now() - loadStartMs,
+            outcome: 'ok',
+            ...readAssetCounts(),
+          })
+        }
         opening = false
         loading.dataset.state = 'revealing'
         sceneProgress.value = pictureProgress.value = 1
@@ -566,10 +654,32 @@ async function start() {
         root.inert = false
         revealed?.()
         releaseLoadingAudio()
+        mobileControls?.setSceneReady(true)
+        if (!firstFrameRecorded) {
+          firstFrameRecorded = true
+          const iframeWin = root.querySelector('iframe')?.contentWindow as (Window & { __wegGpuRenderer?: string }) | null
+          const sample = collectSample()
+          telemetry.trackFirstFrame(performance.now() - loadStartMs, {
+            gpuRenderer: iframeWin?.__wegGpuRenderer,
+            timeline,
+            momentId: timeline === 'moment' ? active.id : undefined,
+          })
+          if (sample.zoneName) {
+            telemetry.trackZoneEnter({
+              zoneName: sample.zoneName,
+              subtitle: timeline === 'moment' ? active.title : world.name,
+              x: sample.x,
+              y: sample.y,
+              z: sample.z,
+            })
+          }
+        }
       },
       bindInput: target => {
         bind(target, signal)
         settingsPanel?.bindSceneWindow(target, signal)
+        mobileControls?.bindSceneWindow(target, signal)
+        telemetry.bindWindowErrors(target, 'school', signal)
       },
     })
     unsubModes = stage.onMovementModeChange?.(applyMovementModes)
@@ -678,6 +788,15 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
 
   if (hadSession && changed) {
     opening = false
+    telemetry.trackAction(
+      'moment_switch',
+      {
+        timeline,
+        momentId: timeline === 'moment' ? active.id : undefined,
+        title: timeline === 'moment' ? active.title : world.name,
+      },
+      collectSample(),
+    )
     if (timeline === 'present') {
       notice('已回到现在 · ' + world.name)
     } else if (timeline === 'moment') {
@@ -728,17 +847,48 @@ function route() {
 
 window.addEventListener('popstate', route)
 window.addEventListener('storage', updateHeart)
-window.addEventListener('pagehide', () => { opening = false; leave() })
+window.addEventListener('pagehide', () => {
+  opening = false
+  telemetry.flushPageHide(collectSample())
+  leave()
+})
 window.addEventListener('pageshow', e => { if (e.persisted) void start() })
+
+window.addEventListener('weg:school-action', ev => {
+  const detail = (ev as CustomEvent<{ action?: string; label?: string; fly?: boolean }>).detail
+  if (!detail?.action) return
+  telemetry.trackAction(
+    detail.action,
+    { label: detail.label || undefined, fly: detail.fly },
+    collectSample(),
+  )
+})
+
+window.addEventListener('weg:school-error', ev => {
+  const detail = (ev as CustomEvent<{ kind?: string; message?: string }>).detail
+  telemetry.trackError(detail?.kind || 'school_error', detail?.message || 'Unknown school error')
+})
+
+window.setInterval(() => {
+  if (!loading.hidden) return
+  telemetry.trackHeartbeat(collectSample())
+}, 15_000)
 
 heart.onclick = () => {
   if (timeline !== 'moment') return
   try {
     toggle(active)
     updateHeart()
+    telemetry.trackAction('moment_like', { momentId: active.id, liked: liked(active) }, collectSample())
     notice(liked(active) ? '已收藏到本机' : '已取消收藏')
   } catch { notice('浏览器未允许保存') }
 }
+
+mobileControls = mountMobileControls({
+  getIframeWindow: () => root.querySelector('iframe')?.contentWindow,
+  getMovementModes: () => modes,
+  isBlocked: () => hudHidden || !loading.hidden || mapModalOpen || Boolean(settingsPanel?.isOpen()),
+})
 
 settingsPanel = mountSettingsPanel({
   settingsBtn,
@@ -749,7 +899,16 @@ settingsPanel = mountSettingsPanel({
   showPresent: () => showPresent(world),
   showMoment: m => showMoment(m),
   captureScreenshot: triggerScreenshot,
+  onOpen: () => {
+    mobileControls?.setSceneReady(false)
+    telemetry.trackAction('settings_open', undefined, collectSample())
+  },
+  onChangelogOpen: () => {
+    mobileControls?.setSceneReady(false)
+    telemetry.trackAction('changelog_open', undefined, collectSample())
+  },
   onClose: () => {
+    mobileControls?.setSceneReady(loading.hidden)
     if (!root.inert && !mapModalOpen) {
       root.querySelector('iframe')?.contentWindow?.focus()
     }

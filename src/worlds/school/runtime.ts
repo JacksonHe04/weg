@@ -166,7 +166,24 @@ async function create(): Promise<School> {
   const context = renderer.getContext()
   if (!(context instanceof WebGL2RenderingContext)) throw Error('WebGL 2 unavailable')
   const gl = context
-  canvas.addEventListener('webglcontextlost', fail, { signal })
+  try {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info')
+    const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : ''
+    if (gpuName) {
+      ;(window as Window & { __wegGpuRenderer?: string }).__wegGpuRenderer = gpuName
+    }
+  } catch {
+    /* ignore WebGL debug info restrictions */
+  }
+  canvas.addEventListener('webglcontextlost', () => {
+    try {
+      const Ev = (window.parent as Window & { CustomEvent?: typeof CustomEvent }).CustomEvent || CustomEvent
+      window.parent.dispatchEvent(new Ev('weg:school-error', { detail: { kind: 'webglcontextlost', message: 'WebGL context lost' } }))
+    } catch {
+      /* ignore */
+    }
+    fail()
+  }, { signal })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFShadowMap
@@ -287,6 +304,79 @@ async function create(): Promise<School> {
   const hideHint = () => hint.classList.remove('visible')
   const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio, hideHint)
   controls.setVehicleSystem(vehicleSystem)
+  if (!document.getElementById('weg-mobile-host-css')) {
+    const hostStyle = document.createElement('style')
+    hostStyle.id = 'weg-mobile-host-css'
+    hostStyle.textContent = 'body[data-weg-mobile-host="1"] #touch-pad, body[data-weg-mobile-host="1"] #action-prompt { display: none !important; }'
+    document.head.append(hostStyle)
+  }
+
+  const promptBtnEl = document.getElementById('action-prompt') as HTMLButtonElement | null
+  const promptKeyEl = document.getElementById('action-key')
+  const promptLabelEl = document.getElementById('action-label')
+  let lastTargetSig = ''
+  const emitParentEvent = (name: string, detail: Record<string, unknown>) => {
+    try {
+      const Ev = (window.parent as Window & { CustomEvent?: typeof CustomEvent }).CustomEvent || CustomEvent
+      window.parent.dispatchEvent(new Ev(name, { detail }))
+    } catch {
+      /* ignore cross-window dispatch error */
+    }
+  }
+  const publishInteractionTarget = () => {
+    if (!promptBtnEl || !promptKeyEl || !promptLabelEl) return
+    const hasTarget = !promptBtnEl.hidden
+    const rawKey = (promptKeyEl.textContent || '').trim()
+    const key = rawKey === 'F' ? 'F' : rawKey === 'E' ? 'E' : null
+    const label = hasTarget ? (promptLabelEl.textContent || '').trim() : ''
+    const sig = `${hasTarget ? 1 : 0}|${key ?? ''}|${label}`
+    if (sig === lastTargetSig) return
+    lastTargetSig = sig
+    emitParentEvent('weg:interaction-target', { hasTarget, key, label })
+  }
+  if (promptBtnEl && promptKeyEl && promptLabelEl) {
+    const observer = new MutationObserver(publishInteractionTarget)
+    observer.observe(promptBtnEl, { attributes: true, attributeFilter: ['hidden'] })
+    observer.observe(promptKeyEl, { childList: true, characterData: true, subtree: true })
+    observer.observe(promptLabelEl, { childList: true, characterData: true, subtree: true })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    publishInteractionTarget()
+    promptBtnEl.addEventListener(
+      'click',
+      () => {
+        const key = (promptKeyEl.textContent || '').trim()
+        const label = (promptLabelEl.textContent || '').trim()
+        const action = key === 'F' ? 'vehicle_toggle' : 'interact_e'
+        emitParentEvent('weg:school-action', { action, label })
+        if (label.includes('彩蛋')) emitParentEvent('weg:school-action', { action: 'easter_egg', label })
+        if (label.includes('电动门')) emitParentEvent('weg:school-action', { action: 'electric_gate', label })
+      },
+      { capture: true, signal },
+    )
+  }
+  window.addEventListener(
+    'keydown',
+    ev => {
+      if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || !document.body.classList.contains('ready')) return
+      const label = promptBtnEl && !promptBtnEl.hidden ? (promptLabelEl?.textContent || '').trim() : ''
+      if (ev.code === 'Space') {
+        emitParentEvent('weg:school-action', { action: controls.getFlyMode() ? 'fly_vertical' : 'jump' })
+      } else if (ev.code === 'KeyE') {
+        emitParentEvent('weg:school-action', { action: 'interact_e', label })
+        if (label.includes('彩蛋')) emitParentEvent('weg:school-action', { action: 'easter_egg', label })
+        if (label.includes('电动门')) emitParentEvent('weg:school-action', { action: 'electric_gate', label })
+      } else if (ev.code === 'KeyF') {
+        emitParentEvent('weg:school-action', { action: 'vehicle_toggle', label })
+      } else if (ev.code === 'KeyV') {
+        emitParentEvent('weg:school-action', { action: 'fly_toggle', fly: !controls.getFlyMode() })
+      } else if (ev.code === 'KeyP') {
+        emitParentEvent('weg:school-action', { action: 'camera_1p3p' })
+      } else if (ev.code === 'KeyM') {
+        emitParentEvent('weg:school-action', { action: 'mute_toggle' })
+      }
+    },
+    { capture: true, signal },
+  )
   const lamp = document.querySelector<HTMLButtonElement>('#lamp')!
   const line = document.querySelector<HTMLElement>('#line')!
   const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
