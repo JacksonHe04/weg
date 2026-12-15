@@ -24,6 +24,7 @@ import type { SkyAtmosphereUniforms } from './sky';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
 import { getCampusWeatheredPalette, type CampusWeatheredPalette } from './weathering';
 import { createAtmosphereMoments, type AtmosphereMomentsController } from './zones/atmosphereMoments';
+import { takeLastBuiltGateSystem } from './zones/gatesAndPerimeter';
 
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
 
@@ -511,6 +512,7 @@ export function campus(tex: ClassroomTextures): {
     addGentleLawnMound(g, lawn, wx, wz, rx, rz, h, rot);
   }
   const nightLights = buildFullCampusLandmarks(g, tex, pal);
+  const gateSystem = takeLastBuiltGateSystem();
   const rand = seededRandom(4437);
   for (const e of [188.6, 202.74])
     for (let s = 353; s < 435; s += 16) {
@@ -560,6 +562,6 @@ export function campus(tex: ClassroomTextures): {
   terrain.computeVertexNormals();
   g.add(new T.Mesh(terrain, ridge));
   architecture(g, tex, pal, nightLights.windows);
-  const atmosphereMoments = createAtmosphereMoments(tex);
+  const atmosphereMoments = createAtmosphereMoments(tex, gateSystem);
   return { group: g, nightLights, atmosphereMoments };
 }

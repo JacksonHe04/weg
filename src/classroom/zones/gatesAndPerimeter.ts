@@ -9,7 +9,34 @@ import {
 import type { CampusZoneContext } from '../campusLandmarks3d';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
 import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
-import { edges, grade, locate, type SitePoint } from '../site';
+import { edges, grade, locate, unlocate, type SitePoint } from '../site';
+
+export interface CampusElectricGateState {
+  id: 'gate-south' | 'gate-north' | 'gate-east';
+  name: string;
+  worldX: number;
+  worldZ: number;
+  isOpen: boolean;
+  openAmount: number;
+  toggle: () => boolean;
+  setOpen: (open: boolean) => void;
+}
+
+export interface CampusGateSystem {
+  dynamicGroup: T.Group;
+  gates: readonly CampusElectricGateState[];
+  update: (dt: number) => boolean;
+  findNearbyGate: (worldX: number, worldY: number, worldZ: number, maxDist?: number) => CampusElectricGateState | null;
+  isOutsideCampusThreshold: (worldX: number, worldZ: number) => boolean;
+}
+
+let lastBuiltGateSystem: CampusGateSystem | null = null;
+
+export function takeLastBuiltGateSystem(): CampusGateSystem | null {
+  const sys = lastBuiltGateSystem;
+  lastBuiltGateSystem = null;
+  return sys;
+}
 
 /**
  * Zone A: Campus perimeter walls, South/North/East gates (#114/#019/#054/#070),
@@ -17,6 +44,7 @@ import { edges, grade, locate, type SitePoint } from '../site';
  * tensile membrane carports (#140/#054/#139), and scooter sheds (#015/#019).
  */
 export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
+  lastBuiltGateSystem = null;
   const { group: g, tex, pal, nightWindowMat, placeAtPlan, strip, patch, makePlaqueTexture } = ctx;
   const {
     wallWarmStone: warmStone,
@@ -359,7 +387,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
   }
 
-  // --- 2. Campus Gates ---
+  // --- 2. Campus Gates + Interactive Electric Retractable Gates ---
   const northPlaqueTex = makePlaqueTexture('安徽省青阳中学 · 北门', { fontSize: 56 });
   const northPlaqueMat = new T.MeshStandardMaterial({
     map: northPlaqueTex,
@@ -367,6 +395,70 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     roughness: 0.78,
     metalness: 0.05,
   });
+
+  const dynamicGatesGroup = new T.Group();
+  dynamicGatesGroup.name = 'campus-electric-gates';
+  const gateSteelMat = makePaint(0xd0d6de, 0.34, 0.72);
+  const gateBaseMat = makePaint(0x20252c, 0.62, 0.25);
+
+  interface GateAnimLeaf {
+    group: T.Group;
+    anchorZ: number;
+    fullSpan: number;
+    sideSign: -1 | 1; // +1 means leaf extends toward +Z from anchorZ, -1 means toward -Z
+  }
+
+  interface InternalGateState extends CampusElectricGateState {
+    targetOpen: boolean;
+    leaves: GateAnimLeaf[];
+    statusLedMat: T.MeshStandardMaterial;
+  }
+
+  const gateStates: InternalGateState[] = [];
+
+  const buildScissorLeaf = (
+    parent: T.Group,
+    localX: number,
+    anchorZ: number,
+    fullSpan: number,
+    sideSign: -1 | 1,
+    statusMat: T.MeshStandardMaterial,
+  ): GateAnimLeaf => {
+    const leafRoot = new T.Group();
+    leafRoot.position.set(localX, 0, anchorZ);
+    const dir = sideSign;
+    const h = 1.42;
+
+    // Lower motorized trolley base + guide wheels
+    addBox(leafRoot, gateBaseMat, 0, 0.14, dir * fullSpan * 0.5, 0.36, 0.18, fullSpan);
+    const wheelCount = Math.max(3, Math.round(fullSpan / 1.4));
+    for (let i = 0; i <= wheelCount; i++) {
+      const wz = dir * (0.2 + (i / wheelCount) * (fullSpan - 0.4));
+      addCylinder(leafRoot, gateBaseMat, 0, 0.06, wz, 0.06, 0.06, 0.38, 8, 0, 0, Math.PI * 0.5);
+    }
+
+    // Telescoping vertical pickets & X scissor cross-bars
+    const bays = Math.max(4, Math.round(fullSpan / 0.85));
+    for (let i = 0; i <= bays; i++) {
+      const pz = dir * ((i / bays) * fullSpan);
+      const isHead = i === bays;
+      addBox(leafRoot, gateSteelMat, 0, h * 0.5 + 0.12, pz, isHead ? 0.26 : 0.14, h, isHead ? 0.22 : 0.055);
+      if (i < bays) {
+        const midZ = dir * (((i + 0.5) / bays) * fullSpan);
+        const segLen = fullSpan / bays;
+        const diagLen = Math.hypot(segLen, h * 0.72);
+        const tilt = Math.atan2(segLen, h * 0.72) * dir;
+        addBox(leafRoot, gateSteelMat, 0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, tilt, 0, 0);
+        addBox(leafRoot, gateSteelMat, -0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, -tilt, 0, 0);
+      }
+    }
+    // Top stainless rail + leading gate-head LED indicator strip
+    addBox(leafRoot, gateSteelMat, 0, h + 0.12, dir * fullSpan * 0.5, 0.22, 0.075, fullSpan);
+    addBox(leafRoot, statusMat, 0, h - 0.06, dir * (fullSpan - 0.06), 0.28, 0.1, 0.14);
+
+    parent.add(leafRoot);
+    return { group: leafRoot, anchorZ, fullSpan, sideSign };
+  };
 
   for (const gate of CAMPUS_GATES) {
     const gg = placeAtPlan(gate.pos[0], gate.pos[1], gate.deg, grade);
@@ -377,6 +469,42 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const rotGroup = new T.Group();
     if (isEast) rotGroup.rotation.y = Math.PI * 0.5;
     gg.add(rotGroup);
+
+    const dynGateGroup = new T.Group();
+    dynGateGroup.position.copy(gg.position);
+    dynGateGroup.rotation.y = gg.rotation.y + (isEast ? Math.PI * 0.5 : 0);
+    dynamicGatesGroup.add(dynGateGroup);
+
+    const statusLedMat = new T.MeshStandardMaterial({
+      color: 0xff5a3c,
+      roughness: 0.25,
+      metalness: 0.05,
+      emissive: new T.Color(0xff3824),
+      emissiveIntensity: 2.2,
+    });
+    const leaves: GateAnimLeaf[] = [];
+    const gateRotY = dynGateGroup.rotation.y;
+    const gateCos = Math.cos(gateRotY);
+    const gateSin = Math.sin(gateRotY);
+
+    const registerGateCollider = (localX: number, halfSpanZ: number, tag: string) => {
+      const wx = dynGateGroup.position.x + gateCos * localX;
+      const wz = dynGateGroup.position.z - gateSin * localX;
+      const stateRef: { current?: InternalGateState } = {};
+      addCollider3D({
+        x: wx,
+        z: wz,
+        hw: 0.34,
+        hd: halfSpanZ,
+        minY: grade - 0.5,
+        maxY: grade + 3.4,
+        rotY: gateRotY,
+        kind: 'door',
+        tag,
+        isOpen: () => Boolean(stateRef.current && stateRef.current.openAmount >= 0.68),
+      });
+      return stateRef;
+    };
 
     if (isSouth) {
       // === South Gate 1:1 (#114) ===
@@ -515,6 +643,32 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         addBox(rotGroup, slate, 0.45, 0.78, gz, 0.22, 1.26, 0.36);
         addBox(rotGroup, gateRedLedMat, 0.57, 1.15, gz, 0.05, 0.18, 0.24);
       }
+      // Symmetrical telescoping electric scissor gate leaves on South Gate (#114)
+      leaves.push(buildScissorLeaf(dynGateGroup, 0.35, -6.75, 6.71, 1, statusLedMat));
+      leaves.push(buildScissorLeaf(dynGateGroup, 0.35, 6.75, 6.71, -1, statusLedMat));
+      const colRef = registerGateCollider(0.35, portalHalfW - 0.15, 'gate-south-retractable');
+
+      const st: InternalGateState = {
+        id: 'gate-south',
+        name: '南大门',
+        worldX: dynGateGroup.position.x + gateCos * 0.35,
+        worldZ: dynGateGroup.position.z - gateSin * 0.35,
+        isOpen: false,
+        openAmount: 0,
+        targetOpen: false,
+        leaves,
+        statusLedMat,
+        toggle() {
+          this.setOpen(!this.targetOpen);
+          return this.targetOpen;
+        },
+        setOpen(open: boolean) {
+          this.targetOpen = Boolean(open);
+          this.isOpen = this.targetOpen;
+        },
+      };
+      colRef.current = st;
+      gateStates.push(st);
 
       // Continuous raised dark semi-gloss asphalt forecourt overriding road curbs across full 28m gate apron (#114)
       addBox(rotGroup, southApronMat, 7.6, 0.105, 0, 15.0, 0.03, 30.0);
@@ -568,6 +722,31 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       addBox(rotGroup, eastStoneMat, 0, 0.88, pierOff + 2.4, 0.5, 0.11, 3.8);
       addBox(rotGroup, fenceIron, 0, 1.55, pierOff + 2.4, 0.05, 1.2, 3.8);
       addGateTrack(rotGroup, 0, -span * 0.12, span * 0.58);
+
+      const eastHalf = pierOff - 0.55;
+      leaves.push(buildScissorLeaf(dynGateGroup, 0, -eastHalf, eastHalf * 2, 1, statusLedMat));
+      const colRef = registerGateCollider(0, eastHalf, 'gate-east-retractable');
+      const st: InternalGateState = {
+        id: 'gate-east',
+        name: '东门',
+        worldX: dynGateGroup.position.x,
+        worldZ: dynGateGroup.position.z,
+        isOpen: false,
+        openAmount: 0,
+        targetOpen: false,
+        leaves,
+        statusLedMat,
+        toggle() {
+          this.setOpen(!this.targetOpen);
+          return this.targetOpen;
+        },
+        setOpen(open: boolean) {
+          this.targetOpen = Boolean(open);
+          this.isOpen = this.targetOpen;
+        },
+      };
+      colRef.current = st;
+      gateStates.push(st);
     } else {
       // === North Gate (#019 / #066 / #067) ===
       const gateH = 5.9;
@@ -601,6 +780,33 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
         const sz = ((k + 0.5) / 6 - 0.5) * (span * 0.58);
         addBox(rotGroup, lineWhite, depth * 0.95, 0.016, sz, 2.2, 0.009, 0.44);
       }
+      // Symmetrical telescoping electric scissor gate leaves on North Gate (#019)
+      const northHalf = pierOff - 0.95;
+      leaves.push(buildScissorLeaf(dynGateGroup, 0, -northHalf, northHalf - 0.04, 1, statusLedMat));
+      leaves.push(buildScissorLeaf(dynGateGroup, 0, northHalf, northHalf - 0.04, -1, statusLedMat));
+      const colRef = registerGateCollider(0, northHalf, 'gate-north-retractable');
+      const st: InternalGateState = {
+        id: 'gate-north',
+        name: '北门',
+        worldX: dynGateGroup.position.x,
+        worldZ: dynGateGroup.position.z,
+        isOpen: false,
+        openAmount: 0,
+        targetOpen: false,
+        leaves,
+        statusLedMat,
+        toggle() {
+          this.setOpen(!this.targetOpen);
+          return this.targetOpen;
+        },
+        setOpen(open: boolean) {
+          this.targetOpen = Boolean(open);
+          this.isOpen = this.targetOpen;
+        },
+      };
+      colRef.current = st;
+      gateStates.push(st);
+
       // Off-campus sunlit residential backdrop across Hanlin Rd (#019)
       const bg = placeAtPlan(224.0, 6.0, 0, grade);
       addBox(bg, canteenSunCreamMat, 0, 12.0, 0, 14.0, 24.0, 32.0);
@@ -610,6 +816,57 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       }
     }
   }
+
+  lastBuiltGateSystem = {
+    dynamicGroup: dynamicGatesGroup,
+    gates: gateStates,
+    update(dt: number): boolean {
+      let moving = false;
+      const rate = dt / 2.2;
+      for (const gState of gateStates) {
+        const target = gState.targetOpen ? 1 : 0;
+        if (Math.abs(gState.openAmount - target) > 0.001) {
+          moving = true;
+          if (gState.openAmount < target) {
+            gState.openAmount = Math.min(target, gState.openAmount + rate);
+          } else {
+            gState.openAmount = Math.max(target, gState.openAmount - rate);
+          }
+          const u = gState.openAmount;
+          const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          const zScale = Math.max(0.11, 1 - eased * 0.89);
+          for (const leaf of gState.leaves) {
+            leaf.group.scale.z = zScale;
+          }
+          gState.statusLedMat.color.setHex(u > 0.65 ? 0x8ae6b2 : 0xff5a3c);
+          gState.statusLedMat.emissive.setHex(u > 0.65 ? 0x4cd98d : 0xff3824);
+        }
+      }
+      return moving;
+    },
+    findNearbyGate(worldX: number, worldY: number, worldZ: number, maxDist = 7.5): CampusElectricGateState | null {
+      if (worldY > grade + 3.2) return null;
+      let best: CampusElectricGateState | null = null;
+      let bestDist = Infinity;
+      for (const gState of gateStates) {
+        const d = Math.hypot(worldX - gState.worldX, worldZ - gState.worldZ);
+        if (d <= maxDist && d < bestDist) {
+          bestDist = d;
+          best = gState;
+        }
+      }
+      return best;
+    },
+    isOutsideCampusThreshold(worldX: number, worldZ: number): boolean {
+      const [pe, pv] = unlocate(worldX, worldZ);
+      const anyOpen = gateStates.some((gState) => gState.openAmount >= 0.68);
+      if (!anyOpen) return false;
+      const outSouth = pv >= 486.2 && Math.abs(pe - 228.2) <= 34;
+      const outNorth = pv <= 50.2 && Math.abs(pe - 227.7) <= 30;
+      const outEast = pe >= 358.2 && Math.abs(pv - 254.8) <= 24;
+      return outSouth || outNorth || outEast;
+    },
+  };
 
   // Helper: Multi-bay sculpted arched white tensile membrane carport with masts & V-stay cables (#140 / #139)
   const addTensileCarport = (
