@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom } from './parts';
+import { addBox, addCylinder, addObstacle, addRod, makePaint, seededRandom, solidColliders3D, staticObstacles } from './parts';
 import { UNDERGROUND_GARAGE } from './campusPlan';
 import {
   annex,
@@ -166,6 +166,69 @@ export function lakeSurface(
       water=mix(water,fogHorizon,fogF*0.85);
       gl_FragColor=vec4(water,1.);
     }`;
+  // Underside water ceiling (BackSide only, invisible from above) + murky pond bed so underwater
+  // upward views see a realistic surface plane instead of floating rings against empty sky.
+  // Also strip stray tree obstacle colliders for pruned screen-wall trees (#041).
+  const prunedPlanPts = [locate([254, 398]), locate([271, 411])];
+  for (let i = staticObstacles.length - 1; i >= 0; i--) {
+    const ob = staticObstacles[i];
+    if (ob.tag === 'tree' && prunedPlanPts.some(([tx, tz]) => Math.hypot(ob.x - tx, ob.z - tz) < 0.8)) {
+      staticObstacles.splice(i, 1);
+    }
+  }
+  for (let i = solidColliders3D.length - 1; i >= 0; i--) {
+    const col = solidColliders3D[i];
+    if (col.tag === 'tree' && prunedPlanPts.some(([tx, tz]) => Math.hypot(col.x - tx, col.z - tz) < 0.8)) {
+      solidColliders3D.splice(i, 1);
+    }
+  }
+  const waterShapeGeo = new T.ShapeGeometry([groundShape(bank), groundShape(creek)]);
+  const underCeiling = new T.Mesh(
+    waterShapeGeo,
+    new T.MeshBasicMaterial({
+      color: 0x1a3b34,
+      transparent: true,
+      opacity: 0.9,
+      side: T.BackSide,
+      depthWrite: false,
+    }),
+  );
+  underCeiling.position.z = -0.004;
+  underCeiling.renderOrder = 2;
+  const pondBed = new T.Mesh(
+    waterShapeGeo,
+    new T.MeshBasicMaterial({
+      color: 0x132017,
+      side: T.DoubleSide,
+    }),
+  );
+  pondBed.position.z = -1.75;
+  // Watertight underwater pond basin skirt around bank & creek so submerged views never see
+  // empty sky underneath the ground sheet between the coping wall and pondBed.
+  const wallPos: number[] = [];
+  const zTop = 0.26;
+  const zBot = -1.92;
+  for (const outline of [bank, creek]) {
+    const n = outline.length;
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = outline[i];
+      const [bx, bz] = outline[(i + 1) % n];
+      const ay = -az;
+      const by = -bz;
+      wallPos.push(ax, ay, zTop, bx, by, zTop, bx, by, zBot, ax, ay, zTop, bx, by, zBot, ax, ay, zBot);
+    }
+  }
+  const basinGeo = new T.BufferGeometry();
+  basinGeo.setAttribute('position', new T.Float32BufferAttribute(wallPos, 3));
+  basinGeo.computeVertexNormals();
+  const pondBasinWall = new T.Mesh(
+    basinGeo,
+    new T.MeshBasicMaterial({
+      color: 0x1a2820,
+      side: T.DoubleSide,
+    }),
+  );
+  lake.add(underCeiling, pondBed, pondBasinWall);
   return lake;
 }
 
@@ -232,7 +295,8 @@ function architecture(g: T.Group, tex: ClassroomTextures, pal: CampusWeatheredPa
     patch(g, coping, paths, height, 3);
     for (const [i, [a, b]] of edges(paths).entries()) {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const slices = Math.max(1, Math.ceil(len / 3.85));
+      const isAnnex = paths === annex;
+      const slices = Math.max(1, Math.ceil(len / (isAnnex ? 2.8 : 3.85)));
       strip(g, wall, a, b, 0.36, (height + grade) / 2, height - grade, 0.14);
       // Rising-damp concrete skirt + projecting stone water-table cap ledge
       strip(g, dampBase, a, b, 0.52, grade + 0.52, 1.04, 0.14);
@@ -264,6 +328,18 @@ function architecture(g: T.Group, tex: ClassroomTextures, pal: CampusWeatheredPa
           strip(g, coping, start, end, 0.52, y + 2.8, 0.085, 0.12);
           strip(g, bronze, start, end, 0.452, y + 2.188, 0.052);
           strip(g, bronze, at((j + 0.49) / slices), at((j + 0.51) / slices), 0.465, y + 1.81, 1.913);
+          if (isAnnex) {
+            for (const sub of [0.28, 0.72]) {
+              const pSub = at((j + sub) / slices);
+              strip(g, coping, pSub, [pSub[0] + 0.001, pSub[1] + 0.001], 0.47, y + 1.81, 1.91);
+            }
+            if (f === 0) {
+              for (let gIdx = 1; gIdx <= 5; gIdx++) {
+                const pBar = at((j + 0.075 + (gIdx / 6) * 0.85) / slices);
+                addBox(g, bronze, pBar[0], y + 1.81, pBar[1], 0.48, 1.86, 0.03);
+              }
+            }
+          }
         }
         strip(g, coping, a, b, 0.56, y + 3.255, 0.166, 0.12);
         if (round && art) addBox(g, coping, a[0], y + 1.57, a[1], 0.46, 3.58, 0.46);
@@ -345,6 +421,39 @@ export function campus(tex: ClassroomTextures): {
       UNDERGROUND_GARAGE.pedStairHouse.poly.map(locate),
     ],
   );
+  // Intercept additions from exterior.ts BEFORE main.ts runs batchStaticGroup(ext.site)
+  // so stray trees [254, 398] and [271, 411] in front of/behind the stone screen wall (#041/#074)
+  // are completely omitted from batched trunks, tree-pits, mulch, and instanced foliage.
+  {
+    const pruneTargets = [locate([254, 398]), locate([271, 411])];
+    const tmpMat = new T.Matrix4();
+    const zeroMat = new T.Matrix4().makeScale(0, 0, 0);
+    const origAdd = g.add.bind(g);
+    g.add = (...objects: T.Object3D[]) => {
+      const kept: T.Object3D[] = [];
+      for (const obj of objects) {
+        if (obj.type === 'Group') {
+          const hit = pruneTargets.some(([tx, tz]) => Math.hypot(obj.position.x - tx, obj.position.z - tz) < 0.85);
+          if (hit) continue;
+        } else if (obj instanceof T.InstancedMesh) {
+          let dirty = false;
+          for (let i = 0; i < obj.count; i++) {
+            obj.getMatrixAt(i, tmpMat);
+            const wx = tmpMat.elements[12];
+            const wz = tmpMat.elements[14];
+            if (pruneTargets.some(([tx, tz]) => Math.hypot(wx - tx, wz - tz) < 3.8)) {
+              obj.setMatrixAt(i, zeroMat);
+              dirty = true;
+            }
+          }
+          if (dirty) obj.instanceMatrix.needsUpdate = true;
+        }
+        kept.push(obj);
+      }
+      if (kept.length > 0) origAdd(...kept);
+      return g;
+    };
+  }
   function path(outline: Outline, width: number, y: number, mat: T.Material, kerb = false) {
     for (const [a, b] of edges(outline, false)) {
       const p = ribbon(a, b, width);

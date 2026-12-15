@@ -356,7 +356,14 @@ export const creek = WATER_FEATURES.pondCreek.map(locate);
 export const archBridge = WATER_FEATURES.archBridge.map(locate);
 export const annex = plan.annex.map(locate),
   artsWing = plan.wing.map(locate);
-export const jetty = edges(plan.jetty.map(locate), false);
+export const POND_JETTY_PLAN: readonly SitePoint[] = [
+  [293.6, 382.45],
+  [272.34, 382.45],
+  [272.34, 392.02],
+  [263.83, 392.02],
+  [263.83, 400.53],
+];
+export const jetty = edges(POND_JETTY_PLAN.map(locate), false);
 const bankEdges = edges(bank);
 const walls = edges(plan.stone.map(locate));
 
@@ -484,7 +491,7 @@ export interface PondWaterSample {
 }
 
 const jettyApronPoints: readonly SitePoint[] = [
-  locate([282.98, 382.45]),
+  locate([293.6, 382.45]),
   locate([263.83, 400.53]),
 ];
 
@@ -517,7 +524,7 @@ function minDistToSegments(x: number, z: number, segs: readonly WallSegment[]): 
 }
 
 export function onJettyDeck(x: number, z: number): boolean {
-  if (x >= -21.6 && x <= -0.4 && z >= -133.0 && z <= -109.5) {
+  if (x >= -22.0 && x <= 0.2 && z >= -144.0 && z <= -109.0) {
     if (minDistToSegments(x, z, jetty) <= 1.24) return true;
   }
   for (const [ax, az] of jettyApronPoints) {
