@@ -3,9 +3,21 @@ import {
   clearCharacterColliders,
   registerCharacterCollider,
   setCharacterColliderActive,
+  type CharacterCollider,
 } from './characterCollision';
 import { DESK_LAYOUT, ROOM } from './constants';
-import { rosterByRole } from './characterRoster';
+import { rosterByRole, type WorldPersonaMode } from './characterRoster';
+import {
+  bakeSeatedGugaVariant,
+  createRiggedGugaVisual,
+  FATGUGA_PROTOTYPE_ID,
+  GUGA_TEACHER_TINTS,
+  GUGA_TINT_PALETTE,
+  isRiggedGugaPrototype,
+  updateRiggedGugaLecturingPose,
+  type GugaRiggedVisual,
+  type SeatedGugaPoseSpec,
+} from './gugaRiggedCharacter';
 import { addBall, addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
 
 export interface SeatAnchor {
@@ -19,6 +31,8 @@ export interface ClassroomPeopleBuild {
   teacher: T.Group;
   update: (t: number, nightWeight: number, outage: boolean) => void;
   studentDrawCalls: number;
+  setWorldPersonaMode: (mode: WorldPersonaMode) => void;
+  getWorldPersonaMode: () => WorldPersonaMode;
 }
 
 // Realistic Chinese summer high school uniform & casual tops palette (sRGB hex)
@@ -521,25 +535,43 @@ function buildFallbackSeatedClassmates(seats: SeatAnchor[], group: T.Group): num
   return 3;
 }
 
+const SEATED_GUGA_POSES: readonly SeatedGugaPoseSpec[] = [
+  { leanYaw: 0.0, headPitch: 0.03, headYaw: 0.0, armForward: 0.05 },
+  { leanYaw: 0.06, headPitch: 0.0, headYaw: 0.2, armForward: 0.12 },
+  { leanYaw: -0.06, headPitch: 0.0, headYaw: -0.2, armForward: 0.12 },
+  { leanYaw: 0.02, headPitch: 0.16, headYaw: 0.05, armForward: 0.34 },
+];
+
 /**
- * Replaces the old procedural classmates with instanced CC0 realistic East Asian students
- * (<= 24 draw calls for all 54 seats) plus a standing lecturer at the silver-iron lectern.
+ * Builds both the past-Moment realistic East Asian classmates/lecturer layer
+ * and the Present-world 37-bone FatGuga replacement layer, switching cleanly
+ * via setWorldPersonaMode('present' | 'moment') with synced collision bounds.
  */
 export function buildClassroomPeople(
   seats: SeatAnchor[],
   prototypes: Map<string, T.Group>,
+  initialMode: WorldPersonaMode = 'present',
 ): ClassroomPeopleBuild {
   const group = new T.Group();
   group.name = 'classroom-people';
 
-  // Reset classroom character colliders cleanly on rebuild (preserving campus walkers)
+  const momentGroup = new T.Group();
+  momentGroup.name = 'classroom-people-moment';
+  const presentGroup = new T.Group();
+  presentGroup.name = 'classroom-people-present';
+  group.add(momentGroup, presentGroup);
+
   clearCharacterColliders('seated');
   clearCharacterColliders('teacher');
+
+  const momentColliders: CharacterCollider[] = [];
+  const presentColliders: CharacterCollider[] = [];
 
   const playerSeatRow = DESK_LAYOUT.playerRowIdx;
   const playerSeatCol = DESK_LAYOUT.playerPairIdx * 2 + DESK_LAYOUT.playerSideInPair;
   const occupiedSeats = seats.filter((s) => !(s.row === playerSeatRow && s.col === playerSeatCol));
 
+  // --- 1. Past Moment Layer (54 realistic East Asian classmates + standing human lecturer) ---
   const seatedRoster = rosterByRole('student-seated');
   const loadedPrototypes: PreparedPrototype[] = [];
   for (const entry of seatedRoster) {
@@ -547,14 +579,13 @@ export function buildClassroomPeople(
     if (raw) loadedPrototypes.push(prepareStudentPrototype(entry.id, raw));
   }
 
-  let studentDrawCalls = 0;
+  let momentDrawCalls = 0;
 
   if (loadedPrototypes.length > 0 && occupiedSeats.length > 0) {
     const rng = seededRandom(6022026);
     const buckets: Array<{ seat: SeatAnchor; shirtHex: number; pantsHex: number; matrix: T.Matrix4 }[]> =
       loadedPrototypes.map(() => []);
 
-    // Track assigned prototype per (row, col) so adjacent deskmates never clone the exact same model
     const assigned = new Map<string, number>();
     const pos = new T.Vector3();
     const quat = new T.Quaternion();
@@ -576,7 +607,6 @@ export function buildClassroomPeople(
       assigned.set(`${seat.row}:${seat.col}`, protoIdx);
 
       seat.matrix.decompose(pos, quat, scale);
-      // Slight organic yaw (±4 deg) + subtle inward turn toward the front board, seated firmly on the 0.43m chair
       const yawJitter = (seat.col - 3.5) * 0.032 + (rng() - 0.5) * 0.135;
       jitterEuler.set(0, yawJitter, 0, 'YXZ');
       jitterQuat.setFromEuler(jitterEuler);
@@ -584,17 +614,14 @@ export function buildClassroomPeople(
 
       const sXZ = 0.97 + rng() * 0.06;
       const sY = 0.96 + rng() * 0.07;
-      pos.y -= 0.01; // GLB chairSeatTopY=0.44 -> 602 chair seat=0.43
+      pos.y -= 0.01;
       scale.set(sXZ, sY, sXZ);
       finalMat.compose(pos, quat, scale);
 
-      // Register solid torso + head cylinder aligned to the actual world pose of this classmate.
-      // Radius 0.245m + playerRadius 0.196m = 0.441m -> keeps >10cm near-plane safety margin from skull
-      // while matching the 0.443m desk-pair aisle edge so all 602 aisles remain 100% passable.
       const proto = loadedPrototypes[protoIdx];
       bodyWorld.set(0, 0, -0.06).applyMatrix4(finalMat);
       headWorld.set(proto.headLocalX, 0, proto.headLocalZ).applyMatrix4(finalMat);
-      registerCharacterCollider({
+      momentColliders.push({
         id: `student-${seat.row}-${seat.col}`,
         x: bodyWorld.x,
         z: bodyWorld.z,
@@ -610,7 +637,6 @@ export function buildClassroomPeople(
         active: true,
       });
 
-      // Bias 68% toward crisp white/pale-blue summer school uniform, 32% realistic casual summer tees
       const uniformRoll = rng();
       const shirtHex =
         uniformRoll < 0.68
@@ -647,23 +673,23 @@ export function buildClassroomPeople(
         inst.instanceMatrix.needsUpdate = true;
         if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
         inst.computeBoundingSphere();
-        group.add(inst);
-        studentDrawCalls++;
+        momentGroup.add(inst);
+        momentDrawCalls++;
       };
 
       mountInstanced(proto.bodySlot, true);
-      mountInstanced(proto.hairSlot, false); // skip expensive alphaTest shadow-map pass for smooth FPS
+      mountInstanced(proto.hairSlot, false);
       mountInstanced(proto.shirtSlot, true, (i) => items[i].shirtHex);
       mountInstanced(proto.pantsSlot, true, (i) => items[i].pantsHex);
     }
   } else {
-    studentDrawCalls = buildFallbackSeatedClassmates(occupiedSeats, group);
+    momentDrawCalls = buildFallbackSeatedClassmates(occupiedSeats, momentGroup);
     const bodyWorld = new T.Vector3();
     const headWorld = new T.Vector3();
     for (const seat of occupiedSeats) {
       bodyWorld.set(0, 0, -0.04).applyMatrix4(seat.matrix);
       headWorld.set(0, 0, -0.09).applyMatrix4(seat.matrix);
-      registerCharacterCollider({
+      momentColliders.push({
         id: `student-${seat.row}-${seat.col}`,
         x: bodyWorld.x,
         z: bodyWorld.z,
@@ -682,10 +708,8 @@ export function buildClassroomPeople(
   }
 
   const teacherBuild = buildPodiumTeacher(prototypes);
-  group.add(teacherBuild.group);
-
-  // Register solid cylinder for the standing lecturer on the 0.16m podium
-  registerCharacterCollider({
+  momentGroup.add(teacherBuild.group);
+  momentColliders.push({
     id: 'classroom-teacher',
     x: teacherBuild.group.position.x,
     z: teacherBuild.group.position.z,
@@ -701,17 +725,182 @@ export function buildClassroomPeople(
     active: true,
   });
 
+  // --- 2. Present World Layer (54 instanced seated FatGugas + 1 animated FatGuga lecturer) ---
+  const gugaProto = prototypes.get(FATGUGA_PROTOTYPE_ID);
+  let gugaTeacherVis: GugaRiggedVisual | null = null;
+  let presentDrawCalls = 0;
+
+  if (isRiggedGugaPrototype(gugaProto) && occupiedSeats.length > 0) {
+    const bakedVariants = SEATED_GUGA_POSES.map((spec) => bakeSeatedGugaVariant(gugaProto, spec)).filter(
+      (b): b is NonNullable<typeof b> => Boolean(b),
+    );
+    const rng = seededRandom(6022027);
+    const pos = new T.Vector3();
+    const quat = new T.Quaternion();
+    const scale = new T.Vector3();
+    const flipY = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI);
+    const jitterQuat = new T.Quaternion();
+    const jitterEuler = new T.Euler();
+    const finalMat = new T.Matrix4();
+    const gugaBuckets: Array<{ matrix: T.Matrix4; tintHex: number }[]> = bakedVariants.map(() => []);
+    const scarfMatrices: { matrix: T.Matrix4; colorHex: number }[] = [];
+    const scarfColors = [0x2f5a8c, 0x7c3e45, 0x3b6653, 0x8a6539, 0x455a78];
+    const scarfOffset = new T.Vector3();
+
+    for (const seat of occupiedSeats) {
+      seat.matrix.decompose(pos, quat, scale);
+      quat.multiply(flipY);
+      const yawJitter = (seat.col - 3.5) * -0.025 + (rng() - 0.5) * 0.14;
+      jitterEuler.set(0, yawJitter, 0, 'YXZ');
+      jitterQuat.setFromEuler(jitterEuler);
+      quat.multiply(jitterQuat);
+
+      const sXZ = 1.0 + rng() * 0.09;
+      const sY = 1.02 + rng() * 0.11;
+      pos.y = 0.34;
+      scale.set(sXZ, sY, sXZ);
+      finalMat.compose(pos, quat, scale);
+
+      const variantIdx = (seat.row * 3 + seat.col + Math.floor(rng() * bakedVariants.length)) % bakedVariants.length;
+      const tintHex = GUGA_TINT_PALETTE[Math.floor(rng() * GUGA_TINT_PALETTE.length)];
+      gugaBuckets[variantIdx].push({ matrix: finalMat.clone(), tintHex });
+
+      // Give ~30% of seated FatGugas a cozy colored scarf around the neck collar
+      if (rng() < 0.3) {
+        const sMat = new T.Matrix4();
+        scarfOffset.set(0, 0.445 * sY, 0.045 * sXZ).applyQuaternion(quat).add(pos);
+        sMat.compose(scarfOffset, quat, new T.Vector3(sXZ, sY, sXZ));
+        scarfMatrices.push({
+          matrix: sMat,
+          colorHex: scarfColors[Math.floor(rng() * scarfColors.length)],
+        });
+      }
+
+      presentColliders.push({
+        id: `student-${seat.row}-${seat.col}`,
+        x: pos.x,
+        z: pos.z,
+        minY: 0,
+        maxY: pos.y + sY + 0.04,
+        radius: 0.245,
+        kind: 'seated',
+        headX: pos.x,
+        headZ: pos.z,
+        headMinY: pos.y + 0.44 * sY,
+        headMaxY: pos.y + sY + 0.04,
+        headRadius: 0.24,
+        active: true,
+      });
+    }
+
+    const tmpCol = new T.Color();
+    for (let v = 0; v < bakedVariants.length; v++) {
+      const items = gugaBuckets[v];
+      if (!items.length) continue;
+      const baked = bakedVariants[v];
+      const inst = new T.InstancedMesh(baked.geometry, baked.material, items.length);
+      for (let i = 0; i < items.length; i++) {
+        inst.setMatrixAt(i, items[i].matrix);
+        inst.setColorAt(i, tmpCol.setHex(items[i].tintHex));
+      }
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      presentGroup.add(inst);
+      presentDrawCalls++;
+    }
+
+    if (scarfMatrices.length > 0) {
+      const scarfGeo = new T.TorusGeometry(0.205, 0.036, 8, 18);
+      scarfGeo.rotateX(Math.PI * 0.5);
+      scarfGeo.scale(1.06, 0.85, 1.02);
+      const scarfMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0 });
+      const scarfInst = new T.InstancedMesh(scarfGeo, scarfMat, scarfMatrices.length);
+      for (let i = 0; i < scarfMatrices.length; i++) {
+        scarfInst.setMatrixAt(i, scarfMatrices[i].matrix);
+        scarfInst.setColorAt(i, tmpCol.setHex(scarfMatrices[i].colorHex));
+      }
+      scarfInst.castShadow = true;
+      scarfInst.receiveShadow = true;
+      scarfInst.instanceMatrix.needsUpdate = true;
+      if (scarfInst.instanceColor) scarfInst.instanceColor.needsUpdate = true;
+      scarfInst.computeBoundingSphere();
+      presentGroup.add(scarfInst);
+      presentDrawCalls++;
+    }
+
+    gugaTeacherVis = createRiggedGugaVisual(gugaProto, 1.32, 42, {
+      tintHex: GUGA_TEACHER_TINTS[0],
+      accessory: 'glasses',
+    });
+    gugaTeacherVis.root.name = 'classroom-teacher-guga';
+    gugaTeacherVis.root.position.set(-0.08, 0.16, -ROOM.halfL + 0.34);
+    presentGroup.add(gugaTeacherVis.root);
+    presentColliders.push({
+      id: 'classroom-teacher',
+      x: gugaTeacherVis.root.position.x,
+      z: gugaTeacherVis.root.position.z,
+      minY: 0.16,
+      maxY: 0.16 + 1.32,
+      radius: 0.38,
+      kind: 'teacher',
+      headX: gugaTeacherVis.root.position.x,
+      headZ: gugaTeacherVis.root.position.z,
+      headMinY: 0.16 + 0.56,
+      headMaxY: 0.16 + 1.32,
+      headRadius: 0.36,
+      active: true,
+    });
+  } else {
+    // Fallback when FatGuga GLB is absent (e.g. stripped no-asset build)
+    presentDrawCalls = buildFallbackSeatedClassmates(occupiedSeats, presentGroup);
+    for (const c of momentColliders) presentColliders.push({ ...c });
+  }
+
+  let personaMode: WorldPersonaMode = initialMode;
+  let lastTeacherPresent = true;
+
+  const setWorldPersonaMode = (mode: WorldPersonaMode) => {
+    personaMode = mode;
+    presentGroup.visible = mode === 'present';
+    momentGroup.visible = mode === 'moment';
+
+    clearCharacterColliders('seated');
+    clearCharacterColliders('teacher');
+    const source = mode === 'present' ? presentColliders : momentColliders;
+    for (const c of source) {
+      registerCharacterCollider(c);
+    }
+    setCharacterColliderActive('classroom-teacher', lastTeacherPresent);
+  };
+
+  setWorldPersonaMode(initialMode);
+
   return {
     group,
     teacher: teacherBuild.group,
-    studentDrawCalls,
+    studentDrawCalls: initialMode === 'present' ? presentDrawCalls : momentDrawCalls,
+    setWorldPersonaMode,
+    getWorldPersonaMode: () => personaMode,
     update(t: number, nightWeight: number, outage: boolean) {
-      // Teacher lectures in 602 during daytime and dusk; leaves during night power outage
       const teacherPresent = !outage && nightWeight < 0.72;
-      teacherBuild.group.visible = teacherPresent;
+      lastTeacherPresent = teacherPresent;
       setCharacterColliderActive('classroom-teacher', teacherPresent);
-      if (teacherPresent) {
-        teacherBuild.animate(t);
+
+      if (personaMode === 'present') {
+        if (gugaTeacherVis) {
+          gugaTeacherVis.root.visible = teacherPresent;
+          if (teacherPresent) {
+            updateRiggedGugaLecturingPose(gugaTeacherVis, t);
+          }
+        }
+      } else {
+        teacherBuild.group.visible = teacherPresent;
+        if (teacherPresent) {
+          teacherBuild.animate(t);
+        }
       }
     },
   };

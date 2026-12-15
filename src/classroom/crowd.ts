@@ -5,16 +5,20 @@ import {
   computeWalkerColliderGeometry,
   upsertCharacterCollider,
 } from './characterCollision';
-import { rosterByRole } from './characterRoster';
+import { rosterByRole, type WorldPersonaMode } from './characterRoster';
 import {
   createRiggedGugaVisual,
   FATGUGA_BASE_HEIGHT_M,
+  GUGA_TEACHER_TINTS,
+  GUGA_TINT_PALETTE,
   isRiggedGugaPrototype,
   updateRiggedGugaPose,
+  type GugaAccessoryKind,
   type GugaRiggedVisual,
 } from './gugaRiggedCharacter';
 import { seededRandom } from './parts';
 import { plan } from './plan';
+import { createPlayerAvatar, getDefaultPlayerAvatar, registerDefaultPlayerAvatar } from './playerAvatar';
 import { links, locate, siteLevel, type SitePoint } from './site';
 
 export interface CampusCrowdBuild {
@@ -23,6 +27,8 @@ export interface CampusCrowdBuild {
   studentCount: number;
   teacherCount: number;
   gugaCount: number;
+  setWorldPersonaMode: (mode: WorldPersonaMode) => void;
+  getWorldPersonaMode: () => WorldPersonaMode;
   update: (
     dt: number,
     elapsed: number,
@@ -371,14 +377,35 @@ function buildGlbWalkerVisual(proto: T.Group, shirtHex: number, role: RoleKind):
   };
 }
 
+const GUGA_STUDENT_ACCESSORIES: readonly GugaAccessoryKind[] = [
+  'none',
+  'backpack',
+  'glasses',
+  'scarf',
+  'cap',
+  'satchel',
+  'backpack',
+  'none',
+];
+const GUGA_TEACHER_ACCESSORIES: readonly GugaAccessoryKind[] = ['glasses', 'satchel', 'scarf'];
+
 /**
- * Builds campus-wide walking and chatting students & teachers (28 figures).
- * Uses real MPFB2 CC0 joint-pivoted walking student & teacher GLBs when loaded,
- * with distance culling (95m) and an 8-draw-call instanced fallback for no-asset builds.
+ * Builds campus-wide walking and chatting figures (28 agents):
+ * - 'present' mode (default): all 28 campus NPCs appear as individualized 37-bone FatGugas.
+ * - 'moment' mode: restores realistic MPFB2 CC0 walking students & teachers and hides FatGugas.
  */
-export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowdBuild {
+export function buildCampusCrowd(
+  prototypes?: Map<string, T.Group>,
+  initialMode: WorldPersonaMode = 'present',
+): CampusCrowdBuild {
   const group = new T.Group();
   group.name = 'campus-crowd';
+
+  const presentGroup = new T.Group();
+  presentGroup.name = 'campus-crowd-present';
+  const momentGroup = new T.Group();
+  momentGroup.name = 'campus-crowd-moment';
+  group.add(presentGroup, momentGroup);
 
   // Reset walker colliders cleanly on rebuild (preserving classroom seated/teacher colliders)
   clearCharacterColliders('walker');
@@ -393,6 +420,20 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
     .map((e) => prototypes?.get(e.id))
     .find((g): g is T.Group => isRiggedGugaPrototype(g));
   const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
+
+  if (gugaProto) {
+    const existingDefault = getDefaultPlayerAvatar();
+    if (existingDefault) {
+      existingDefault.setPrototype(gugaProto);
+      if (existingDefault.group.parent !== group) {
+        group.add(existingDefault.group);
+      }
+    } else {
+      const defaultAvatar = createPlayerAvatar(gugaProto);
+      group.add(defaultAvatar.group);
+      registerDefaultPlayerAvatar(defaultAvatar);
+    }
+  }
 
   const rng = seededRandom(20261214);
   const routes = buildCampusRoutes();
@@ -458,7 +499,8 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   }
 
   const N = agents.length;
-  let glbVisuals: GlbWalkerVisual[] | null = null;
+  let presentGugaVisuals: GugaRiggedVisual[] | null = null;
+  let glbVisuals: (GlbWalkerVisual | null)[] | null = null;
   let allMeshes: T.InstancedMesh[] = [];
   let headMesh!: T.InstancedMesh;
   let hairMesh!: T.InstancedMesh;
@@ -469,18 +511,34 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   let armMesh!: T.InstancedMesh;
   let bagMesh!: T.InstancedMesh;
 
+  if (gugaProto) {
+    presentGugaVisuals = agents.map((a, idx) => {
+      const gugaHeight =
+        a.role === 'teacher'
+          ? 1.24 + rng() * 0.08
+          : a.role === 'guga'
+            ? a.heightScale
+            : FATGUGA_BASE_HEIGHT_M - 0.06 + rng() * 0.14;
+      const tintHex =
+        a.role === 'teacher'
+          ? GUGA_TEACHER_TINTS[idx % GUGA_TEACHER_TINTS.length]
+          : GUGA_TINT_PALETTE[(idx * 3 + Math.floor(rng() * 3)) % GUGA_TINT_PALETTE.length];
+      const accPool = a.role === 'teacher' ? GUGA_TEACHER_ACCESSORIES : GUGA_STUDENT_ACCESSORIES;
+      const accessory = accPool[(idx + Math.floor(rng() * accPool.length)) % accPool.length];
+      const gugaVis = createRiggedGugaVisual(gugaProto, gugaHeight, idx * 1.37, { tintHex, accessory });
+      presentGroup.add(gugaVis.root);
+      return gugaVis;
+    });
+  }
+
   if (useGlbCrowd) {
     glbVisuals = agents.map((a, idx) => {
-      if (a.role === 'guga' && gugaProto) {
-        const gugaVis = createRiggedGugaVisual(gugaProto, a.heightScale, idx * 1.37);
-        group.add(gugaVis.root);
-        return { root: gugaVis.root, guga: gugaVis };
-      }
+      if (a.role === 'guga') return null;
       const pool = a.role === 'teacher' ? teacherProtos : walkStudentProtos;
       const proto = pool[idx % pool.length];
       const vis = buildGlbWalkerVisual(proto, a.shirtHex, a.role);
       vis.root.scale.setScalar(a.heightScale);
-      group.add(vis.root);
+      momentGroup.add(vis.root);
       return vis;
     });
   } else {
@@ -524,9 +582,20 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
       m.receiveShadow = true;
       m.frustumCulled = false;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      group.add(m);
+      momentGroup.add(m);
     }
   }
+
+  let personaMode: WorldPersonaMode = initialMode;
+  let lastElapsed = 0;
+  let lastNightWeight = 0;
+  let lastStormWeight = 0;
+  let lastCameraPos: T.Vector3 | undefined;
+
+  const isAgentActive = (a: WalkerAgent, stormyOrLate: boolean): boolean => {
+    if (personaMode === 'moment' && a.role === 'guga') return false;
+    return !stormyOrLate || a.nightActive;
+  };
 
   const dummy = new T.Object3D();
   const rootQuat = new T.Quaternion();
@@ -538,10 +607,12 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
   const syncColliders = (nightWeight: number, stormWeight: number) => {
     const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
+    const usingGugas = personaMode === 'present' && Boolean(presentGugaVisuals);
     for (let i = 0; i < N; i++) {
       const a = agents[i];
-      const active = !stormyOrLate || a.nightActive;
-      const bounds = computeWalkerColliderGeometry(a.y, a.heightScale, a.role === 'guga' && Boolean(gugaProto));
+      const active = isAgentActive(a, stormyOrLate);
+      const hScale = usingGugas && presentGugaVisuals ? presentGugaVisuals[i].heightScale : a.heightScale;
+      const bounds = computeWalkerColliderGeometry(a.y, hScale, usingGugas);
       upsertCharacterCollider({
         id: a.id,
         x: a.x,
@@ -562,30 +633,44 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
   function syncMatrices(elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) {
     const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
+    const showPresentGugas = personaMode === 'present' && Boolean(presentGugaVisuals);
+    presentGroup.visible = showPresentGugas;
+    momentGroup.visible = !showPresentGugas;
+
+    if (showPresentGugas && presentGugaVisuals) {
+      for (let i = 0; i < N; i++) {
+        const a = agents[i];
+        const gugaVis = presentGugaVisuals[i];
+        const active = isAgentActive(a, stormyOrLate);
+        const nearCam =
+          !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
+        gugaVis.root.visible = active && nearCam;
+        if (!gugaVis.root.visible) continue;
+
+        gugaVis.root.position.set(a.x, a.y, a.z);
+        gugaVis.root.rotation.y = a.yaw;
+        updateRiggedGugaPose(gugaVis, {
+          elapsed,
+          stridePhase: a.stridePhase,
+          speed: a.speed,
+          motionWeight: a.motionWeight,
+          standing: a.standing,
+          gazeYawOffset: a.gazeYawOffset,
+        });
+      }
+      return;
+    }
 
     if (glbVisuals) {
       for (let i = 0; i < N; i++) {
         const a = agents[i];
         const vis = glbVisuals[i];
-        const active = !stormyOrLate || a.nightActive;
+        if (!vis) continue;
+        const active = isAgentActive(a, stormyOrLate);
         const nearCam =
           !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
         vis.root.visible = active && nearCam;
         if (!vis.root.visible) continue;
-
-        if (vis.guga) {
-          vis.root.position.set(a.x, a.y, a.z);
-          vis.root.rotation.y = a.yaw;
-          updateRiggedGugaPose(vis.guga, {
-            elapsed,
-            stridePhase: a.stridePhase,
-            speed: a.speed,
-            motionWeight: a.motionWeight,
-            standing: a.standing,
-            gazeYawOffset: a.gazeYawOffset,
-          });
-          continue;
-        }
 
         const moveAmp = a.standing ? 0 : a.motionWeight;
         const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31) * moveAmp;
@@ -607,7 +692,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
     for (let i = 0; i < N; i++) {
       const a = agents[i];
-      const active = !stormyOrLate || a.nightActive;
+      const active = isAgentActive(a, stormyOrLate);
       if (!active) {
         headMesh.setMatrixAt(i, zeroMat);
         hairMesh.setMatrixAt(i, zeroMat);
@@ -705,20 +790,34 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
   const HARD_PLAYER_MIN_DIST = 0.68; // > walker radius (0.36) + player radius (0.196) + near-plane safety
 
+  const setWorldPersonaMode = (mode: WorldPersonaMode) => {
+    if (personaMode === mode) return;
+    personaMode = mode;
+    syncColliders(lastNightWeight, lastStormWeight);
+    syncMatrices(lastElapsed, lastNightWeight, lastStormWeight, lastCameraPos);
+  };
+
   return {
     group,
     totalCount: N,
     studentCount,
     teacherCount,
     gugaCount,
+    setWorldPersonaMode,
+    getWorldPersonaMode: () => personaMode,
     update(dt, elapsed, nightWeight, stormWeight, cameraPos, playerPos) {
+      lastElapsed = elapsed;
+      lastNightWeight = nightWeight;
+      lastStormWeight = stormWeight;
+      lastCameraPos = cameraPos;
+
       const stormy = stormWeight > 0.45;
       const stormyOrLate = nightWeight > 0.68 || stormy;
       const paceMul = stormy ? 1.42 : 1.0;
       const avoidPos = playerPos !== undefined ? playerPos : cameraPos;
 
       for (const a of agents) {
-        const active = !stormyOrLate || a.nightActive;
+        const active = isAgentActive(a, stormyOrLate);
         if (a.standing || a.route.length < 2) {
           // Subtle polite glance toward nearby player for chatting students
           let targetGaze = 0;
@@ -908,7 +1007,8 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
         const targetMotion = T.MathUtils.clamp(effSpeed / Math.max(0.4, a.speed * paceMul), 0, 1);
         a.motionWeight = T.MathUtils.damp(a.motionWeight, targetMotion, 10, dt);
-        a.stridePhase += stepDist * (a.role === 'guga' ? 6.6 : 4.4);
+        const isGugaStride = personaMode === 'present' ? Boolean(presentGugaVisuals) : a.role === 'guga';
+        a.stridePhase += stepDist * (isGugaStride ? 6.6 : 4.4);
       }
 
       syncColliders(nightWeight, stormWeight);

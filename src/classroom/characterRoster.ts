@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export type CharacterRole = 'student-seated' | 'student-walking' | 'teacher' | 'guga-walking';
 
+export type WorldPersonaMode = 'present' | 'moment';
+
 export interface CharacterRosterEntry {
   id: string;
   file: string;
