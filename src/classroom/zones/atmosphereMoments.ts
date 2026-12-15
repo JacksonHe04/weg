@@ -3,6 +3,8 @@ import { addBox, addCylinder, addRod, seededRandom } from '../parts';
 import { bay, grade, locate, northern, parapet, planLookYaw, wall, wingWest } from '../site';
 import { plan } from '../plan';
 import type { ClassroomTextures } from '../textures';
+import { createStoryArcController, type StoryArcController } from '../storyArc';
+import type { CampusGateSystem } from './gatesAndPerimeter';
 
 export interface AtmosphereMomentsController {
   group: T.Group;
@@ -10,6 +12,8 @@ export interface AtmosphereMomentsController {
   setSnowStrength: (snowStrength: number) => void;
   update: (elapsed: number) => void;
   dispose: () => void;
+  storyArc: StoryArcController;
+  gateSystem: CampusGateSystem | null;
 }
 
 function makeFlagTexture(): T.CanvasTexture {
@@ -416,7 +420,10 @@ function makeDirtyWinterSnowTexture(): T.CanvasTexture {
   return tex;
 }
 
-export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomentsController {
+export function createAtmosphereMoments(
+  tex: ClassroomTextures,
+  gateSystem: CampusGateSystem | null = null,
+): AtmosphereMomentsController {
   const root = new T.Group();
   root.name = 'atmosphere-moments';
 
@@ -1320,21 +1327,35 @@ export function createAtmosphereMoments(tex: ClassroomTextures): AtmosphereMomen
   }
   root.add(snowDriftsGroup);
 
+  if (gateSystem) {
+    root.add(gateSystem.dynamicGroup);
+  }
+  const storyArc = createStoryArcController(gateSystem);
+  root.add(storyArc.group);
+  let lastElapsed = 0;
+
   return {
     group: root,
+    storyArc,
+    gateSystem,
     setActiveMoment(momentId: string | null) {
       nationalDayFlagsGroup.visible = momentId === 'national-day';
       gaokaoBoardsGroup.visible = momentId === 'gaokao-eve';
+      storyArc.setActiveMoment(momentId);
     },
     setSnowStrength(snowStrength: number) {
       snowDriftsGroup.visible = snowStrength > 0.35;
     },
     update(elapsed: number) {
+      const dt = Math.max(0.001, Math.min(0.1, elapsed - lastElapsed));
+      lastElapsed = elapsed;
       if (nationalDayFlagsGroup.visible) {
         flagUniforms.uTime.value = elapsed;
       }
+      storyArc.update(elapsed, dt);
     },
     dispose() {
+      storyArc.dispose();
       for (const g of disposableGeos) g.dispose();
       for (const m of disposableMats) m.dispose();
       for (const t of disposableTexs) t.dispose();

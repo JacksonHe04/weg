@@ -34,9 +34,12 @@ import {
   worldYawToPlanHeading,
 } from './landmarks';
 import { grade } from './site';
+import { find as findMoment } from '../moments';
+import type { StoryHudState } from './storyArc';
 import {
   createWorldLightingState,
   evaluateWorldLighting,
+  initialDateTimeForMoment,
   nextPresetMinutes,
   WorldClock,
   type WorldTimeSnapshot,
@@ -92,6 +95,10 @@ declare global {
       getCameraState: () => CameraStateSnapshot;
       triggerLookedTarget: () => string | null;
       getBuildingInteractionStats: () => ReturnType<typeof getBuildingInteractionStats>;
+      getStoryState: () => StoryHudState;
+      discoverMemory: (id: string) => boolean;
+      toggleCampusGate: (id: 'gate-south' | 'gate-north' | 'gate-east') => boolean;
+      playSchoolBell: () => void;
       testWalkCollision: (
         fromX: number,
         fromZ: number,
@@ -606,6 +613,8 @@ async function boot(): Promise<void> {
         PLAYER_SEAT.initialPitch,
         true,
       );
+    const p = controls.getPosition();
+    arrivalTracker.seedInside(p.x, p.y, p.z, performance.now());
     optics.render(elapsed);
   };
   view.onclick = rear;
@@ -632,6 +641,9 @@ async function boot(): Promise<void> {
   let lastFrameHadShadow = false;
   let lastFrameTime: number | null = null;
 
+  let lastBellMinuteKey = -1;
+  const SCHEDULE_BELL_MINUTES = [7 * 60 + 30, 11 * 60 + 45, 14 * 60, 17 * 60 + 45, 21 * 60 + 15];
+
   const animate = (now: number) => {
     requestAnimationFrame(animate);
     if (lastFrameTime === null) {
@@ -649,7 +661,15 @@ async function boot(): Promise<void> {
       frameWindow = 0;
     }
     elapsed += dt;
+    const prevMin = worldClock.minutes;
     worldClock.advance(dt);
+    const curMin = worldClock.minutes;
+    for (const bm of SCHEDULE_BELL_MINUTES) {
+      if (prevMin < bm && curMin >= bm && lastBellMinuteKey !== bm) {
+        lastBellMinuteKey = bm;
+        audio.playSchoolBell('class');
+      }
+    }
     weatherState = weatherEngine.update(dt, elapsed);
     applyContinuousTime(false);
 
@@ -722,6 +742,7 @@ async function boot(): Promise<void> {
     snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
     ext.atmosphereMoments.update(elapsed);
     audio.setFanPower(!(lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7));
+    audio.setPlayerAltitude(p.y);
     audio.updateSpatial(p.x, p.z, furn.fans[0].angle, maxDoorOpen, lightState.nightWeight, weatherState.rainStrength);
     updateDust(elapsed);
 
@@ -762,6 +783,18 @@ async function boot(): Promise<void> {
       const persona = id ? 'moment' : 'present';
       people.setWorldPersonaMode(persona);
       campusCrowd.setWorldPersonaMode(persona);
+      const spec = id ? findMoment(id) : undefined;
+      if (spec) {
+        const dtPreset = initialDateTimeForMoment(spec.id, spec.behavior, spec.date);
+        worldClock.setEpochMs(dtPreset.epochMs);
+        weatherState = weatherEngine.setWeather(spec.weather ?? 'partly-cloudy', {
+          rare: spec.rarePhenomenon ?? 'none',
+          immediate: true,
+        });
+        applyContinuousTime(true);
+        stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+        snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+      }
       ext.atmosphereMoments.setActiveMoment(id);
       ext.atmosphereMoments.update(elapsed);
       optics.render(elapsed);
@@ -789,6 +822,12 @@ async function boot(): Promise<void> {
     getFovOverride: () => controls.getFovOverride(),
     setPose(x, z, yaw, pitch, seated = false, explicitEyeY, explicitFly, explicitFov) {
       controls.setPose(x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov);
+      const p = controls.getPosition();
+      arrivalTracker.seedInside(p.x, p.y, p.z, performance.now());
+      outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35 || p.y > 4.2;
+      frameShadow(p.x, p.z, p.y);
+      applyContinuousTime(true);
+      ext.atmosphereMoments.update(elapsed);
       optics.render(elapsed);
     },
     toggleDoor(id) {
@@ -812,6 +851,16 @@ async function boot(): Promise<void> {
     getCameraState: () => controls.getCameraState(),
     triggerLookedTarget: () => controls.triggerLookedTarget(),
     getBuildingInteractionStats: () => getBuildingInteractionStats(),
+    getStoryState: () => ext.atmosphereMoments.storyArc.getState(),
+    discoverMemory: (id) => ext.atmosphereMoments.storyArc.discoverMemory(id),
+    toggleCampusGate: (id) => {
+      const g = ext.atmosphereMoments.gateSystem?.gates.find((item) => item.id === id);
+      if (!g) return false;
+      const opening = g.toggle();
+      audio.playElectricGate(opening);
+      return opening;
+    },
+    playSchoolBell: () => audio.playSchoolBell('class'),
     testWalkCollision(fromX, fromZ, toX, toZ) {
       controls.setPose(fromX, fromZ, 0, 0, false);
       const steps = Math.max(40, Math.ceil(Math.hypot(toX - fromX, toZ - fromZ) / 0.12));
