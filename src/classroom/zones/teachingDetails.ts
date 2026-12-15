@@ -170,7 +170,7 @@ function createCurvedBananaBladeGeo(): T.BufferGeometry {
  */
 export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
   const { group: g, pal, tex, strip, patch, ribbon, rng } = ctx;
-  const { rock, wallDampBase: dampBase, sidewalk, paving, mullion, bronze, slate } = pal;
+  const { rock, wallDampBase: dampBase, sidewalk, cement, paving, mullion, bronze, slate } = pal;
 
   // 1. Low granite lawn edging bordering west greenbelt between west scooter sheds & perimeter wall (#015)
   strip(rock, locate([58.8, 256.0]), locate([58.2, 424.0]), 0.16, grade + 0.03, 0.09, 0.2);
@@ -187,8 +187,12 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     patch(sidewalk, mainPath, grade + 0.014, 2.2);
     const jogPath = ribbon(locate([106.0, midV - 1.2]), locate([130.5, midV - 1.2]), 1.22);
     patch(sidewalk, jogPath, grade + 0.014, 2.2);
+    const westJogPath = ribbon(locate([84.5, midV - 1.2]), locate([106.5, midV - 1.2]), 1.25);
+    patch(cement, westJogPath, grade + 0.024, 2.2);
     const crossPath = ribbon(locate([118.0, midV - 8.2]), locate([118.0, midV + 8.4]), 1.15);
     patch(sidewalk, crossPath, grade + 0.014, 2.2);
+    const westCrossPath = ribbon(locate([96.5, midV - 8.2]), locate([96.5, midV + 8.4]), 1.2);
+    patch(cement, westCrossPath, grade + 0.024, 2.2);
 
     // Subtle stone lawn curbs framing the rectangular grass bays (#113/#078)
     for (const seg of [
@@ -293,14 +297,11 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [110.0, 396.5, 1.26, 9807],
     [116.5, 397.8, 1.28, 9808],
     [122.0, 397.5, 1.18, 9809],
-    // T2–T3 courtyard (v ~ 342..364 + T2 north-wall west end #098)
-    [108.0, 365.0, 1.76, 9861],
+    // T2–T3 courtyard (keep west lawn e=82..106 clear of banana palms for #113; tuck clumps east/wallside for #098!)
     [114.5, 364.8, 1.62, 9862],
-    [101.0, 344.2, 1.34, 9811],
-    [106.5, 345.0, 1.45, 9812],
+    [110.5, 344.2, 1.34, 9811],
+    [116.5, 345.0, 1.42, 9812],
     [113.0, 345.2, 1.22, 9813],
-    [94.5, 348.5, 1.28, 9814],
-    [88.0, 353.0, 1.34, 9815],
     [108.5, 359.5, 1.20, 9816],
     [118.0, 360.5, 1.14, 9817],
     // T3–T4 courtyard (v ~ 305..327)
@@ -314,9 +315,8 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [110.5, 271.2, 1.32, 9832],
     [92.0, 277.0, 1.24, 9833],
     [84.5, 281.5, 1.22, 9834],
-    // Outer west fence-lawn accent banana palms flanking T1–T5 west wing (#098 west half)
-    [73.5, 366.0, 1.28, 9841],
-    [74.0, 330.0, 1.25, 9842],
+    // Outer west fence-lawn accent banana palms flanking T1 & T4/T5 west wing (leave T2–T3 sightline clear for #113!)
+    [73.5, 404.0, 1.28, 9841],
     [74.5, 294.0, 1.28, 9843],
   ];
   for (const [pe, pv, sc, sd] of bananaSpots) {
@@ -449,8 +449,12 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [100.5, 396.8, 1.52, 7800, false],
     [110.5, 397.4, 1.44, 7804, false],
     [94.5, 388.5, 1.50, 7801, false],
-    [101.8, 354.5, 1.48, 7802, false],
-    [110.5, 362.5, 1.44, 7805, false],
+    [112.0, 353.5, 1.46, 7802, false],
+    [84.5, 346.5, 1.44, 7806, false],
+    [77.5, 345.0, 1.55, 7807, false],
+    [77.5, 352.0, 1.50, 7808, false],
+    [77.5, 359.5, 1.52, 7809, false],
+    [114.5, 362.5, 1.44, 7805, false],
     [100.5, 315.5, 1.42, 7803, false],
     // #078 North courtyard whitewashed-trunk magnolia trees (visible in front of north windows!)
     [146.5, 362.5, 1.08, 7811, false],
@@ -469,6 +473,8 @@ export function buildTeachingDetailsZone(ctx: CampusZoneContext): void {
     [152.5, 390.0, 1.22, 7828, false],
     [125.0, 354.5, 0.95, 7824, true],
     [114.0, 352.0, 1.02, 7825, true],
+    [95.2, 353.8, 1.24, 7831, true],
+    [91.2, 356.2, 1.22, 7832, true],
     [144.5, 355.0, 0.95, 7829, true],
     [153.0, 354.0, 1.24, 7830, false],
     [124.5, 317.2, 0.96, 7826, true],

@@ -1725,27 +1725,36 @@ vTWPos = (modelMatrix * twSurf).xyz;
 vTWNorm = normalize(mat3(modelMatrix) * twObjN);
 `;
 
-/** World-space triplanar + realistic neutral-charcoal rainwash grime shader for T1–T5 exteriors (#113, #078, #098). */
-function createTeachingDirtyFacadeMaterial(tex: ClassroomTextures, canopyExtraSoot = false): T.MeshStandardMaterial {
+/** World-space triplanar + realistic neutral-charcoal rainwash grime shader for T1–T5 exteriors (#113, #078, #098, #027). */
+function createTeachingDirtyFacadeMaterial(
+  tex: ClassroomTextures,
+  canopyExtraSoot = false,
+  warmCreamLight = false,
+): T.MeshStandardMaterial {
   const pbr = tex.plaster;
   const mat = new T.MeshStandardMaterial({
-    color: canopyExtraSoot ? 0xd7d1c6 : 0xefe9db,
+    color: warmCreamLight ? 0xfaf4e6 : canopyExtraSoot ? 0xcac2b6 : 0xe9e2d3,
     map: pbr.map,
     roughnessMap: pbr.roughnessMap,
     roughness: 0.91,
     metalness: 0.0,
   });
-  mat.userData.finish = canopyExtraSoot ? 'teaching-canopy-dirty' : 'teaching-facade-dirty';
-  const sootBias = canopyExtraSoot ? 1.8 : 1.15;
+  mat.userData.finish = canopyExtraSoot
+    ? 'teaching-canopy-dirty'
+    : warmCreamLight
+      ? 'teaching-facade-cream'
+      : 'teaching-facade-dirty';
+  const sootBias = warmCreamLight ? 0.12 : canopyExtraSoot ? 2.15 : 1.78;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTPatina = { value: tex.patinaNoise };
     shader.uniforms.uTWear = { value: tex.weathering };
     shader.uniforms.uSoot = { value: sootBias };
+    shader.uniforms.uWarm = { value: warmCreamLight ? 1.0 : 0.0 };
     shader.vertexShader =
       `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\n` +
       shader.vertexShader.replace('#include <worldpos_vertex>', TEACH_VERT_WORLD);
     shader.fragmentShader =
-      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uTPatina;\nuniform sampler2D uTWear;\nuniform float uSoot;\n` +
+      `varying vec3 vTWPos;\nvarying vec3 vTWNorm;\nuniform sampler2D uTPatina;\nuniform sampler2D uTWear;\nuniform float uSoot;\nuniform float uWarm;\n` +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `vec3 wn = normalize(vTWNorm);
@@ -1756,25 +1765,27 @@ function createTeachingDirtyFacadeMaterial(tex: ClassroomTextures, canopyExtraSo
          float brk = texture2D(uTPatina, wuv * 0.05).r;
          vec3 baseRgb = mix(triA, triB, 0.35 * brk) * diffuse;
          float luma = dot(baseRgb, vec3(0.299, 0.587, 0.114));
-         diffuseColor.rgb = mix(vec3(luma), baseRgb, 0.78);
+         diffuseColor.rgb = mix(vec3(luma), baseRgb, uWarm > 0.5 ? 0.92 : 0.72);
 
          float macro = texture2D(uTPatina, wuv * 0.065 + vec2(0.19, 0.43)).r;
+         float blotch = texture2D(uTPatina, wuv * 0.14 + vec2(0.61, 0.17)).r;
          float wear = pow(clamp(texture2D(uTWear, wuv * 0.24 + 0.31).r, 0.001, 1.0), 0.45);
          float hAbove = vTWPos.y - (${grade.toFixed(3)});
          float localY = mod(max(hAbove, 0.0) + 0.04, ${STOREY.toFixed(3)});
-         // Pronounced charcoal rainwater drips from roof coping, floor spandrels & sills (#113, #078)
-         float underSlab = smoothstep(${(STOREY * 0.58).toFixed(2)}, ${(STOREY * 0.98).toFixed(2)}, localY);
-         float underSill = smoothstep(0.42, 0.90, fract(max(hAbove - 0.12, 0.0) / ${STOREY.toFixed(3)})) * 0.55;
-         float roofRim = smoothstep(11.6, 18.2, hAbove);
-         float colStreak = texture2D(uTPatina, vec2(wuv.x * 0.78, wuv.y * 0.028)).r;
-         float fineStreak = pow(clamp(texture2D(uTWear, vec2(wuv.x * 2.1, wuv.y * 0.05)).r, 0.001, 1.0), 0.48);
-         float vertMask = smoothstep(0.42, 0.84, colStreak * 0.62 + fineStreak * 0.38);
-         float streak = (underSlab * 0.95 + underSill + roofRim * 0.78 + 0.08) * vertMask * uSoot;
-         float canopyDrip = uSoot > 1.2 ? (1.0 - smoothstep(0.0, 0.74, fract(vTWPos.y * 1.25))) * smoothstep(0.28, 0.80, colStreak) * 0.74 : 0.0;
+         // Pronounced charcoal rainwater drips from 3F/5F roof coping, floor spandrels & window sills (#113, #078)
+         float underSlab = smoothstep(${(STOREY * 0.50).toFixed(2)}, ${(STOREY * 0.98).toFixed(2)}, localY);
+         float underSill = smoothstep(0.18, 0.88, fract(max(hAbove - 0.08, 0.0) / ${STOREY.toFixed(3)})) * 0.68;
+         float roofRim5F = smoothstep(12.2, 18.4, hAbove);
+         float roofRim3F = smoothstep(9.2, 11.4, hAbove) * (1.0 - smoothstep(11.4, 12.1, hAbove)) * 0.92;
+         float colStreak = texture2D(uTPatina, vec2(wuv.x * 0.88, wuv.y * 0.025)).r;
+         float fineStreak = pow(clamp(texture2D(uTWear, vec2(wuv.x * 2.4, wuv.y * 0.045)).r, 0.001, 1.0), 0.44);
+         float vertMask = smoothstep(0.32, 0.80, colStreak * 0.62 + fineStreak * 0.38);
+         float streak = (underSlab * 1.05 + underSill + (roofRim5F + roofRim3F) * 0.92 + 0.12 * blotch) * vertMask * uSoot;
+         float canopyDrip = uSoot > 1.6 ? (1.0 - smoothstep(0.0, 0.74, fract(vTWPos.y * 1.25))) * smoothstep(0.28, 0.80, colStreak) * 0.76 : 0.0;
          float riseDamp = (1.0 - smoothstep(0.0, 0.95 + 0.25 * macro, hAbove)) * 0.45;
-         diffuseColor.rgb *= 0.97 + (macro - 0.5) * 0.18 + (wear - 0.5) * 0.14;
-         vec3 sootCol = vec3(0.15, 0.155, 0.165) * (0.72 + 0.38 * wear);
-         diffuseColor.rgb = mix(diffuseColor.rgb, sootCol, clamp(streak * 0.68 + canopyDrip + riseDamp * 0.35, 0.0, 0.80));`,
+         diffuseColor.rgb *= 0.96 + (macro - 0.5) * 0.20 + (wear - 0.5) * 0.14;
+         vec3 sootCol = vec3(0.115, 0.10, 0.095) * (0.65 + 0.42 * wear);
+         diffuseColor.rgb = mix(diffuseColor.rgb, sootCol, clamp(streak * 0.78 + canopyDrip + riseDamp * 0.35, 0.0, 0.90));`,
       );
   };
   return mat;
@@ -2658,10 +2669,10 @@ function buildStairwell(
       }
     }
 
-    // North stairwell wall + glazing on 2F–5F (both East & West stairwells show clear stairwell windows!)
+    // North stairwell wall + glazing on 2F–5F (both East & West stairwells show clear 3-pane mullions!)
     if (i > 0) {
       addBox(g, mats.facade, front + 0.096, level + 1.88, sc, 0.192, STOREY, stairWidth);
-      addFacadePane(g, mats, front, level + 1.64, sc, 3.78, -1, !isEast || bx === 0);
+      addFacadePane(g, mats, front, level + 1.64, sc, 3.78, -1, !isEast || bx === 0 || i <= 3);
     }
   }
 
@@ -2905,6 +2916,12 @@ function buildBuildingEnvelope(
       addRail(g, mats, mats.facade, bx - wall + 0.12, y, tMid, tLen, 'z', true);
       addRail(g, mats, mats.facade, bx + parapet - 0.12, y, tMid, tLen, 'z', true);
       addRail(g, mats, mats.facade, tCenterX, y, b.terrace4F[1] - 0.12, tWidthX, 'x', true);
+      // Protruding north-facade structural pilasters framing 3-story wing W4 (#113 vertical concrete ribs & parapet coping)
+      for (const pz of [b.terrace4F[0] + 0.22, tMid, b.terrace4F[1] - 0.22]) {
+        const pilH = 3 * STOREY + 0.96 - grade;
+        addBox(g, mats.facade, bx - wall - 0.11, grade + pilH * 0.5, pz, 0.22, pilH, 0.42);
+        addBox(g, mats.stone, bx - wall - 0.11, 3 * STOREY + 0.98, pz, 0.28, 0.06, 0.48);
+      }
     } else if (f === 4) {
       addRail(g, mats, mats.facade, galleryX, y, b.zWestUpper - 0.104, corrW, 'x', false);
     }
@@ -2930,9 +2947,9 @@ function buildBuildingEnvelope(
           addBox(g, mats.officeDeskWood, bx + wall - 0.58, y + 0.76, zm + side * Math.min(0.42, bodyW * 0.2), 0.72, 0.042, Math.min(1.42, bodyW * 0.34));
         }
         const paneW = Math.min(bodyW * 0.42, Math.max(0.45, bodyW - 0.55));
-        addFacadePane(g, mats, bx + wall, y + 1.962, zm + side * Math.min(0.62, bodyW * 0.14), paneW, 1, isHero && f <= 1);
+        addFacadePane(g, mats, bx + wall, y + 1.962, zm + side * Math.min(0.62, bodyW * 0.14), paneW, 1, isHero || f <= 2);
         for (const s of [-1, 1]) {
-          addFacadePane(g, mats, bx - wall, y + 1.96, zm + s * bodyW * 0.234, Math.min(bodyW * 0.33, 2.2), -1, isHero && f <= 1);
+          addFacadePane(g, mats, bx - wall, y + 1.96, zm + s * bodyW * 0.234, Math.min(bodyW * 0.33, 2.2), -1, isHero || f <= 2);
         }
         if (!isWest2FRooms) {
           const doorOffset = bodyW < 2.2 ? 0 : side * Math.max(0.65, bodyW * 0.5 - 1.15);
@@ -3331,9 +3348,10 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   });
   officeDeskWood.userData.finish = 'wood';
 
-  const dirtyFacade = createTeachingDirtyFacadeMaterial(tex, false);
+  const dirtyFacade = createTeachingDirtyFacadeMaterial(tex, false, false);
+  const creamFacadeT5 = createTeachingDirtyFacadeMaterial(tex, false, true);
   const corridorPlaster = createCorridorPlasterMaterial(tex);
-  const canopyDirty = createTeachingDirtyFacadeMaterial(tex, true);
+  const canopyDirty = createTeachingDirtyFacadeMaterial(tex, true, false);
   const darkBrick = createDarkBrickBaseMaterial(tex);
   const whiteTileTriplanar = createTriplanarWhiteTileMat(tex);
 
@@ -3382,6 +3400,8 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   // --- Tier 1: GPU-Instanced Real Classrooms (active 6xx/5xx/4xx rooms + empty 3F/4F/5F rooms; 602 stays untouched!) ---
   const canonical = createCanonicalClassroomGeos();
   const allClassroomMats: T.Matrix4[] = [];
+  const t14ExtMats: T.Matrix4[] = [];
+  const t5ExtMats: T.Matrix4[] = [];
   const openDoorRoomMats: T.Matrix4[] = [];
   const perBuildingFullDeskMats: T.Matrix4[][] = BUILDING_SPECS.map(() => []);
   const sparseDeskMats: T.Matrix4[] = [];
@@ -3404,6 +3424,11 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
 
         const m = new T.Matrix4().makeTranslation(b.x, fy, room.z);
         allClassroomMats.push(m);
+        if (b.index === 4) {
+          t5ExtMats.push(m);
+        } else {
+          t14ExtMats.push(m);
+        }
         if (room.empty) {
           sparseDeskMats.push(m);
         } else {
@@ -3446,7 +3471,8 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
   // Classroom shells, exterior weathered north wall skins, fixtures, blackboards, lecterns & open blue doors
   addInstanced(canonical.floor, floorMat, allClassroomMats, false, true);
   addInstanced(canonical.plaster, plasterMat, allClassroomMats, true, true);
-  addInstanced(canonical.extPlaster, dirtyFacade, allClassroomMats, true, true);
+  addInstanced(canonical.extPlaster, dirtyFacade, t14ExtMats, true, true);
+  addInstanced(canonical.extPlaster, creamFacadeT5, t5ExtMats, true, true);
   addInstanced(canonical.tile, tileMat, allClassroomMats, false, true);
   addInstanced(canonical.trim, paintVertexMat, allClassroomMats, true, true);
   addInstanced(canonical.glass, glassMat, allClassroomMats, false, false);
@@ -3495,7 +3521,8 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     acGrounds: [] as T.Matrix4[],
   };
   for (const b of BUILDING_SPECS) {
-    buildBuildingEnvelope(envelopes, b, sharedMats, tex, collectors);
+    const bMats = b.index === 4 ? { ...sharedMats, facade: creamFacadeT5 } : sharedMats;
+    buildBuildingEnvelope(envelopes, b, bMats, tex, collectors);
   }
 
   // --- Tier 4: All 4 Five-Story Skywalks (T1↔T2↔T3↔T4↔T5) ---

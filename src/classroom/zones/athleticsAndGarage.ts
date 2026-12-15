@@ -290,7 +290,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
   } = pal;
 
   // Shared Zone D procedural materials (batched efficiently by material UUID)
-  const chainLinkTex = createChainLinkTexture('#3c434a');
+  const chainLinkTex = createChainLinkTexture('#1e3325');
   const chainLinkMat = new T.MeshStandardMaterial({
     map: chainLinkTex,
     alphaTest: 0.36,
@@ -298,6 +298,10 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     metalness: 0.28,
     side: T.DoubleSide,
   });
+  const northWallWhite = makePaint(0xefede6, 0.88, 0.0);
+  const northWallPier = makePaint(0xe4e1d9, 0.88, 0.0);
+  const photiniaGreen = makePaint(0x2d4628, 0.92, 0.0);
+  const photiniaRedTip = makePaint(0x5b302b, 0.9, 0.0);
   const footballNetTex = createFootballNetTexture();
   const footballNetMat = new T.MeshStandardMaterial({
     map: footballNetTex,
@@ -338,7 +342,24 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     metalness: 0.0,
     side: T.DoubleSide,
   });
-  const turfStripeMat = makePaint(0x3f7b3e, 0.94, 0.0);
+  const turfDarkMat = new T.MeshStandardMaterial({
+    color: 0x4b7c44,
+    map: tex.turf.map,
+    normalMap: tex.turf.normalMap,
+    normalScale: new T.Vector2(0.55, 0.55),
+    roughnessMap: tex.turf.roughnessMap,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const turfStripeMat = new T.MeshStandardMaterial({
+    color: 0x6ba05c,
+    map: tex.turf.map,
+    normalMap: tex.turf.normalMap,
+    normalScale: new T.Vector2(0.55, 0.55),
+    roughnessMap: tex.turf.roughnessMap,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
   const tentRedMat = makePaint(0xb92c27, 0.78, 0.04, { side: T.DoubleSide });
   const mottoBoardMat = new T.MeshStandardMaterial({
     map: makePlaqueTexture('团结拼搏  奋勇争先', { bg: '#722823', fg: '#f4e8cd', border: '#c9a66b', fontSize: 64 }),
@@ -540,12 +561,11 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     for (const [a, b] of edges(innerTrack)) strip(rock, a, b, 0.24, grade + 0.032, 0.055, 0.06);
 
     const fg = placeAtPlan(tr.cx, tr.cy, tr.deg, grade + 0.032);
-    const stripes = 18;
+    const stripes = 24;
     const stripeLen = (tr.pitchH + 22) / stripes;
     for (let i = 0; i < stripes; i++) {
-      if (i % 2 === 0) continue;
       const sx = -(tr.pitchH + 22) * 0.5 + (i + 0.5) * stripeLen;
-      addBox(fg, turfStripeMat, sx, 0.003, 0, stripeLen, 0.006, tr.pitchW + 4.0);
+      addBox(fg, i % 2 === 0 ? turfDarkMat : turfStripeMat, sx, 0.008, 0, stripeLen, 0.012, tr.pitchW + 4.0);
     }
     const lw = 0.22;
     addBox(fg, lineWhite, -tr.pitchH * 0.5, 0.01, 0, lw, 0.01, tr.pitchW);
@@ -696,8 +716,8 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     }
 
     // 2 Small Practice Football Goals with white mesh nets (#129)
-    addSmallFootballGoal(114.0, 67.5, -1.5, 4.1, 1.95, 1.35);
-    addSmallFootballGoal(137.0, 91.5, 76.0, 4.1, 1.95, 1.35);
+    addSmallFootballGoal(142.8, 70.2, -1.5, 4.2, 2.05, 1.38);
+    addSmallFootballGoal(148.8, 94.8, 52.0, 4.2, 2.05, 1.38);
 
     // 5 High-Mast Stadium Floodlight Poles around the 400m track (#109 / #129 / #103)
     addHighMastFloodlight(115.5, 57.5, 121.8, 151.6, 20.5);
@@ -708,7 +728,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
 
     // 2 Red Pop-up Activity Tents along north track edge (#109 / #129)
     for (const [te, tv] of [
-      [102.0, 61.5],
+      [131.5, 63.0],
       [92.5, 63.0],
     ] as const) {
       const tg = placeAtPlan(te, tv, -1.5, grade);
@@ -717,8 +737,13 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
           addCylinder(tg, stainlessMat, sx, 1.12, sz, 0.025, 0.025, 2.24, 6);
         }
       }
-      addBox(tg, tentRedMat, 0, 2.25, 0, 3.1, 0.18, 3.1);
-      addCylinder(tg, tentRedMat, 0, 2.68, 0, 0.06, 2.18, 0.72, 4, 0, Math.PI * 0.25, 0);
+      addBox(tg, tentRedMat, 0, 2.25, 0, 3.16, 0.2, 3.16);
+      // Hanging red valance skirt around tent eaves (#129)
+      for (const s of [-1, 1]) {
+        addBox(tg, tentRedMat, s * 1.56, 2.05, 0, 0.03, 0.34, 3.14);
+        addBox(tg, tentRedMat, 0, 2.05, s * 1.56, 3.14, 0.34, 0.03);
+      }
+      addCylinder(tg, tentRedMat, 0, 2.72, 0, 0.06, 2.24, 0.78, 4, 0, Math.PI * 0.25, 0);
     }
 
     // East Flagpole & Ceremonial Dais (#006 / #103)
@@ -741,26 +766,157 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       const len = Math.hypot(dx, dz);
       // Solid white stucco masonry wall bay (overlaps lower pickets to match #129 solid white wall + top rail)
       strip(dampBase, a, b, 0.44, grade + 0.22, 0.44, 0.2);
-      strip(wall, a, b, 0.34, grade + 1.1, 1.4, 0.18);
-      strip(coping, a, b, 0.44, grade + 1.84, 0.11, 0.2);
-      strip(fenceIron, a, b, 0.06, grade + 2.28, 0.06, 0.04);
+      strip(northWallWhite, a, b, 0.34, grade + 1.18, 1.56, 0.18);
+      strip(coping, a, b, 0.46, grade + 2.02, 0.12, 0.2);
+      strip(fenceIron, a, b, 0.06, grade + 2.42, 0.06, 0.04);
       const piers = Math.max(2, Math.floor(len / 6.5));
       for (let i = 0; i <= piers; i++) {
         const t = i / piers;
         const px = a[0] + dx * t;
         const pz = a[1] + dz * t;
-        addBox(g, dampBase, px, grade + 0.25, pz, 0.6, 0.5, 0.6);
-        addBox(g, wall, px, grade + 1.38, pz, 0.52, 1.9, 0.52);
-        addBox(g, coping, px, grade + 2.38, pz, 0.64, 0.14, 0.64);
-        addBox(g, slate, px, grade + 2.49, pz, 0.44, 0.1, 0.44);
+        addBox(g, dampBase, px, grade + 0.25, pz, 0.62, 0.5, 0.62);
+        addBox(g, northWallPier, px, grade + 1.46, pz, 0.54, 2.06, 0.54);
+        addBox(g, coping, px, grade + 2.54, pz, 0.66, 0.14, 0.66);
+        addBox(g, slate, px, grade + 2.66, pz, 0.46, 0.1, 0.46);
       }
     }
     // Dense green hedge + mature trees inside north perimeter wall (#129)
-    strip(hedgeMat, locate([62, 56.2]), locate([198, 50.8]), 1.35, grade + 0.55, 1.1, 0.3);
-    for (let e = 66; e <= 205; e += 14) {
+    strip(hedgeMat, locate([62, 56.2]), locate([198, 50.8]), 1.45, grade + 0.6, 1.2, 0.3);
+    for (let e = 64; e <= 206; e += 11.5) {
       const vOff = e < 200 ? 55.2 - (e - 58.5) * 0.042 : 52.0;
-      addZoneTree(e, vOff + 1.8, 1.05 + ((e * 17) % 5) * 0.08, false, e * 31);
+      addZoneTree(e, vOff + 1.8, 1.1 + ((e * 17) % 5) * 0.1, false, Math.round(e * 31));
     }
+  }
+
+  // --- 1c. Off-Campus North High-Rise Residential Skyline across Hanlin Rd (#129/#043) ---
+  {
+    const resFacadeTex = makeCanvasTex(
+      512,
+      512,
+      (ctx, w, h) => {
+        const rng = seededRandom(129043);
+        ctx.fillStyle = '#f2efe9';
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 3200; i++) {
+          ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(60,68,78,0.04)';
+          ctx.fillRect(rng() * w, rng() * h, 3, 2);
+        }
+        const floors = 8;
+        const bays = 4;
+        const fh = h / floors;
+        const bw = w / bays;
+        for (let f = 0; f < floors; f++) {
+          const y0 = f * fh;
+          ctx.fillStyle = '#dedbd3';
+          ctx.fillRect(0, y0, w, 7);
+          ctx.fillStyle = '#bab7b0';
+          ctx.fillRect(0, y0 + 7, w, 2);
+          for (let b = 0; b < bays; b++) {
+            const x0 = b * bw;
+            ctx.fillStyle = '#334252';
+            ctx.fillRect(x0 + 22, y0 + 11, bw - 44, fh - 16);
+            ctx.fillStyle = '#627d96';
+            ctx.fillRect(x0 + 26, y0 + 14, bw - 52, (fh - 20) * 0.52);
+            ctx.fillStyle = '#d4d8dc';
+            ctx.fillRect(x0 + bw * 0.5 - 2, y0 + 11, 4, fh - 16);
+            ctx.fillStyle = '#e8ebee';
+            ctx.fillRect(x0 + 22, y0 + fh * 0.62, bw - 44, 4);
+          }
+        }
+      },
+      true,
+    );
+    const towerBodyMat = new T.MeshStandardMaterial({
+      map: resFacadeTex,
+      roughness: 0.84,
+      metalness: 0.04,
+    });
+    const crownTrimMat = makePaint(0xe8e5dd, 0.86, 0.04);
+    const villaRoofMat = makePaint(0x3e444c, 0.88, 0.06);
+
+    const addTowerBox = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, rotY: number) => {
+      const geo = new T.BoxGeometry(sx, sy, sz);
+      const uv = geo.attributes.uv;
+      const nrm = geo.attributes.normal;
+      for (let i = 0; i < uv.count; i++) {
+        const nx = Math.abs(nrm.getX(i));
+        const ny = Math.abs(nrm.getY(i));
+        const uScale = nx > 0.5 ? sz / 14.0 : sx / 14.0;
+        const vScale = ny > 0.5 ? sx / 14.0 : sy / 22.0;
+        uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
+      }
+      const mesh = new T.Mesh(geo, towerBodyMat);
+      mesh.position.set(cx, cy, cz);
+      mesh.rotation.y = rotY;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+    };
+
+    const trimMats: T.Matrix4[] = [];
+    const roofMats: T.Matrix4[] = [];
+    const unitBox = new T.BoxGeometry(1, 1, 1);
+    const dummy = new T.Object3D();
+    const pushBox = (arr: T.Matrix4[], cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, rotY = 0) => {
+      dummy.position.set(cx, cy, cz);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      arr.push(dummy.matrix.clone());
+    };
+
+    // 3 Distinct Modern High-Rise Apartment Tower Clusters north of Hanlin Rd with crisp sky gaps (#129!)
+    const towerSpecs: readonly { e: number; v: number; w: number; d: number; h: number; deg: number }[] = [
+      // Cluster 1 (left)
+      { e: 55, v: -19, w: 18, d: 12, h: 22.0, deg: -2.0 },
+      { e: 75, v: -18, w: 18, d: 12, h: 23.0, deg: -2.0 },
+      { e: 95, v: -16, w: 18, d: 12, h: 24.5, deg: -2.0 },
+      // Cluster 2 (center-left tallest towers + prominent stepped crowns)
+      { e: 122, v: -15, w: 20, d: 13, h: 27.0, deg: -2.0 },
+      { e: 143, v: -16, w: 19, d: 13, h: 25.0, deg: -2.0 },
+      // Cluster 3 (center-right)
+      { e: 170, v: -18, w: 18, d: 12, h: 23.0, deg: -2.0 },
+      { e: 189, v: -19, w: 16, d: 12, h: 22.0, deg: -2.0 },
+    ];
+    for (const tw of towerSpecs) {
+      const [wx, wz] = locate([tw.e, tw.v]);
+      const ry = ((plan.t1[2] - tw.deg) * Math.PI) / 180;
+      const cosR = Math.cos(ry);
+      const sinR = Math.sin(ry);
+      addTowerBox(wx, grade + tw.h * 0.5, wz, tw.d, tw.h, tw.w, ry);
+      for (const zOff of [-tw.w * 0.28, tw.w * 0.28]) {
+        const px = wx + sinR * zOff + cosR * (tw.d * 0.5 + 0.8);
+        const pz = wz + cosR * zOff - sinR * (tw.d * 0.5 + 0.8);
+        addTowerBox(px, grade + tw.h * 0.5, pz, 2.0, tw.h - 0.5, tw.w * 0.26, ry);
+      }
+      pushBox(trimMats, wx, grade + tw.h + 0.45, wz, tw.d + 0.4, 0.9, tw.w + 0.4, ry);
+      for (const pOff of [-tw.w * 0.24, tw.w * 0.24]) {
+        const px = wx + sinR * pOff;
+        const pz = wz + cosR * pOff;
+        pushBox(trimMats, px, grade + tw.h + 1.6, pz, tw.d * 0.5, 2.0, tw.w * 0.22, ry);
+        pushBox(roofMats, px, grade + tw.h + 2.75, pz, tw.d * 0.54, 0.3, tw.w * 0.26, ry);
+      }
+    }
+
+    // Lower 3-4 story pitched-roof residential blocks further east behind courts/trees (#129 far right!)
+    for (let ve = 208; ve <= 270; ve += 18) {
+      const [vx, vz] = locate([ve, -6]);
+      const ry = ((plan.t1[2] - -2.0) * Math.PI) / 180;
+      addTowerBox(vx, grade + 5.6, vz, 11.0, 11.2, 14.5, ry);
+      pushBox(roofMats, vx, grade + 12.0, vz, 11.8, 1.8, 15.2, ry);
+    }
+
+    const addSkylineInst = (mat: T.Material, matrices: T.Matrix4[]) => {
+      if (matrices.length === 0) return;
+      const im = new T.InstancedMesh(unitBox, mat, matrices.length);
+      for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i]);
+      im.instanceMatrix.needsUpdate = true;
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      g.add(im);
+    };
+    addSkylineInst(crownTrimMat, trimMats);
+    addSkylineInst(villaRoofMat, roofMats);
   }
 
   // --- 2. Athletics East Gate (操场东门 #103), South Gate (操场南门 #077), Chain-Link Fence & Signboards (#043) ---
@@ -809,7 +965,7 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
       [[176.8, 59.5], [221.4, 59.5]],
       [[176.8, 145.5], [221.4, 145.5]],
       [[176.8, 154.5], [221.4, 154.5]],
-      [[176.8, 241.5], [206.0, 241.5]], // South fence bordering road west of glass stair house (#027/#138)
+      [[176.8, 241.5], [206.3, 241.5]], // South fence bordering road west of glass stair house (#027/#138)
     ];
     for (const [pa, pb] of fenceSegments) {
       const wa = locate(pa);
@@ -873,8 +1029,22 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
 
     // Foreground & east-fence trees, rounded shrubs & festive red flag strings (#103 / #043 / #027)
     addZoneTree(188.6, 149.2, 1.15, true, 4301); // Whitewashed trunk tree (#043 left foreground)
-    addZoneTree(203.8, 238.2, 1.15, false, 2701); // Tree behind glass stair house (#027)
-    addZoneTree(193.5, 238.5, 1.18, false, 2702); // Tree along south fence (#027)
+    addZoneTree(204.2, 237.6, 1.50, false, 2701); // Camphor tree behind glass stair house (#027)
+    addZoneTree(194.5, 237.8, 1.54, false, 2702); // Tall tree along south fence (#027)
+    addZoneTree(184.5, 238.0, 1.46, false, 2703); // West fence canopy tree (#027)
+
+    // T5 North Road (#027): muted weathered yellow centerline dashes + white road shoulder lines + Photinia hedge
+    const roadDashYellow = makePaint(0xb69c58, 0.92, 0.0);
+    const roadEdgePale = makePaint(0xc4c2bb, 0.92, 0.0);
+    for (let re = 160; re <= 225; re += 5.4) {
+      const vMid = 248.5 - (re - 160) * 0.042;
+      strip(roadDashYellow, locate([re, vMid]), locate([re + 2.4, vMid - 0.1]), 0.1, grade + 0.017, 0.008);
+    }
+    strip(roadEdgePale, locate([158, 245.5]), locate([226, 242.6]), 0.09, grade + 0.017, 0.008);
+    strip(roadEdgePale, locate([158, 251.4]), locate([226, 248.5]), 0.09, grade + 0.017, 0.008);
+    // Photinia (红叶石楠) hedge bordering T5 north facade (#027 left)
+    strip(photiniaGreen, locate([94, 251.9]), locate([172.5, 251.9]), 0.86, grade + 0.42, 0.82, 0.25);
+    strip(photiniaRedTip, locate([94, 251.9]), locate([172.5, 251.9]), 0.68, grade + 0.86, 0.16, 0.25);
     for (let sv = 76; sv <= 142; sv += 3.2) {
       const [sx, sz] = locate([220.6, sv]);
       for (const [ox, oy, oz, rad] of [
@@ -1230,11 +1400,11 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
     const st = UNDERGROUND_GARAGE.pedStairHouse;
     const stg = placeAtPlan(st.cx, st.cy, st.deg, grade);
     const glassWallMat = new T.MeshStandardMaterial({
-      color: 0x7ea6b8,
+      color: 0x263136,
       roughness: 0.14,
-      metalness: 0.28,
+      metalness: 0.45,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.66,
       side: T.DoubleSide,
     });
     // 3 crisp exterior concrete entrance steps on South side (+X local) (#027 / #138)
