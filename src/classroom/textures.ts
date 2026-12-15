@@ -712,34 +712,49 @@ function createLawnTex(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(55123);
-      ctx.fillStyle = '#425b2a';
+      ctx.fillStyle = '#4c662e';
       ctx.fillRect(0, 0, w, h);
-      // Organic dappled sunlit olive, dry straw & shaded earth patches
-      for (let i = 0; i < 280; i++) {
+      // Organic dappled sunlit olive, moss, dry straw & shaded earth patches
+      for (let i = 0; i < 340; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 14 + rng() * 48;
+        const r = 10 + rng() * 38;
         const pick = rng();
         ctx.fillStyle =
-          pick > 0.62
-            ? `rgba(108, 128, 56, ${0.08 + rng() * 0.14})`
-            : pick > 0.25
-              ? `rgba(42, 58, 28, ${0.08 + rng() * 0.14})`
-              : `rgba(92, 82, 46, ${0.08 + rng() * 0.14})`;
+          pick > 0.66
+            ? `rgba(116, 138, 62, ${0.09 + rng() * 0.14})`
+            : pick > 0.34
+              ? `rgba(54, 76, 34, ${0.08 + rng() * 0.13})`
+              : pick > 0.14
+                ? `rgba(104, 98, 52, ${0.08 + rng() * 0.12})`
+                : `rgba(74, 64, 42, ${0.07 + rng() * 0.10})`;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Fine grass blade & straw strokes
-      for (let i = 0; i < 3600; i++) {
+      // Fine soil humus & moss micro-granules
+      for (let i = 0; i < 2600; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const len = 4 + rng() * 8;
-        const ang = (rng() - 0.5) * 0.9;
-        const g = Math.round(78 + rng() * 52);
-        const straw = rng() > 0.78 ? 1.15 : 0.72;
-        ctx.strokeStyle = `rgba(${Math.round(g * straw)},${g},${Math.round(g * 0.42)},0.48)`;
-        ctx.lineWidth = 1.1;
+        const sz = 1 + rng() * 1.8;
+        ctx.fillStyle =
+          rng() > 0.45
+            ? `rgba(68, 58, 38, ${0.14 + rng() * 0.16})`
+            : `rgba(92, 118, 48, ${0.16 + rng() * 0.16})`;
+        ctx.fillRect(x, y, sz, sz);
+      }
+      // Dense layered fine grass blades, tender sprouts & dry straw strokes
+      for (let i = 0; i < 7800; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const len = 3 + rng() * 7;
+        const ang = (rng() - 0.5) * 1.05;
+        const g = Math.round(86 + rng() * 58);
+        const pick = rng();
+        const straw = pick > 0.80 ? 1.18 : pick > 0.45 ? 0.82 : 0.68;
+        const bFactor = pick > 0.80 ? 0.44 : 0.38;
+        ctx.strokeStyle = `rgba(${Math.round(g * straw)},${g},${Math.round(g * bFactor)},${0.36 + rng() * 0.24})`;
+        ctx.lineWidth = 0.9 + rng() * 0.5;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);

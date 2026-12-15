@@ -331,6 +331,7 @@ function resolveSnowMode(finish: string): SnowSurfaceMode {
     case 'pond-hedge-g':
     case 'pond-hedge-b':
     case 'pond-hedge-m':
+    case 'grass-tuft':
       return 'foliage';
     case 'ground':
     case 'meadow':

@@ -109,30 +109,34 @@ function createGrassClumpGeometry(): T.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  // 6 fine single-segment angled blades per clump (12 tris/clump) for delicate realistic grass tufts
+  // 10 broader 2-segment gracefully arching blades spread across a natural tuft footprint (40 tris/clump)
   const specs: readonly { yaw: number; ox: number; oz: number; h: number; w: number; lean: number }[] = [
-    { yaw: 0.12, ox: 0.0, oz: 0.0, h: 0.145, w: 0.024, lean: 0.055 },
-    { yaw: 1.18, ox: 0.038, oz: 0.022, h: 0.115, w: 0.021, lean: 0.065 },
-    { yaw: 2.24, ox: -0.035, oz: 0.030, h: 0.130, w: 0.023, lean: 0.052 },
-    { yaw: 3.30, ox: -0.028, oz: -0.036, h: 0.092, w: 0.019, lean: 0.072 },
-    { yaw: 4.36, ox: 0.034, oz: -0.032, h: 0.108, w: 0.021, lean: 0.062 },
-    { yaw: 5.42, ox: -0.008, oz: 0.042, h: 0.122, w: 0.020, lean: 0.068 },
+    { yaw: 0.15, ox: 0.00, oz: 0.00, h: 0.155, w: 0.036, lean: 0.085 },
+    { yaw: 0.82, ox: 0.075, oz: 0.035, h: 0.115, w: 0.042, lean: 0.105 },
+    { yaw: 1.48, ox: 0.042, oz: -0.082, h: 0.135, w: 0.038, lean: 0.095 },
+    { yaw: 2.15, ox: -0.078, oz: 0.048, h: 0.125, w: 0.040, lean: 0.110 },
+    { yaw: 2.84, ox: -0.035, oz: -0.074, h: 0.095, w: 0.044, lean: 0.118 },
+    { yaw: 3.46, ox: 0.096, oz: -0.040, h: 0.145, w: 0.035, lean: 0.098 },
+    { yaw: 4.12, ox: -0.098, oz: -0.025, h: 0.108, w: 0.042, lean: 0.115 },
+    { yaw: 4.78, ox: 0.015, oz: 0.095, h: 0.165, w: 0.034, lean: 0.092 },
+    { yaw: 5.42, ox: -0.058, oz: 0.088, h: 0.120, w: 0.038, lean: 0.108 },
+    { yaw: 6.02, ox: 0.068, oz: 0.078, h: 0.088, w: 0.045, lean: 0.122 },
   ];
 
-  const segs = 1;
+  const segs = 2;
   for (const sp of specs) {
     const baseIdx = positions.length / 3;
     const ca = Math.cos(sp.yaw);
     const sa = Math.sin(sp.yaw);
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
-      const halfW = sp.w * (1 - t * 0.88);
-      const y = sp.h * (t - 0.14 * t * t);
+      const halfW = sp.w * Math.pow(1 - t * 0.90, 0.72);
+      const y = sp.h * (t - 0.18 * t * t);
       const bend = sp.lean * t * t;
-      // Normal tilted mostly upward so blades catch sky & sun without harsh dark faces
-      const nx = sa * 0.35;
-      const ny = 0.88;
-      const nz = ca * 0.35;
+      // Soft upward-biased normals so blades catch sky & ambient light evenly from any angle
+      const nx = sa * 0.22;
+      const ny = 0.94;
+      const nz = ca * 0.22;
       const nInv = 1 / Math.hypot(nx, ny, nz);
 
       for (const side of [-1, 1]) {
@@ -430,26 +434,28 @@ export function buildCampusGrassField(
   rasterizeGroup(site);
   rasterizeGroup(teachingGroup);
 
-  // 3. Populate grass clump matrices grouped into 32m x 32m spatial cells for automatic frustum culling
+  // 3. Populate grass clump matrices grouped into 64m x 64m spatial cells (keeps visible DrawCalls <= 4!)
   const rand = seededRandom(20261216);
-  const cellSize = 32;
+  const cellSize = 64;
   const cells = new Map<string, { matrices: T.Matrix4[]; colors: T.Color[] }>();
   const dummy = new T.Object3D();
 
-  const innerStep = isConstrainedGrassDevice ? 0.56 : 0.40;
-  const outerStep = isConstrainedGrassDevice ? 1.25 : 0.96;
-  const widthScale = isConstrainedGrassDevice ? 1.15 : 0.98;
+  const innerStep = isConstrainedGrassDevice ? 0.44 : 0.27;
+  const outerStep = isConstrainedGrassDevice ? 1.15 : 0.86;
+  const widthScale = isConstrainedGrassDevice ? 1.24 : 1.04;
 
-  // Deterministic macro patch noise for natural Anhui olive/straw/moss lawn variation
+  // Deterministic macro patch noise for natural Anhui warm olive / tender moss / straw lawn variation
   const patchVal = (wx: number, wz: number) =>
     Math.sin(wx * 0.17 + Math.cos(wz * 0.13) * 1.4) * 0.5 +
     Math.cos(wz * 0.23 - Math.sin(wx * 0.19) * 1.2) * 0.5;
+  const mossVal = (wx: number, wz: number) =>
+    Math.sin(wx * 0.31 - wz * 0.27) * 0.5 + Math.cos(wx * 0.11 + wz * 0.29) * 0.5;
 
   const sampleCells = (step: number, insideCampusOnly: boolean) => {
     for (let pv = minV + 1; pv < maxV - 1; pv += step) {
       for (let pe = minE + 1; pe < maxE - 1; pe += step) {
-        const jPe = pe + (rand() - 0.5) * step * 0.86;
-        const jPv = pv + (rand() - 0.5) * step * 0.86;
+        const jPe = pe + (rand() - 0.5) * step * 0.88;
+        const jPv = pv + (rand() - 0.5) * step * 0.88;
         const inCampus = pointInPoly(jPe, jPv, CAMPUS_PERIMETER);
         if (insideCampusOnly !== inCampus) continue;
 
@@ -464,7 +470,7 @@ export function buildCampusGrassField(
         // Skip if a hardscape/building mesh sits above the lawn surface here
         if (hy > -90 && hy >= ly - 0.001) continue;
 
-        // Avoid placing tufts immediately straddling a hardscape edge
+        // Soften edge density immediately against curbs/fences instead of leaving a bare moat
         let nearHard = false;
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
           const nx = gx + ox;
@@ -476,23 +482,28 @@ export function buildCampusGrassField(
             break;
           }
         }
-        if (nearHard && rand() < 0.62) continue;
+        if (nearHard && rand() < 0.24) continue;
 
         const [wx, wz] = locate([jPe, jPv]);
-        const clumpScale = (insideCampusOnly ? 0.92 + rand() * 0.52 : 1.18 + rand() * 0.58) * widthScale;
-        const heightScale = insideCampusOnly ? 0.82 + rand() * 0.56 : 0.98 + rand() * 0.62;
-        dummy.position.set(wx, ly - 0.008, wz);
-        dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
+        const edgeHeight = nearHard ? 0.78 : 1.0;
+        const clumpScale = (insideCampusOnly ? 1.08 + rand() * 0.56 : 1.24 + rand() * 0.56) * widthScale;
+        const heightScale = (insideCampusOnly ? 0.68 + rand() * 0.66 : 0.86 + rand() * 0.64) * edgeHeight;
+        dummy.position.set(wx, ly - 0.012, wz);
+        dummy.rotation.set((rand() - 0.5) * 0.16, rand() * Math.PI * 2, (rand() - 0.5) * 0.16);
         dummy.scale.set(clumpScale, heightScale, clumpScale);
         dummy.updateMatrix();
 
-        // Rich natural Anhui grass hue mix anchored to ground lawn tone: deep olive + warm dry straw
+        // Warm green / olive / light moss linear palette tuned to blend smoothly with ground lawn
         const macro = patchVal(wx, wz);
-        const dryMix = T.MathUtils.clamp(0.28 + macro * 0.34 + (rand() - 0.5) * 0.25, 0.0, 0.85);
-        const shade = 0.78 + rand() * 0.32;
-        const r = T.MathUtils.lerp(0.22, 0.38, dryMix) * shade;
-        const g = T.MathUtils.lerp(0.34, 0.38, dryMix) * shade;
-        const b = T.MathUtils.lerp(0.09, 0.14, dryMix) * shade;
+        const moss = T.MathUtils.clamp(0.5 + mossVal(wx, wz) * 0.45 + (rand() - 0.5) * 0.25, 0.0, 1.0);
+        const dryMix = T.MathUtils.clamp(0.26 + macro * 0.34 + (rand() - 0.5) * 0.24, 0.0, 0.86);
+        const shade = 0.88 + rand() * 0.26;
+        const baseR = T.MathUtils.lerp(0.28, 0.38, moss);
+        const baseG = T.MathUtils.lerp(0.43, 0.52, moss);
+        const baseB = T.MathUtils.lerp(0.12, 0.17, moss);
+        const r = T.MathUtils.lerp(baseR, 0.46, dryMix) * shade;
+        const g = T.MathUtils.lerp(baseG, 0.47, dryMix) * shade;
+        const b = T.MathUtils.lerp(baseB, 0.19, dryMix) * shade;
 
         const key = `${Math.floor(wx / cellSize)}/${Math.floor(wz / cellSize)}`;
         let bucket = cells.get(key);
@@ -509,11 +520,11 @@ export function buildCampusGrassField(
   sampleCells(innerStep, true);
   sampleCells(outerStep, false);
 
-  // 4. Shared grass material with wind sway, root AO, tip sunlight & distance fade into ground lawn
+  // 4. Shared grass material with wind sway, softened root transition, tip sunlight & distance fade
   const clumpGeo = createGrassClumpGeometry();
   const grassMat = new T.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.82,
+    roughness: 0.86,
     metalness: 0.0,
     side: T.DoubleSide,
   });
@@ -537,9 +548,9 @@ export function buildCampusGrassField(
            vec4 gAnchorW = modelMatrix * instAnchor;
            vGrassWP = gAnchorW.xyz;
            float camDist = length(cameraPosition - gAnchorW.xyz);
-           float distFade = 1.0 - smoothstep(28.0, 48.0, camDist);
+           float distFade = 1.0 - smoothstep(26.0, 46.0, camDist);
            transformed *= distFade;
-           float windAmp = (0.042 + 0.025 * uGrassWind) * uv.y * uv.y * distFade;
+           float windAmp = (0.040 + 0.024 * uGrassWind) * uv.y * uv.y * distFade;
            float gust = sin(uGrassTime * (1.8 + 0.8 * uGrassWind) + gAnchorW.x * 0.42 + gAnchorW.z * 0.36);
            float flutter = cos(uGrassTime * 3.9 + gAnchorW.x * 1.4 - gAnchorW.z * 1.1) * 0.35;
            transformed.x += (gust + flutter) * windAmp;
@@ -552,11 +563,11 @@ export function buildCampusGrassField(
         `#include <normal_fragment_maps>
          {
            float bladeVar = texture2D(uGrassNoise, vGrassWP.xz * 0.14).r;
-           float tipLift = smoothstep(0.0, 0.92, vGrassH);
-           vec3 rootCol = diffuseColor.rgb * vec3(0.58, 0.60, 0.48);
-           vec3 tipCol = diffuseColor.rgb * mix(vec3(0.92, 1.00, 0.76), vec3(1.06, 0.98, 0.66), bladeVar);
+           float tipLift = smoothstep(0.0, 0.90, vGrassH);
+           vec3 rootCol = diffuseColor.rgb * vec3(0.84, 0.88, 0.74);
+           vec3 tipCol = diffuseColor.rgb * mix(vec3(1.02, 1.10, 0.84), vec3(1.15, 1.08, 0.74), bladeVar);
            diffuseColor.rgb = mix(rootCol, tipCol, tipLift);
-           roughnessFactor = clamp(0.88 - tipLift * 0.18, 0.66, 0.95);
+           roughnessFactor = clamp(0.90 - tipLift * 0.16, 0.70, 0.96);
          }`,
       );
   };
