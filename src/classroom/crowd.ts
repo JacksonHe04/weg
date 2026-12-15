@@ -7,13 +7,20 @@ import {
 } from './characterCollision';
 import { rosterByRole, type WorldPersonaMode } from './characterRoster';
 import {
+  createTintedGugaTexture,
+  extractGugaAccessories,
+  getCachedGugaSuitMask,
+  getSharedGugaTextureCache,
+  loadGugaSuitMask,
+  type GugaAccessoryId,
+  type GugaPresetId,
+  type GugaPresetMaterialBinding,
+} from './gugaAppearance';
+import {
   createRiggedGugaVisual,
   FATGUGA_BASE_HEIGHT_M,
-  GUGA_TEACHER_TINTS,
-  GUGA_TINT_PALETTE,
   isRiggedGugaPrototype,
   updateRiggedGugaPose,
-  type GugaAccessoryKind,
   type GugaRiggedVisual,
 } from './gugaRiggedCharacter';
 import { seededRandom } from './parts';
@@ -21,12 +28,21 @@ import { plan } from './plan';
 import { createPlayerAvatar, getDefaultPlayerAvatar, registerDefaultPlayerAvatar } from './playerAvatar';
 import { links, locate, siteLevel, type SitePoint } from './site';
 
+export interface CampusGugaAppearanceSummary {
+  total: number;
+  blackCount: number;
+  blackRatio: number;
+  byPreset: Record<GugaPresetId, number>;
+  blackWithBackpack: number;
+}
+
 export interface CampusCrowdBuild {
   group: T.Group;
   totalCount: number;
   studentCount: number;
   teacherCount: number;
   gugaCount: number;
+  appearanceSummary?: CampusGugaAppearanceSummary;
   setWorldPersonaMode: (mode: WorldPersonaMode) => void;
   getWorldPersonaMode: () => WorldPersonaMode;
   update: (
@@ -199,7 +215,7 @@ function buildCampusRoutes(): RouteDef[] {
       ]),
       maxAvoidOffset: 1.05,
       agents: [
-        { role: 'student', speed: 1.28, nightActive: false, startT: 0.22 },
+        { role: 'student', speed: 1.28, nightActive: true, startT: 0.22 },
         { role: 'student', speed: 1.35, nightActive: true, startT: 0.56 },
         { role: 'teacher', speed: 1.06, nightActive: false, startT: 0.85 },
       ],
@@ -264,10 +280,10 @@ function buildCampusRoutes(): RouteDef[] {
       loop: true,
       maxAvoidOffset: 1.15,
       agents: [
-        { role: 'student', speed: 2.35, nightActive: false, startT: 0.08 },
-        { role: 'guga', speed: 1.85, nightActive: false, startT: 0.2 },
+        { role: 'student', speed: 2.35, nightActive: true, startT: 0.08 },
+        { role: 'guga', speed: 1.85, nightActive: true, startT: 0.2 },
         { role: 'student', speed: 2.2, nightActive: false, startT: 0.38 },
-        { role: 'student', speed: 1.38, nightActive: false, startT: 0.62 },
+        { role: 'student', speed: 1.38, nightActive: true, startT: 0.62 },
         { role: 'teacher', speed: 1.15, nightActive: false, startT: 0.86 },
       ],
     },
@@ -280,7 +296,7 @@ function buildCampusRoutes(): RouteDef[] {
       ]),
       maxAvoidOffset: 0.9,
       agents: [
-        { role: 'student', speed: 1.26, nightActive: false, startT: 0.25 },
+        { role: 'student', speed: 1.26, nightActive: true, startT: 0.25 },
         { role: 'student', speed: 1.2, nightActive: false, startT: 0.72 },
       ],
     },
@@ -295,9 +311,9 @@ function buildCampusRoutes(): RouteDef[] {
       ]),
       maxAvoidOffset: 1.0,
       agents: [
-        { role: 'student', speed: 1.3, nightActive: false, startT: 0.18 },
+        { role: 'student', speed: 1.3, nightActive: true, startT: 0.18 },
         { role: 'teacher', speed: 1.06, nightActive: false, startT: 0.52 },
-        { role: 'student', speed: 1.26, nightActive: false, startT: 0.84 },
+        { role: 'student', speed: 1.26, nightActive: true, startT: 0.84 },
       ],
     },
   ];
@@ -377,21 +393,71 @@ function buildGlbWalkerVisual(proto: T.Group, shirtHex: number, role: RoleKind):
   };
 }
 
-const GUGA_STUDENT_ACCESSORIES: readonly GugaAccessoryKind[] = [
-  'none',
-  'backpack',
-  'glasses',
-  'scarf',
-  'cap',
-  'satchel',
-  'backpack',
-  'none',
+interface CampusGugaLookSpec {
+  preset: GugaPresetId;
+  extraAccessories?: readonly GugaAccessoryId[];
+}
+
+const COLOR_PRESET_CYCLE: readonly GugaPresetId[] = [
+  'researcher-blue',
+  'engineer-green',
+  'agent-pink',
+  'student-butter',
+  'student-lavender',
 ];
-const GUGA_TEACHER_ACCESSORIES: readonly GugaAccessoryKind[] = ['glasses', 'satchel', 'scarf'];
+
+// 36 campus FatGugas: 21 helper-black (58.3%, incl. 4 with Sculta backpack) + 15 multi-color/accessorized (3 each).
+// Ensures T1 corridor outside 602 and nearby avenues show classic black majority alongside vibrant wardrobe variants.
+const CAMPUS_GUGA_LINEUP: readonly CampusGugaLookSpec[] = [
+  { preset: 'helper-black' }, // 0: T1 corridor outside 602
+  { preset: 'engineer-green' }, // 1: T1 corridor (grass green + glasses + headphones)
+  { preset: 'helper-black' }, // 2: T1 corridor
+  { preset: 'agent-pink' }, // 3: T1 corridor (peach pink + red tie)
+  { preset: 'helper-black' }, // 4: T1 corridor standing greeting at 602 back door
+  { preset: 'helper-black', extraAccessories: ['backpack'] }, // 5: T1-T5 skywalk
+  { preset: 'researcher-blue' }, // 6: T1-T5 skywalk
+  { preset: 'helper-black' }, // 7: T1-T5 skywalk
+  { preset: 'student-butter' }, // 8: T1-T5 skywalk (butter yellow + backpack)
+  { preset: 'helper-black' }, // 9: Main Ave west
+  { preset: 'engineer-green' }, // 10: Main Ave west
+  { preset: 'helper-black' }, // 11: Main Ave west
+  { preset: 'student-lavender' }, // 12: Main Ave west
+  { preset: 'helper-black', extraAccessories: ['backpack'] }, // 13: Main Ave east
+  { preset: 'agent-pink' }, // 14: Main Ave east
+  { preset: 'helper-black' }, // 15: Main Ave east
+  { preset: 'helper-black' }, // 16: South Plaza
+  { preset: 'researcher-blue' }, // 17: South Plaza
+  { preset: 'helper-black' }, // 18: South Plaza
+  { preset: 'student-butter' }, // 19: South Plaza
+  { preset: 'helper-black' }, // 20: South Plaza standing pair
+  { preset: 'student-lavender' }, // 21: South Plaza standing pair
+  { preset: 'helper-black' }, // 22: Pond Z-Jetty
+  { preset: 'agent-pink' }, // 23: Pond Z-Jetty
+  { preset: 'helper-black', extraAccessories: ['backpack'] }, // 24: Pond West Bank
+  { preset: 'researcher-blue' }, // 25: Pond West Bank
+  { preset: 'helper-black' }, // 26: 400m Track
+  { preset: 'engineer-green' }, // 27: 400m Track
+  { preset: 'helper-black' }, // 28: 400m Track
+  { preset: 'student-butter' }, // 29: 400m Track
+  { preset: 'helper-black' }, // 30: 400m Track
+  { preset: 'helper-black', extraAccessories: ['backpack'] }, // 31: Basketball & TT Court
+  { preset: 'student-lavender' }, // 32: Basketball & TT Court
+  { preset: 'helper-black' }, // 33: Canteen & Dorm Road
+  { preset: 'helper-black' }, // 34: Canteen & Dorm Road
+  { preset: 'helper-black' }, // 35: Canteen & Dorm Road
+];
+
+function resolveCampusGugaLook(idx: number): CampusGugaLookSpec {
+  if (idx < CAMPUS_GUGA_LINEUP.length) return CAMPUS_GUGA_LINEUP[idx];
+  const slot = (idx - CAMPUS_GUGA_LINEUP.length) % 10;
+  if (slot < 6) return { preset: 'helper-black' };
+  return { preset: COLOR_PRESET_CYCLE[(idx + slot) % COLOR_PRESET_CYCLE.length] };
+}
 
 /**
- * Builds campus-wide walking and chatting figures (28 agents):
- * - 'present' mode (default): all 28 campus NPCs appear as individualized 37-bone FatGugas.
+ * Builds campus-wide walking and chatting figures:
+ * - 'present' mode (default): all campus NPCs appear as individualized 37-bone FatGugas
+ *   (strictly >55% classic black + multi-color masked presets & Sculta bone-mounted accessories).
  * - 'moment' mode: restores realistic MPFB2 CC0 walking students & teachers and hides FatGugas.
  */
 export function buildCampusCrowd(
@@ -500,6 +566,7 @@ export function buildCampusCrowd(
 
   const N = agents.length;
   let presentGugaVisuals: GugaRiggedVisual[] | null = null;
+  let appearanceSummary: CampusGugaAppearanceSummary | undefined;
   let glbVisuals: (GlbWalkerVisual | null)[] | null = null;
   let allMeshes: T.InstancedMesh[] = [];
   let headMesh!: T.InstancedMesh;
@@ -512,6 +579,22 @@ export function buildCampusCrowd(
   let bagMesh!: T.InstancedMesh;
 
   if (gugaProto) {
+    const scultaAccessories = extractGugaAccessories(prototypes);
+    const cachedMask = getCachedGugaSuitMask();
+    const sharedTexCache = getSharedGugaTextureCache();
+    const presetMaterialPool = new Map<string, T.MeshStandardMaterial>();
+    const pendingBindings: GugaPresetMaterialBinding[] = [];
+
+    const byPreset: Record<GugaPresetId, number> = {
+      'helper-black': 0,
+      'researcher-blue': 0,
+      'engineer-green': 0,
+      'agent-pink': 0,
+      'student-butter': 0,
+      'student-lavender': 0,
+    };
+    let blackWithBackpack = 0;
+
     presentGugaVisuals = agents.map((a, idx) => {
       const gugaHeight =
         a.role === 'teacher'
@@ -519,16 +602,53 @@ export function buildCampusCrowd(
           : a.role === 'guga'
             ? a.heightScale
             : FATGUGA_BASE_HEIGHT_M - 0.06 + rng() * 0.14;
-      const tintHex =
-        a.role === 'teacher'
-          ? GUGA_TEACHER_TINTS[idx % GUGA_TEACHER_TINTS.length]
-          : GUGA_TINT_PALETTE[(idx * 3 + Math.floor(rng() * 3)) % GUGA_TINT_PALETTE.length];
-      const accPool = a.role === 'teacher' ? GUGA_TEACHER_ACCESSORIES : GUGA_STUDENT_ACCESSORIES;
-      const accessory = accPool[(idx + Math.floor(rng() * accPool.length)) % accPool.length];
-      const gugaVis = createRiggedGugaVisual(gugaProto, gugaHeight, idx * 1.37, { tintHex, accessory });
+      const look = resolveCampusGugaLook(idx);
+      byPreset[look.preset]++;
+      if (look.preset === 'helper-black' && look.extraAccessories?.includes('backpack')) {
+        blackWithBackpack++;
+      }
+      const gugaVis = createRiggedGugaVisual(gugaProto, gugaHeight, idx * 1.37, {
+        appearancePreset: look.preset,
+        extraAccessories: look.extraAccessories,
+        scultaAccessories,
+        maskImage: cachedMask,
+        textureCache: sharedTexCache,
+        materialPool: presetMaterialPool,
+        pendingBindings,
+      });
+      gugaVis.root.userData.gugaPreset = look.preset;
+      gugaVis.root.userData.gugaAccessories = gugaVis.accessoriesApplied ?? [];
       presentGroup.add(gugaVis.root);
       return gugaVis;
     });
+
+    const blackCount = byPreset['helper-black'];
+    appearanceSummary = {
+      total: N,
+      blackCount,
+      blackRatio: N > 0 ? blackCount / N : 0,
+      byPreset,
+      blackWithBackpack,
+    };
+    presentGroup.userData.gugaAppearanceSummary = appearanceSummary;
+    if (typeof document !== 'undefined') {
+      document.body.dataset.gugaAppearanceSummary = JSON.stringify(appearanceSummary);
+    }
+
+    if (pendingBindings.length > 0 && !cachedMask) {
+      void loadGugaSuitMask().then((maskImg) => {
+        if (!maskImg) return;
+        for (const binding of pendingBindings) {
+          binding.material.map = createTintedGugaTexture(
+            binding.baseMap,
+            maskImg,
+            binding.suitHex,
+            sharedTexCache,
+          );
+          binding.material.needsUpdate = true;
+        }
+      });
+    }
   }
 
   if (useGlbCrowd) {
@@ -594,6 +714,7 @@ export function buildCampusCrowd(
 
   const isAgentActive = (a: WalkerAgent, stormyOrLate: boolean): boolean => {
     if (personaMode === 'moment' && a.role === 'guga') return false;
+    if (personaMode === 'present' && lastStormWeight <= 0.45 && a.role === 'guga') return true;
     return !stormyOrLate || a.nightActive;
   };
 
@@ -803,6 +924,7 @@ export function buildCampusCrowd(
     studentCount,
     teacherCount,
     gugaCount,
+    appearanceSummary,
     setWorldPersonaMode,
     getWorldPersonaMode: () => personaMode,
     update(dt, elapsed, nightWeight, stormWeight, cameraPos, playerPos) {

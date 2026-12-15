@@ -1,5 +1,15 @@
 import * as T from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import {
+  applyGugaAccessories,
+  applyGugaSuitTint,
+  getCachedGugaSuitMask,
+  getSharedGugaTextureCache,
+  GUGA_PRESETS,
+  type GugaAccessoryId,
+  type GugaPresetId,
+  type GugaPresetMaterialBinding,
+} from './gugaAppearance';
 
 export const FATGUGA_PROTOTYPE_ID = 'fatguga';
 export const FATGUGA_BASE_HEIGHT_M = 1.16;
@@ -25,6 +35,13 @@ export interface GugaVisualOptions {
   tintHex?: number;
   accessory?: GugaAccessoryKind;
   hideHead?: boolean;
+  appearancePreset?: GugaPresetId;
+  extraAccessories?: readonly GugaAccessoryId[];
+  scultaAccessories?: Partial<Record<GugaAccessoryId, T.Group>>;
+  maskImage?: CanvasImageSource | null;
+  textureCache?: Map<string, T.CanvasTexture>;
+  materialPool?: Map<string, T.MeshStandardMaterial>;
+  pendingBindings?: GugaPresetMaterialBinding[];
 }
 
 interface BoneBinding {
@@ -41,6 +58,8 @@ export interface GugaRiggedVisual {
   seed: number;
   headVisible: boolean;
   headAccessories: T.Object3D[];
+  presetId?: GugaPresetId;
+  accessoriesApplied?: GugaAccessoryId[];
   collarCap?: T.Object3D;
   bodyMesh?: T.SkinnedMesh;
   fullIndex?: T.BufferAttribute | null;
@@ -347,8 +366,9 @@ export function createRiggedGugaVisual(
   const root = SkeletonUtils.clone(proto) as T.Group;
   root.scale.setScalar(heightScale);
 
+  const preset = options?.appearancePreset ? GUGA_PRESETS[options.appearancePreset] : undefined;
   const materials: T.MeshStandardMaterial[] = [];
-  const needMatClone = options?.tintHex !== undefined || options?.hideHead !== undefined;
+  const needMatClone = !preset && (options?.tintHex !== undefined || options?.hideHead !== undefined);
   let bodyMesh: T.SkinnedMesh | undefined;
   root.traverse((obj) => {
     if (!(obj instanceof T.Mesh)) return;
@@ -365,7 +385,7 @@ export function createRiggedGugaVisual(
       target.depthWrite = true;
       target.roughness = Math.max(target.roughness, 0.92);
       target.envMapIntensity = 0.85;
-      if (options?.tintHex !== undefined) {
+      if (!preset && options?.tintHex !== undefined) {
         target.color.setHex(options.tintHex);
       }
       materials.push(target);
@@ -375,6 +395,20 @@ export function createRiggedGugaVisual(
       obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
     }
   });
+
+  if (preset && preset.suitHex !== null) {
+    const maskImg = options?.maskImage ?? getCachedGugaSuitMask();
+    const texCache = options?.textureCache ?? getSharedGugaTextureCache();
+    const tintedMats = applyGugaSuitTint(
+      root,
+      preset.suitHex,
+      maskImg,
+      texCache,
+      options?.materialPool,
+      options?.pendingBindings,
+    );
+    materials.push(...tintedMats);
+  }
 
   let fullIndex: T.BufferAttribute | null = null;
   let headlessIndex: T.BufferAttribute | null = null;
@@ -390,13 +424,20 @@ export function createRiggedGugaVisual(
   const neck = captureBoneBinding(root, rootWorldInv, 'Neck');
   const head = captureBoneBinding(root, rootWorldInv, 'Head');
   const spine2 = captureBoneBinding(root, rootWorldInv, 'Spine2');
-  const headAccessories = attachGugaAccessory(
-    root,
-    head?.bone,
-    spine2?.bone,
-    options?.accessory ?? 'none',
-    seed,
-  );
+  const requestedScultaIds: GugaAccessoryId[] = preset
+    ? Array.from(new Set([...preset.accessories, ...(options?.extraAccessories ?? [])]))
+    : [...(options?.extraAccessories ?? [])];
+  const headAccessories: T.Object3D[] = [];
+  if (preset || requestedScultaIds.length > 0) {
+    if (options?.scultaAccessories && requestedScultaIds.length > 0) {
+      const mounted = applyGugaAccessories(root, requestedScultaIds, options.scultaAccessories);
+      headAccessories.push(...mounted.headAccessories);
+    }
+  } else {
+    headAccessories.push(
+      ...attachGugaAccessory(root, head?.bone, spine2?.bone, options?.accessory ?? 'none', seed),
+    );
+  }
 
   let collarCap: T.Object3D | undefined;
   if (spine2 && options?.hideHead !== undefined) {
@@ -423,6 +464,8 @@ export function createRiggedGugaVisual(
     seed,
     headVisible: true,
     headAccessories,
+    presetId: preset?.id,
+    accessoriesApplied: requestedScultaIds,
     collarCap,
     bodyMesh,
     fullIndex,

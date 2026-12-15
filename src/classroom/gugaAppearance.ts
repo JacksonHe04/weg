@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { resource, worldKey } from '../platform/storage';
 
 export type GugaAccessoryId = 'glasses' | 'headphones' | 'tie' | 'backpack';
 
@@ -85,8 +86,37 @@ export interface GugaAppliedAppearance {
   dispose: () => void;
 }
 
+export const GUGA_SUIT_MASK_FILE = 'textures/fatguga_suit_mask.webp';
+
+export const GUGA_ACCESSORY_FILES: Record<GugaAccessoryId, string> = {
+  glasses: 'characters/accessories/glasses.glb',
+  headphones: 'characters/accessories/headphones.glb',
+  tie: 'characters/accessories/tie.glb',
+  backpack: 'characters/accessories/backpack.glb',
+};
+
 const ACCESSORY_IDS: readonly GugaAccessoryId[] = ['glasses', 'headphones', 'tie', 'backpack'];
 const MOUNT_TAG = 'gugaWardrobeAccessory';
+
+const sharedTextureCache = new Map<string, T.CanvasTexture>();
+let cachedMaskImage: HTMLImageElement | null = null;
+let pendingMaskLoad: Promise<HTMLImageElement | null> | null = null;
+
+function decodeImageBlob(blob: Blob): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to decode FatGuga suit mask image'));
+    };
+    img.src = url;
+  });
+}
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -96,6 +126,57 @@ function loadImage(url: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error(`Failed to load guga suit mask: ${url}`));
     img.src = url;
   });
+}
+
+export function getCachedGugaSuitMask(): HTMLImageElement | null {
+  return cachedMaskImage;
+}
+
+export function getSharedGugaTextureCache(): Map<string, T.CanvasTexture> {
+  return sharedTextureCache;
+}
+
+/**
+ * Loads the 3D-projected FatGuga suit mask through WEG's unified `resource()` pipeline
+ * (`worlds/school/textures/fatguga_suit_mask.webp`), caching the decoded image globally.
+ */
+export function loadGugaSuitMask(signal?: AbortSignal): Promise<HTMLImageElement | null> {
+  if (cachedMaskImage) return Promise.resolve(cachedMaskImage);
+  if (pendingMaskLoad) return pendingMaskLoad;
+  pendingMaskLoad = (async () => {
+    try {
+      const blob = await resource(worldKey('school', GUGA_SUIT_MASK_FILE), signal);
+      signal?.throwIfAborted();
+      if (!blob) return null;
+      const img = await decodeImageBlob(blob);
+      cachedMaskImage = img;
+      return img;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return null;
+    } finally {
+      pendingMaskLoad = null;
+    }
+  })();
+  return pendingMaskLoad;
+}
+
+/**
+ * Extracts already-loaded Sculta accessory prototypes from `loadCharacterPrototypes()`.
+ */
+export function extractGugaAccessories(
+  prototypes?: Map<string, T.Group>,
+): Partial<Record<GugaAccessoryId, T.Group>> {
+  const result: Partial<Record<GugaAccessoryId, T.Group>> = {};
+  if (!prototypes) return result;
+  for (const id of ACCESSORY_IDS) {
+    const proto = prototypes.get(`accessories/${id}`);
+    if (proto) {
+      configureAccessoryMeshes(proto);
+      result[id] = proto;
+    }
+  }
+  return result;
 }
 
 function findBone(root: T.Object3D, shortName: 'Head' | 'Spine2'): T.Object3D | undefined {
@@ -112,20 +193,53 @@ function configureAccessoryMeshes(group: T.Group): void {
 
 /**
  * Loads the 3D-baked FatGuga suit mask and the 4 Sculta-generated accessory GLBs.
+ * When `baseUrl` is omitted, resolves via WEG's unified `/api/weg-assets/worlds/school/...` `resource()` pipeline.
  */
 export async function loadGugaAppearanceAssets(
-  baseUrl = '/classroom/characters',
+  baseUrl?: string,
   loader = new GLTFLoader(),
+  signal?: AbortSignal,
 ): Promise<GugaAppearanceAssets> {
-  const cleanBase = baseUrl.replace(/\/+$/, '');
-  const [maskImage, ...loadedGlbs] = await Promise.all([
-    loadImage(`${cleanBase}/fatguga-suit-mask.png`),
-    ...ACCESSORY_IDS.map((id) => loader.loadAsync(`${cleanBase}/accessories/${id}.glb`)),
+  if (baseUrl) {
+    const cleanBase = baseUrl.replace(/\/+$/, '');
+    const [maskImage, ...loadedGlbs] = await Promise.all([
+      loadImage(`${cleanBase}/textures/fatguga_suit_mask.webp`).catch(() =>
+        loadImage(`${cleanBase}/characters/fatguga-suit-mask.png`),
+      ),
+      ...ACCESSORY_IDS.map((id) => loader.loadAsync(`${cleanBase}/characters/accessories/${id}.glb`)),
+    ]);
+
+    const accessories = {} as Record<GugaAccessoryId, T.Group>;
+    ACCESSORY_IDS.forEach((id, idx) => {
+      const scene = loadedGlbs[idx].scene;
+      configureAccessoryMeshes(scene);
+      accessories[id] = scene;
+    });
+
+    return {
+      maskImage,
+      accessories,
+      textureCache: sharedTextureCache,
+    };
+  }
+
+  const [maskImage, ...glbs] = await Promise.all([
+    loadGugaSuitMask(signal),
+    ...ACCESSORY_IDS.map(async (id) => {
+      const blob = await resource(worldKey('school', GUGA_ACCESSORY_FILES[id]), signal);
+      signal?.throwIfAborted();
+      if (!blob) throw new Error(`Missing FatGuga accessory asset: ${GUGA_ACCESSORY_FILES[id]}`);
+      const parsed = await loader.parseAsync(await blob.arrayBuffer(), '');
+      return parsed.scene;
+    }),
   ]);
+  if (!maskImage) {
+    throw new Error(`Missing FatGuga suit mask asset: ${GUGA_SUIT_MASK_FILE}`);
+  }
 
   const accessories = {} as Record<GugaAccessoryId, T.Group>;
   ACCESSORY_IDS.forEach((id, idx) => {
-    const scene = loadedGlbs[idx].scene;
+    const scene = glbs[idx];
     configureAccessoryMeshes(scene);
     accessories[id] = scene;
   });
@@ -133,7 +247,7 @@ export async function loadGugaAppearanceAssets(
   return {
     maskImage,
     accessories,
-    textureCache: new Map(),
+    textureCache: sharedTextureCache,
   };
 }
 
@@ -245,49 +359,41 @@ function removeExistingAccessories(root: T.Object3D): void {
   }
 }
 
-/**
- * Applies a FatGuga preset (masked plush recolor + bone-mounted Sculta accessories)
- * to a cloned `fatguga.glb` hierarchy without altering its skeleton or geometry.
- */
-export function applyGugaAppearance(
-  root: T.Object3D,
-  presetOrId: GugaPresetId | GugaAppearancePreset,
-  assets: GugaAppearanceAssets,
-): GugaAppliedAppearance {
-  const preset = typeof presetOrId === 'string' ? GUGA_PRESETS[presetOrId] : presetOrId;
-  removeExistingAccessories(root);
+export interface GugaPresetMaterialBinding {
+  material: T.MeshStandardMaterial;
+  baseMap: T.Texture;
+  suitHex: number;
+}
 
-  const clonedMaterials: T.MeshStandardMaterial[] = [];
-
-  if (preset.suitHex !== null) {
-    root.traverse((obj) => {
-      if (!(obj instanceof T.Mesh)) return;
-      const rawMats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const nextMats = rawMats.map((mat) => {
-        if (!(mat instanceof T.MeshStandardMaterial) || !mat.map) return mat;
-        const cloned = mat.clone();
-        cloned.map = createTintedGugaTexture(mat.map, assets.maskImage, preset.suitHex!, assets.textureCache);
-        cloned.color.setHex(0xffffff);
-        cloned.roughness = Math.max(cloned.roughness, 0.92);
-        cloned.envMapIntensity = 0.85;
-        cloned.needsUpdate = true;
-        clonedMaterials.push(cloned);
-        return cloned;
-      });
-      obj.material = Array.isArray(obj.material) ? nextMats : nextMats[0];
-    });
+function traverseNonAccessoryMeshes(root: T.Object3D, visitor: (mesh: T.Mesh) => void): void {
+  if (root.userData?.[MOUNT_TAG]) return;
+  if (root instanceof T.Mesh) visitor(root);
+  for (const child of root.children) {
+    traverseNonAccessoryMeshes(child, visitor);
   }
+}
 
+/**
+ * Mounts the given Sculta accessory IDs onto FatGuga's `Head` and `Spine2` bones.
+ */
+export function applyGugaAccessories(
+  root: T.Object3D,
+  accessoryIds: readonly GugaAccessoryId[],
+  accessories: Partial<Record<GugaAccessoryId, T.Group>>,
+): { headAccessories: T.Object3D[]; bodyAccessories: T.Object3D[]; allAccessories: T.Object3D[] } {
+  removeExistingAccessories(root);
   const headBone = findBone(root, 'Head');
   const spine2Bone = findBone(root, 'Spine2');
   const headAccessories: T.Object3D[] = [];
   const bodyAccessories: T.Object3D[] = [];
 
-  for (const id of preset.accessories) {
+  for (const id of accessoryIds) {
+    const proto = accessories[id];
     const spec = GUGA_ACCESSORY_MOUNTS[id];
+    if (!proto || !spec) continue;
     const targetBone = spec.bone === 'Head' ? headBone : spine2Bone;
     if (!targetBone) continue;
-    const accGroup = assets.accessories[id].clone(true);
+    const accGroup = proto.clone(true);
     accGroup.name = `guga-accessory-${id}`;
     accGroup.userData[MOUNT_TAG] = true;
     configureAccessoryMeshes(accGroup);
@@ -299,7 +405,88 @@ export function applyGugaAppearance(
     }
   }
 
-  const allAccessories = [...headAccessories, ...bodyAccessories];
+  return {
+    headAccessories,
+    bodyAccessories,
+    allAccessories: [...headAccessories, ...bodyAccessories],
+  };
+}
+
+/**
+ * Applies masked plush suit/hood recoloring to a FatGuga root using an optional shared
+ * per-preset material pool (so all NPCs of the same color share 1 material & 1 CanvasTexture).
+ * If `maskImage` is omitted (e.g. still loading asynchronously), clones and binds the preset
+ * material immediately and records bindings so the caller can assign the tinted map once decoded.
+ */
+export function applyGugaSuitTint(
+  root: T.Object3D,
+  suitHex: number,
+  maskImage: CanvasImageSource | null,
+  textureCache: Map<string, T.CanvasTexture> = sharedTextureCache,
+  materialPool?: Map<string, T.MeshStandardMaterial>,
+  pendingBindings?: GugaPresetMaterialBinding[],
+): T.MeshStandardMaterial[] {
+  const ownedMaterials: T.MeshStandardMaterial[] = [];
+
+  traverseNonAccessoryMeshes(root, (obj) => {
+    const rawMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const nextMats = rawMats.map((mat) => {
+      if (!(mat instanceof T.MeshStandardMaterial) || !mat.map) return mat;
+      const baseMap = mat.map;
+      const poolKey = `${baseMap.uuid}:${suitHex.toString(16)}`;
+      const pooled = materialPool?.get(poolKey);
+      if (pooled) {
+        if (maskImage && pooled.map === baseMap) {
+          pooled.map = createTintedGugaTexture(baseMap, maskImage, suitHex, textureCache);
+          pooled.needsUpdate = true;
+        }
+        return pooled;
+      }
+
+      const cloned = mat.clone();
+      cloned.map = maskImage ? createTintedGugaTexture(baseMap, maskImage, suitHex, textureCache) : baseMap;
+      cloned.color.setHex(0xffffff);
+      cloned.roughness = Math.max(cloned.roughness, 0.92);
+      cloned.envMapIntensity = 0.85;
+      cloned.transparent = false;
+      cloned.depthWrite = true;
+      cloned.needsUpdate = true;
+
+      if (materialPool) {
+        materialPool.set(poolKey, cloned);
+      } else {
+        ownedMaterials.push(cloned);
+      }
+      if (!maskImage && pendingBindings) {
+        pendingBindings.push({ material: cloned, baseMap, suitHex });
+      }
+      return cloned;
+    });
+    obj.material = Array.isArray(obj.material) ? nextMats : nextMats[0];
+  });
+
+  return ownedMaterials;
+}
+
+/**
+ * Applies a FatGuga preset (masked plush recolor + bone-mounted Sculta accessories)
+ * to a cloned `fatguga.glb` hierarchy without altering its skeleton or geometry.
+ */
+export function applyGugaAppearance(
+  root: T.Object3D,
+  presetOrId: GugaPresetId | GugaAppearancePreset,
+  assets: GugaAppearanceAssets,
+): GugaAppliedAppearance {
+  const preset = typeof presetOrId === 'string' ? GUGA_PRESETS[presetOrId] : presetOrId;
+  const clonedMaterials =
+    preset.suitHex !== null
+      ? applyGugaSuitTint(root, preset.suitHex, assets.maskImage, assets.textureCache)
+      : [];
+  const { headAccessories, bodyAccessories, allAccessories } = applyGugaAccessories(
+    root,
+    preset.accessories,
+    assets.accessories,
+  );
 
   return {
     preset,
