@@ -17,6 +17,7 @@ export interface SkyAtmosphereUniforms {
   uNight: { value: number };
   uOvercast: { value: number };
   uStorm: { value: number };
+  uSnow: { value: number };
   uSunVisible: { value: number };
   uTime: { value: number };
   uCloudDrift: { value: number };
@@ -47,6 +48,7 @@ export interface SkyUpdateInput {
   nightWeight: number;
   overcastWeight: number;
   stormWeight: number;
+  snowWeight?: number;
   cloudCover: number;
   sunVisible: number;
   fogDensity: number;
@@ -277,6 +279,7 @@ const SKY_FRAG = /* glsl */ `
   uniform float uNight;
   uniform float uOvercast;
   uniform float uStorm;
+  uniform float uSnow;
   uniform float uSunVisible;
   uniform float uTime;
   uniform float uCloudDrift;
@@ -631,6 +634,17 @@ const SKY_FRAG = /* glsl */ `
     // Add sun disc & corona modulated by cloud transmittance
     sky += sunDiscGlow * (0.12 + 0.88 * cloudTransmittance * cloudTransmittance);
 
+    // Winter snowfall sky: crisp cool-pale misty overcast skylight + snowy ground bounce
+    if (uSnow > 0.01) {
+      float hy = clamp(y, 0.0, 1.0);
+      vec3 snowDay = mix(vec3(0.76, 0.80, 0.86), vec3(0.56, 0.63, 0.72), pow(hy, 0.55));
+      vec3 snowNight = mix(vec3(0.048, 0.064, 0.095), vec3(0.022, 0.032, 0.055), pow(hy, 0.55));
+      vec3 snowSky = mix(snowDay, snowNight, smoothstep(0.15, 0.88, uNight));
+      vec3 snowGroundCol = mix(vec3(0.70, 0.74, 0.80), vec3(0.055, 0.072, 0.102), smoothstep(0.15, 0.88, uNight));
+      snowSky = mix(snowGroundCol, snowSky, smoothstep(-0.14, 0.04, y));
+      sky = mix(sky, snowSky, uSnow * 0.78);
+    }
+
     float maxVal = uIsProbe > 0.5 ? 9.0 : 28.0;
     gl_FragColor = vec4(min(max(sky, vec3(0.0)), vec3(maxVal)), 1.0);
   }
@@ -649,6 +663,7 @@ export function createSkyUniforms(): SkyAtmosphereUniforms {
     uNight: { value: 0 },
     uOvercast: { value: 0 },
     uStorm: { value: 0 },
+    uSnow: { value: 0 },
     uSunVisible: { value: 1 },
     uTime: { value: 0 },
     uCloudDrift: { value: 0 },
@@ -759,6 +774,7 @@ export function createDynamicSkySystem(
   let lastNight = -1;
   let lastOvercast = -1;
   let lastStorm = -1;
+  let lastSnow = -1;
   let lastRare = -1;
   let lastLightning = -1;
   let lastProbeTime = -100;
@@ -776,7 +792,11 @@ export function createDynamicSkySystem(
     const duskW = uniforms.uDusk.value;
     const stormW = uniforms.uStorm.value;
     const overcastW = uniforms.uOvercast.value;
-    groundCol.multiplyScalar(T.MathUtils.lerp(0.65, 0.14, nightW) * (1 - 0.28 * overcastW));
+    const snowW = uniforms.uSnow.value;
+    groundCol.multiplyScalar(T.MathUtils.lerp(0.65, 0.14, nightW) * (1 - 0.28 * overcastW * (1 - snowW * 0.6)));
+    if (snowW > 0.02) {
+      groundCol.lerp(nightW > 0.5 ? new T.Color(0x182232) : new T.Color(0xc4cedc), snowW * 0.88);
+    }
     if (duskW > 0.1) {
       groundCol.r += duskW * 0.08 * (1 - nightW) * (1 - overcastW * 0.7);
       groundCol.g += duskW * 0.04 * (1 - nightW) * (1 - overcastW * 0.7);
@@ -797,6 +817,7 @@ export function createDynamicSkySystem(
     lastNight = uniforms.uNight.value;
     lastOvercast = uniforms.uOvercast.value;
     lastStorm = uniforms.uStorm.value;
+    lastSnow = uniforms.uSnow.value;
     lastRare = uniforms.uRareSunset.value + uniforms.uRareMilkyWay.value + uniforms.uCreamy.value;
     lastLightning = uniforms.uLightning.value;
     lastProbeTime = elapsed;
@@ -822,6 +843,7 @@ export function createDynamicSkySystem(
         nightWeight,
         overcastWeight,
         stormWeight,
+        snowWeight = 0,
         cloudCover,
         sunVisible,
         fogDensity,
@@ -846,6 +868,7 @@ export function createDynamicSkySystem(
       uniforms.uNight.value = nightWeight;
       uniforms.uOvercast.value = overcastWeight;
       uniforms.uStorm.value = stormWeight;
+      uniforms.uSnow.value = snowWeight;
       uniforms.uSunVisible.value = sunVisible;
       uniforms.uFogDensity.value = fogDensity;
       uniforms.uTime.value = elapsed;
@@ -894,6 +917,7 @@ export function createDynamicSkySystem(
         Math.abs(nightWeight - lastNight) +
         Math.abs(overcastWeight - lastOvercast) +
         Math.abs(stormWeight - lastStorm) +
+        Math.abs(snowWeight - lastSnow) +
         Math.abs(rareSig - lastRare);
       const boltDelta = Math.abs(boltVal - lastLightning);
 
@@ -915,7 +939,7 @@ export function createDynamicSkySystem(
 
       const dayEnv = T.MathUtils.lerp(
         T.MathUtils.lerp(0.96, 1.04, duskWeight),
-        0.64,
+        0.64 + snowWeight * 0.28,
         overcastWeight * 0.7,
       );
       const nightEnv = T.MathUtils.lerp(0.32, 0.22, stormWeight);

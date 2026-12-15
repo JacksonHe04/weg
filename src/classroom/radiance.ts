@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { flightRun, grade, landingX, stairCentre, stairFront, stairWidth, wall } from './site';
+import { bay, flightRun, grade, landingX, links, northern, parapet, stairCentre, stairFront, stairWidth, wall, wingEast, wingWest } from './site';
 import { CEILING_FANS, DAYTIME_PRESET, DESK_LAYOUT, PROBE_GRID } from './constants';
 import { SHARED_ATMOS_GLSL, type SkyAtmosphereUniforms } from './sky';
 
@@ -27,6 +27,7 @@ export interface RadianceUniforms {
   uSkyGround: { value: T.Color };
   uOvercast: { value: number };
   uStorm: { value: number };
+  uSnow: { value: number };
   uSunVisible: { value: number };
   uLightning: { value: number };
   uRareSunset: { value: number };
@@ -78,6 +79,7 @@ const PROBE_FIELD_GLSL = /* glsl */ `
   uniform vec3 uSkyGround;
   uniform float uOvercast;
   uniform float uStorm;
+  uniform float uSnow;
   uniform float uSunVisible;
   uniform float uLightning;
   uniform float uRareSunset;
@@ -172,7 +174,10 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     vec3 liveSkyBounce = mix(uSkyHorizon, uSkyTop, 0.42) * mix(1.06, 0.90, uDusk);
     vec3 ovSkyBounce = mix(vec3(0.46, 0.50, 0.56), vec3(0.26, 0.29, 0.34), uDusk * 0.5);
     liveSkyBounce = mix(liveSkyBounce, ovSkyBounce, uOvercast * 0.72);
+    vec3 snowSkyBounce = mix(vec3(0.70, 0.74, 0.80), vec3(0.06, 0.08, 0.12), uNight);
+    liveSkyBounce = mix(liveSkyBounce, snowSkyBounce, uSnow * 0.75);
     vec3 liveGroundBounce = mix(uSkyGround * 0.72, vec3(0.015, 0.025, 0.048), uNight);
+    liveGroundBounce = mix(liveGroundBounce, mix(vec3(0.68, 0.72, 0.78), vec3(0.04, 0.055, 0.085), uNight), uSnow * 0.85);
     vec3 dayExterior = mix(liveGroundBounce, liveSkyBounce * mix(1.12, 0.62, uStorm), hemiUp);
     vec3 nightExterior = mix(vec3(0.012, 0.022, 0.044), uSkyTop * 1.45 + vec3(0.024, 0.048, 0.095), hemiUp);
     vec3 exterior = mix(dayExterior, nightExterior, uNight);
@@ -279,6 +284,163 @@ const TILE_PATINA_GLSL = /* glsl */ `
   roughnessFactor = clamp(roughnessFactor + kickScuff * 0.12, 0.12, 0.94);
 `;
 
+type SnowSurfaceMode = 'none' | 'ground' | 'arch' | 'foliage';
+
+function resolveSnowMode(finish: string): SnowSurfaceMode {
+  switch (finish) {
+    case 'pane':
+    case 'campusWindow':
+    case 'campusLamp':
+    case 'emergency':
+    case 'wood':
+    case 'polymer':
+    case 'plaster':
+    case 'ceiling':
+    case 'tile':
+    case 'floor':
+    case 'moment-prop':
+      return 'none';
+    case 'canopy':
+    case 'courtyard-canopy':
+    case 'teaching-canopy-dirty':
+    case 'pond-willow':
+    case 'banana-foliage':
+    case 'pond-hedge-g':
+    case 'pond-hedge-b':
+    case 'pond-hedge-m':
+      return 'foliage';
+    case 'ground':
+    case 'meadow':
+    case 'weathered-sport':
+    case 'hills':
+    case 'pond-dirty-concrete':
+    case 'pond-soot-coping':
+    case 'pond-boulder':
+    case 'pond-limestone':
+    case '':
+      return 'ground';
+    default:
+      return 'arch';
+  }
+}
+
+function buildSnowMaskHelpersGLSL(): string {
+  const blocks = [
+    {
+      x: 0,
+      z0: wingEast - 0.08,
+      z1Low: wingWest + 0.08,
+      z1High: wingWest - bay + 0.08,
+      tz0: wingWest - bay - 0.1,
+      tz1: wingWest + 0.1,
+    },
+    ...northern.map((b) => ({
+      x: b.x,
+      z0: b.z - 45.08,
+      z1Low: b.z + 45.08,
+      z1High: b.z + 45.0 - bay + 0.08,
+      tz0: b.z + 45.0 - bay - 0.1,
+      tz1: b.z + 45.0 + 0.1,
+    })),
+  ];
+
+  const terraceChecks = blocks.map(
+    (b) =>
+      `snowBox(p, vec3(${(b.x - wall - 0.15).toFixed(2)}, 10.7, ${b.tz0.toFixed(2)}), vec3(${(b.x + parapet + 0.15).toFixed(2)}, 12.2, ${b.tz1.toFixed(2)}))`,
+  );
+  const interiorLow = blocks.map(
+    (b) =>
+      `snowBox(p, vec3(${(b.x - wall + 0.04).toFixed(2)}, ${(grade - 0.5).toFixed(2)}, ${b.z0.toFixed(2)}), vec3(${(b.x + parapet - 0.04).toFixed(2)}, 11.18, ${b.z1Low.toFixed(2)}))`,
+  );
+  const interiorHigh = blocks.map(
+    (b) =>
+      `snowBox(p, vec3(${(b.x - wall + 0.04).toFixed(2)}, 11.18, ${b.z0.toFixed(2)}), vec3(${(b.x + parapet - 0.04).toFixed(2)}, 18.68, ${b.z1High.toFixed(2)}))`,
+  );
+  const linkChecks = links.map(
+    (l) =>
+      `snowBox(p, vec3(${(l.x1 - 0.25).toFixed(2)}, ${(grade - 0.5).toFixed(2)}, ${(l.z0 + 0.12).toFixed(2)}), vec3(${(l.x0 + 2.4).toFixed(2)}, 18.55, ${(l.z1 - 0.12).toFixed(2)}))`,
+  );
+
+  return `
+    float snowBox(vec3 p, vec3 lo, vec3 hi) {
+      vec3 s = step(lo, p) * step(p, hi);
+      return s.x * s.y * s.z;
+    }
+    float snowTerrace4F(vec3 p) {
+      float m = 0.0;
+      ${terraceChecks.map((c) => `m = max(m, ${c});`).join('\n      ')}
+      return m;
+    }
+    float snowOutdoorMask(vec3 p) {
+      if (p.y < ${(grade - 0.44).toFixed(2)}) return 0.0;
+      if (snowTerrace4F(p) > 0.5) return 1.0;
+      float sheltered = 0.0;
+      ${interiorLow.map((c) => `sheltered = max(sheltered, ${c});`).join('\n      ')}
+      ${interiorHigh.map((c) => `sheltered = max(sheltered, ${c});`).join('\n      ')}
+      ${linkChecks.map((c) => `sheltered = max(sheltered, ${c});`).join('\n      ')}
+      return 1.0 - sheltered;
+    }
+  `;
+}
+
+function buildSnowInjectionGLSL(mode: SnowSurfaceMode): string {
+  if (mode === 'none') return '';
+  if (mode === 'ground') {
+    return /* glsl */ `
+    if (uSnow > 0.005) {
+      vec3 swn = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix));
+      float outMask = snowOutdoorMask(vWorldPos);
+      if (outMask > 0.01 && swn.y > 0.08) {
+        float driftMacro = texture2D(uPatina, vWorldPos.xz * 0.042 + vec2(0.19, 0.53)).r;
+        float driftMed = texture2D(uPatina, vWorldPos.xz * 0.18).g;
+        float powder = pow(clamp(texture2D(uWear, vWorldPos.xz * 0.95).r, 0.001, 1.0), 0.5);
+        float slopeHold = smoothstep(0.08, 0.52, swn.y);
+        // Thick fluffy winter snow blanket (#121 - explicitly deeper than reference)
+        float treadVar = smoothstep(0.42, 0.78, driftMacro * 0.65 + driftMed * 0.35);
+        float snowCov = clamp(uSnow * outMask * slopeHold * (0.96 + 0.04 * driftMed), 0.0, 1.0);
+        vec3 snowLit = vec3(0.965, 0.98, 1.0);
+        vec3 snowTrough = vec3(0.84, 0.89, 0.96);
+        vec3 snowCol = mix(snowTrough, snowLit, clamp(0.48 + 0.36 * driftMacro + 0.22 * (powder - 0.5), 0.0, 1.0));
+        // Subtle windswept pillowy undulation across drifts
+        snowCol = mix(snowCol * 0.93, snowCol, smoothstep(0.10, 0.84, treadVar));
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, snowCov);
+        roughnessFactor = mix(roughnessFactor, 0.84 + 0.10 * powder, snowCov);
+        metalnessFactor *= (1.0 - snowCov);
+      }
+    }`;
+  }
+  if (mode === 'foliage') {
+    return /* glsl */ `
+    if (uSnow > 0.005) {
+      vec3 swn = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix));
+      float nSnow = texture2D(uPatina, vWorldPos.xz * 0.35 + vWorldPos.y * 0.18).r;
+      float crownBias = smoothstep(-0.35, 0.45, swn.y) * 0.65 + smoothstep(0.6, 4.4, vWorldPos.y) * 0.35;
+      float frostMask = clamp(uSnow * smoothstep(0.14, 0.66, crownBias + nSnow * 0.42) * 0.95, 0.0, 0.95);
+      vec3 coldPine = diffuseColor.rgb * vec3(0.48, 0.56, 0.60);
+      vec3 snowCap = mix(vec3(0.86, 0.90, 0.96), vec3(0.975, 0.988, 1.0), nSnow);
+      diffuseColor.rgb = mix(coldPine, snowCap, frostMask);
+      roughnessFactor = mix(roughnessFactor, 0.86, frostMask);
+    }`;
+  }
+  // mode === 'arch' (roofs, copings, parapets, sills, AC cages, bridges, fences, pillars)
+  return /* glsl */ `
+    if (uSnow > 0.005) {
+      vec3 swn = normalize(transformNormalByInverseViewMatrix(normal, viewMatrix));
+      float outMask = snowOutdoorMask(vWorldPos);
+      if (outMask > 0.01) {
+        float drift = texture2D(uPatina, vWorldPos.xz * 0.22 + vWorldPos.y * 0.05).r;
+        float edgeDust = smoothstep(0.14, 0.50, swn.y);
+        float snowCov = clamp(uSnow * outMask * edgeDust * (0.95 + 0.05 * drift), 0.0, 0.99);
+        vec3 snowCol = mix(vec3(0.88, 0.92, 0.97), vec3(0.975, 0.985, 1.0), drift);
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, snowCov);
+        // Slight wintry frost cool-down on wet/windward vertical walls
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.94, 0.96, 1.0), uSnow * 0.25 * (1.0 - edgeDust));
+        roughnessFactor = mix(roughnessFactor, 0.84, snowCov);
+        metalnessFactor *= (1.0 - snowCov);
+      }
+    }`;
+}
+
 export function injectClassroomRadiance(
   root: T.Object3D,
   probeField: T.Data3DTexture,
@@ -318,6 +480,7 @@ export function injectClassroomRadiance(
     uSkyGround: skyAtmosphere ? skyAtmosphere.uSkyGround : { value: new T.Color(0x6f7784) },
     uOvercast: skyAtmosphere ? skyAtmosphere.uOvercast : { value: 0 },
     uStorm: skyAtmosphere ? skyAtmosphere.uStorm : { value: 0 },
+    uSnow: skyAtmosphere ? skyAtmosphere.uSnow : { value: 0 },
     uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
     uLightning: skyAtmosphere ? skyAtmosphere.uLightning : { value: 0 },
     uRareSunset: skyAtmosphere ? skyAtmosphere.uRareSunset : { value: 0 },
@@ -500,14 +663,21 @@ export function injectClassroomRadiance(
             float skyFres = 0.06 + 0.94 * pow(1.0 - max(dot(Nw, Vw), 0.0), 3.8);
             totalEmissiveRadiance += wetSkyRefl * skyFres * mix(0.18, 0.96, puddle) * damp;
           }`;
+        const snowCode = buildSnowInjectionGLSL(resolveSnowMode(finish));
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +
+          (snowCode ? buildSnowMaskHelpersGLSL() + '\n' : '') +
           shader.fragmentShader
             .replace(
               '#include <normal_fragment_maps>',
               `#include <normal_fragment_maps>
                ${patinaCode}`,
+            )
+            .replace(
+              '#include <lights_physical_fragment>',
+              `${snowCode}
+               #include <lights_physical_fragment>`,
             )
             .replace(
               '#include <lights_fragment_maps>',

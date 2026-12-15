@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { RarePhenomenonId, WeatherId } from '../platform/world';
 import { seededRandom } from './parts';
-import { grade, northern, parapet, wall, wingEast, wingWest } from './site';
+import { bay, grade, northern, parapet, wall, wingEast, wingWest } from './site';
 
 export type { WeatherId, RarePhenomenonId };
 
@@ -18,6 +18,7 @@ export interface WeatherSnapshot {
   overcast: number;
   rainStrength: number;
   stormWeight: number;
+  snowStrength: number;
   wetness: number;
   sunAttenuation: number;
   fogBoost: number;
@@ -34,6 +35,7 @@ interface WeatherPreset {
   overcast: number;
   rainStrength: number;
   stormWeight: number;
+  snowStrength: number;
   wetness: number;
   sunAttenuation: number;
   fogBoost: number;
@@ -48,6 +50,7 @@ const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
     overcast: 0.0,
     rainStrength: 0.0,
     stormWeight: 0.0,
+    snowStrength: 0.0,
     wetness: 0.0,
     sunAttenuation: 1.0,
     fogBoost: 0.0,
@@ -60,6 +63,7 @@ const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
     overcast: 0.08,
     rainStrength: 0.0,
     stormWeight: 0.0,
+    snowStrength: 0.0,
     wetness: 0.0,
     sunAttenuation: 0.90,
     fogBoost: 0.0003,
@@ -72,6 +76,7 @@ const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
     overcast: 0.92,
     rainStrength: 0.0,
     stormWeight: 0.0,
+    snowStrength: 0.0,
     wetness: 0.0,
     sunAttenuation: 0.24,
     fogBoost: 0.0022,
@@ -84,6 +89,7 @@ const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
     overcast: 0.86,
     rainStrength: 0.36,
     stormWeight: 0.28,
+    snowStrength: 0.0,
     wetness: 0.62,
     sunAttenuation: 0.16,
     fogBoost: 0.0042,
@@ -96,11 +102,25 @@ const WEATHER_PRESETS: Record<WeatherId, WeatherPreset> = {
     overcast: 1.0,
     rainStrength: 1.0,
     stormWeight: 1.0,
+    snowStrength: 0.0,
     wetness: 0.95,
     sunAttenuation: 0.08,
     fogBoost: 0.0076,
     windScale: 3.3,
     lightningEnabled: true,
+  },
+  snow: {
+    label: '大雪',
+    cloudCover: 0.94,
+    overcast: 0.88,
+    rainStrength: 0.0,
+    stormWeight: 0.0,
+    snowStrength: 1.0,
+    wetness: 0.02,
+    sunAttenuation: 0.18,
+    fogBoost: 0.0046,
+    windScale: 1.35,
+    lightningEnabled: false,
   },
 };
 
@@ -194,6 +214,7 @@ export class WeatherEngine {
       overcast: p.overcast,
       rainStrength: p.rainStrength,
       stormWeight: p.stormWeight,
+      snowStrength: p.snowStrength,
       wetness: p.wetness,
       sunAttenuation: p.sunAttenuation,
       fogBoost: p.fogBoost,
@@ -257,6 +278,7 @@ export class WeatherEngine {
     this.cur.overcast = T.MathUtils.lerp(this.cur.overcast, target.overcast, k);
     this.cur.rainStrength = T.MathUtils.lerp(this.cur.rainStrength, target.rainStrength, k);
     this.cur.stormWeight = T.MathUtils.lerp(this.cur.stormWeight, target.stormWeight, k);
+    this.cur.snowStrength = T.MathUtils.lerp(this.cur.snowStrength, target.snowStrength, k);
     this.cur.wetness = T.MathUtils.lerp(this.cur.wetness, target.wetness, k);
     this.cur.sunAttenuation = T.MathUtils.lerp(this.cur.sunAttenuation, target.sunAttenuation, k);
     this.cur.fogBoost = T.MathUtils.lerp(this.cur.fogBoost, target.fogBoost, k);
@@ -533,6 +555,195 @@ export function createStormWeather(scene: T.Scene): StormWeatherSystem {
       rainMat.dispose();
       splashGeo.dispose();
       splashMat.dispose();
+      group.removeFromParent();
+    },
+  };
+}
+
+export interface SnowWeatherSystem {
+  group: T.Group;
+  update: (
+    time: number,
+    snowStrength: number,
+    cameraPos: T.Vector3,
+    nearestLamps: readonly T.Vector3[],
+  ) => void;
+  dispose: () => void;
+}
+
+function buildSnowShelterGLSL(): string {
+  // Exclude falling snow inside enclosed T1–T5 floors/corridors while allowing open 4F west-wing terraces
+  // (y >= 11.20 on W4 bay) and exterior rooftops (y >= 18.70) to receive full snowfall.
+  const blockDefs = [
+    { x: 0, z0: wingEast - 0.15, z1Low: wingWest + 0.15, z1High: wingWest - bay + 0.15 },
+    ...northern.map((b) => ({
+      x: b.x,
+      z0: b.z - 45.15,
+      z1Low: b.z + 45.15,
+      z1High: b.z + 45.0 - bay + 0.15,
+    })),
+  ];
+  const lowChecks = blockDefs.map(
+    (b) =>
+      `inSnowBox(p, vec3(${(b.x - wall - 0.15).toFixed(2)}, ${(grade - 0.5).toFixed(2)}, ${b.z0.toFixed(2)}), vec3(${(b.x + parapet + 0.15).toFixed(2)}, 11.22, ${b.z1Low.toFixed(2)}))`,
+  );
+  const highChecks = blockDefs.map(
+    (b) =>
+      `inSnowBox(p, vec3(${(b.x - wall - 0.15).toFixed(2)}, 11.22, ${b.z0.toFixed(2)}), vec3(${(b.x + parapet + 0.15).toFixed(2)}, 18.85, ${b.z1High.toFixed(2)}))`,
+  );
+  return `
+    float inSnowBox(vec3 p, vec3 lo, vec3 hi) {
+      vec3 s = step(lo, p) * step(p, hi);
+      return s.x * s.y * s.z;
+    }
+    float isSnowSheltered(vec3 p) {
+      float m = step(p.y, ${(grade - 0.42).toFixed(2)});
+      ${lowChecks.map((c) => `m = max(m, ${c});`).join('\n      ')}
+      ${highChecks.map((c) => `m = max(m, ${c});`).join('\n      ')}
+      return m;
+    }
+  `;
+}
+
+const SNOW_VERT = /* glsl */ `
+  attribute vec4 aSeed;
+  varying vec2 vUv;
+  varying float vAlpha;
+  varying vec3 vCol;
+  uniform float uTime;
+  uniform float uSnow;
+  uniform vec3 uCamPos;
+  uniform vec3 uLamp0;
+  uniform vec3 uLamp1;
+  uniform vec3 uLamp2;
+  uniform vec3 uLamp3;
+  uniform float uLampStrength;
+
+  ${buildSnowShelterGLSL()}
+
+  vec3 snowLampGlow(vec3 c, vec3 lp) {
+    vec3 f = c - lp;
+    float d2 = dot(f, f);
+    if (d2 > 360.0) return vec3(0.0);
+    return vec3(1.0, 0.72, 0.38) * 16.0 / (0.85 + d2);
+  }
+
+  void main() {
+    vUv = uv * 2.0 - 1.0;
+    float speed = mix(1.35, 2.85, aSeed.w);
+    float windX = 0.85 + 0.48 * sin(uTime * 0.42 + aSeed.z * 8.0);
+    float windZ = -0.35 + 0.36 * cos(uTime * 0.37 + aSeed.x * 9.0);
+    float swayX = sin(uTime * mix(1.1, 2.2, aSeed.y) + aSeed.z * 23.0) * 0.46;
+    float swayZ = cos(uTime * mix(0.9, 1.9, aSeed.z) + aSeed.x * 19.0) * 0.42;
+
+    float heightSpan = 16.5;
+    float fall = uTime * speed + aSeed.y * heightSpan;
+    vec3 c;
+    c.y = ${grade.toFixed(2)} + heightSpan - mod(fall, heightSpan);
+    vec2 box = vec2(32.0, 32.0);
+    vec2 drift = vec2(windX * uTime * 0.52 + swayX, windZ * uTime * 0.52 + swayZ);
+    c.xz = uCamPos.xz + mod(vec2(aSeed.x, aSeed.z) * box + drift - uCamPos.xz, box) - 0.5 * box;
+
+    float sheltered = isSnowSheltered(c);
+    vec3 rel = c - uCamPos;
+    float d = length(rel);
+    vec3 fwd = rel / max(d, 0.001);
+    vec3 upHint = abs(fwd.y) > 0.96 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    vec3 right = normalize(cross(upHint, fwd));
+    vec3 up = cross(fwd, right);
+
+    float rad = mix(0.015, 0.038, aSeed.w) * (1.0 + 0.028 * d);
+    vec3 worldPos = c + right * (vUv.x * rad) + up * (vUv.y * rad);
+
+    float distFade = smoothstep(0.55, 1.85, d) * (1.0 - smoothstep(14.5, 20.5, d));
+    float groundFade = smoothstep(${grade.toFixed(2)}, ${(grade + 0.32).toFixed(2)}, c.y);
+    vAlpha = (1.0 - sheltered) * distFade * groundFade * uSnow * mix(0.62, 0.94, aSeed.w);
+
+    vec3 col = vec3(0.95, 0.97, 1.0);
+    if (uLampStrength > 0.02) {
+      vec3 gCol =
+        snowLampGlow(c, uLamp0) +
+        snowLampGlow(c, uLamp1) +
+        snowLampGlow(c, uLamp2) +
+        snowLampGlow(c, uLamp3);
+      col += gCol * uLampStrength * 0.45;
+    }
+    vCol = col;
+    gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+  }
+`;
+
+const SNOW_FRAG = /* glsl */ `
+  varying vec2 vUv;
+  varying float vAlpha;
+  varying vec3 vCol;
+  void main() {
+    float r2 = dot(vUv, vUv);
+    if (r2 > 1.0) discard;
+    float flake = exp(-4.6 * r2) * smoothstep(1.0, 0.08, sqrt(r2));
+    float a = vAlpha * flake;
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(vCol, a);
+  }
+`;
+
+/**
+ * Dense GPU instanced snowfall particles matching #121 thick winter campus weather (1 draw call).
+ */
+export function createSnowWeather(scene: T.Scene): SnowWeatherSystem {
+  const group = new T.Group();
+  group.name = 'snow-weather';
+  group.visible = false;
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uSnow: { value: 0 },
+    uCamPos: { value: new T.Vector3() },
+    uLamp0: { value: new T.Vector3(0, -100, 0) },
+    uLamp1: { value: new T.Vector3(0, -100, 0) },
+    uLamp2: { value: new T.Vector3(0, -100, 0) },
+    uLamp3: { value: new T.Vector3(0, -100, 0) },
+    uLampStrength: { value: 0 },
+  };
+
+  const snowGeo = makeInstancedQuad(16000, 20261215);
+  const snowMat = new T.ShaderMaterial({
+    vertexShader: SNOW_VERT,
+    fragmentShader: SNOW_FRAG,
+    uniforms,
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    blending: T.NormalBlending,
+  });
+  const snowMesh = new T.Mesh(snowGeo, snowMat);
+  snowMesh.frustumCulled = false;
+  snowMesh.renderOrder = 20;
+
+  group.add(snowMesh);
+  scene.add(group);
+
+  return {
+    group,
+    update(time, snowStrength, cameraPos, nearestLamps) {
+      const active = snowStrength > 0.02;
+      group.visible = active;
+      if (!active) return;
+
+      snowGeo.instanceCount = Math.max(2500, Math.round(16000 * Math.min(1, snowStrength)));
+      uniforms.uTime.value = time;
+      uniforms.uSnow.value = snowStrength;
+      uniforms.uCamPos.value.copy(cameraPos);
+      uniforms.uLampStrength.value = nearestLamps.length > 0 ? snowStrength : 0;
+      const targets = [uniforms.uLamp0, uniforms.uLamp1, uniforms.uLamp2, uniforms.uLamp3];
+      for (let i = 0; i < 4; i++) {
+        if (i < nearestLamps.length) targets[i].value.copy(nearestLamps[i]);
+        else targets[i].value.set(0, -200, 0);
+      }
+    },
+    dispose() {
+      snowGeo.dispose();
+      snowMat.dispose();
       group.removeFromParent();
     },
   };
