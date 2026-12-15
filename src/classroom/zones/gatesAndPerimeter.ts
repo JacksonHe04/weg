@@ -87,19 +87,19 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     c.height = 512;
     const c2d = c.getContext('2d')!;
     const rng = seededRandom(542026);
-    c2d.fillStyle = '#625854';
+    c2d.fillStyle = '#4f4946';
     c2d.fillRect(0, 0, 512, 512);
     const bw = 32;
     const bh = 16;
     for (let r = 0; r < 512 / bh; r++) {
       const off = (r % 2) * (bw * 0.5);
       for (let col = -1; col < 512 / bw + 1; col++) {
-        const isRedBand = r % 8 === 0;
-        const v = 136 + Math.floor((rng() - 0.5) * 24);
+        const isRedBand = r % 10 === 0;
+        const v = 104 + Math.floor((rng() - 0.5) * 20);
         c2d.fillStyle = isRedBand
-          ? `rgb(${v + 32},${v - 18},${v - 22})`
-          : `rgb(${v + 14},${v + 2},${v})`;
-        c2d.fillRect(col * bw + off + 1.2, r * bh + 1.2, bw - 2.4, bh - 2.4);
+          ? `rgb(${v + 24},${v - 14},${v - 16})`
+          : `rgb(${v + 6},${v + 1},${v})`;
+        c2d.fillRect(col * bw + off + 1.4, r * bh + 1.4, bw - 2.8, bh - 2.8);
       }
     }
     const map = new T.CanvasTexture(c);
@@ -444,30 +444,31 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       }
     } else if (isEast) {
       // === Compact East Gate (#054 / #070 / #100) ===
-      const pierH = 3.55;
+      const pierH = 3.85;
       const pierOff = span * 0.44;
+      const eastStoneMat = makePaint(0xd8d6ce, 0.84, 0.03, { finish: 'east-gate-stone' });
       for (const s of [-1, 1]) {
         const pz = s * pierOff;
-        addBox(rotGroup, slate, 0, 0.36, pz, 1.15, 0.72, 1.15);
-        addBox(rotGroup, coping, 0, pierH * 0.5 + 0.1, pz, 0.96, pierH - 0.2, 0.96);
-        addBox(rotGroup, coping, 0, pierH + 0.1, pz, 1.18, 0.2, 1.18);
-        addBox(rotGroup, slate, 0, pierH + 0.24, pz, 0.92, 0.08, 0.92);
+        addBox(rotGroup, slate, 0, 0.36, pz, 1.22, 0.72, 1.22);
+        addBox(rotGroup, eastStoneMat, 0, pierH * 0.5 + 0.1, pz, 1.04, pierH - 0.2, 1.04);
+        addBox(rotGroup, eastStoneMat, 0, pierH + 0.1, pz, 1.24, 0.2, 1.24);
+        addBox(rotGroup, slate, 0, pierH + 0.24, pz, 0.96, 0.08, 0.96);
       }
       const gz = -pierOff - 2.15;
       // Perimeter plinth & roof cornice trims around hollow enterable guardroom-east
       for (const sx of [-1.42, 1.42]) {
-        addBox(rotGroup, coping, sx, 3.02, gz, 0.42, 0.24, 2.95);
+        addBox(rotGroup, eastStoneMat, sx, 3.02, gz, 0.42, 0.24, 2.95);
         addBox(rotGroup, slate, sx, 3.2, gz, 0.48, 0.1, 3.1);
       }
       for (const sz of [gz - 1.35, gz + 1.35]) {
-        addBox(rotGroup, coping, 0, 3.02, sz, 3.5, 0.24, 0.42);
+        addBox(rotGroup, eastStoneMat, 0, 3.02, sz, 3.5, 0.24, 0.42);
         addBox(rotGroup, slate, 0, 3.2, sz, 3.65, 0.1, 0.48);
       }
       addBox(rotGroup, nightWindowMat, 1.52, 1.7, gz, 0.08, 1.15, 1.65);
       addBox(rotGroup, nightWindowMat, 0, 1.7, gz + 1.27, 1.85, 1.15, 0.08);
       addBox(rotGroup, guardSignMat, 1.55, 2.58, gz, 0.06, 0.42, 1.75);
       addBox(rotGroup, dampBase, 0, 0.42, pierOff + 2.4, 0.42, 0.84, 3.8);
-      addBox(rotGroup, coping, 0, 0.88, pierOff + 2.4, 0.5, 0.11, 3.8);
+      addBox(rotGroup, eastStoneMat, 0, 0.88, pierOff + 2.4, 0.5, 0.11, 3.8);
       addBox(rotGroup, fenceIron, 0, 1.55, pierOff + 2.4, 0.05, 1.2, 3.8);
       addGateTrack(rotGroup, 0, -span * 0.12, span * 0.58);
     } else {
@@ -729,6 +730,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     parent.add(sc);
   };
 
+  const carportTanMat = makePaint(0xd0c6b4, 0.82, 0.04, { finish: 'carport-tan' });
   for (const shed of CAMPUS_SHEDS) {
     const sg = placeAtPlan(shed.cx, shed.cy, shed.deg, grade);
     const isWestRow = shed.id.startsWith('shed-west-');
@@ -738,20 +740,20 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const lenAlong = Math.max(shed.w, shed.h);
     const alongX = shed.h >= shed.w;
 
-    const archSteps = isTensileCarport ? 7 : isWestRow ? 5 : 4;
-    const roofMat = isTensileCarport ? canopyWhite : dormRoof;
+    const archSteps = isTensileCarport ? 9 : isWestRow ? 5 : 4;
+    const roofMat = shed.id === 'shed-e5-s' ? carportTanMat : isTensileCarport ? canopyWhite : dormRoof;
     const postMat = isTensileCarport ? trim : fenceIron;
 
     for (let a = 0; a < archSteps; a++) {
       const u = (a + 0.5) / archSteps - 0.5;
       const offset = u * spanAcross;
-      const archRise = Math.cos(u * Math.PI) * (isTensileCarport ? 0.62 : 0.44);
-      const tilt = -Math.sin(u * Math.PI) * (isTensileCarport ? 0.28 : 0.22);
-      const roofY = isTensileCarport ? 2.75 : 2.35;
+      const archRise = Math.cos(u * Math.PI) * (isTensileCarport ? 0.74 : 0.44);
+      const tilt = -Math.sin(u * Math.PI) * (isTensileCarport ? 0.34 : 0.22);
+      const roofY = shed.id === 'shed-e5-s' ? 2.65 : isTensileCarport ? 2.75 : 2.35;
       if (alongX) {
-        addBox(sg, roofMat, 0, roofY + archRise, offset, lenAlong, 0.08, spanAcross / archSteps + 0.1, tilt, 0, 0);
+        addBox(sg, roofMat, 0, roofY + archRise, offset, lenAlong, 0.09, spanAcross / archSteps + 0.12, tilt, 0, 0);
       } else {
-        addBox(sg, roofMat, offset, roofY + archRise, 0, spanAcross / archSteps + 0.1, 0.08, lenAlong, 0, 0, -tilt);
+        addBox(sg, roofMat, offset, roofY + archRise, 0, spanAcross / archSteps + 0.12, 0.09, lenAlong, 0, 0, -tilt);
       }
     }
 
@@ -768,17 +770,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
       if (isTensileCarport) {
         addCylinder(sg, postMat, px, 2.55, pz, 0.07, 0.095, 5.1, 8);
         const topY = 5.05;
-        const ribY = 2.85;
+        const ribY = shed.id === 'shed-e5-s' ? 2.72 : 2.85;
         if (alongX) {
           addRod(sg, postMat, px, topY, pz, px, ribY, -spanAcross * 0.46, 0.032, 6);
           addRod(sg, postMat, px, topY, pz, px, ribY, spanAcross * 0.46, 0.032, 6);
-          addRod(sg, postMat, px, ribY + 0.42, 0, px, ribY, -spanAcross * 0.48, 0.045, 6);
-          addRod(sg, postMat, px, ribY + 0.42, 0, px, ribY, spanAcross * 0.48, 0.045, 6);
+          addRod(sg, postMat, px, ribY + 0.5, 0, px, ribY, -spanAcross * 0.48, 0.055, 6);
+          addRod(sg, postMat, px, ribY + 0.5, 0, px, ribY, spanAcross * 0.48, 0.055, 6);
         } else {
           addRod(sg, postMat, px, topY, pz, -spanAcross * 0.46, ribY, pz, 0.032, 6);
           addRod(sg, postMat, px, topY, pz, spanAcross * 0.46, ribY, pz, 0.032, 6);
-          addRod(sg, postMat, 0, ribY + 0.42, pz, -spanAcross * 0.48, ribY, pz, 0.045, 6);
-          addRod(sg, postMat, 0, ribY + 0.42, pz, spanAcross * 0.48, ribY, pz, 0.045, 6);
+          addRod(sg, postMat, 0, ribY + 0.5, pz, -spanAcross * 0.48, ribY, pz, 0.055, 6);
+          addRod(sg, postMat, 0, ribY + 0.5, pz, spanAcross * 0.48, ribY, pz, 0.055, 6);
         }
       } else {
         addCylinder(sg, postMat, px, 1.25, pz, 0.065, 0.075, 2.42, 6);
@@ -786,7 +788,7 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     }
 
     if (shed.id === 'shed-e5-s') {
-      addBox(sg, hedgeMat, -spanAcross * 0.58, 0.46, 0, 0.85, 0.9, lenAlong);
+      addBox(sg, hedgeMat, -spanAcross * 0.58, 0.58, 0, 1.05, 1.15, lenAlong);
     } else if (shed.id === 'shed-gate-w1') {
       addBox(sg, hedgeMat, spanAcross * 0.58, 0.46, 0, 0.85, 0.9, lenAlong);
     }
@@ -861,18 +863,41 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addMidRoadStrip(sa, sb, 0, 0.14, grade + 0.015, lineYellow, true);
     addMidRoadStrip(sa, sb, -3.9, 0.16, grade + 0.015, lineWhite, false);
   }
-  // Red-grey herringbone brick sidewalk & green lawn strip along south side of [284, 243] -> [349, 253] (#054)
+  // Red-grey herringbone brick sidewalk & sloped green lawn berm along south side of [264, 240.8] -> [350, 253] (#054)
   {
-    const sa: readonly [number, number] = [282.0, 243.1];
-    const sb: readonly [number, number] = [348.5, 252.7];
+    const sa: readonly [number, number] = [264.0, 240.8];
+    const sb: readonly [number, number] = [350.0, 253.0];
     const de = sb[0] - sa[0];
     const dv = sb[1] - sa[1];
     const len = Math.hypot(de, dv) || 1;
     const ne = -dv / len;
     const nv = de / len;
     const pt = (t: number, off: number): SitePoint => locate([sa[0] + de * t + ne * off, sa[1] + dv * t + nv * off]);
-    patch(redBrickSidewalkMat, [pt(0, 7.6), pt(1, 7.6), pt(1, 13.0), pt(0, 13.0)], grade + 0.055, 2.2);
-    patch(lawn, [pt(0, 4.3), pt(1, 4.3), pt(1, 7.6), pt(0, 7.6)], grade + 0.045, 4.0);
+    patch(redBrickSidewalkMat, [pt(0, 10.2), pt(1, 10.2), pt(1, 14.0), pt(0, 14.0)], grade + 0.42, 2.2);
+    // Gentle sloped lawn berm rising from road edge (off=4.1, grade+0.04) up to sidewalk (off=10.2, grade+0.42)
+    const p00 = pt(0, 4.1);
+    const p10 = pt(1, 4.1);
+    const p11 = pt(1, 10.2);
+    const p01 = pt(0, 10.2);
+    const slopeGeo = new T.BufferGeometry();
+    slopeGeo.setAttribute(
+      'position',
+      new T.Float32BufferAttribute(
+        [
+          p00[0], grade + 0.04, p00[1],
+          p10[0], grade + 0.04, p10[1],
+          p11[0], grade + 0.42, p11[1],
+          p01[0], grade + 0.42, p01[1],
+        ],
+        3,
+      ),
+    );
+    slopeGeo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 18, 0, 18, 1.6, 0, 1.6], 2));
+    slopeGeo.setIndex([0, 1, 2, 0, 2, 3]);
+    slopeGeo.computeVertexNormals();
+    const slopeMesh = new T.Mesh(slopeGeo, lawn);
+    slopeMesh.receiveShadow = true;
+    g.add(slopeMesh);
   }
   // North parking apron brick curb under E5 carport
   patch(
@@ -892,22 +917,24 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     const [tx, tz] = locate([te, tv]);
     // Chalk-white lower trunk + upper dark bark + stone pit ring
     addCylinder(g, rock, tx, grade + 0.05, tz, 0.56, 0.6, 0.1, 10);
-    addCylinder(g, whiteTrunkMat, tx, grade + 0.58, tz, 0.125 * scale, 0.155 * scale, 1.16, 8);
-    addCylinder(g, trunkMat, tx, grade + 2.15, tz, 0.08 * scale, 0.12 * scale, 2.05, 8);
-    const crownBaseY = grade + 3.25 * scale;
-    const cardsPerTree = 46;
+    const trunkScale = Math.min(scale, 1.28);
+    addCylinder(g, whiteTrunkMat, tx, grade + 0.58, tz, 0.105 * trunkScale, 0.135 * trunkScale, 1.16, 8);
+    const upperH = 2.4 * scale;
+    addCylinder(g, trunkMat, tx, grade + 1.16 + upperH * 0.5, tz, 0.07 * trunkScale, 0.105 * trunkScale, upperH, 8);
+    const crownBaseY = grade + 1.16 + upperH + 1.2 * scale;
+    const cardsPerTree = scale >= 2.0 ? 84 : 48;
     for (let k = 0; k < cardsPerTree; k++) {
       const u = (k + 0.5) / cardsPerTree;
       const golden = k * 2.3999632;
-      const elev = (u - 0.42) * 1.85;
-      const rad = (0.28 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.48)) * (0.92 + treeRng() * 0.55)) * scale;
-      const s = (0.78 + treeRng() * 0.58) * scale;
-      dummyLeaf.position.set(tx + Math.cos(golden) * rad, crownBaseY + elev * 1.45 * scale, tz + Math.sin(golden) * rad);
+      const elev = (u - 0.45) * 2.25;
+      const rad = (0.3 + Math.sqrt(Math.max(0.08, 1 - elev * elev * 0.44)) * (1.05 + treeRng() * 0.58)) * scale;
+      const s = (0.9 + treeRng() * 0.68) * Math.min(scale, 2.05);
+      dummyLeaf.position.set(tx + Math.cos(golden) * rad, crownBaseY + elev * 1.75 * scale, tz + Math.sin(golden) * rad);
       dummyLeaf.rotation.set((treeRng() - 0.5) * 1.4, treeRng() * Math.PI, treeRng() * Math.PI * 2);
       dummyLeaf.scale.set(s, s, s);
       dummyLeaf.updateMatrix();
       leafCards.push(dummyLeaf.matrix.clone());
-      const shade = 0.62 + treeRng() * 0.45;
+      const shade = 0.56 + treeRng() * 0.45;
       const col = new T.Color(
         shade * (1.0 + autumnMix * 0.42),
         shade * (1.02 - autumnMix * 0.18),
@@ -922,16 +949,40 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     addRoadTree(221.4, tv, 0.94, 0.35);
     addRoadTree(233.6, tv - 2, 0.92, 0.3);
   }
-  // East gate road south lawn & north edge (#054 / #139 — keep clear of camera sightline)
+  // East gate road south lawn & tall dense canopy screens hiding E5 & E4 (#054 / #139)
   for (const [te, tv, sc] of [
-    [284.0, 248.8, 0.96],
-    [299.0, 249.6, 0.98],
-    [314.0, 250.8, 0.94],
-    [329.0, 252.8, 0.92],
-    [340.5, 254.8, 0.9],
-    [275.0, 238.5, 0.96],
-    [328.0, 243.0, 0.98],
-    [339.5, 245.5, 0.92],
+    [284.0, 248.8, 1.12],
+    [299.0, 249.6, 1.16],
+    [313.5, 250.8, 1.1],
+    [325.5, 252.8, 1.06],
+    [335.5, 254.6, 1.08],
+    [344.0, 256.4, 1.15],
+    [275.0, 238.5, 1.1],
+    // Tall dense multi-row green forest behind shed-e5-s carport hiding E5 (#054)
+    [280.0, 228.5, 2.95],
+    [287.0, 229.0, 3.1],
+    [295.0, 229.2, 3.05],
+    [303.0, 229.5, 3.0],
+    [311.0, 230.0, 2.95],
+    [319.0, 230.8, 2.85],
+    [327.0, 232.0, 2.65],
+    [335.0, 235.5, 2.25],
+    [328.0, 243.0, 1.15],
+    [339.5, 245.5, 1.1],
+    // Lush south tree screen strictly BEHIND brick sidewalk (v>=258.5) + mid-height understory hiding E4 (#054 right)
+    [296.0, 258.8, 2.55],
+    [305.0, 259.2, 2.75],
+    [314.0, 259.8, 2.85],
+    [323.0, 260.4, 2.85],
+    [332.0, 261.2, 2.75],
+    [340.0, 262.0, 2.65],
+    [347.5, 263.0, 2.45],
+    [300.0, 260.2, 1.25],
+    [310.0, 260.8, 1.3],
+    [320.0, 261.4, 1.3],
+    [330.0, 262.2, 1.35],
+    [339.0, 262.8, 1.35],
+    [346.5, 263.6, 1.3],
     // SW corner forecourt young camphor trees (#142)
     [82.5, 444.5, 0.78],
     [84.0, 456.0, 0.8],
@@ -941,7 +992,17 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   }
 
   // Ornamental shrubs as dense low leaf-card clusters (#054)
-  for (const [be, bv] of [[322.0, 255.8], [335.0, 257.6]] as const) {
+  for (const [be, bv] of [
+    [283.5, 259.0],
+    [314.0, 254.6],
+    [322.0, 255.8],
+    [328.0, 259.5],
+    [335.0, 260.2],
+    [342.0, 261.0],
+    [348.0, 261.8],
+    [335.0, 257.6],
+    [341.0, 258.4],
+  ] as const) {
     const [bx, bz] = locate([be, bv]);
     for (let k = 0; k < 22; k++) {
       const ang = k * 2.399;

@@ -84,28 +84,28 @@ function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(seed);
-      ctx.fillStyle = '#bab7af';
+      ctx.fillStyle = '#c9c6be';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 720; i++) {
+      for (let i = 0; i < 950; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 6 + rng() * 34;
+        const r = 6 + rng() * 36;
         const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-        const dark = rng() < 0.62;
-        const alpha = dark ? 0.07 + rng() * 0.16 : 0.05 + rng() * 0.1;
-        g.addColorStop(0, dark ? `rgba(34,36,32,${alpha})` : `rgba(232,229,220,${alpha})`);
+        const dark = rng() < 0.68;
+        const alpha = dark ? 0.1 + rng() * 0.22 : 0.06 + rng() * 0.12;
+        g.addColorStop(0, dark ? `rgba(26,28,24,${alpha})` : `rgba(240,238,232,${alpha})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      for (let i = 0; i < 5200; i++) {
-        const v = rng() > 0.5 ? 42 + Math.floor(rng() * 52) : 188 + Math.floor(rng() * 48);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.25)`;
-        ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2, 1 + rng() * 2);
+      for (let i = 0; i < 6500; i++) {
+        const v = rng() > 0.45 ? 32 + Math.floor(rng() * 54) : 196 + Math.floor(rng() * 48);
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.3)`;
+        ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.2, 1 + rng() * 2.2);
       }
-      ctx.strokeStyle = 'rgba(40,38,34,0.28)';
+      ctx.strokeStyle = 'rgba(34,32,28,0.34)';
       ctx.lineWidth = 2;
       for (const y of [128, 256, 384]) {
         ctx.beginPath();
@@ -115,6 +115,69 @@ function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
       }
     },
     { repeat: [1, 1] },
+  );
+}
+
+/**
+ * Dark soot-stained concrete handrail top coping texture with bright weathered edges (#017).
+ */
+function makeSootCopingTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rng = seededRandom(17999);
+      ctx.fillStyle = '#4e504a';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1100; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const r = 8 + rng() * 38;
+        const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+        const dark = rng() < 0.56;
+        g.addColorStop(0, dark ? `rgba(18,20,17,${0.2 + rng() * 0.26})` : `rgba(212,210,202,${0.14 + rng() * 0.22})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 6000; i++) {
+        const v = rng() < 0.6 ? 24 + Math.floor(rng() * 44) : 148 + Math.floor(rng() * 58);
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.32)`;
+        ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.5, 1 + rng() * 2.5);
+      }
+    },
+    { repeat: [1, 1] },
+  );
+}
+
+/**
+ * Mottled olive-green algae glaze texture for realistic murky campus pond water (#017/#020/#074).
+ */
+function makePondAlgaeGlazeTexture(): T.CanvasTexture {
+  return makeCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rng = seededRandom(2017074);
+      ctx.fillStyle = '#4d5c24';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 520; i++) {
+        const x = rng() * w;
+        const y = rng() * h;
+        const r = 14 + rng() * 56;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        const deep = rng() < 0.55;
+        g.addColorStop(0, deep ? `rgba(42,56,16,${0.18 + rng() * 0.16})` : `rgba(104,118,52,${0.14 + rng() * 0.14})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    { repeat: [6, 6] },
   );
 }
 
@@ -405,18 +468,35 @@ function makePondSafetySignTexture(): T.CanvasTexture {
 }
 
 /**
- * Vertical golden dorm plaque texture ("松苑", #074 upper-right wall).
+ * Vertical golden dorm calligraphy texture ("松苑", #074 upper-right wall).
  */
 function makeDormSignTexture(chars: [string, string]): T.CanvasTexture {
   return makeCanvasTex(192, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#e0d8c6';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#b48a34';
-    ctx.font = 'bold 118px "Kaiti SC", "STKaiti", "Songti SC", serif';
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#9c782a';
+    ctx.font = 'bold 118px "Xingkai SC", "STXingkai", "Kaiti SC", "STKaiti", "Songti SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(chars[0], w * 0.5, h * 0.32);
     ctx.fillText(chars[1], w * 0.5, h * 0.7);
+  });
+}
+
+/**
+ * Single gold/charcoal calligraphy character texture for curved Zhuangyuan Bridge voussoir stones (#020).
+ */
+function makeBridgeVoussoirCharTexture(ch: string): T.CanvasTexture {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#ddd7c5';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(62,58,50,0.35)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#221c14';
+    ctx.font = 'bold 148px "Xingkai SC", "STXingkai", "Kaiti SC", "STKaiti", "Songti SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ch, w * 0.5, h * 0.54);
   });
 }
 
@@ -582,8 +662,6 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     dormRoof,
     paving,
     rock,
-    cement,
-    cementEdge,
     coping,
     slate,
     bronze,
@@ -608,20 +686,30 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     0.42,
     'pond-dirty-concrete',
   );
-  const sootCopingTex = makeDirtyConcreteTexture(40417);
+  const sootCopingTex = makeSootCopingTexture();
   const sootCopingMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
-      color: 0x6f6e68,
+      color: 0xa4a69e,
       map: sootCopingTex,
       bumpMap: sootCopingTex,
-      bumpScale: 0.018,
+      bumpScale: 0.032,
       roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
-      roughness: 0.93,
+      roughness: 0.94,
       metalness: 0.02,
     }),
-    0.48,
+    0.55,
     'pond-soot-coping',
   );
+  const pondAlgaeTex = makePondAlgaeGlazeTexture();
+  const pondAlgaeMat = new T.MeshBasicMaterial({
+    map: pondAlgaeTex,
+    color: 0x829132,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
   const cloudPostTex = makeCloudPostTexture();
   const cloudPostMat = new T.MeshStandardMaterial({
     map: cloudPostTex,
@@ -730,8 +818,12 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         if (j % 24 === 0) addCylinder(g, rock, x, y + 0.034, z, 0.085, 0.16, 0.143, 7, 0.12, lean * 20, 0.27);
       }
     }
-    strip(slate, a, b, 0.33, grade - 0.32, 0.54, 0.07);
-    strip(coping, a, b, 0.425, grade - 0.028, 0.131, 0.08);
+    const midPlan = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+    const isBridgeMouth = Math.hypot(midPlan[0] - locate([278.19, 358.8])[0], midPlan[1] - locate([278.19, 358.8])[1]) < 7.5;
+    if (!isBridgeMouth) {
+      strip(slate, a, b, 0.33, grade - 0.32, 0.54, 0.07);
+      strip(coping, a, b, 0.425, grade - 0.028, 0.131, 0.08);
+    }
   }
   const sedge = new T.BufferGeometry();
   sedge.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
@@ -739,13 +831,24 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
   sedge.computeVertexNormals();
   g.add(new T.Mesh(sedge, makePaint(0x94a250, 0.91, 0, { side: T.DoubleSide })));
 
-  // Yongquan Pond / Creek concrete retaining walls + weathered stone cap coping
+  // Yongquan Pond / Creek concrete retaining walls + weathered stone cap coping (skip open mouth under bridge!)
+  const bridgeMouthCenter = locate([278.0, 355.2]);
   for (const [a, b] of edges(creek)) {
+    const mx = (a[0] + b[0]) * 0.5;
+    const mz = (a[1] + b[1]) * 0.5;
+    if (Math.hypot(mx - bridgeMouthCenter[0], mz - bridgeMouthCenter[1]) < 5.6) continue;
     strip(slate, a, b, 0.34, grade - 0.24, 0.52, 0.08);
     strip(dirtyConcreteMat, a, b, 0.42, grade - 0.015, 0.14, 0.08);
   }
-  const creekWater = makePaint(0x285552, 0.16, 0.25);
+  const creekWater = makePaint(0x2d421e, 0.28, 0.16);
   strip(creekWater, locate([278.0, 354.8]), locate([278.0, 359.0]), 7.2, grade - 0.21, 0.04, 0.5);
+  // Dark matte arch-shadowed water surface tucked strictly under Zhuangyuan Bridge hiding stray inroad-pond-bridge slab/kerbs (#020)
+  const archShadowWaterMat = makePaint(0x111a0e, 0.96, 0.0);
+  strip(archShadowWaterMat, locate([275.2, 357.6]), locate([280.8, 356.3]), 5.0, grade + 0.038, 0.012, 0.4);
+
+  // Subtle translucent olive-green algae glaze floating 4mm above Reflector lakeSurface (#017/#020/#074)
+  patch(pondAlgaeMat, bank, grade - 0.206, 8.0);
+  patch(pondAlgaeMat, creek, grade - 0.206, 8.0);
 
   // Herringbone red/gray brick footpath along East bank of Yongquan Pond (#042/#055)
   const yongquanPathPts: SitePoint[] = [
@@ -809,18 +912,18 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       const sideOff = s * 1.06;
       const sa: SitePoint = [ax + nx * sideOff, az + nz * sideOff];
       const sb: SitePoint = [bx + nx * sideOff, bz + nz * sideOff];
-      // Lower curb sill
-      strip(cementEdge, sa, sb, 0.18, grade + 0.08, 0.13, 0.22);
-      // Continuous waist-high flat dirty concrete handrail coping (#017 right side)
-      strip(sootCopingMat, sa, sb, 0.22, grade + 0.68, 0.1, 0.24);
-      strip(dirtyConcreteMat, sa, sb, 0.23, grade + 0.64, 0.04, 0.24);
+      // Lower curb sill (brighter weathered concrete curb visible at water edge #017)
+      strip(dirtyConcreteMat, sa, sb, 0.22, grade + 0.08, 0.14, 0.24);
+      // Continuous waist-high soot-stained concrete handrail coping (#017/#041)
+      strip(sootCopingMat, sa, sb, 0.22, grade + 0.69, 0.09, 0.24);
+      strip(dirtyConcreteMat, sa, sb, 0.24, grade + 0.64, 0.045, 0.26);
 
       // Closely-spaced vertical stone balusters allowing water reflection visibility underneath (#017)
       for (let k = 1; k < balustradeCount; k++) {
         const t = k / balustradeCount;
         const bxPos = ax + dx * t + nx * sideOff;
         const bzPos = az + dz * t + nz * sideOff;
-        addBox(g, cement, bxPos, grade + 0.38, bzPos, 0.11, 0.48, 0.12, 0, yaw, 0);
+        addBox(g, dirtyConcreteMat, bxPos, grade + 0.38, bzPos, 0.125, 0.48, 0.135, 0, yaw, 0);
       }
 
       // Corner / junction heavier concrete posts
@@ -828,15 +931,19 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         [ax + nx * sideOff, az + nz * sideOff],
         [bx + nx * sideOff, bz + nz * sideOff],
       ]) {
-        addBox(g, dampBase, cx, grade + 0.38, cz, 0.22, 0.68, 0.22, 0, yaw, 0);
+        addBox(g, dirtyConcreteMat, cx, grade + 0.38, cz, 0.22, 0.68, 0.22, 0, yaw, 0);
         addBox(g, sootCopingMat, cx, grade + 0.74, cz, 0.26, 0.08, 0.26, 0, yaw, 0);
       }
     }
 
-    // Rusted square utility drain hatches on concrete deck (#017 top-right)
-    if (segIdx === 0 || segIdx === 2) {
-      const mx = ax + dx * 0.42;
-      const mz = az + dz * 0.42;
+    // Rusted square utility drain hatches on concrete deck (#017 top-right corner turn)
+    if (segIdx === 0) {
+      const mx = ax + dx * 0.85;
+      const mz = az + dz * 0.85;
+      addBox(g, hatchMat, mx, grade + 0.068, mz, 0.72, 0.02, 0.72, 0, yaw, 0);
+    } else if (segIdx === 3) {
+      const mx = ax + dx * 0.55;
+      const mz = az + dz * 0.55;
       addBox(g, hatchMat, mx, grade + 0.068, mz, 0.68, 0.02, 0.68, 0, yaw, 0);
     }
   }
@@ -875,8 +982,10 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       [264.8, 374.2, 0.95],
       [268.5, 374.6, 1.0],
       [272.2, 373.0, 1.05],
-      [274.8, 369.8, 0.96],
+      [275.4, 370.5, 0.96],
       [278.4, 368.5, 1.0],
+      // South-center pond foreground ring (#020 bottom left)
+      [272.2, 371.2, 0.96],
       // North creek cluster (#040 center)
       [272.4, 344.2, 0.88],
       [274.6, 341.0, 0.9],
@@ -978,45 +1087,46 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     const bg = placeAtPlan(br.cx, br.cy, br.deg, grade);
     const halfL = br.length * 0.5;
     const halfW = br.width * 0.5;
-    const archHeightAt = (u: number) => 0.1 + 0.85 * Math.sin(u * Math.PI);
+    const archRise = 2.52;
+    const archHeightAt = (u: number) => 0.14 + archRise * Math.sin(u * Math.PI);
     const archSpanHalf = 3.65;
-    const soffitCrownY = 0.74;
+    const soffitCrownY = 2.15;
 
     // 5a. Stepped weathered granite deck & arched bridge spandrels with semicircular cutout
-    const deckSegs = 22;
+    const deckSegs = 26;
     const deckSegLen = br.length / deckSegs;
     for (let i = 0; i < deckSegs; i++) {
       const u = (i + 0.5) / deckSegs;
       const zLocal = (u - 0.5) * br.length;
       const archY = archHeightAt(u);
-      const slope = ((0.85 * Math.PI) / br.length) * Math.cos(u * Math.PI);
+      const slope = ((archRise * Math.PI) / br.length) * Math.cos(u * Math.PI);
       const tiltX = Math.atan(slope);
-      addBox(bg, dirtyConcreteMat, 0, archY - 0.09, zLocal, br.width - 0.16, 0.18, deckSegLen + 0.05, -tiltX, 0, 0);
+      addBox(bg, dirtyConcreteMat, 0, archY - 0.09, zLocal, br.width - 0.16, 0.18, deckSegLen + 0.08, -tiltX, 0, 0);
     }
 
-    // Two solid stone spandrel walls with smooth arch cutout (ExtrudeGeometry)
+    // Two solid stone spandrel walls with high semicircular arch cutout (ExtrudeGeometry)
     const spandrelShape = new T.Shape();
     spandrelShape.moveTo(-halfL, -0.36);
     spandrelShape.lineTo(-archSpanHalf, -0.36);
-    for (let i = 0; i <= 24; i++) {
-      const a = Math.PI * (1 - i / 24);
-      const sz = -Math.cos(a) * archSpanHalf;
-      const sy = -0.22 + Math.sin(a) * (soffitCrownY + 0.22);
+    for (let i = 0; i <= 28; i++) {
+      const a = Math.PI * (1 - i / 28);
+      const sz = Math.cos(a) * archSpanHalf;
+      const sy = -0.2 + Math.sin(a) * (soffitCrownY + 0.2);
       spandrelShape.lineTo(sz, sy);
     }
     spandrelShape.lineTo(halfL, -0.36);
-    for (let i = 16; i >= 0; i--) {
-      const u = i / 16;
+    for (let i = 20; i >= 0; i--) {
+      const u = i / 20;
       const sz = (u - 0.5) * br.length;
       const sy = archHeightAt(u) + 0.12;
       spandrelShape.lineTo(sz, sy);
     }
     spandrelShape.closePath();
 
-    const spandrelGeo = new T.ExtrudeGeometry(spandrelShape, { depth: 0.34, bevelEnabled: false });
+    const spandrelGeo = new T.ExtrudeGeometry(spandrelShape, { depth: 0.36, bevelEnabled: false });
     spandrelGeo.rotateY(Math.PI * 0.5); // shape X -> -Z, shape Y -> +Y, depth -> +X
     for (const side of [-1, 1]) {
-      const sx = side === -1 ? -halfW + 0.02 : halfW - 0.36;
+      const sx = side === -1 ? -halfW + 0.02 : halfW - 0.38;
       const m = new T.Mesh(spandrelGeo, rock);
       m.position.set(sx, 0, 0);
       m.castShadow = true;
@@ -1025,39 +1135,44 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     }
 
     // Dark recessed arch barrel-vault soffit underneath bridge (#020)
-    const vaultSegs = 16;
+    const vaultShadowMat = makePaint(0x52524c, 0.94, 0.02, { finish: 'pond-bridge-vault' });
+    const vaultSegs = 22;
     for (let i = 0; i < vaultSegs; i++) {
       const a0 = (i / vaultSegs) * Math.PI;
       const a1 = ((i + 1) / vaultSegs) * Math.PI;
       const am = (a0 + a1) * 0.5;
-      const vz = -Math.cos(am) * (archSpanHalf - 0.06);
-      const vy = -0.22 + Math.sin(am) * (soffitCrownY + 0.18);
+      const vz = -Math.cos(am) * (archSpanHalf - 0.04);
+      const vy = -0.2 + Math.sin(am) * (soffitCrownY + 0.18);
       const chord = (Math.PI * archSpanHalf) / vaultSegs;
-      addBox(bg, dampBase, 0, vy, vz, br.width - 0.68, 0.14, chord + 0.06, Math.cos(am) * 1.15, 0, 0);
+      const dAngle = -Math.atan2(Math.cos(am) * (soffitCrownY + 0.18), Math.sin(am) * (archSpanHalf - 0.04));
+      addBox(bg, vaultShadowMat, 0, vy, vz, br.width - 0.62, 0.12, chord + 0.1, dAngle, 0, 0);
     }
 
-    // 5b. Radial cream/ivory stone voussoir arch ring + curved 「状元桥」 plaque on BOTH faces (#020)
+    // 5b. Radial cream/ivory stone voussoir arch ring with curved 「状元桥」 calligraphy on crown stones (#020)
+    const charZhuangMat = new T.MeshStandardMaterial({ map: makeBridgeVoussoirCharTexture('状'), roughness: 0.82, metalness: 0.04 });
+    const charYuanMat = new T.MeshStandardMaterial({ map: makeBridgeVoussoirCharTexture('元'), roughness: 0.82, metalness: 0.04 });
+    const charQiaoMat = new T.MeshStandardMaterial({ map: makeBridgeVoussoirCharTexture('桥'), roughness: 0.82, metalness: 0.04 });
     const voussoirs = 15;
     for (let i = 0; i < voussoirs; i++) {
       const u = (i + 0.5) / voussoirs;
       const ang = Math.PI * (1 - u);
-      const vz = -Math.cos(ang) * (archSpanHalf + 0.08);
-      const vy = -0.22 + Math.sin(ang) * (soffitCrownY + 0.28);
-      const tilt = -(ang - Math.PI * 0.5);
+      const vz = -Math.cos(ang) * (archSpanHalf + 0.14);
+      const vy = -0.2 + Math.sin(ang) * (soffitCrownY + 0.36);
+      const tilt = ang - Math.PI * 0.5;
       for (const side of [-1, 1]) {
-        const vx = side * (halfW - 0.02);
-        addBox(bg, pale, vx, vy, vz, 0.16, 0.42, 0.55, tilt, 0, 0);
-        addBox(bg, slate, vx + side * 0.015, vy, vz, 0.15, 0.44, 0.032, tilt, 0, 0);
+        const vx = side * (halfW - 0.01);
+        let stoneMat: T.Material = pale;
+        if (i === 5 || i === 9) {
+          stoneMat = side > 0 ? (i === 5 ? charZhuangMat : charQiaoMat) : (i === 5 ? charQiaoMat : charZhuangMat);
+        } else if (i === 7) {
+          stoneMat = charYuanMat;
+        }
+        addBox(bg, stoneMat, vx, vy, vz, 0.2, 0.46, 0.72, tilt, 0, 0);
       }
     }
-    // 「状元桥」 carved ivory frieze plaque centered across the arch crown (South & North faces, #020)
-    for (const side of [-1, 1]) {
-      const plaque = addBox(bg, bridgeNameMat, side * (halfW + 0.06), soffitCrownY + 0.06, 0, 0.08, 0.46, 2.95);
-      plaque.rotation.y = side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      plaque.scale.set(2.95, 0.46, 0.08);
-    }
+    void bridgeNameMat;
 
-    // 5c. 6 Granite Cloud-Carved Posts (望柱), 5 Carved Relief Panels (栏板) & Top Patina Handrail (#020/#040/#041)
+    // 5c. 6 Granite Cloud-Carved Posts (望柱), 5 Carved Relief Panels (栏板) & Top Granite Handrail (#020/#040/#041)
     const postUs = [0.04, 0.22, 0.4, 0.6, 0.78, 0.96];
     for (const side of [-1, 1]) {
       const sx = side * (halfW - 0.16);
@@ -1065,12 +1180,12 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
         const u = postUs[pi];
         const pz = (u - 0.5) * br.length;
         const baseY = archHeightAt(u);
-        // Square granite post shaft
-        addBox(bg, rock, sx, baseY + 0.48, pz, 0.28, 0.94, 0.28);
-        addBox(bg, coping, sx, baseY + 0.94, pz, 0.33, 0.08, 0.33);
+        // Tall square granite post shaft
+        addBox(bg, rock, sx, baseY + 0.62, pz, 0.3, 1.22, 0.3);
+        addBox(bg, coping, sx, baseY + 1.24, pz, 0.35, 0.09, 0.35);
         // Iconic cylindrical auspicious-cloud carved post capital (#040/#041 close-up)
-        addCylinder(bg, cloudPostMat, sx, baseY + 1.12, pz, 0.168, 0.168, 0.31, 20);
-        addCylinder(bg, sootCopingMat, sx, baseY + 1.29, pz, 0.138, 0.168, 0.055, 20);
+        addCylinder(bg, cloudPostMat, sx, baseY + 1.41, pz, 0.168, 0.168, 0.28, 20);
+        addCylinder(bg, coping, sx, baseY + 1.57, pz, 0.135, 0.168, 0.055, 20);
 
         if (pi < postUs.length - 1) {
           const uNext = postUs[pi + 1];
@@ -1078,43 +1193,49 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
           const mz = (uMid - 0.5) * br.length;
           const spanLen = (uNext - u) * br.length - 0.26;
           const my = archHeightAt(uMid);
-          const slope = ((0.85 * Math.PI) / br.length) * Math.cos(uMid * Math.PI);
+          const slope = ((archRise * Math.PI) / br.length) * Math.cos(uMid * Math.PI);
           const tiltX = Math.atan(slope);
 
           // Lower curb stringcourse
-          addBox(bg, coping, sx, my + 0.16, mz, 0.24, 0.16, spanLen + 0.06, -tiltX, 0, 0);
+          addBox(bg, coping, sx, my + 0.18, mz, 0.24, 0.18, spanLen + 0.08, -tiltX, 0, 0);
           // Carved granite relief balustrade panel (#020)
-          addBox(bg, reliefPanelMat, sx, my + 0.54, mz, 0.15, 0.62, spanLen + 0.04, -tiltX, 0, 0);
-          // Weathered dark-patina rounded top stone handrail (#040/#041)
-          addBox(bg, dirtyConcreteMat, sx, my + 0.87, mz, 0.26, 0.08, spanLen + 0.08, -tiltX, 0, 0);
-          addBox(bg, sootCopingMat, sx, my + 0.93, mz, 0.24, 0.07, spanLen + 0.08, -tiltX, 0, 0);
+          addBox(bg, reliefPanelMat, sx, my + 0.64, mz, 0.16, 0.74, spanLen + 0.06, -tiltX, 0, 0);
+          // Weathered granite rounded top stone handrail (#040/#041)
+          addBox(bg, dirtyConcreteMat, sx, my + 1.04, mz, 0.27, 0.09, spanLen + 0.1, -tiltX, 0, 0);
+          addBox(bg, coping, sx, my + 1.11, mz, 0.25, 0.07, spanLen + 0.1, -tiltX, 0, 0);
         }
       }
 
-      // Scrolled drum buttress medallions (抱鼓石) at both ends (#020)
+      // Prominent scrolled drum buttress medallions (抱鼓石) at both ends (#020)
       for (const end of [-1, 1]) {
-        const ez = end * (halfL + 0.42);
-        addBox(bg, dampBase, sx, 0.26, ez, 0.34, 0.52, 0.86);
-        addCylinder(bg, cloudPostMat, sx, 0.44, ez + end * 0.08, 0.28, 0.28, 0.26, 18, 0, 0, Math.PI * 0.5);
+        const ez = end * (halfL + 0.52);
+        addBox(bg, coping, sx, 0.34, ez, 0.36, 0.68, 1.04);
+        addCylinder(bg, cloudPostMat, sx, 0.56, ez + end * 0.1, 0.44, 0.44, 0.3, 20, 0, 0, Math.PI * 0.5);
       }
     }
 
     // 5d. Abutment steps & aprons connecting bridge smoothly to shore paths
     for (const end of [-1, 1]) {
-      addBox(bg, dampBase, 0, -0.1, end * (halfL + 0.35), br.width + 0.5, 0.64, 1.3);
-      addBox(bg, dirtyConcreteMat, 0, 0.07, end * (halfL + 0.55), br.width + 0.15, 0.12, 0.9);
+      addBox(bg, dampBase, 0, -0.06, end * (halfL + 0.35), br.width + 0.5, 0.72, 1.3);
+      addBox(bg, dirtyConcreteMat, 0, 0.1, end * (halfL + 0.55), br.width + 0.15, 0.14, 0.9);
       addBox(bg, dirtyConcreteMat, 0, 0.02, end * (halfL + 1.05), br.width + 0.15, 0.08, 0.65);
     }
 
-    // Small dark flat-bottomed maintenance boat under the arch shadow (#020)
-    addBox(bg, dampBase, -0.35, -0.16, 0.6, 1.3, 0.14, 3.2, 0, 0.18, 0);
-    addBox(bg, slate, -0.35, -0.06, 0.6, 1.22, 0.08, 3.0, 0, 0.18, 0);
+    // Small dark flat-bottomed maintenance boat floating in shadowed arch water (#020)
+    addBox(bg, dampBase, -0.35, 0.06, 0.6, 1.45, 0.16, 3.2, 0, 0.18, 0);
+    addBox(bg, slate, -0.35, 0.16, 0.6, 1.32, 0.1, 2.95, 0, 0.18, 0);
 
-    // Yellow cloud-shaped safety sign ("水深危险 注意安全") on East bank next to bridge (#020 right)
+    // Yellow cloud-shaped safety sign ("水深危险 注意安全") + orange lifebuoy ring at bridge ends (#020)
     const signTex = makePondSafetySignTexture();
     const signMat = new T.MeshStandardMaterial({ map: signTex, roughness: 0.72, metalness: 0.04 });
-    addCylinder(bg, mullion, 1.9, 0.46, -halfL - 1.25, 0.03, 0.035, 0.92, 8);
-    addBox(bg, signMat, 1.9, 0.96, -halfL - 1.25, 0.68, 0.5, 0.04);
+    addCylinder(bg, mullion, 2.05, 0.56, -halfL - 1.35, 0.035, 0.04, 1.12, 8);
+    addBox(bg, signMat, 2.05, 1.18, -halfL - 1.35, 0.05, 0.62, 0.84, 0, Math.PI * 0.5, 0);
+    const buoyMat = makePaint(0xd94b2b, 0.68, 0.05, { finish: 'pond-lifebuoy' });
+    const buoyGeo = new T.TorusGeometry(0.32, 0.09, 10, 20);
+    const buoy = new T.Mesh(buoyGeo, buoyMat);
+    buoy.position.set(2.15, 0.34, halfL + 1.25);
+    buoy.rotation.set(0.55, 0.4, 0);
+    bg.add(buoy);
   }
 
   // --- 6. Pond & Creek Weeping Willows + Organic Trimmed Shrubs/Hedges (#020/#040/#041/#042/#074) ---
@@ -1163,9 +1284,11 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       addObstacle(wx, wz, 0.45, 0.45, 'willow-tree');
     };
 
-    // Weeping willows around Zhuangyuan Bridge, Yongquan Creek & NW pond edge
-    addWeepingWillow(273.2, 351.8, 1.15, 401);
-    addWeepingWillow(284.2, 350.5, 1.05, 402);
+    // Weeping willows around Zhuangyuan Bridge, Yongquan Creek & NW/NE pond edge
+    addWeepingWillow(273.2, 351.8, 1.22, 401);
+    addWeepingWillow(284.2, 350.5, 1.12, 402);
+    addWeepingWillow(263.8, 354.8, 1.16, 408);
+    addWeepingWillow(288.2, 385.5, 1.04, 409);
     addWeepingWillow(265.2, 336.0, 1.1, 403);
     addWeepingWillow(283.8, 333.5, 1.05, 404);
     addWeepingWillow(284.0, 314.0, 1.15, 405);
@@ -1196,10 +1319,10 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       }
     };
 
-    // Bridge-side lush hedges (#020 left maroon/green, right green)
-    addHedgeRun([locate([263.5, 359.5]), locate([270.0, 358.2]), locate([272.2, 357.5])], 0.92, 1.35, hedgeGreenMat, 5210);
-    addHedgeRun([locate([256.0, 362.0]), locate([264.0, 360.8])], 0.88, 1.3, hedgeMaroonMat, 5240);
-    addHedgeRun([locate([284.2, 357.2]), locate([289.8, 359.5]), locate([294.2, 365.5])], 0.9, 1.25, hedgeGreenMat, 5270);
+    // Bridge-side lush tall hedges (#020 left maroon/green, right green)
+    addHedgeRun([locate([263.5, 359.5]), locate([270.0, 358.2]), locate([272.0, 357.5])], 1.48, 1.75, hedgeGreenMat, 5210);
+    addHedgeRun([locate([255.0, 362.5]), locate([264.0, 360.8])], 1.25, 1.6, hedgeMaroonMat, 5240);
+    addHedgeRun([locate([284.2, 357.2]), locate([289.8, 359.5]), locate([294.2, 365.5])], 1.12, 1.45, hedgeGreenMat, 5270);
 
     // Curved south-pond peninsula maroon photinia hedge (#074 right bank)
     addHedgeRun(
@@ -1294,33 +1417,33 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
 
   // --- 8. Campus-Famous Black Swans on Pond (5) & White Geese on Lawn (3) (#009/#017/#020/#022/#041/#052) ---
   {
-    const swanFeather = makePaint(0x1b1918, 0.72, 0.04, { finish: 'pond-black-swan' });
+    const swanFeather = makePaint(0x231d19, 0.72, 0.04, { finish: 'pond-black-swan' });
     const gooseFeather = makePaint(0xebe9e2, 0.78, 0.02, { finish: 'pond-white-goose' });
     const whiteAccent = makePaint(0xf4f2ec, 0.75, 0.02, { finish: 'pond-swan-white' });
-    const swanBeak = makePaint(0xd1382c, 0.46, 0.04, { finish: 'pond-swan-beak' });
+    const swanBeak = makePaint(0xd83b2d, 0.46, 0.04, { finish: 'pond-swan-beak' });
     const gooseBeak = makePaint(0xe28a24, 0.5, 0.04, { finish: 'pond-goose-beak' });
     const blackTip = makePaint(0x151515, 0.55, 0.04, { finish: 'pond-beak-tip' });
     const rippleMat = new T.MeshBasicMaterial({
-      color: 0xdbe6de,
+      color: 0xc2d0c6,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.0,
       side: T.DoubleSide,
       depthWrite: false,
     });
 
     const blackSwans: readonly [number, number, number, number][] = [
-      [268.2, 386.6, -2.05, 1.0], // Trio near Z-walkway (#017/#052)
-      [266.8, 388.4, 2.35, 0.96],
-      [269.6, 388.8, 1.05, 0.98],
-      [267.4, 370.5, -1.7, 1.04], // Swimming in north pond view (#020 left & #041 center)
-      [246.5, 377.2, 0.85, 1.0],  // West-center pond (#074/#009)
+      [269.6, 387.1, -0.18, 1.05], // Back-right swan facing camera near Z-walkway (#017)
+      [267.6, 388.3, 1.35, 1.02],  // Left swan facing East toward walkway (#017)
+      [268.5, 390.1, 0.78, 1.04],  // Foreground swan near coping corner (#017)
+      [269.6, 366.2, -1.7, 1.06],  // Swimming in north pond view (#020 left & #041 center)
+      [246.5, 377.2, 0.85, 1.0],   // West-center pond (#074/#009)
     ];
     for (const [pe, pv, rotY, sc] of blackSwans) {
       const [wx, wz] = locate([pe, pv]);
       addWaterfowl(
         g,
         wx,
-        grade - 0.25,
+        grade - 0.22,
         wz,
         rotY,
         true,
@@ -1592,8 +1715,10 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     const depth = 13.0;
 
     // North facade wing walls + stepped rooftop trim (hollow inside so all floors & atrium are enterable)
-    const archWingMat = makePaint(0xe8dec0, 0.89, 0.02, { finish: 'pond-arch-wing' });
-    const wingW = 17.4;
+    const archWingMat = makePaint(0xf1e3c2, 0.88, 0.02, { finish: 'pond-arch-wing' });
+    const skyGlassMat = makePaint(0x6e828f, 0.24, 0.22, { finish: 'pond-sky-glass' });
+    const louverRecessMat = makePaint(0xbdb197, 0.9, 0.02, { finish: 'pond-arch-louver' });
+    const wingW = 17.0;
     for (const s of [-1, 1]) {
       const wz = s * (width * 0.5 - wingW * 0.5);
       // North (-X) exterior facade shell only (interior & remaining edges come from buildPolyHall + buildingInteriors)
@@ -1601,51 +1726,67 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
       addBox(ag, dampBase, -(depth * 0.5 - 0.04), 0.54, wz, 0.32, 1.08, wingW + 0.32);
       addBox(ag, coping, -(depth * 0.5 - 0.04), bh + 0.14, wz, 0.48, 0.32, wingW + 0.48);
       // Perimeter rooftop tower cornice trim on North edge (leaves rooftop walkable & East stairhead unblocked)
-      addBox(ag, archWingMat, -(depth * 0.34 - 0.2), bh + 1.15, wz * 0.88, 0.32, 2.0, 9.2);
-      addBox(ag, coping, -(depth * 0.34 - 0.2), bh + 2.22, wz * 0.88, 0.46, 0.2, 9.5);
-      // Continuous strip windows + mullions across all 4 floors on North (-X) & South (+X) faces
+      addBox(ag, archWingMat, -(depth * 0.34 - 0.2), bh + 1.25, wz * 0.86, 0.36, 2.2, 10.4);
+      addBox(ag, coping, -(depth * 0.34 - 0.2), bh + 2.42, wz * 0.86, 0.5, 0.2, 10.7);
+      if (s > 0) {
+        // Right rooftop stairhead rectangular window (#074 top-right)
+        addBox(ag, skyGlassMat, -(depth * 0.34 - 0.01), bh + 1.45, wz * 0.86 - 1.8, 0.1, 1.05, 1.6);
+      }
+      // Continuous strip windows + mullions across all 4 floors on North (-X) face (solid end bay on +Z / West = RIGHT!)
       for (let f = 0; f < floors; f++) {
         const wy = f * flH + 2.0;
-        const winSpan = s < 0 ? wingW - 6.8 : wingW - 3.6;
-        const wOffZ = s < 0 ? wz + 1.8 : wz;
-        addBox(ag, f === 1 ? nightWindowMat : glass, -(depth * 0.5 + 0.06), wy, wOffZ, 0.12, 1.85, winSpan);
+        const winSpan = s > 0 ? wingW - 7.4 : wingW - 3.0;
+        const wOffZ = s > 0 ? wz - 2.1 : wz;
+        addBox(ag, f === 1 ? skyGlassMat : glass, -(depth * 0.5 + 0.06), wy, wOffZ, 0.12, 1.85, winSpan);
         addBox(ag, pale, -(depth * 0.5 + 0.16), wy - 0.98, wOffZ, 0.24, 0.12, winSpan + 0.4);
         addBox(ag, coping, -(depth * 0.5 + 0.14), f * flH + 3.45, wz, 0.22, 0.16, wingW + 0.2);
         for (let m = -3; m <= 3; m++) {
-          addBox(ag, mullion, -(depth * 0.5 + 0.12), wy, wOffZ + (m / 3) * (winSpan * 0.48), 0.08, 1.85, 0.08);
+          addBox(ag, pale, -(depth * 0.5 + 0.12), wy, wOffZ + (m / 3) * (winSpan * 0.48), 0.08, 1.85, 0.08);
         }
       }
     }
 
-    // Right solid end bay on North face: 3x3 square vent grid + vertical golden 「松苑」 characters (#074 top-right)
-    const solidZ = -(width * 0.5 - 3.0);
+    // Right (+Z, West end) solid end bay on North face: 3x3 square vent grid + 2 vertical louvers + golden 「松苑」 (#074 top-right)
+    const solidZ = width * 0.5 - 3.3;
     for (let r = 0; r < 3; r++) {
       for (let c = 0; c < 3; c++) {
-        addBox(ag, slate, -(depth * 0.5 + 0.06), bh - 2.2 - r * 0.9, solidZ + (c - 1) * 0.95, 0.08, 0.45, 0.45);
+        addBox(ag, slate, -(depth * 0.5 + 0.06), bh - 1.8 - r * 0.85, solidZ + (c - 1) * 0.88, 0.08, 0.4, 0.4);
       }
+    }
+    for (const lvOff of [-0.55, 0.55]) {
+      addBox(ag, louverRecessMat, -(depth * 0.5 + 0.04), 6.2, solidZ + lvOff, 0.08, 7.2, 0.68);
     }
     const songyuanMat = new T.MeshStandardMaterial({
       map: makeDormSignTexture(['松', '苑']),
-      roughness: 0.84,
-      metalness: 0.08,
+      alphaTest: 0.25,
+      transparent: false,
+      roughness: 0.72,
+      metalness: 0.16,
+      side: T.DoubleSide,
     });
-    addBox(ag, songyuanMat, -(depth * 0.5 + 0.06), bh - 3.0, solidZ - 1.65, 0.08, 2.8, 1.15);
+    const syMesh = new T.Mesh(new T.PlaneGeometry(1.15, 2.75), songyuanMat);
+    syMesh.position.set(-(depth * 0.5 + 0.08), bh - 2.65, solidZ + 1.55);
+    syMesh.rotation.y = -Math.PI * 0.5;
+    ag.add(syMesh);
 
     // Central Moon-Gate Circular Arch Portal (spanning floors 1–3, with 4F strip above, #074)
-    const archPortalMat = makePaint(0xc7b497, 0.88, 0.02, { finish: 'pond-arch-portal' });
-    const archW = width - wingW * 2 + 0.4; // ~16.6m
-    const archR = 5.9;
-    const archCenterY = 5.45;
+    const archPortalMat = makePaint(0xd0c1a6, 0.88, 0.02, { finish: 'pond-arch-portal' });
+    const archW = width - wingW * 2 + 0.4; // ~17.4m
+    const archR = 6.2;
+    const archCenterY = 5.65;
+    const aBottom = Math.asin(-archCenterY / archR); // ~ -1.14 rad (-65 deg)
+    const aStart = Math.PI - aBottom; // ~ 245 deg (x < 0, y = 0)
+    const aEnd = aBottom; // ~ -65 deg (x > 0, y = 0)
     const wallShape = new T.Shape();
     wallShape.moveTo(-archW * 0.5, 0);
-    wallShape.lineTo(-archR, 0);
-    for (let i = 0; i <= 32; i++) {
-      const a = Math.PI - (i / 32) * (Math.PI * 1.24) + Math.PI * 0.12;
-      const sx = -Math.cos(a) * archR;
+    wallShape.lineTo(Math.cos(aStart) * archR, 0);
+    for (let i = 0; i <= 36; i++) {
+      const a = aStart + (i / 36) * (aEnd - aStart);
+      const sx = Math.cos(a) * archR;
       const sy = Math.max(0, archCenterY + Math.sin(a) * archR);
       wallShape.lineTo(sx, sy);
     }
-    wallShape.lineTo(archR, 0);
+    wallShape.lineTo(Math.cos(aEnd) * archR, 0);
     wallShape.lineTo(archW * 0.5, 0);
     wallShape.lineTo(archW * 0.5, bh);
     wallShape.lineTo(-archW * 0.5, bh);
@@ -1659,28 +1800,35 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     archPortal.receiveShadow = true;
     ag.add(archPortal);
 
-    // Recessed glass curtain wall split cleanly around [E] double entrance door (|z|<1.32, y<2.62), 2F balcony bridge & canopy (#074)
-    const cwSpanHalf = archR * 0.95; // ~5.6m half-width
+    // Recessed sunlit glass curtain wall split cleanly around [E] double entrance door (|z|<1.32, y<2.62), 2F balcony bridge & canopy (#074)
+    const cwSpanHalf = archR * 0.95; // ~5.9m half-width
     const wingGlassW = cwSpanHalf - 1.34;
-    addBox(ag, glass, -1.8, 5.2, -(1.34 + wingGlassW * 0.5), 0.14, 9.6, wingGlassW);
-    addBox(ag, glass, -1.8, 5.2, 1.34 + wingGlassW * 0.5, 0.14, 9.6, wingGlassW);
-    addBox(ag, glass, -1.8, 2.65 + (10.0 - 2.65) * 0.5, 0, 0.14, 10.0 - 2.65, 2.68);
+    const lobbyDarkMat = makePaint(0x1f2428, 0.85, 0.05, { finish: 'pond-arch-lobby' });
+    // Dark recessed 1F lobby panels flanking open [E] doorway
+    addBox(ag, lobbyDarkMat, -1.8, 1.85, -(1.34 + wingGlassW * 0.5), 0.16, 3.4, wingGlassW);
+    addBox(ag, lobbyDarkMat, -1.8, 1.85, 1.34 + wingGlassW * 0.5, 0.16, 3.4, wingGlassW);
+    // Bright sky-reflecting 2F/3F upper curtain wall inside arch circle
+    addBox(ag, skyGlassMat, -1.8, 7.0, 0, 0.14, 6.4, cwSpanHalf * 2);
     for (const wz of [-3.6, -1.34, 1.34, 3.6]) {
-      addBox(ag, mullion, -1.88, 5.2, wz, 0.08, 9.6, 0.08);
+      addBox(ag, pale, -1.88, 5.2, wz, 0.08, 9.6, 0.1);
     }
-    addBox(ag, coping, -3.5, 3.7, 0, 4.4, 0.42, archR * 1.95);
-    addBox(ag, fenceIron, -5.55, 4.25, 0, 0.06, 0.65, archR * 1.9);
-    addBox(ag, coping, -depth * 0.5 - 0.9, 11.4, 0, 2.2, 0.18, archW - 0.8);
+    addBox(ag, archWingMat, -3.5, 3.7, 0, 4.4, 0.52, archR * 1.95);
+    addBox(ag, fenceIron, -5.55, 4.28, 0, 0.06, 0.65, archR * 1.9);
+    // Projecting slatted sunshade pergola canopy above arch at 4F sill (#074)
+    addBox(ag, coping, -depth * 0.5 - 1.15, 11.4, 0, 2.4, 0.18, archW - 0.8);
+    for (let kz = -7.5; kz <= 7.5; kz += 1.5) {
+      addBox(ag, pale, -depth * 0.5 - 1.15, 11.45, kz, 2.45, 0.2, 0.12);
+    }
     // 4F horizontal ribbon window above the arch canopy
-    addBox(ag, glass, -(depth * 0.5 + 0.24), 13.0, 0, 0.12, 1.75, archW - 1.2);
+    addBox(ag, skyGlassMat, -(depth * 0.5 + 0.24), 13.0, 0, 0.12, 1.75, archW - 1.2);
     for (let m = -4; m <= 4; m++) {
-      addBox(ag, mullion, -(depth * 0.5 + 0.3), 13.0, (m / 4) * (archW * 0.44), 0.06, 1.75, 0.06);
+      addBox(ag, pale, -(depth * 0.5 + 0.3), 13.0, (m / 4) * (archW * 0.44), 0.06, 1.75, 0.08);
     }
     // 2x3 recessed square decorative louvers flanking upper arch spandrels
     for (const s of [-1, 1]) {
       for (let r = 0; r < 2; r++) {
         for (let c = 0; c < 3; c++) {
-          addBox(ag, slate, -(depth * 0.5 + 0.22), 9.6 - r * 0.8, s * (5.6 + c * 0.72), 0.08, 0.38, 0.38);
+          addBox(ag, slate, -(depth * 0.5 + 0.22), 9.6 - r * 0.8, s * (5.9 + c * 0.72), 0.08, 0.38, 0.38);
         }
       }
     }
