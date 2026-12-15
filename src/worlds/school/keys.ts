@@ -15,7 +15,7 @@ export const textures = [
     'silver_iron_podium',
     'blue_metal_plate',
   ].flatMap(name => ['diff', 'nor', 'rough'].map(channel => name + '_' + channel)),
-  'kloofendal_48d_partly_cloudy', 'qwantani_sunrise', 'weathering', 'soil',
+  'kloofendal_48d_partly_cloudy', 'qwantani_sunrise', 'weathering', 'soil', 'fatguga_suit_mask',
 ].map(name => 'textures/' + name + '.webp')
 
 export const characters = [
@@ -38,6 +38,10 @@ export const characters = [
   'teacher_female_mid',
   'teacher_male_young',
   'fatguga',
+  'accessories/glasses',
+  'accessories/headphones',
+  'accessories/tie',
+  'accessories/backpack',
 ].map(name => 'characters/' + name + '.glb')
 
 export const vehicles = [

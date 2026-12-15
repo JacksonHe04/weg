@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export type CharacterRole = 'student-seated' | 'student-walking' | 'teacher' | 'guga-walking';
+export type CharacterRole = 'student-seated' | 'student-walking' | 'teacher' | 'guga-walking' | 'guga-accessory';
 
 export type WorldPersonaMode = 'present' | 'moment';
 
@@ -42,6 +42,11 @@ export const CHARACTER_ROSTER: readonly CharacterRosterEntry[] = [
   { id: 'teacher_male_young', file: 'characters/teacher_male_young.glb', role: 'teacher', gender: 'male' },
   // Rigged 37-bone mascot character (SkinnedMesh procedural Walk/Idle)
   { id: 'fatguga', file: 'characters/fatguga.glb', role: 'guga-walking', gender: 'neutral' },
+  // Sculta bone-mounted FatGuga wardrobe accessories
+  { id: 'accessories/glasses', file: 'characters/accessories/glasses.glb', role: 'guga-accessory', gender: 'neutral' },
+  { id: 'accessories/headphones', file: 'characters/accessories/headphones.glb', role: 'guga-accessory', gender: 'neutral' },
+  { id: 'accessories/tie', file: 'characters/accessories/tie.glb', role: 'guga-accessory', gender: 'neutral' },
+  { id: 'accessories/backpack', file: 'characters/accessories/backpack.glb', role: 'guga-accessory', gender: 'neutral' },
 ];
 
 export function rosterByRole(role: CharacterRole): readonly CharacterRosterEntry[] {

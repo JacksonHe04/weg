@@ -21,6 +21,8 @@ Seated & walking East Asian high school student and teacher GLB models (`public/
 
 `public/classroom/characters/fatguga.glb` is an original Q-version mascot character authored by the project owner (Hunyuan 3D V3.6 multi-view mesh + Tripo API v3 commercial auto-rigging, quantized to < 2 MB with 37 `mixamorig:*` joints and 1024px PBR textures).
 
+FatGuga wardrobe mask & bone-mounted accessories (`public/classroom/textures/fatguga_suit_mask.webp` 3D-projected UV suit mask + `public/classroom/characters/accessories/*.glb`: `glasses.glb`, `headphones.glb`, `tie.glb`, `backpack.glb`) are original watertight Y-up PBR GLBs authored locally with [Sculta](https://github.com/wrong-nebula/sculta) 0.4.6 (`WT=ok NM=0`) and released under **CC0 1.0**.
+
 Additional CC0 source photographs and sky panoramas are converted from locally cached Poly Haven originals. The sky panoramas are reduced to 1536 pixels wide.
 
 | Asset | Use | Source |

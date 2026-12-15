@@ -571,6 +571,15 @@ export const ASSETS = Object.freeze([
     "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original WEG vehicle)"
   },
   {
+    "key": "worlds/school/textures/fatguga_suit_mask.webp",
+    "objectPath": "worlds/school/textures/fatguga_suit_mask.webp",
+    "contentType": "image/webp",
+    "bytes": 49486,
+    "sha256": "03876e887530951661e98bb1c15d2ad07853e748994cc7859297b16b9b64b9d8",
+    "scope": "world:school",
+    "credit": "WEG FatGuga 3D-projected UV suit mask (CC0 1.0 original)"
+  },
+  {
     "key": "worlds/school/vehicles/sedan.glb",
     "objectPath": "worlds/school/vehicles/sedan.glb",
     "contentType": "model/gltf-binary",
@@ -578,6 +587,42 @@ export const ASSETS = Object.freeze([
     "sha256": "f74e6da893aca6ebaa1baae8a487619d5cb33f2c4e2173b16b01fc328a447d13",
     "scope": "world:school",
     "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original WEG vehicle)"
+  },
+  {
+    "key": "worlds/school/characters/accessories/backpack.glb",
+    "objectPath": "worlds/school/characters/accessories/backpack.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 44352,
+    "sha256": "b26fce9fe9983f84fc4c2d5a2d810e9337bda16753290e3cb0c6af3833e3c637",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original FatGuga accessory)"
+  },
+  {
+    "key": "worlds/school/characters/accessories/glasses.glb",
+    "objectPath": "worlds/school/characters/accessories/glasses.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 43024,
+    "sha256": "c9ed5ddc888ec0a4113acabd4aa26910e45ef0fc15a114c9ca02bce0866e728e",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original FatGuga accessory)"
+  },
+  {
+    "key": "worlds/school/characters/accessories/headphones.glb",
+    "objectPath": "worlds/school/characters/accessories/headphones.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 47116,
+    "sha256": "ecd85b97916093be920f6ed984465ed2e43c43a7c7c7593e567822e8e0052923",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original FatGuga accessory)"
+  },
+  {
+    "key": "worlds/school/characters/accessories/tie.glb",
+    "objectPath": "worlds/school/characters/accessories/tie.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 20060,
+    "sha256": "fde8a2e6f73e398944cd16ae65a7efd0a53f9af27034edcd1249de6efadaade3",
+    "scope": "world:school",
+    "credit": "Sculta 0.4.6 parametric mesh (CC0 1.0 original FatGuga accessory)"
   }
 ].map(entry => Object.freeze(entry)))
 

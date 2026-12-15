@@ -9,11 +9,11 @@ const output = process.argv[2]
 const demo = process.argv.includes('--demo')
 const approved = new Map()
 for (const asset of ASSETS) {
-  const match = /^worlds\/school\/(textures\/[a-z0-9_]+\.webp|(?:characters|vehicles)\/[a-z0-9_]+\.glb|(?:daylight|dusk)-probes\.bin)$/.exec(asset.key)
+  const match = /^worlds\/school\/(textures\/[a-z0-9_]+\.webp|characters\/(?:accessories\/)?[a-z0-9_]+\.glb|vehicles\/[a-z0-9_]+\.glb|(?:daylight|dusk)-probes\.bin)$/.exec(asset.key)
   if (!match) throw Error('Unrecognized asset key')
   approved.set(output ? 'api/weg-assets/' + asset.key : 'public/classroom/' + match[1], asset)
 }
-if (approved.size !== 64) throw Error('Expected 64 approved school assets')
+if (approved.size !== 69) throw Error('Expected 69 approved school assets')
 
 function verified(file, bytes) {
   const entry = approved.get(file)
