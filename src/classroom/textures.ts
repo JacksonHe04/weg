@@ -28,6 +28,9 @@ export interface ClassroomTextures {
   turf: PBRSet;
   court: PBRSet;
   lawn: PBRSet;
+  fineConcrete: PBRSet;
+  weatheredHerringbone: PBRSet;
+  terrazzoAggregate: PBRSet;
   blackboard: T.CanvasTexture;
   rearBlackboard: T.CanvasTexture;
   examPaper: T.CanvasTexture;
@@ -156,7 +159,7 @@ function createWhiteTileSet(): PBRSet {
   diffCanvas.width = w;
   diffCanvas.height = h;
   const dctx = diffCanvas.getContext('2d')!;
-  dctx.fillStyle = '#c5c2b9'; // subtle warm-grey mortar grout
+  dctx.fillStyle = '#7e7a70'; // crisp weathered grey-brown mortar grout (#011)
   dctx.fillRect(0, 0, w, h);
 
   // Normal
@@ -172,12 +175,12 @@ function createWhiteTileSet(): PBRSet {
   roughCanvas.width = w;
   roughCanvas.height = h;
   const rctx = roughCanvas.getContext('2d')!;
-  rctx.fillStyle = 'rgb(218,218,218)'; // matte mortar grout
+  rctx.fillStyle = 'rgb(228,228,228)'; // matte mortar grout
   rctx.fillRect(0, 0, w, h);
 
   const tw = w / cols;
   const th = h / rows;
-  const grout = Math.max(2, Math.round(5 * s));
+  const grout = Math.max(2, Math.round(6 * s));
   const bevel = Math.max(2, Math.round(4 * s));
 
   for (let r = 0; r < rows; r++) {
@@ -186,17 +189,17 @@ function createWhiteTileSet(): PBRSet {
       const y = r * th + grout * 0.5;
       const bw = tw - grout;
       const bh = th - grout;
-      const v = Math.round(237 + (rng() - 0.5) * 9);
-      const warm = Math.round((rng() - 0.35) * 4);
-      // Glazed white ceramic tile with faint top-bottom light sheen variation
+      const v = Math.round(218 + (rng() - 0.5) * 14);
+      const warm = Math.round((rng() - 0.35) * 6);
+      // Glazed white ceramic tile with subtle age & top-bottom sheen variation
       const grad = dctx.createLinearGradient(x, y, x + bw * 0.3, y + bh);
-      grad.addColorStop(0, `rgb(${v + warm},${v},${v - 3})`);
-      grad.addColorStop(1, `rgb(${v - 4 + warm},${v - 5},${v - 8})`);
+      grad.addColorStop(0, `rgb(${v + warm},${v},${v - 4})`);
+      grad.addColorStop(1, `rgb(${v - 7 + warm},${v - 8},${v - 12})`);
       dctx.fillStyle = grad;
       dctx.fillRect(x, y, bw, bh);
 
       // Subtle porcelain sheen variation
-      const rv = Math.round(38 + rng() * 18); // very glossy ceramic glaze (roughness ~0.16-0.22)
+      const rv = Math.round(42 + rng() * 24); // glossy ceramic glaze with realistic scuff variance
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rctx.fillRect(x, y, bw, bh);
 
@@ -646,33 +649,40 @@ function createLeafClusterTex(): T.CanvasTexture {
   return makeCanvasTex(512, 512, (ctx, w, h) => {
     const rng = seededRandom(7731);
     ctx.clearRect(0, 0, w, h);
-    // Fine twig lines
-    ctx.strokeStyle = '#3f3626';
-    ctx.lineWidth = 4;
+    // Fine branching twigs
+    ctx.strokeStyle = '#3b3324';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(w * 0.5, h * 0.94);
-    ctx.quadraticCurveTo(w * 0.48, h * 0.52, w * 0.52, h * 0.12);
+    ctx.quadraticCurveTo(w * 0.47, h * 0.54, w * 0.52, h * 0.14);
     ctx.stroke();
 
-    // Lush camphor/osmanthus leaf cluster
-    for (let i = 0; i < 820; i++) {
+    // Airy organic camphor/magnolia leaf sprays with realistic sky gaps
+    for (let i = 0; i < 1020; i++) {
+      const lobe = Math.floor(rng() * 5);
+      const lobeA = (lobe / 5) * Math.PI * 2 + 0.3;
+      const lobeDist = w * (0.12 + rng() * 0.14);
+      const cx = w * 0.5 + Math.cos(lobeA) * lobeDist;
+      const cy = h * 0.5 + Math.sin(lobeA) * lobeDist;
       const angle = rng() * Math.PI * 2;
-      const dist = Math.pow(rng(), 0.58) * w * 0.47;
-      const lx = w * 0.5 + Math.cos(angle) * dist;
-      const ly = h * 0.5 + Math.sin(angle) * dist;
-      const rot = angle * 0.32 + (rng() - 0.5) * 2.8;
-      const len = 10 + rng() * 23;
-      const wid = len * (0.34 + rng() * 0.16);
-      const bright = 0.5 + rng() * 0.66 + 0.25 * (1 - ly / h);
-      const r = Math.round(73 * bright + rng() * 24);
-      const g = Math.round(91 * bright + rng() * 36);
-      const b = Math.round(36 * bright + rng() * 14);
+      const dist = Math.pow(rng(), 0.65) * w * 0.25;
+      const lx = cx + Math.cos(angle) * dist;
+      const ly = cy + Math.sin(angle) * dist;
+      if (Math.hypot(lx - w * 0.5, ly - h * 0.5) > w * 0.46) continue;
+      const rot = angle * 0.42 + (rng() - 0.5) * 2.5;
+      const len = 10 + rng() * 20;
+      const wid = len * (0.31 + rng() * 0.14);
+      const bright = 0.48 + rng() * 0.68 + 0.28 * (1 - ly / h);
+      const warmTint = rng() > 0.72 ? 1.16 : 0.96;
+      const r = Math.min(235, Math.round(70 * bright * warmTint + rng() * 20));
+      const g = Math.min(242, Math.round(92 * bright + rng() * 32));
+      const b = Math.min(180, Math.round(33 * bright + rng() * 14));
 
-      if (i % 14 === 0) {
-        ctx.strokeStyle = '#615138';
-        ctx.lineWidth = 1.7;
+      if (i % 16 === 0) {
+        ctx.strokeStyle = '#564730';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.55);
+        ctx.moveTo(w * 0.5, h * 0.54);
         ctx.lineTo(lx, ly);
         ctx.stroke();
       }
@@ -685,8 +695,8 @@ function createLeafClusterTex(): T.CanvasTexture {
       ctx.quadraticCurveTo(0, -wid, len * 0.5, 0);
       ctx.quadraticCurveTo(0, wid, -len * 0.5, 0);
       ctx.fill();
-      ctx.strokeStyle = `rgba(180,210,120,0.22)`;
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(186,214,118,0.24)`;
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(-len * 0.4, 0);
       ctx.lineTo(len * 0.4, 0);
@@ -702,30 +712,34 @@ function createLawnTex(): T.CanvasTexture {
     512,
     (ctx, w, h) => {
       const rng = seededRandom(55123);
-      ctx.fillStyle = '#4e713c';
+      ctx.fillStyle = '#425b2a';
       ctx.fillRect(0, 0, w, h);
-      // Organic dappled sunlit & shaded grass patches
-      for (let i = 0; i < 220; i++) {
+      // Organic dappled sunlit olive, dry straw & shaded earth patches
+      for (let i = 0; i < 280; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 18 + rng() * 58;
-        const bright = rng() > 0.45;
-        ctx.fillStyle = bright
-          ? `rgba(112, 146, 72, ${0.06 + rng() * 0.12})`
-          : `rgba(38, 62, 30, ${0.06 + rng() * 0.12})`;
+        const r = 14 + rng() * 48;
+        const pick = rng();
+        ctx.fillStyle =
+          pick > 0.62
+            ? `rgba(108, 128, 56, ${0.08 + rng() * 0.14})`
+            : pick > 0.25
+              ? `rgba(42, 58, 28, ${0.08 + rng() * 0.14})`
+              : `rgba(92, 82, 46, ${0.08 + rng() * 0.14})`;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Fine grass blade strokes
-      for (let i = 0; i < 2800; i++) {
+      // Fine grass blade & straw strokes
+      for (let i = 0; i < 3600; i++) {
         const x = rng() * w;
         const y = rng() * h;
         const len = 4 + rng() * 8;
-        const ang = (rng() - 0.5) * 0.8;
-        const g = Math.round(92 + rng() * 54);
-        ctx.strokeStyle = `rgba(${Math.round(g * 0.68)},${g},${Math.round(g * 0.44)},0.45)`;
-        ctx.lineWidth = 1.2;
+        const ang = (rng() - 0.5) * 0.9;
+        const g = Math.round(78 + rng() * 52);
+        const straw = rng() > 0.78 ? 1.15 : 0.72;
+        ctx.strokeStyle = `rgba(${Math.round(g * straw)},${g},${Math.round(g * 0.42)},0.48)`;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
@@ -985,6 +999,279 @@ function createLawnPBR(lawnTex: T.CanvasTexture): PBRSet {
   };
 }
 
+/**
+ * High-frequency pitted concrete & fine soot/algae stipple PBR set (#017 walkway & #041 bridge coping).
+ * Built strictly via ImageData pixel synthesis (zero blurry radial gradient blotches).
+ */
+function createFineConcretePBR(): PBRSet {
+  const n = Math.round(512 * PROC_TEX_SCALE);
+  const rng = seededRandom(17078);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  const buf = img.data;
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+
+  // Tileable multi-octave noise for fine mineral grain & weathering blotches
+  const macro = new Float32Array(n * n);
+  const fine = new Float32Array(n * n);
+  for (let oct = 0; oct < 5; oct++) {
+    const k = 4 << oct;
+    const step = n / k;
+    const grid = Float32Array.from({ length: k * k }, () => rng() - 0.5);
+    const w = 0.52 * Math.pow(0.56, oct);
+    const target = oct < 2 ? macro : fine;
+    for (let y = 0; y < n; y++) {
+      const y0 = Math.floor(y / step);
+      const y1 = (y0 + 1) % k;
+      const fy = y / step - y0;
+      const sv = fy * fy * (3 - 2 * fy);
+      for (let x = 0; x < n; x++) {
+        const x0 = Math.floor(x / step);
+        const x1 = (x0 + 1) % k;
+        const fx = x / step - x0;
+        const su = fx * fx * (3 - 2 * fx);
+        const a = grid[y0 * k + x0] * (1 - su) + grid[y0 * k + x1] * su;
+        const b = grid[y1 * k + x0] * (1 - su) + grid[y1 * k + x1] * su;
+        target[y * n + x] += w * (a * (1 - sv) + b * sv);
+      }
+    }
+  }
+
+  for (let i = 0; i < n * n; i++) {
+    const m = macro[i];
+    const f = fine[i];
+    const grit = (rng() + rng()) * 0.5 - 0.5;
+    // Crisp high-frequency black soot/lichen pitting concentrated along weathered patches (#017)
+    const sootChance = 0.54 + m * 1.45 + f * 1.35;
+    const isSootPit = sootChance > 0.66 && rng() < (sootChance - 0.58) * 1.65;
+    const isLightFleck = rng() > 0.84;
+    let lum = 194 + m * 44 + f * 48 + grit * 44;
+    if (isSootPit) lum = 32 + rng() * 44;
+    else if (isLightFleck) lum = Math.min(238, lum + 24);
+    const v = Math.max(20, Math.min(240, Math.round(lum)));
+    const warm = Math.round(m * 6 - (isSootPit ? 2 : 0));
+    buf[i * 4] = Math.max(0, Math.min(255, v + warm));
+    buf[i * 4 + 1] = v;
+    buf[i * 4 + 2] = Math.max(0, Math.min(255, v - 3));
+    buf[i * 4 + 3] = 255;
+    h[i] = 0.5 + f * 0.55 + grit * 0.42 - (isSootPit ? 0.36 : 0);
+    r[i] = Math.max(0.76, Math.min(0.99, 0.88 - f * 0.14 + (isSootPit ? 0.09 : 0)));
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 0.92),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
+/**
+ * Per-brick weathered 45-degree herringbone concrete pavers with distinct color variation & dirt joints (#078, #042).
+ * Built via fast ImageData pixel loop + normal/roughness maps.
+ */
+function createWeatheredHerringbonePBR(): PBRSet {
+  const n = Math.round(512 * PROC_TEX_SCALE);
+  const rng = seededRandom(78042);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  const buf = img.data;
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+
+  // Tileable 45-deg herringbone in integer grid units (repeats cleanly every N pixels!)
+  // Period of herringbone cell in rotated coords: 4 bricks per repeat in integer lattice
+  const cells = 12; // even multiple so 45deg lattice wraps seamlessly across texture edges
+  const brickPalette: readonly [number, number, number][] = [
+    [164, 158, 146], // warm weathered buff
+    [142, 138, 132], // neutral aged grey
+    [154, 140, 118], // old ochre-tan concrete brick
+    [122, 126, 124], // cool slate grey
+    [176, 170, 156], // sun-bleached pale buff
+    [108, 106, 98],  // dark damp/sooty brick
+    [148, 134, 114], // dusty warm clay-grey
+    [134, 136, 126], // olive-tinted weathered stone
+  ];
+
+  // Pre-generate deterministic brick hash table (32x32 wrapped)
+  const bTable = 32;
+  const brickColors = new Array<[number, number, number]>(bTable * bTable);
+  const brickWear = new Float32Array(bTable * bTable);
+  for (let i = 0; i < bTable * bTable; i++) {
+    const base = brickPalette[Math.floor(rng() * brickPalette.length)];
+    const jitter = (rng() - 0.5) * 24;
+    const warmShift = (rng() - 0.45) * 14;
+    brickColors[i] = [
+      Math.max(55, Math.min(210, base[0] + jitter + warmShift)),
+      Math.max(55, Math.min(206, base[1] + jitter + warmShift * 0.5)),
+      Math.max(50, Math.min(198, base[2] + jitter - warmShift * 0.4)),
+    ];
+    brickWear[i] = rng();
+  }
+
+  for (let py = 0; py < n; py++) {
+    const v = py / n;
+    for (let px = 0; px < n; px++) {
+      const u = px / n;
+      // Rotate by 45 degrees in integer wrap-friendly space: (u+v)*cells, (u-v)*cells
+      const rx = (u + v) * cells;
+      const ry = (u - v + 2.0) * cells;
+      const ix = Math.floor(rx);
+      const iy = Math.floor(ry);
+      const fx = rx - ix;
+      const fy = ry - iy;
+
+      // Standard herringbone tiling: 2x1 brick cells split on parity of (ix + iy)
+      // Each L-unit cell of 2x2 sub-squares contains 1 horizontal & 1 vertical 2:1 brick:
+      // Determine brick ID (bx, by) in canonical herringbone pattern
+      let bx = ix;
+      let by = iy;
+      let lx = fx;
+      let ly = fy;
+      const par = (((ix + iy) % 2) + 2) % 2;
+      if (par === 0) {
+        // Vertical 1x2 brick starts at (ix, iy) or continues from (ix, iy-1)
+        const step = (((ix - iy) % 4) + 4) % 4;
+        if (step === 0) {
+          // Horizontal left half -> brick anchored at (ix, iy)
+          lx = fx * 0.5;
+        } else {
+          // Vertical bottom half -> brick anchored at (ix, iy-1)
+          by = iy - 1;
+          ly = (fy + 1.0) * 0.5;
+        }
+      } else {
+        const step = (((ix - iy) % 4) + 4) % 4;
+        if (step === 1) {
+          // Horizontal right half -> brick anchored at (ix-1, iy)
+          bx = ix - 1;
+          lx = (fx + 1.0) * 0.5;
+        } else {
+          // Vertical top half -> brick anchored at (ix, iy)
+          ly = fy * 0.5;
+        }
+      }
+
+      // Edge distance to mortar gap inside the brick (lx, ly in 0..1 along brick axes)
+      const edgeX = Math.min(lx, 1 - lx);
+      const edgeY = Math.min(ly, 1 - ly);
+      // Since brick is 2:1, scale shorter axis vs longer axis so mortar width is uniform!
+      const isHoriz = (((bx + by) % 2) + 2) % 2 === 0;
+      const distShort = isHoriz ? edgeY : edgeX;
+      const distLong = (isHoriz ? edgeX : edgeY) * 2.0;
+      const edgeDist = Math.min(distShort, distLong);
+
+      const bid = (((by % bTable) + bTable) % bTable) * bTable + (((bx % bTable) + bTable) % bTable);
+      const bCol = brickColors[bid];
+      const bW = brickWear[bid];
+      const grit = (rng() + rng()) * 0.5 - 0.5;
+      const idx = (py * n + px) * 4;
+
+      if (edgeDist < 0.065) {
+        // Dark dirt-packed weathered mortar joint
+        const dirt = 74 + grit * 26;
+        buf[idx] = Math.round(dirt + 4);
+        buf[idx + 1] = Math.round(dirt + 2);
+        buf[idx + 2] = Math.round(dirt - 4);
+        buf[idx + 3] = 255;
+        h[py * n + px] = 0.12 + grit * 0.08;
+        r[py * n + px] = 0.96;
+      } else {
+        const bevel = Math.min(1, (edgeDist - 0.065) / 0.075);
+        const spot = Math.sin(rx * 5.2 + bW * 6.28) * Math.cos(ry * 5.2 - bW * 3.14) * 9;
+        const chip = edgeDist < 0.11 && bW > 0.72 && rng() > 0.65 ? -26 : 0;
+        const delta = grit * 26 + spot + chip - (1 - bevel) * 18;
+        buf[idx] = Math.max(30, Math.min(230, Math.round(bCol[0] + delta)));
+        buf[idx + 1] = Math.max(30, Math.min(226, Math.round(bCol[1] + delta)));
+        buf[idx + 2] = Math.max(26, Math.min(220, Math.round(bCol[2] + delta)));
+        buf[idx + 3] = 255;
+        h[py * n + px] = 0.55 + bevel * 0.30 + grit * 0.22 + (chip < 0 ? -0.22 : 0);
+        r[py * n + px] = Math.max(0.80, Math.min(0.98, 0.87 + (1 - bW) * 0.08 - grit * 0.06));
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 1.05),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
+/**
+ * Dense fine-aggregate mineral terrazzo PBR set (#011 corridor floor).
+ */
+function createTerrazzoAggregatePBR(): PBRSet {
+  const n = Math.round(512 * PROC_TEX_SCALE);
+  const rng = seededRandom(11064);
+  const diff = document.createElement('canvas');
+  diff.width = diff.height = n;
+  const ctx = diff.getContext('2d')!;
+  const img = ctx.createImageData(n, n);
+  const buf = img.data;
+  const h = new Float32Array(n * n);
+  const r = new Float32Array(n * n);
+
+  // Neutral medium-grey cement matrix
+  for (let i = 0; i < n * n; i++) {
+    const grain = (rng() - 0.5) * 20;
+    const base = 122 + grain;
+    buf[i * 4] = Math.round(base + 4);
+    buf[i * 4 + 1] = Math.round(base + 1);
+    buf[i * 4 + 2] = Math.round(base - 6);
+    buf[i * 4 + 3] = 255;
+    h[i] = 0.48 + (rng() - 0.5) * 0.16;
+    r[i] = 0.28 + (rng() - 0.5) * 0.08;
+  }
+
+  // Stamp dense crisp mineral terrazzo chips directly into pixel buffer (#011)
+  const chipPalette: readonly [number, number, number, number][] = [
+    [36, 35, 33, 0.16],    // dark basalt chip
+    [60, 58, 54, 0.18],    // charcoal slate
+    [186, 182, 172, 0.14], // pale quartz
+    [216, 210, 198, 0.12], // white marble fleck
+    [148, 134, 112, 0.22], // warm ochre stone
+    [94, 92, 86, 0.20],    // medium granite
+  ];
+  const chipCount = Math.round(11000 * (n / 512) * (n / 512));
+  for (let c = 0; c < chipCount; c++) {
+    const cx = Math.floor(rng() * n);
+    const cy = Math.floor(rng() * n);
+    const rx = 3 + Math.floor(rng() * 5.5);
+    const ry = 3 + Math.floor(rng() * 5.5);
+    const col = chipPalette[Math.floor(rng() * chipPalette.length)];
+    for (let dy = 0; dy < ry; dy++) {
+      const py = (cy + dy) % n;
+      for (let dx = 0; dx < rx; dx++) {
+        if (rx > 2 && ry > 2 && (dx === 0 || dx === rx - 1) && (dy === 0 || dy === ry - 1) && rng() > 0.35) continue;
+        const px = (cx + dx) % n;
+        const idx = (py * n + px) * 4;
+        buf[idx] = col[0];
+        buf[idx + 1] = col[1];
+        buf[idx + 2] = col[2];
+        h[py * n + px] = 0.56;
+        r[py * n + px] = col[3];
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const map = configureTex(new T.CanvasTexture(diff), 1, 1, true);
+  return {
+    map,
+    normalMap: makeNormalFromHeight(h, n, 0.22),
+    roughnessMap: makeRoughDataTex(r, n),
+  };
+}
+
 function createPatinaNoise(): T.DataTexture {
   const n = 256;
   const rng = seededRandom(88123);
@@ -1036,6 +1323,10 @@ async function buildProceduralTextures() {
   await yieldTexFrame();
   const court = createCourtPBR();
   const lawn = createLawnPBR(lawnTex);
+  const fineConcrete = createFineConcretePBR();
+  await yieldTexFrame();
+  const weatheredHerringbone = createWeatheredHerringbonePBR();
+  const terrazzoAggregate = createTerrazzoAggregatePBR();
   const blackboard = createBlackboardTex();
   const rearBlackboard = createRearBlackboardTex();
   const examPaper = createExamPaperTex();
@@ -1114,6 +1405,9 @@ async function buildProceduralTextures() {
     turf,
     court,
     lawn,
+    fineConcrete,
+    weatheredHerringbone,
+    terrazzoAggregate,
     blackboard,
     rearBlackboard,
     examPaper,
