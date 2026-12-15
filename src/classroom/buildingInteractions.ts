@@ -229,6 +229,10 @@ export function isFloor5Unlocked(buildingIndex: number): boolean {
   return floor5LockByBuilding.get(buildingIndex)?.unlocked ?? false;
 }
 
+export function isFloor5LockUnlocked(id: string): boolean {
+  return floor5LockStates.get(id)?.unlocked ?? false;
+}
+
 function makeFlushWaterTexture(): T.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -484,7 +488,7 @@ export function buildBuildingInteractionsGroup(_tex: ClassroomTextures): T.Group
 /**
  * Finds the nearest actionable building interaction in front of the player across 1F–5F:
  * - Toilet door curtains (掀开/放下男/女厕所门帘)
- * - 2F west-end climbable terrace window (翻窗到二楼露台 / 翻窗回走廊)
+ * - 4F west-end climbable terrace window (翻窗到四楼露台 / 翻窗回走廊)
  * - 4F->5F locked iron stairwell gate (开锁进入五楼)
  */
 export function queryBuildingInteraction(
@@ -529,10 +533,10 @@ export function queryBuildingInteraction(
     consider(r.id, 'curtain', prompt, r.x, r.z, r.floorY, 2.45, 0.2);
   }
 
-  // 2. 2F west-end outdoor terrace climbable window
+  // 2. 4F west-end outdoor terrace climbable window
   for (const r of terraceWindowRegs.values()) {
     const onTerrace = pos.z >= r.z;
-    const prompt = onTerrace ? '翻窗回走廊' : '翻窗到二楼露台';
+    const prompt = onTerrace ? '翻窗回走廊' : '翻窗到四楼露台';
     consider(r.id, 'terrace-window', prompt, r.x, r.z, r.floorY, 2.55, 0.25, 1.1);
   }
 
@@ -565,7 +569,7 @@ export function triggerBuildingInteraction(
     };
   }
 
-  // 2. 2F west terrace climbable window
+  // 2. 4F west terrace climbable window
   const tw = terraceWindowRegs.get(id);
   if (tw) {
     const onTerrace = playerPos.z >= tw.z;
@@ -573,13 +577,13 @@ export function triggerBuildingInteraction(
       return {
         teleport: { x: tw.x, y: tw.floorY, z: tw.z - 1.15, yaw: 0 },
         sound: 'climb',
-        message: '翻窗回到二楼走廊',
+        message: '翻窗回到四楼走廊',
       };
     }
     return {
       teleport: { x: tw.x, y: tw.floorY, z: tw.z + 1.15, yaw: Math.PI },
       sound: 'climb',
-      message: '翻窗来到二楼露台',
+      message: '翻窗来到四楼露台',
     };
   }
 
