@@ -8,6 +8,7 @@ import { addObstacle, addCylinder, addRod, seededRandom } from './parts';
 import { createSkyDomeMesh } from './sky';
 import type { ClassroomTextures } from './textures';
 import { getCampusWeatheredPalette } from './weathering';
+import type { AtmosphereMomentsController } from './zones/atmosphereMoments';
 
 export interface ExteriorBuild {
   staticGroup: T.Group;
@@ -15,6 +16,7 @@ export interface ExteriorBuild {
   skyMesh: T.Mesh<T.SphereGeometry, T.ShaderMaterial>;
   foliageUniforms: { time: { value: number }; wind: { value: number } };
   nightLights: CampusNightLights;
+  atmosphereMoments: AtmosphereMomentsController;
 }
 
 function createSkyDome(tex: ClassroomTextures) {
@@ -30,7 +32,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   g.name = 'exterior';
   const rng = seededRandom(201508);
 
-  const { group: site, nightLights } = campus(tex);
+  const { group: site, nightLights, atmosphereMoments } = campus(tex);
   g.add(buildTeachingBuildings(tex));
   const pal = getCampusWeatheredPalette(tex);
   const trunkMat = new T.MeshStandardMaterial({
@@ -294,5 +296,5 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     site.add(mulchInst);
   }
 
-  return { staticGroup: g, site, skyMesh: createSkyDome(tex), foliageUniforms, nightLights };
+  return { staticGroup: g, site, skyMesh: createSkyDome(tex), foliageUniforms, nightLights, atmosphereMoments };
 }

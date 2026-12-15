@@ -1,7 +1,7 @@
 import { worlds } from '../worlds'
 import type { Moment, MomentSpaceBounds, RarePhenomenonId, WeatherId } from '../platform/world'
 
-const VALID_WEATHERS = new Set<WeatherId>(['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm'])
+const VALID_WEATHERS = new Set<WeatherId>(['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm', 'snow'])
 const VALID_RARE = new Set<RarePhenomenonId>(['none', 'dramatic-sunset', 'clear-milkyway'])
 
 const ROOM_602_BOUNDS: MomentSpaceBounds = {
@@ -14,6 +14,18 @@ const ATHLETICS_FIELD_BOUNDS: MomentSpaceBounds = {
   min: [-355, -2, -44],
   max: [-156, 22, 95],
   label: '田径场',
+}
+
+const NATIONAL_DAY_BOUNDS: MomentSpaceBounds = {
+  min: [-372, -2, -135],
+  max: [-150, 28, 30],
+  label: '北门 · 操场东',
+}
+
+const GAOKAO_EVE_BOUNDS: MomentSpaceBounds = {
+  min: [-20, -2, -110],
+  max: [95, 26, 75],
+  label: '艺术楼东广场',
 }
 
 const originals: Moment[] = [
@@ -52,6 +64,33 @@ const originals: Moment[] = [
     date: '2022.05.28',
     weather: 'storm',
     spaceBounds: ROOM_602_BOUNDS,
+    timeWindowMinutes: 45,
+  },
+  {
+    id: 'national-day',
+    world: 'school',
+    title: '国庆黄昏 · 满校红旗',
+    creator: 'WEG',
+    entry: 'field',
+    behavior: 'breeze',
+    date: '2022.10.01',
+    weather: 'partly-cloudy',
+    rarePhenomenon: 'dramatic-sunset',
+    spawnLandmarkId: 'north-gate',
+    spaceBounds: NATIONAL_DAY_BOUNDS,
+    timeWindowMinutes: 45,
+  },
+  {
+    id: 'gaokao-eve',
+    world: 'school',
+    title: '六月六日 · 高考前夜',
+    creator: 'WEG',
+    entry: 'rear',
+    behavior: 'breeze',
+    date: '2022.06.06',
+    weather: 'sunny',
+    spawnLandmarkId: 'art-building',
+    spaceBounds: GAOKAO_EVE_BOUNDS,
     timeWindowMinutes: 45,
   },
 ]

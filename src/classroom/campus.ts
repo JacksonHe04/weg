@@ -23,6 +23,7 @@ import type { ClassroomTextures } from './textures';
 import type { SkyAtmosphereUniforms } from './sky';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
 import { getCampusWeatheredPalette, type CampusWeatheredPalette } from './weathering';
+import { createAtmosphereMoments, type AtmosphereMomentsController } from './zones/atmosphereMoments';
 
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));
 
@@ -317,7 +318,11 @@ function architecture(g: T.Group, tex: ClassroomTextures, pal: CampusWeatheredPa
   g.add(portal);
 }
 
-export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: CampusNightLights } {
+export function campus(tex: ClassroomTextures): {
+  group: T.Group;
+  nightLights: CampusNightLights;
+  atmosphereMoments: AtmosphereMomentsController;
+} {
   const g = new T.Group();
   const pal = getCampusWeatheredPalette(tex);
   const { lawn, paving, sidewalk, asphalt, gravel, rock, slate, bronze, lineWhite } = pal;
@@ -555,5 +560,6 @@ export function campus(tex: ClassroomTextures): { group: T.Group; nightLights: C
   terrain.computeVertexNormals();
   g.add(new T.Mesh(terrain, ridge));
   architecture(g, tex, pal, nightLights.windows);
-  return { group: g, nightLights };
+  const atmosphereMoments = createAtmosphereMoments(tex);
+  return { group: g, nightLights, atmosphereMoments };
 }

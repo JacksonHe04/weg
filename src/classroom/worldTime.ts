@@ -134,6 +134,8 @@ export function initialMinutesForMoment(id: string, behavior: string): number {
   if (id === 'noon-field') return 13 * 60 + 40;
   if (id === 'after-pe') return 14 * 60;
   if (id === 'lights-out') return 21 * 60 + 15;
+  if (id === 'national-day') return 17 * 60 + 42;
+  if (id === 'gaokao-eve') return 17 * 60 + 20;
   if (behavior === 'outage' || behavior === 'night') return 21 * 60 + 15;
   if (behavior === 'wake' || behavior === 'evening') return 17 * 60 + 45;
   return 14 * 60;
@@ -161,6 +163,14 @@ export function initialDateTimeForMoment(
     year = 2022;
     month = 5;
     day = 28;
+  } else if (id === 'national-day') {
+    year = 2022;
+    month = 10;
+    day = 1;
+  } else if (id === 'gaokao-eve') {
+    year = 2022;
+    month = 6;
+    day = 6;
   }
   return {
     year,
