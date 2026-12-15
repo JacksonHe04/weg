@@ -16,14 +16,165 @@ export interface StaticObstacle {
   tag?: string;
 }
 
+export interface SolidCollider3D {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  minY: number;
+  maxY: number;
+  rotY?: number;
+  cosY: number;
+  sinY: number;
+  isOpen?: () => boolean;
+  kind?: 'wall' | 'slab' | 'roof' | 'door' | 'prop' | 'railing';
+  tag?: string;
+}
+
+export interface DoorwayCutout {
+  x: number;
+  z: number;
+  halfW: number;
+  halfD: number;
+  minY: number;
+  maxY: number;
+  cosY: number;
+  sinY: number;
+}
+
+export interface RoofHatchCutout {
+  y: number;
+  outlineWorld: readonly (readonly [number, number])[];
+  holesWorld: readonly (readonly (readonly [number, number])[])[];
+}
+
 export const staticObstacles: StaticObstacle[] = [];
+export const solidColliders3D: SolidCollider3D[] = [];
+const doorwayCutouts: DoorwayCutout[] = [];
+const roofHatchCutouts: RoofHatchCutout[] = [];
 
 export function resetObstacles(): void {
   staticObstacles.length = 0;
+  solidColliders3D.length = 0;
+}
+
+export function clearMeshCutouts(): void {
+  doorwayCutouts.length = 0;
+  roofHatchCutouts.length = 0;
+}
+
+export function registerDoorwayCutout(cut: {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  minY: number;
+  maxY: number;
+  rotY?: number;
+}): void {
+  const rot = cut.rotY ?? 0;
+  doorwayCutouts.push({
+    x: cut.x,
+    z: cut.z,
+    halfW: cut.width * 0.5,
+    halfD: cut.depth * 0.5,
+    minY: cut.minY,
+    maxY: cut.maxY,
+    cosY: Math.cos(rot),
+    sinY: Math.sin(rot),
+  });
+}
+
+export function registerRoofHatchCutout(
+  y: number,
+  outlineWorld: readonly (readonly [number, number])[],
+  holeWorld: readonly (readonly [number, number])[],
+): void {
+  const existing = roofHatchCutouts.find((h) => Math.abs(h.y - y) < 0.03);
+  if (existing) {
+    (existing.holesWorld as (readonly (readonly [number, number])[])[]).push(holeWorld);
+    return;
+  }
+  roofHatchCutouts.push({ y, outlineWorld, holesWorld: [holeWorld] });
+}
+
+export function addCollider3D(col: Omit<SolidCollider3D, 'cosY' | 'sinY'>): SolidCollider3D {
+  const r = col.rotY ?? 0;
+  const entry: SolidCollider3D = {
+    ...col,
+    cosY: Math.cos(r),
+    sinY: Math.sin(r),
+  };
+  solidColliders3D.push(entry);
+  return entry;
 }
 
 export function addObstacle(x: number, z: number, width: number, depth: number, tag?: string): void {
+  // Art building A1 entrance is now an openable doorway handled by buildingInteriors
+  if (tag === 'art-entrance') return;
   staticObstacles.push({ x, z, hw: width * 0.5, hd: depth * 0.5, tag });
+  const maxY =
+    tag === 'tree' || tag === 'pergola-lawn-tree' || tag === 'willow-tree' || tag === 'lamp' || tag === 'campus-lamp' || tag === 'courtyard-lamp'
+      ? 5.6
+      : tag === 'stadium-floodlight'
+        ? 21.5
+        : tag === 'south-gate-pier'
+          ? 9.6
+          : tag === 'art-column' || tag === 'zhixiu-pavilion'
+            ? 4.4
+            : tag === 'flagpole-dais'
+              ? 15.0
+              : 3.2;
+  addCollider3D({
+    x,
+    z,
+    hw: width * 0.5,
+    hd: depth * 0.5,
+    minY: -0.6,
+    maxY,
+    kind: 'prop',
+    tag,
+  });
+}
+
+export function pushCircleOutOfCollider3D(
+  pos: { x: number; y: number },
+  r: number,
+  col: SolidCollider3D,
+): boolean {
+  const dx = pos.x - col.x;
+  const dz = pos.y - col.z;
+  const lx = dx * col.cosY - dz * col.sinY;
+  const lz = dx * col.sinY + dz * col.cosY;
+
+  const cx = T.MathUtils.clamp(lx, -col.hw, col.hw);
+  const cz = T.MathUtils.clamp(lz, -col.hd, col.hd);
+  const ox = lx - cx;
+  const oz = lz - cz;
+  const dSq = ox * ox + oz * oz;
+  if (dSq >= r * r) return false;
+
+  let pushLx = 0;
+  let pushLz = 0;
+  if (dSq < 1e-8) {
+    const penX = col.hw - Math.abs(lx);
+    const penZ = col.hd - Math.abs(lz);
+    if (penX < penZ) {
+      pushLx = (lx >= 0 ? col.hw + r : -(col.hw + r)) - lx;
+    } else {
+      pushLz = (lz >= 0 ? col.hd + r : -(col.hd + r)) - lz;
+    }
+  } else {
+    const d = Math.sqrt(dSq);
+    const scale = (r - d) / d;
+    pushLx = ox * scale;
+    pushLz = oz * scale;
+  }
+
+  // Rotate local push vector back to world space (transpose of rotation matrix)
+  pos.x += pushLx * col.cosY + pushLz * col.sinY;
+  pos.y += -pushLx * col.sinY + pushLz * col.cosY;
+  return true;
 }
 
 export function addBox(
@@ -205,6 +356,147 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+function scaleAndShiftUnitBoxPiece(
+  src: T.Mesh,
+  axisCol: 0 | 8,
+  t0: number,
+  t1: number,
+  newMinY: number,
+  newMaxY: number,
+  origMinY: number,
+  origMaxY: number,
+): T.Mesh {
+  const clone = src.clone(false);
+  clone.matrixWorld.copy(src.matrixWorld);
+  const me = clone.matrixWorld.elements;
+  const spanT = t1 - t0;
+  const midT = (t0 + t1) * 0.5;
+  me[12] += me[axisCol] * midT;
+  me[13] += me[axisCol + 1] * midT;
+  me[14] += me[axisCol + 2] * midT;
+  me[axisCol] *= spanT;
+  me[axisCol + 1] *= spanT;
+  me[axisCol + 2] *= spanT;
+  const fullH = Math.max(origMaxY - origMinY, 0.001);
+  if (newMinY > origMinY + 0.01 || newMaxY < origMaxY - 0.01) {
+    const newH = Math.max(newMaxY - newMinY, 0.01);
+    const ratio = newH / fullH;
+    me[4] *= ratio;
+    me[5] *= ratio;
+    me[6] *= ratio;
+    me[13] = (newMinY + newMaxY) * 0.5;
+  }
+  return clone;
+}
+
+function applyMeshCutouts(obj: T.Mesh): T.Mesh[] {
+  if (obj.userData.interiorGenerated || obj.userData.noCutout) return [obj];
+  if (doorwayCutouts.length > 0 && obj.geometry === unitBox) {
+    let pieces: T.Mesh[] = [obj];
+    for (const cut of doorwayCutouts) {
+      const nextPieces: T.Mesh[] = [];
+      for (const piece of pieces) {
+        const e = piece.matrixWorld.elements;
+        const wx = e[12];
+        const wy = e[13];
+        const wz = e[14];
+        const fullH = Math.hypot(e[4], e[5], e[6]);
+        const halfY = fullH * 0.5;
+        const meshMinY = wy - halfY;
+        const meshMaxY = wy + halfY;
+        if (meshMinY >= cut.maxY - 0.02 || meshMaxY <= cut.minY + 0.02) {
+          nextPieces.push(piece);
+          continue;
+        }
+        const dx = wx - cut.x;
+        const dz = wz - cut.z;
+        const lx = dx * cut.cosY - dz * cut.sinY;
+        const lz = dx * cut.sinY + dz * cut.cosY;
+        const ux = e[0];
+        const uz = e[2];
+        const vx = e[8];
+        const vz = e[10];
+        const uLx = 0.5 * (ux * cut.cosY - uz * cut.sinY);
+        const uLz = 0.5 * (ux * cut.sinY + uz * cut.cosY);
+        const vLx = 0.5 * (vx * cut.cosY - vz * cut.sinY);
+        const vLz = 0.5 * (vx * cut.sinY + vz * cut.cosY);
+        const halfSpanLx = Math.abs(uLx) + Math.abs(vLx);
+        const halfSpanLz = Math.abs(uLz) + Math.abs(vLz);
+        if (Math.abs(lx) > halfSpanLx + cut.halfW || Math.abs(lz) > halfSpanLz + cut.halfD) {
+          nextPieces.push(piece);
+          continue;
+        }
+
+        // Split horizontally along whichever local axis aligns predominantly with cut's Z span
+        const alongIsV = Math.abs(vLz) >= Math.abs(uLz);
+        const axisCol: 0 | 8 = alongIsV ? 8 : 0;
+        const alongProj = alongIsV ? vLz : uLz;
+        const alongLen = alongIsV ? Math.hypot(vx, vz) : Math.hypot(ux, uz);
+        if (Math.abs(alongProj) > 0.2 && alongLen > cut.halfD * 2 + 0.15) {
+          const dLz = alongProj * 2;
+          const ta = (-cut.halfD - lz) / dLz;
+          const tb = (cut.halfD - lz) / dLz;
+          const cMin = Math.max(-0.5, Math.min(ta, tb));
+          const cMax = Math.min(0.5, Math.max(ta, tb));
+          if (cMax - cMin <= 0.015) {
+            nextPieces.push(piece);
+            continue;
+          }
+          if (cMin > -0.49) {
+            nextPieces.push(scaleAndShiftUnitBoxPiece(piece, axisCol, -0.5, cMin, meshMinY, meshMaxY, meshMinY, meshMaxY));
+          }
+          if (0.5 - cMax > 0.01) {
+            nextPieces.push(scaleAndShiftUnitBoxPiece(piece, axisCol, cMax, 0.5, meshMinY, meshMaxY, meshMinY, meshMaxY));
+          }
+          if (meshMaxY > cut.maxY + 0.04) {
+            nextPieces.push(scaleAndShiftUnitBoxPiece(piece, axisCol, cMin, cMax, cut.maxY, meshMaxY, meshMinY, meshMaxY));
+          }
+        } else if (meshMaxY > cut.maxY + 0.04) {
+          nextPieces.push(scaleAndShiftUnitBoxPiece(piece, axisCol, -0.5, 0.5, cut.maxY, meshMaxY, meshMinY, meshMaxY));
+        }
+      }
+      pieces = nextPieces;
+      if (pieces.length === 0) break;
+    }
+    return pieces;
+  }
+  if (roofHatchCutouts.length > 0 && obj.geometry instanceof T.ShapeGeometry) {
+    const wy = obj.matrixWorld.elements[13];
+    for (const hatch of roofHatchCutouts) {
+      if (Math.abs(wy - hatch.y) > 0.05) continue;
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      if (!bb) continue;
+      let oMinX = Infinity, oMaxX = -Infinity, oMinZ = Infinity, oMaxZ = -Infinity;
+      for (const [ox, oz] of hatch.outlineWorld) {
+        if (ox < oMinX) oMinX = ox;
+        if (ox > oMaxX) oMaxX = ox;
+        if (oz < oMinZ) oMinZ = oz;
+        if (oz > oMaxZ) oMaxZ = oz;
+      }
+      if (
+        Math.abs(bb.min.x - oMinX) < 0.6 &&
+        Math.abs(bb.max.x - oMaxX) < 0.6 &&
+        Math.abs(-bb.max.y - oMinZ) < 0.6 &&
+        Math.abs(-bb.min.y - oMaxZ) < 0.6
+      ) {
+        const shape = new T.Shape(hatch.outlineWorld.map(([x, z]) => new T.Vector2(x, -z)));
+        for (const hole of hatch.holesWorld) {
+          shape.holes.push(new T.Shape(hole.map(([x, z]) => new T.Vector2(x, -z))));
+        }
+        const geo = new T.ShapeGeometry(shape);
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3);
+        const clone = obj.clone(false);
+        clone.geometry = geo;
+        clone.matrixWorld.copy(obj.matrixWorld);
+        return [clone];
+      }
+    }
+  }
+  return [obj];
+}
+
 /**
  * Static mesh batcher inspired by norio/tokyo-platform:
  * merges static meshes sharing a material (or untextured paint materials via vertex colors)
@@ -225,29 +517,39 @@ export function batchStaticGroup(root: T.Group): T.Group {
       world.add(clone);
       return;
     }
-    const mat = obj.material;
-    const isPaint =
-      mat instanceof T.MeshStandardMaterial &&
-      !mat.map &&
-      !mat.normalMap &&
-      !mat.roughnessMap &&
-      !mat.alphaMap &&
-      !mat.transparent &&
-      !mat.vertexColors &&
-      mat.emissiveIntensity === 0 &&
-      !mat.userData.finish;
+    const pieces = applyMeshCutouts(obj);
+    for (const effective of pieces) {
+      if (Array.isArray(effective.material)) {
+        const clone = effective.clone();
+        clone.applyMatrix4(effective.matrixWorld);
+        clone.matrixAutoUpdate = false;
+        world.add(clone);
+        continue;
+      }
+      const mat: T.Material = effective.material;
+      const isPaint =
+        mat instanceof T.MeshStandardMaterial &&
+        !mat.map &&
+        !mat.normalMap &&
+        !mat.roughnessMap &&
+        !mat.alphaMap &&
+        !mat.transparent &&
+        !mat.vertexColors &&
+        mat.emissiveIntensity === 0 &&
+        !mat.userData.finish;
 
-    const key = isPaint ? `paint/${mat.side}/${obj.castShadow ? 1 : 0}` : `${mat.uuid}/${obj.castShadow ? 1 : 0}`;
-    let b = batches.get(key);
-    if (!b) {
-      const targetMat = isPaint
-        ? new T.MeshStandardMaterial({ side: mat.side, vertexColors: true, roughness: 0.65, metalness: 0.1 })
-        : mat;
-      if (isPaint) targetMat.userData.finish = 'paint';
-      b = { meshes: [], material: targetMat, isPaint };
-      batches.set(key, b);
+      const key = isPaint ? `paint/${mat.side}/${effective.castShadow ? 1 : 0}` : `${mat.uuid}/${effective.castShadow ? 1 : 0}`;
+      let b = batches.get(key);
+      if (!b) {
+        const targetMat = isPaint
+          ? new T.MeshStandardMaterial({ side: mat.side, vertexColors: true, roughness: 0.65, metalness: 0.1 })
+          : mat;
+        if (isPaint) targetMat.userData.finish = 'paint';
+        b = { meshes: [], material: targetMat, isPaint };
+        batches.set(key, b);
+      }
+      b.meshes.push(effective);
     }
-    b.meshes.push(obj);
   });
 
   const v = new T.Vector3();

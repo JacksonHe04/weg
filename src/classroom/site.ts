@@ -1,21 +1,18 @@
 import { plan } from './plan';
 import { ROOM } from './constants';
 import {
-  ADMIN_OFFICE,
-  BINGGONG_BLDG,
   CAMPUS_PERIMETER,
-  CANTEEN_BLDG,
-  DORM_CORRIDORS,
   MAIN_COMPLEX,
-  N1_BLDG,
   OUTER_ROADS,
-  SPORTS_COMPLEX,
-  STUDENT_DORMS,
   SW_CORNER_BLDG,
-  TEACHER_DORM,
   UNDERGROUND_GARAGE,
   WATER_FEATURES,
 } from './campusPlan';
+import {
+  pushCircleOutOfCollider3D,
+  solidColliders3D,
+  type SolidCollider3D,
+} from './parts';
 export type SitePoint = readonly [number, number];
 export type Outline = readonly SitePoint[];
 const [east, south, rotation] = plan.t1;
@@ -361,10 +358,41 @@ export const annex = plan.annex.map(locate),
   artsWing = plan.wing.map(locate);
 export const jetty = edges(plan.jetty.map(locate), false);
 const bankEdges = edges(bank);
-const walls = [arts, hall, artsWing, annex, plan.stone.map(locate)].flatMap((p) => edges(p));
+const walls = edges(plan.stone.map(locate));
 const allEdges = [...walls, ...bankEdges];
 
-type WallSegment = readonly [SitePoint, SitePoint];
+export type WallSegment = readonly [SitePoint, SitePoint];
+export interface CampusInteriorProvider {
+  sampleFloorY: (x: number, z: number, currentFootY: number) => number | null;
+  getWallSegments: (x: number, z: number, currentFootY: number) => readonly WallSegment[];
+  getObstacles3D: (x: number, z: number, minY: number, maxY: number) => readonly SolidCollider3D[];
+}
+
+let interiorProvider: CampusInteriorProvider | null = null;
+let trackedPlayerX = 0;
+let trackedPlayerFootY = 0;
+let trackedPlayerZ = 0;
+let trackedPlayerAt = -Infinity;
+
+export function registerCampusInteriorProvider(provider: CampusInteriorProvider): void {
+  interiorProvider = provider;
+}
+
+export function updateTrackedPlayerPose(x: number, footY: number, z: number): void {
+  trackedPlayerX = x;
+  trackedPlayerFootY = footY;
+  trackedPlayerZ = z;
+  trackedPlayerAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function getActiveFootY(x: number, z: number): number {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - trackedPlayerAt < 1500 && Math.hypot(x - trackedPlayerX, z - trackedPlayerZ) < 3.5) {
+    return trackedPlayerFootY;
+  }
+  return grade + 0.15;
+}
+
 interface BoundedPoly {
   minX: number;
   maxX: number;
@@ -394,18 +422,6 @@ const stairWorldPoly = UNDERGROUND_GARAGE.pedStairHouse.poly.map(locate);
 const stairHouseCollider = boundPoly([stairWorldPoly[3], stairWorldPoly[0], stairWorldPoly[1], stairWorldPoly[2]], true);
 
 const extraCampusColliders: BoundedPoly[] = [
-  ...STUDENT_DORMS.map((b) => boundPoly(b.poly.map(locate))),
-  ...DORM_CORRIDORS.map((b) => boundPoly(b.poly.map(locate))),
-  boundPoly(TEACHER_DORM.poly.map(locate)),
-  boundPoly(CANTEEN_BLDG.poly.map(locate)),
-  boundPoly(N1_BLDG.poly.map(locate)),
-  boundPoly(ADMIN_OFFICE.poly.map(locate)),
-  boundPoly(BINGGONG_BLDG.poly.map(locate)),
-  boundPoly(SPORTS_COMPLEX.grandstand.poly.map(locate)),
-  boundPoly(rotunda),
-  boundPoly(m1EastWing),
-  boundPoly(libraryWing),
-  boundPoly(swCorner),
   rampRetainingCollider,
   stairHouseCollider,
 ];
@@ -475,23 +491,34 @@ function onArchBridge(x: number, z: number): boolean {
 export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[] {
   const x = pos.x,
     z = pos.y;
+  const activeFootY = getActiveFootY(x, z);
   const extra: WallSegment[] = [];
-  for (const poly of extraCampusColliders) {
-    if (x >= poly.minX && x <= poly.maxX && z >= poly.minZ && z <= poly.maxZ) {
-      extra.push(...poly.segments);
+  if (activeFootY < 2.2) {
+    for (const poly of extraCampusColliders) {
+      if (x >= poly.minX && x <= poly.maxX && z >= poly.minZ && z <= poly.maxZ) {
+        extra.push(...poly.segments);
+      }
     }
   }
+  if (interiorProvider) {
+    const interiorSegs = interiorProvider.getWallSegments(x, z, activeFootY);
+    if (interiorSegs.length > 0) extra.push(...interiorSegs);
+  }
   const bridge = onArchBridge(x, z);
-  if (!bridge && x >= creekCollider.minX && x <= creekCollider.maxX && z >= creekCollider.minZ && z <= creekCollider.maxZ) {
+  if (activeFootY < 2.2 && !bridge && x >= creekCollider.minX && x <= creekCollider.maxX && z >= creekCollider.minZ && z <= creekCollider.maxZ) {
     extra.push(...creekCollider.segments);
   }
+  const activeStone = activeFootY < 3.6 ? walls : [];
+  if (activeFootY >= 2.2) {
+    return extra;
+  }
   if (z > -54) {
-    const base = x > 18 ? walls : [];
+    const base = x > 18 ? activeStone : [];
     return extra.length ? [...base, ...extra] : base;
   }
-  if (bridge) return extra.length ? [...walls, ...extra] : walls;
+  if (bridge) return extra.length ? [...activeStone, ...extra] : activeStone;
   if (x > 1 || z < -134 || z > -108) {
-    return extra.length ? [...allEdges, ...extra] : allEdges;
+    return extra.length ? [...activeStone, ...bankEdges, ...extra] : [...activeStone, ...bankEdges];
   }
   let closest = Infinity,
     cx = x,
@@ -509,7 +536,7 @@ export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[
       cz = z + dz;
     }
   }
-  if (closest <= 0.96) return extra.length ? [...walls, ...extra] : walls;
+  if (closest <= 0.96) return extra.length ? [...activeStone, ...extra] : activeStone;
   if (closest < 1.29) {
     let wet = false;
     for (const [[ax, az], [bx, bz]] of bankEdges) {
@@ -518,7 +545,7 @@ export function shoreLimit(pos: { x: number; y: number }): readonly WallSegment[
     if (wet) {
       pos.x = cx + ((x - cx) * 0.952) / closest;
       pos.y = cz + ((z - cz) * 0.952) / closest;
-      return extra.length ? [...walls, ...extra] : walls;
+      return extra.length ? [...activeStone, ...extra] : activeStone;
     }
   }
   return extra.length ? [...allEdges, ...extra] : allEdges;
@@ -527,7 +554,8 @@ export const tread = 0.4,
   rise = 0.145,
   galleryY = -0.015;
 export const stepLevel = (distance: number) => galleryY - rise * Math.min(3, Math.max(0, Math.ceil(distance / tread)));
-export function siteLevel(x: number, z: number) {
+
+function baseTerrainLevel(x: number, z: number): number {
   if (onArchBridge(x, z)) {
     const dx = x - bridgeCenter[0];
     const dz = z - bridgeCenter[1];
@@ -549,4 +577,163 @@ export function siteLevel(x: number, z: number) {
   if (x > parapet || z < wingEast) return grade;
   if (z > wingWest) return x >= wall ? stepLevel(z - wingWest) : grade;
   return x < wall ? 0 : galleryY;
+}
+
+/**
+ * Multi-storey & rooftop walkable floor height query across all non-teaching buildings,
+ * underground garage, arch bridge, grandstand tiers, and outdoor terrain.
+ */
+export function sampleCampusFloorY(x: number, z: number, currentFootY: number): number | null {
+  const garageY = sampleGarageFloorY(x, z, currentFootY);
+  if (garageY !== null) return garageY;
+  return interiorProvider?.sampleFloorY(x, z, currentFootY) ?? null;
+}
+
+export function walkableFloorHeight(x: number, z: number, currentFootY = grade + 0.15): number {
+  const garageY = sampleGarageFloorY(x, z, currentFootY);
+  if (garageY !== null) return garageY;
+  const interiorY = interiorProvider?.sampleFloorY(x, z, currentFootY);
+  if (typeof interiorY === 'number' && Number.isFinite(interiorY)) return interiorY;
+  return baseTerrainLevel(x, z);
+}
+
+export function siteLevel(x: number, z: number) {
+  return walkableFloorHeight(x, z, getActiveFootY(x, z));
+}
+
+const query3DBuf: SolidCollider3D[] = [];
+
+/**
+ * Returns all active 3D solid colliders (building walls, floor/ceiling slabs, roofs, closed doors, props)
+ * intersecting the vertical band [minY, maxY] near (x, z). Dynamically omits opened doors.
+ */
+export function queryCampus3DObstacles(
+  x: number,
+  z: number,
+  minY: number,
+  maxY: number,
+  reach = 4.5,
+): readonly SolidCollider3D[] {
+  query3DBuf.length = 0;
+  for (const col of solidColliders3D) {
+    if (col.isOpen?.()) continue;
+    if (maxY < col.minY || minY > col.maxY) continue;
+    const maxExt = Math.max(col.hw, col.hd) + reach;
+    if (Math.abs(x - col.x) > maxExt || Math.abs(z - col.z) > maxExt) continue;
+    query3DBuf.push(col);
+  }
+  if (interiorProvider) {
+    const extra = interiorProvider.getObstacles3D(x, z, minY, maxY);
+    for (const col of extra) {
+      if (col.isOpen?.()) continue;
+      query3DBuf.push(col);
+    }
+  }
+  return query3DBuf;
+}
+
+/**
+ * Unified 3D solid collision resolver for both walking and fly mode (zero-clipping across walls,
+ * floors, ceilings, roofs, closed doors, and campus props).
+ */
+export function resolveCampus3DCollision(
+  pos: { x: number; footY: number; z: number },
+  prevPos: { x: number; footY: number; z: number },
+  radius: number,
+  bodyHeight = 1.66,
+  options?: { flying?: boolean },
+): {
+  x: number;
+  footY: number;
+  z: number;
+  groundedY: number | null;
+  hitHorizontal: boolean;
+  hitVertical: boolean;
+} {
+  const xz = { x: pos.x, y: pos.z };
+  let hitHorizontal = clampToOuterRoadBoundary(xz, radius);
+  let footY = pos.footY;
+  let hitVertical = false;
+  let groundedY: number | null = null;
+
+  const minY = Math.min(prevPos.footY, footY) - 0.5;
+  const maxY = Math.max(prevPos.footY, footY) + bodyHeight + 0.5;
+  const colliders = queryCampus3DObstacles(xz.x, xz.y, minY, maxY, 6.0);
+
+  // 1. Vertical slab & roof surface clamping (prevents flying/falling through floors, ceilings & roofs)
+  for (const col of colliders) {
+    if (col.kind !== 'slab' && col.kind !== 'roof') continue;
+    const dx = xz.x - col.x;
+    const dz = xz.y - col.z;
+    const lx = dx * col.cosY - dz * col.sinY;
+    const lz = dx * col.sinY + dz * col.cosY;
+    if (Math.abs(lx) > col.hw + radius * 0.65 || Math.abs(lz) > col.hd + radius * 0.65) continue;
+
+    if (footY <= prevPos.footY + 0.05 && prevPos.footY >= col.maxY - 0.34 && footY < col.maxY) {
+      footY = col.maxY;
+      groundedY = groundedY === null ? col.maxY : Math.max(groundedY, col.maxY);
+      hitVertical = true;
+    } else if (
+      footY > prevPos.footY - 0.05 &&
+      prevPos.footY + bodyHeight <= col.minY + 0.34 &&
+      footY + bodyHeight > col.minY
+    ) {
+      footY = col.minY - bodyHeight;
+      hitVertical = true;
+    }
+  }
+
+  // 2. Terrain / floor support check
+  const terrainY = baseTerrainLevel(xz.x, xz.y);
+  if (footY < terrainY) {
+    footY = terrainY;
+    groundedY = groundedY === null ? terrainY : Math.max(groundedY, terrainY);
+    hitVertical = true;
+  }
+
+  // 3. Horizontal OBB push-out against walls, closed doors, railings, props, and slab edges
+  for (let iter = 0; iter < 2; iter++) {
+    for (const col of colliders) {
+      const isSlab = col.kind === 'slab' || col.kind === 'roof';
+      const botTol = isSlab ? 0.24 : 0.06;
+      const topTol = isSlab ? 0.32 : 0.24;
+      if (footY >= col.maxY - topTol || footY + bodyHeight <= col.minY + botTol) continue;
+      if (pushCircleOutOfCollider3D(xz, radius, col)) {
+        hitHorizontal = true;
+      }
+    }
+    if (clampToOuterRoadBoundary(xz, radius)) hitHorizontal = true;
+  }
+
+  if (!options?.flying && footY < 1.5) {
+    for (const [[ax, az], [bx, bz]] of shoreLimit(xz)) {
+      const vx = bx - ax;
+      const vz = bz - az;
+      const lenSq = vx * vx + vz * vz;
+      if (lenSq < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((xz.x - ax) * vx + (xz.y - az) * vz) / lenSq));
+      const cx = ax + vx * t;
+      const cz = az + vz * t;
+      const dx = xz.x - cx;
+      const dz = xz.y - cz;
+      const minDist = radius + 0.095;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minDist * minDist && dSq >= 1e-9) {
+        const d = Math.sqrt(dSq);
+        const push = (minDist - d) / d;
+        xz.x += dx * push;
+        xz.y += dz * push;
+        hitHorizontal = true;
+      }
+    }
+  }
+
+  return {
+    x: xz.x,
+    footY,
+    z: xz.y,
+    groundedY,
+    hitHorizontal,
+    hitVertical,
+  };
 }
