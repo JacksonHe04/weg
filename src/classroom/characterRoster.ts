@@ -1,13 +1,13 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export type CharacterRole = 'student-seated' | 'student-walking' | 'teacher';
+export type CharacterRole = 'student-seated' | 'student-walking' | 'teacher' | 'guga-walking';
 
 export interface CharacterRosterEntry {
   id: string;
   file: string;
   role: CharacterRole;
-  gender: 'female' | 'male';
+  gender: 'female' | 'male' | 'neutral';
 }
 
 /**
@@ -38,6 +38,8 @@ export const CHARACTER_ROSTER: readonly CharacterRosterEntry[] = [
   { id: 'teacher_male_senior', file: 'characters/teacher_male_senior.glb', role: 'teacher', gender: 'male' },
   { id: 'teacher_female_mid', file: 'characters/teacher_female_mid.glb', role: 'teacher', gender: 'female' },
   { id: 'teacher_male_young', file: 'characters/teacher_male_young.glb', role: 'teacher', gender: 'male' },
+  // Rigged 37-bone mascot character (SkinnedMesh procedural Walk/Idle)
+  { id: 'fatguga', file: 'characters/fatguga.glb', role: 'guga-walking', gender: 'neutral' },
 ];
 
 export function rosterByRole(role: CharacterRole): readonly CharacterRosterEntry[] {

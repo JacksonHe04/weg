@@ -17,7 +17,9 @@ All base PBR photographs below are sourced from [Poly Haven](https://polyhaven.c
 
 ## Character Models (CC0 1.0 Public Domain)
 
-Seated & walking East Asian high school student and teacher GLB models (`public/classroom/characters/*.glb`, 18 total: 10 seated students, 5 walking students, 3 teachers) were authored locally with Blender + [MPFB2 / MakeHuman](https://static.makehumancommunity.org/mpfb.html) system and community CC0 1.0 asset packs.
+Seated & walking East Asian high school student and teacher GLB models (`public/classroom/characters/*.glb`, 18 humanoids: 10 seated students, 5 walking students, 3 teachers) were authored locally with Blender + [MPFB2 / MakeHuman](https://static.makehumancommunity.org/mpfb.html) system and community CC0 1.0 asset packs.
+
+`public/classroom/characters/fatguga.glb` is an original Q-version mascot character authored by the project owner (Hunyuan 3D V3.6 multi-view mesh + Tripo API v3 commercial auto-rigging, quantized to < 2 MB with 37 `mixamorig:*` joints and 1024px PBR textures).
 
 Additional CC0 source photographs and sky panoramas are converted from locally cached Poly Haven originals. The sky panoramas are reduced to 1536 pixels wide.
 

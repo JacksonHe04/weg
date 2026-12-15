@@ -525,6 +525,15 @@ export const ASSETS = Object.freeze([
     "credit": "MPFB2 / MakeHuman CC0 1.0 (baked GLB)"
   },
   {
+    "key": "worlds/school/characters/fatguga.glb",
+    "objectPath": "worlds/school/characters/fatguga.glb",
+    "contentType": "model/gltf-binary",
+    "bytes": 1884288,
+    "sha256": "19bab8a66b1f5b65fa929aefa694f3f02f262243c9da803e153fab21ec97e08a",
+    "scope": "world:school",
+    "credit": "Original FatGuga mascot (Hunyuan 3D V3.6 + Tripo Rig v3 + quantized GLB)"
+  },
+  {
     "key": "worlds/school/daylight-probes.bin",
     "objectPath": "worlds/school/daylight-probes.bin",
     "contentType": "application/octet-stream",

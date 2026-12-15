@@ -1,10 +1,10 @@
 /**
  * Unified 3D vertical-cylinder character collision registry & sliding push-out solver.
  *
- * Covers all human figures across Qingyang High School:
+ * Covers all characters across Qingyang High School:
  * - 54 seated classmates in Class 602 (`kind: 'seated'`, with forward-leaning head sub-cylinder)
  * - 1 standing lecturer at the 602 podium (`kind: 'teacher'`)
- * - 28 dynamic walking/chatting campus students & teachers (`kind: 'walker'`)
+ * - Dynamic walking/chatting campus students, teachers & FatGuga mascots (`kind: 'walker'`)
  *
  * Designed so the camera near plane (`near = 0.08`, FOV up to 85 deg -> max near corner ~0.17m)
  * plus subtle walking sway (~0.032m) can NEVER clip into any character's skull/eyeballs,
@@ -49,6 +49,43 @@ export interface CharacterCollisionResult {
 
 const colliders: CharacterCollider[] = [];
 const indexById = new Map<string, number>();
+
+export interface WalkerColliderGeometry {
+  topY: number;
+  radius: number;
+  headMinY: number;
+  headMaxY: number;
+  headRadius: number;
+}
+
+/**
+ * Computes body & head cylinder bounds for a campus walker given ground Y,
+ * model height, and role (humanoid vs shorter wide-bodied mascot).
+ */
+export function computeWalkerColliderGeometry(
+  groundY: number,
+  heightScale: number,
+  isMascot: boolean,
+): WalkerColliderGeometry {
+  if (isMascot) {
+    const topY = groundY + heightScale;
+    return {
+      topY,
+      radius: 0.38,
+      headMinY: groundY + 0.52 * heightScale,
+      headMaxY: topY,
+      headRadius: 0.36,
+    };
+  }
+  const topY = groundY + 1.84 * heightScale;
+  return {
+    topY,
+    radius: 0.36,
+    headMinY: groundY + 1.28 * heightScale,
+    headMaxY: topY,
+    headRadius: 0.34,
+  };
+}
 
 export function clearCharacterColliders(kind?: CharacterColliderKind): void {
   if (!kind) {

@@ -1,7 +1,18 @@
 import * as T from 'three';
 import { SPORTS_COMPLEX } from './campusPlan';
-import { clearCharacterColliders, upsertCharacterCollider } from './characterCollision';
+import {
+  clearCharacterColliders,
+  computeWalkerColliderGeometry,
+  upsertCharacterCollider,
+} from './characterCollision';
 import { rosterByRole } from './characterRoster';
+import {
+  createRiggedGugaVisual,
+  FATGUGA_BASE_HEIGHT_M,
+  isRiggedGugaPrototype,
+  updateRiggedGugaPose,
+  type GugaRiggedVisual,
+} from './gugaRiggedCharacter';
 import { seededRandom } from './parts';
 import { plan } from './plan';
 import { links, locate, siteLevel, type SitePoint } from './site';
@@ -11,6 +22,7 @@ export interface CampusCrowdBuild {
   totalCount: number;
   studentCount: number;
   teacherCount: number;
+  gugaCount: number;
   update: (
     dt: number,
     elapsed: number,
@@ -21,7 +33,7 @@ export interface CampusCrowdBuild {
   ) => void;
 }
 
-type RoleKind = 'student' | 'teacher';
+type RoleKind = 'student' | 'teacher' | 'guga';
 
 interface RouteWaypoint {
   x: number;
@@ -124,10 +136,19 @@ function buildCampusRoutes(): RouteDef[] {
       sheltered: true,
       maxAvoidOffset: 0.65,
       agents: [
-        { role: 'student', speed: 1.18, nightActive: true, startT: 0.18 },
-        { role: 'teacher', speed: 1.04, nightActive: true, startT: 0.54 },
-        { role: 'student', speed: 1.26, nightActive: false, startT: 0.82 },
+        { role: 'guga', speed: 0.96, nightActive: true, startT: 0.04 },
+        { role: 'student', speed: 1.18, nightActive: true, startT: 0.24 },
+        { role: 'teacher', speed: 1.04, nightActive: true, startT: 0.56 },
+        { role: 'student', speed: 1.26, nightActive: false, startT: 0.84 },
       ],
+    },
+    // 1b. Idle FatGuga greeting at T1 corridor just south of 602 back door
+    {
+      route: worldWaypoints([[5.5, 5.6]]),
+      standing: true,
+      standingYaw: -2.86,
+      maxAvoidOffset: 0,
+      agents: [{ role: 'guga', speed: 0, nightActive: true, startT: 0 }],
     },
     // 2. T1-T5 Central Skywalk (sheltered covered gallery linking all 5 teaching blocks)
     {
@@ -140,9 +161,10 @@ function buildCampusRoutes(): RouteDef[] {
       sheltered: true,
       maxAvoidOffset: 0.65,
       agents: [
-        { role: 'student', speed: 1.22, nightActive: true, startT: 0.15 },
-        { role: 'teacher', speed: 1.02, nightActive: true, startT: 0.48 },
-        { role: 'student', speed: 1.28, nightActive: false, startT: 0.78 },
+        { role: 'student', speed: 1.22, nightActive: true, startT: 0.12 },
+        { role: 'guga', speed: 0.94, nightActive: true, startT: 0.28 },
+        { role: 'teacher', speed: 1.02, nightActive: true, startT: 0.52 },
+        { role: 'student', speed: 1.28, nightActive: false, startT: 0.8 },
       ],
     },
     // 3. Central North-South Main Avenue (west side)
@@ -156,8 +178,9 @@ function buildCampusRoutes(): RouteDef[] {
       maxAvoidOffset: 1.05,
       agents: [
         { role: 'student', speed: 1.32, nightActive: true, startT: 0.14 },
-        { role: 'teacher', speed: 1.08, nightActive: false, startT: 0.45 },
-        { role: 'student', speed: 1.24, nightActive: false, startT: 0.76 },
+        { role: 'guga', speed: 1.02, nightActive: true, startT: 0.3 },
+        { role: 'teacher', speed: 1.08, nightActive: false, startT: 0.54 },
+        { role: 'student', speed: 1.24, nightActive: false, startT: 0.8 },
       ],
     },
     // 4. Central North-South Main Avenue (east side)
@@ -187,8 +210,9 @@ function buildCampusRoutes(): RouteDef[] {
       maxAvoidOffset: 1.15,
       agents: [
         { role: 'student', speed: 1.16, nightActive: true, startT: 0.12 },
-        { role: 'teacher', speed: 1.02, nightActive: false, startT: 0.42 },
-        { role: 'student', speed: 1.22, nightActive: false, startT: 0.72 },
+        { role: 'guga', speed: 0.98, nightActive: true, startT: 0.28 },
+        { role: 'teacher', speed: 1.02, nightActive: false, startT: 0.52 },
+        { role: 'student', speed: 1.22, nightActive: false, startT: 0.78 },
       ],
     },
     // 6. South Plaza Standing Pair chatting calmly
@@ -235,8 +259,9 @@ function buildCampusRoutes(): RouteDef[] {
       maxAvoidOffset: 1.15,
       agents: [
         { role: 'student', speed: 2.35, nightActive: false, startT: 0.08 },
-        { role: 'student', speed: 2.2, nightActive: false, startT: 0.34 },
-        { role: 'student', speed: 1.38, nightActive: false, startT: 0.61 },
+        { role: 'guga', speed: 1.85, nightActive: false, startT: 0.2 },
+        { role: 'student', speed: 2.2, nightActive: false, startT: 0.38 },
+        { role: 'student', speed: 1.38, nightActive: false, startT: 0.62 },
         { role: 'teacher', speed: 1.15, nightActive: false, startT: 0.86 },
       ],
     },
@@ -294,6 +319,7 @@ function sampleRoute(
 
 interface GlbWalkerVisual {
   root: T.Group;
+  guga?: GugaRiggedVisual;
   torso?: T.Object3D;
   head?: T.Object3D;
   leftArm?: T.Object3D;
@@ -363,6 +389,9 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
   const teacherProtos = rosterByRole('teacher')
     .map((e) => prototypes?.get(e.id))
     .filter((g): g is T.Group => Boolean(g));
+  const gugaProto = rosterByRole('guga-walking')
+    .map((e) => prototypes?.get(e.id))
+    .find((g): g is T.Group => isRiggedGugaPrototype(g));
   const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
 
   const rng = seededRandom(20261214);
@@ -371,11 +400,14 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
   let studentCount = 0;
   let teacherCount = 0;
+  let gugaCount = 0;
 
   for (const def of routes) {
     for (const spec of def.agents) {
       const isTeacher = spec.role === 'teacher';
+      const isGuga = spec.role === 'guga';
       if (isTeacher) teacherCount++;
+      else if (isGuga) gugaCount++;
       else studentCount++;
       const gender: 'female' | 'male' = rng() < 0.5 ? 'female' : 'male';
       const init = sampleRoute(def.route, spec.startT, !!def.loop);
@@ -397,7 +429,11 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
         direction: rng() < 0.5 ? 1 : -1,
         speed: spec.speed,
         stridePhase: rng() * Math.PI * 2,
-        heightScale: isTeacher ? 1.0 + (rng() - 0.3) * 0.04 : 0.96 + rng() * 0.07,
+        heightScale: isGuga
+          ? FATGUGA_BASE_HEIGHT_M - 0.03 + rng() * 0.07
+          : isTeacher
+            ? 1.0 + (rng() - 0.3) * 0.04
+            : 0.96 + rng() * 0.07,
         shirtHex: isTeacher
           ? TEACHER_SHIRTS[Math.floor(rng() * TEACHER_SHIRTS.length)]
           : STUDENT_SHIRTS[Math.floor(rng() * STUDENT_SHIRTS.length)],
@@ -435,6 +471,11 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
   if (useGlbCrowd) {
     glbVisuals = agents.map((a, idx) => {
+      if (a.role === 'guga' && gugaProto) {
+        const gugaVis = createRiggedGugaVisual(gugaProto, a.heightScale, idx * 1.37);
+        group.add(gugaVis.root);
+        return { root: gugaVis.root, guga: gugaVis };
+      }
       const pool = a.role === 'teacher' ? teacherProtos : walkStudentProtos;
       const proto = pool[idx % pool.length];
       const vis = buildGlbWalkerVisual(proto, a.shirtHex, a.role);
@@ -500,20 +541,20 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
     for (let i = 0; i < N; i++) {
       const a = agents[i];
       const active = !stormyOrLate || a.nightActive;
-      const topY = a.y + 1.84 * a.heightScale;
+      const bounds = computeWalkerColliderGeometry(a.y, a.heightScale, a.role === 'guga' && Boolean(gugaProto));
       upsertCharacterCollider({
         id: a.id,
         x: a.x,
         z: a.z,
         minY: a.y - 0.05,
-        maxY: topY,
-        radius: 0.36,
+        maxY: bounds.topY,
+        radius: bounds.radius,
         kind: 'walker',
         headX: a.x,
         headZ: a.z,
-        headMinY: a.y + 1.28 * a.heightScale,
-        headMaxY: topY,
-        headRadius: 0.34,
+        headMinY: bounds.headMinY,
+        headMaxY: bounds.headMaxY,
+        headRadius: bounds.headRadius,
         active,
       });
     }
@@ -531,6 +572,20 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
           !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
         vis.root.visible = active && nearCam;
         if (!vis.root.visible) continue;
+
+        if (vis.guga) {
+          vis.root.position.set(a.x, a.y, a.z);
+          vis.root.rotation.y = a.yaw;
+          updateRiggedGugaPose(vis.guga, {
+            elapsed,
+            stridePhase: a.stridePhase,
+            speed: a.speed,
+            motionWeight: a.motionWeight,
+            standing: a.standing,
+            gazeYawOffset: a.gazeYawOffset,
+          });
+          continue;
+        }
 
         const moveAmp = a.standing ? 0 : a.motionWeight;
         const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31) * moveAmp;
@@ -655,6 +710,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
     totalCount: N,
     studentCount,
     teacherCount,
+    gugaCount,
     update(dt, elapsed, nightWeight, stormWeight, cameraPos, playerPos) {
       const stormy = stormWeight > 0.45;
       const stormyOrLate = nightWeight > 0.68 || stormy;
@@ -852,7 +908,7 @@ export function buildCampusCrowd(prototypes?: Map<string, T.Group>): CampusCrowd
 
         const targetMotion = T.MathUtils.clamp(effSpeed / Math.max(0.4, a.speed * paceMul), 0, 1);
         a.motionWeight = T.MathUtils.damp(a.motionWeight, targetMotion, 10, dt);
-        a.stridePhase += stepDist * 4.4;
+        a.stridePhase += stepDist * (a.role === 'guga' ? 6.6 : 4.4);
       }
 
       syncColliders(nightWeight, stormWeight);

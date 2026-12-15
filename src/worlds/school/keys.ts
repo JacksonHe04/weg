@@ -37,6 +37,7 @@ export const characters = [
   'teacher_male_senior',
   'teacher_female_mid',
   'teacher_male_young',
+  'fatguga',
 ].map(name => 'characters/' + name + '.glb')
 
 export const shared = (file: string) => worldKey('school', file)

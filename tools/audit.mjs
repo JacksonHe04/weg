@@ -13,7 +13,7 @@ for (const asset of ASSETS) {
   if (!match) throw Error('Unrecognized asset key')
   approved.set(output ? 'api/weg-assets/' + asset.key : 'public/classroom/' + match[1], asset)
 }
-if (approved.size !== 60) throw Error('Expected 60 approved school assets')
+if (approved.size !== 61) throw Error('Expected 61 approved school assets')
 
 function verified(file, bytes) {
   const entry = approved.get(file)
