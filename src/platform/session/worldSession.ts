@@ -76,10 +76,14 @@ export function createWorldSession(timeoutMs = 30_000) {
     const current = active
     if (!current) return
     active = undefined
+    const { stage, stopMovement, stopTimeline } = current
+    current.stage = undefined
+    current.stopMovement = undefined
+    current.stopTimeline = undefined
     current.controller.abort()
-    current.stopMovement?.()
-    current.stopTimeline?.()
-    current.stage?.dispose()
+    stopMovement?.()
+    stopTimeline?.()
+    stage?.dispose()
     movement.reset()
     timeline.reset()
     clock.reset()

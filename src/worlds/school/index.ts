@@ -509,8 +509,11 @@ export function mount(host: Host): Stage {
       host.hud.setMapModalOpen(false)
       if (window.__school === controls) window.__school = undefined
       frame.onload = null
-      school?.dispose()
-      frame.remove()
+      // A retained host callback must not keep the old renderer reachable.
+      const previous = school
+      school = undefined
+      current = undefined
+      try { previous?.dispose() } finally { frame.remove() }
     },
   }
 }

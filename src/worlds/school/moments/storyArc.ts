@@ -1155,6 +1155,7 @@ export function createStoryArcController(
     },
     getState,
     dispose() {
+      if (debugHost.__wegStory === controller) delete debugHost.__wegStory;
       window.removeEventListener('keydown', onKeyDown);
       hud.remove();
       orbGeo.dispose();
@@ -1170,6 +1171,7 @@ export function createStoryArcController(
   };
 
   // Expose lightweight story QA handle on window for verification & /classroom/
-  (window as unknown as { __wegStory?: StoryArcController }).__wegStory = controller;
+  const debugHost = window as Window & { __wegStory?: StoryArcController };
+  debugHost.__wegStory = controller;
   return controller;
 }

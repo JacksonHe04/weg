@@ -101,6 +101,7 @@ export interface FloorNavProvider {
 }
 
 export interface ControlsAPI {
+  dispose(): void;
   update: (dt: number, time: number) => void;
   standUp: () => void;
   sitDown: () => void;
@@ -1158,6 +1159,8 @@ export function createClassroomControls(
   };
 
   // --- Mouse & Pointer Lock with Graceful Drag Fallback ---
+  const inputLifetime = new AbortController();
+  const { signal } = inputLifetime;
   document.addEventListener('pointerlockchange', () => {
     const locked = isLocked();
     document.body.classList.toggle('pointer-locked', locked);
@@ -1165,7 +1168,7 @@ export function createClassroomControls(
       dragging = false;
       keys.clear();
     }
-  });
+  }, { signal });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') return;
@@ -1176,7 +1179,7 @@ export function createClassroomControls(
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
     canvas.focus();
-  });
+  }, { signal });
 
   window.addEventListener('pointermove', (e) => {
     if (paused || e.pointerType === 'touch') return;
@@ -1190,7 +1193,7 @@ export function createClassroomControls(
       dragDistance += Math.hypot(dx, dy);
       applyLookDelta(dx, dy);
     }
-  });
+  }, { signal });
 
   window.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'touch') return;
@@ -1210,7 +1213,7 @@ export function createClassroomControls(
       }
     }
     dragging = false;
-  });
+  }, { signal });
 
   // --- Touch Look + Virtual Joystick ---
   canvas.addEventListener(
@@ -1226,7 +1229,7 @@ export function createClassroomControls(
         }
       }
     },
-    { passive: true },
+    { passive: true, signal },
   );
 
   canvas.addEventListener(
@@ -1243,7 +1246,7 @@ export function createClassroomControls(
         }
       }
     },
-    { passive: true },
+    { passive: true, signal },
   );
 
   canvas.addEventListener(
@@ -1253,7 +1256,7 @@ export function createClassroomControls(
         if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = -1;
       }
     },
-    { passive: true },
+    { passive: true, signal },
   );
 
   if (touchPad && touchKnob) {
@@ -1282,7 +1285,7 @@ export function createClassroomControls(
       joyActive = true;
       joyId = t.identifier;
       updateJoy(t.clientX, t.clientY);
-    });
+    }, { signal });
     touchPad.addEventListener('touchmove', (e) => {
       e.stopPropagation();
       for (let i = 0; i < e.changedTouches.length; i++) {
@@ -1290,7 +1293,7 @@ export function createClassroomControls(
           updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
         }
       }
-    });
+    }, { signal });
     const endJoy = (e: TouchEvent) => {
       for (let i = 0; i < e.changedTouches.length; i++) {
         if (e.changedTouches[i].identifier === joyId) {
@@ -1302,8 +1305,8 @@ export function createClassroomControls(
         }
       }
     };
-    touchPad.addEventListener('touchend', endJoy);
-    touchPad.addEventListener('touchcancel', endJoy);
+    touchPad.addEventListener('touchend', endJoy, { signal });
+    touchPad.addEventListener('touchcancel', endJoy, { signal });
   }
 
   // --- Keyboard & HUD Buttons ---
@@ -1394,11 +1397,11 @@ export function createClassroomControls(
         standUp();
       }
     }
-  });
+  }, { signal });
 
   window.addEventListener('keyup', (e) => {
     keys.delete(e.code);
-  });
+  }, { signal });
 
   window.addEventListener('blur', () => {
     keys.clear();
@@ -1408,7 +1411,7 @@ export function createClassroomControls(
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
     audio.pause();
-  });
+  }, { signal });
 
   // Decoupled touch-action bridge for S4 mobile HUD (jump / interact / fly / vehicle / swim-up / swim-down)
   window.addEventListener('weg:touch-action', (evt: Event) => {
@@ -1454,16 +1457,16 @@ export function createClassroomControls(
         }
         break;
     }
-  });
+  }, { signal });
 
   window.addEventListener('focus', () => {
     audio.resume();
-  });
+  }, { signal });
 
   promptBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleTarget();
-  });
+  }, { signal });
 
   postureBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1473,12 +1476,12 @@ export function createClassroomControls(
       // Allow clicking "回座" either near the desk or cleanly returning to desk
       sitDown();
     }
-  });
+  }, { signal });
 
   muteBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleMute();
-  });
+  }, { signal });
 
   const isDown = (code: string) => (keys.has(code) ? 1 : 0);
 
@@ -1840,6 +1843,13 @@ export function createClassroomControls(
   syncPostureButton();
 
   return {
+    dispose() {
+      inputLifetime.abort();
+      keys.clear();
+      modeListeners.clear();
+      explicitAvatar = null;
+      vehicleSystem = null;
+    },
     update(dt: number, time: number) {
       updateBuildingInteractions(dt);
       if (paused) {

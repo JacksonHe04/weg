@@ -267,7 +267,10 @@ export function createMobileControls(opts: MobileControlsOptions) {
   }, { signal })
 
   function setInteractionTarget(target: MobileInteractionTarget | null) {
-    targetState = target ?? { hasTarget: false, key: null, label: '' }
+    // CustomEvent.detail can be allocated in the scene's browsing context.
+    targetState = target
+      ? { hasTarget: target.hasTarget, key: target.key, label: target.label }
+      : { hasTarget: false, key: null, label: '' }
     refresh()
   }
 
