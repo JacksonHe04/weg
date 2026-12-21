@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.224',
+    date: '2026-12-22',
+    title: '边走边转向',
+    items: [
+      '手机上可以一手推摇杆，一手滑动画面转向。松手或中断触摸后，再操作时不会沿用上次的手势。',
+      '用输入法选字时，按 M 或方向键不会误触静音或切换此刻。',
+      '放大文字后，设置里的时间读数和天空选项会随可用宽度调整。',
+    ],
+  },
+  {
     version: '0.0.185',
     date: '2026-12-22',
     title: '选择形象，进入校园',
