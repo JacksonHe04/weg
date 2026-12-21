@@ -1,3 +1,4 @@
+import { buildRoomImpulse, crossfadeGains, duckGain, midiToHz } from '../engine/sound/mix';
 import { seededRandom } from './parts';
 
 export type BgmTrackId =
@@ -29,10 +30,6 @@ interface TrackSpec {
 
 const BGM_STORAGE_ENABLED_KEY = 'weg.bgm.enabled.v1';
 const BGM_STORAGE_VOLUME_KEY = 'weg.bgm.volume.v1';
-
-function midiToHz(midi: number): number {
-  return 440 * Math.pow(2, (midi - 69) / 12);
-}
 
 const TRACK_SPECS: Record<BgmTrackId, TrackSpec> = {
   // 现实校园：以校园风声与环境留白为主，只在高处、黄昏或雨夜飘落极稀疏的钢琴单音
@@ -210,7 +207,7 @@ export class CampusBgmDirector {
 
     // Warm room convolution reverb shared by piano & pad
     const convolver = ctx.createConvolver();
-    convolver.buffer = this.buildRoomImpulse(ctx, 2.35);
+    convolver.buffer = buildRoomImpulse(ctx, 2.35, seededRandom(19980702));
     const reverbWet = ctx.createGain();
     reverbWet.gain.value = 0.42;
     const reverbSend = ctx.createGain();
@@ -229,25 +226,6 @@ export class CampusBgmDirector {
     this.stepCounter = 0;
     this.nextStepTime = ctx.currentTime + 0.12;
     this.startScheduler();
-  }
-
-  private buildRoomImpulse(ctx: AudioContext, durationSec: number): AudioBuffer {
-    const rate = ctx.sampleRate;
-    const len = Math.max(1, Math.floor(rate * durationSec));
-    const ir = ctx.createBuffer(2, len, rate);
-    const rng = seededRandom(19980702);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = ir.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const env = Math.pow(1 - t, 2.65) * (0.28 + 0.72 * Math.min(1, i / (rate * 0.02)));
-        const white = rng() * 2 - 1;
-        lp = lp * 0.72 + white * 0.28;
-        data[i] = lp * env * 0.52;
-      }
-    }
-    return ir;
   }
 
   private effectiveGain(): number {
@@ -295,9 +273,7 @@ export class CampusBgmDirector {
   duck(factor = 0.42, holdSec = 1.6): void {
     if (!this.ctx || !this.duckBus) return;
     const now = this.ctx.currentTime;
-    this.duckBus.gain.cancelScheduledValues(now);
-    this.duckBus.gain.setTargetAtTime(Math.max(0.12, Math.min(1, factor)), now, 0.08);
-    this.duckBus.gain.setTargetAtTime(1, now + Math.max(0.4, holdSec), 0.55);
+    duckGain(this.duckBus.gain, now, factor, holdSec);
   }
 
   crossfadeTo(trackId: BgmTrackId, fadeMs = 2200): void {
@@ -321,12 +297,7 @@ export class CampusBgmDirector {
 
     const oldGain = this.slotGains[oldSlot].gain;
     const newGain = this.slotGains[newSlot].gain;
-    oldGain.cancelScheduledValues(now);
-    newGain.cancelScheduledValues(now);
-    oldGain.setValueAtTime(oldGain.value, now);
-    oldGain.linearRampToValueAtTime(0.0001, now + fadeSec);
-    newGain.setValueAtTime(0.0001, now);
-    newGain.linearRampToValueAtTime(1, now + fadeSec);
+    crossfadeGains(oldGain, newGain, now, fadeSec);
 
     this.masterFilter.frequency.setTargetAtTime(TRACK_SPECS[trackId].brightnessHz, now, fadeSec * 0.45);
     this.nextStepTime = Math.max(this.nextStepTime, now + 0.05);

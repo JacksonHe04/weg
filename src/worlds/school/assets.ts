@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { createParseQueue } from '../../engine/assets/parseQueue'
+import { decodeTexture as decode } from '../../engine/assets/textureDecode'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { PROBE_GRID } from '../../classroom/constants'
 import { loadClassroomTextures as build } from '../../classroom/textures'
@@ -49,48 +51,6 @@ function paint(file: string) {
     for (let n = 0; n < 180; n++) ctx.fillRect(n * 23 % 64, n * n % 63, file.includes('wood') ? 22 : 1, 1)
   }
   return new T.CanvasTexture(canvas)
-}
-
-async function decode(data: Blob, maxEdge: number) {
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(data, { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
-      if (bitmap.width > 4096 || bitmap.height > 4096) {
-        bitmap.close()
-        return
-      }
-      const longest = Math.max(bitmap.width, bitmap.height)
-      if (longest > maxEdge) {
-        const scale = maxEdge / longest
-        const targetW = Math.max(16, Math.round(bitmap.width * scale))
-        const targetH = Math.max(16, Math.round(bitmap.height * scale))
-        try {
-          const resized = await createImageBitmap(bitmap, {
-            resizeWidth: targetW,
-            resizeHeight: targetH,
-            resizeQuality: 'medium',
-          })
-          bitmap.close()
-          const texture = new T.Texture(resized)
-          texture.flipY = false
-          return texture
-        } catch {
-          // Fall back to original bitmap if browser resize fails.
-        }
-      }
-      const texture = new T.Texture(bitmap)
-      texture.flipY = false
-      return texture
-    } catch { /* Retry through the HTML image decoder. */ }
-  }
-  const image = new Image()
-  const url = URL.createObjectURL(data)
-  try {
-    image.src = url
-    await image.decode()
-    if (image.width <= 4096 && image.height <= 4096) return new T.Texture(image)
-  } catch { /* Use the procedural surface if both decoders fail. */ }
-  finally { URL.revokeObjectURL(url) }
 }
 
 export interface StartupAssets {
@@ -170,28 +130,7 @@ export async function loadCharacterPrototypes(
   result = new Map<string, T.Group>(),
 ): Promise<Map<string, T.Group>> {
   const gltfLoader = new GLTFLoader()
-  let activeParses = 0
-  const parseWaiters: Array<() => void> = []
-  let lastYieldAt = performance.now()
-
-  const runParse = async <R>(fn: () => Promise<R>): Promise<R> => {
-    while (activeParses >= 3) {
-      await new Promise<void>(resolve => parseWaiters.push(resolve))
-    }
-    activeParses++
-    try {
-      const res = await fn()
-      if (performance.now() - lastYieldAt > 28) {
-        lastYieldAt = performance.now()
-        await yieldFrame()
-      }
-      return res
-    } finally {
-      activeParses--
-      const next = parseWaiters.shift()
-      if (next) next()
-    }
-  }
+  const runParse = createParseQueue(3, 28, yieldFrame)
 
   await Promise.all(
     files.map(async file => {
