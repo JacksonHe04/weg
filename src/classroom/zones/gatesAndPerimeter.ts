@@ -6,7 +6,7 @@ import {
   CAMPUS_SHEDS,
   SW_CORNER_BLDG,
 } from '../campusPlan';
-import type { CampusZoneContext } from '../campusLandmarks3d';
+import type { CampusZoneContext } from '../../worlds/school/campus/zoneContext';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
 import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, batchStaticGroup, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, unlocate, type SitePoint } from '../site';

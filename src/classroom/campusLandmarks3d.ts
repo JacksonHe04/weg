@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { CampusZoneContext } from '../worlds/school/campus/zoneContext';
 import { addBox, addCylinder, addObstacle, seededRandom } from './parts';
 import { mountBuildingInteriorVisuals } from './buildingInteriors';
 import {
@@ -25,25 +26,6 @@ export interface CampusNightLights {
   lamps: T.MeshStandardMaterial;
   lampPositions: SitePoint[];
   setNightWeight: (night: number) => void;
-}
-
-export interface CampusZoneContext {
-  group: T.Group;
-  tex: ClassroomTextures;
-  pal: CampusWeatheredPalette;
-  nightWindowMat: T.MeshStandardMaterial;
-  nightLampMat: T.MeshStandardMaterial;
-  lampPositions: SitePoint[];
-  rng: () => number;
-  placeAtPlan: (e: number, v: number, deg?: number, y?: number) => T.Group;
-  strip: (mat: T.Material, a: SitePoint, b: SitePoint, width: number, y: number, h: number, extend?: number) => T.Mesh;
-  patch: (mat: T.Material, outline: Outline, y: number, scale: number, holes?: Outline | Outline[]) => T.Mesh;
-  ribbon: (a: SitePoint, b: SitePoint, width: number) => SitePoint[];
-  buildRoundedRectOutline: (cx: number, cy: number, w: number, h: number, radius: number, deg: number) => SitePoint[];
-  makePlaqueTexture: (
-    title: string,
-    opts?: { bg?: string; fg?: string; border?: string; fontSize?: number },
-  ) => T.CanvasTexture;
 }
 
 const groundShape = (p: Outline) => new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)));

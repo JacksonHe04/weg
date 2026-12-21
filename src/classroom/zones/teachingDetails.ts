@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { TEACHING_BLOCKS } from '../campusPlan';
-import type { CampusZoneContext } from '../campusLandmarks3d';
+import type { CampusZoneContext } from '../../worlds/school/campus/zoneContext';
 import { addBox, addCylinder, addRod, makePaint, seededRandom } from '../parts';
 import { grade, locate } from '../site';
 import { wall } from '../site';

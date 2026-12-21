@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CAMPUS_PERIMETER, SPORTS_COMPLEX, UNDERGROUND_GARAGE } from '../campusPlan';
-import type { CampusZoneContext } from '../campusLandmarks3d';
+import type { CampusZoneContext } from '../../worlds/school/campus/zoneContext';
 import { mountExtraCampusInteriorVisuals } from '../buildingInteriors';
 import { addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, siteLevel } from '../site';

@@ -10,7 +10,7 @@ import {
   type PlanRectBuilding,
 } from '../campusPlan';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
-import type { CampusZoneContext } from '../campusLandmarks3d';
+import type { CampusZoneContext } from '../../worlds/school/campus/zoneContext';
 import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
 import { plan } from '../plan';
 import { annex, bank, creek, edges, grade, jetty, locate, m1EastWing, POND_WATER_Y, type SitePoint } from '../site';

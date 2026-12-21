@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { MAIN_COMPLEX, PERGOLA_SEGMENTS, type PlanPoint } from '../campusPlan';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
-import type { CampusZoneContext } from '../campusLandmarks3d';
+import type { CampusZoneContext } from '../../worlds/school/campus/zoneContext';
 import { addBox, addCylinder, addObstacle, addRod, seededRandom } from '../parts';
 import { edges, grade, libraryWing, locate, m1EastWing, oval, rotunda, type SitePoint } from '../site';
 

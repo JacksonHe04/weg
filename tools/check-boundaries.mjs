@@ -72,13 +72,12 @@ function checkImport(file, location, specifier, typeOnly) {
   }
   const edge = from + ' -> ' + (typeOnly ? 'type ' : '') + to
   if (!allowed(from, to) && !legacy.has(edge)) violations.push(location + ' forbidden ' + edge)
-  const edges = graph.get(from)
-  edges.set(to, typeOnly && edges.get(to) !== false)
+  graph.get(from).add(to)
 }
 
 for (const path of files.sort()) {
   const from = name(path)
-  graph.set(from, new Map())
+  graph.set(from, new Set())
   const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest)
   function visit(node) {
     let specifier
@@ -99,37 +98,22 @@ for (const path of files.sort()) {
   visit(source)
 }
 
-// Exempt only the two directions of these existing pairs. A third participant
-// or a new runtime dependency on the zone context must still fail.
-const zones = ['gatesAndPerimeter', 'pondAndBridge', 'libraryAndPergola', 'athleticsAndGarage', 'teachingDetails']
-const cycles = [
-  ...zones.map(zone => ['classroom/zones/' + zone + '.ts', 'classroom/campusLandmarks3d.ts', true, 'M6.6']),
-  ['classroom/doors.ts', 'classroom/teachingBuildings.ts', false, 'M6.3'],
-]
-
-function findPath(file, target, seen = new Set()) {
-  if (file === target) return [file]
-  if (seen.has(file)) return
-  seen.add(file)
-  for (const next of graph.get(file)?.keys() ?? []) {
-    const rest = findPath(next, target, seen)
-    if (rest) return [file, ...rest]
+// Type-only and lazy edges must obey the same acyclic graph as static imports.
+const checked = new Set()
+const stack = []
+function checkCycles(file) {
+  if (checked.has(file)) return
+  const start = stack.indexOf(file)
+  if (start !== -1) {
+    violations.push('cycle ' + [...stack.slice(start), file].join(' -> '))
+    return
   }
+  stack.push(file)
+  for (const dependency of graph.get(file) ?? []) checkCycles(dependency)
+  stack.pop()
+  checked.add(file)
 }
-
-const reported = new Set()
-for (const [from, edges] of graph) {
-  for (const to of edges.keys()) {
-    if (cycles.some(([a, b, typeOnly]) =>
-      ((a === from && b === to) || (b === from && a === to)) &&
-      graph.get(a)?.get(b) === typeOnly && graph.get(b)?.get(a) === false)) continue
-    const path = findPath(to, from)
-    if (!path) continue
-    const key = [...path].sort().join(',')
-    if (!reported.has(key)) violations.push('cycle ' + [from, ...path].join(' -> '))
-    reported.add(key)
-  }
-}
+for (const file of graph.keys()) checkCycles(file)
 
 console.log('Checked ' + graph.size + ' source modules')
 if (violations.length) {

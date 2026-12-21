@@ -3,7 +3,7 @@ import { buildBuildingInteractionsGroup } from './buildingInteractions';
 import { ensureCampusInteriorsRegistered } from './buildingInteriors';
 import { DOOR_SPECS, ROOM } from './constants';
 import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
-import { T1_FIRST_FLOOR_ROOMS } from './teachingBuildings';
+import { T1_FIRST_FLOOR_ROOMS } from '../worlds/school/buildings/layout';
 import type { ClassroomTextures } from './textures';
 
 export interface DoorController {
