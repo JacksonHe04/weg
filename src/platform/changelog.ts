@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.154',
+    date: '2026-12-22',
+    title: '弱网加载优化',
+    items: ['弱网下给正在下载的贴图和人物模型留出更多时间，减少中途重下。'],
+  },
+  {
     version: '0.0.153',
     date: '2026-12-22',
     title: '国内校园资源加速',

@@ -140,13 +140,26 @@ function waitBackoff(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+// A responsive edge can still take several seconds to transfer a model on a shared link.
+// Keep the caller's total deadline active after the headers arrive.
+async function fetchEdge(url: string, options: RequestInit & { signal: AbortSignal }) {
+  const headers = new AbortController()
+  const timer = setTimeout(() => headers.abort(), 3_000)
+  try {
+    return await fetch(url, { ...options, signal: combineSignals(options.signal, headers.signal) })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function fetchOnce(key: ResourceKey, url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ blob?: Blob; permanent?: boolean }> {
   const timeout = timeoutSignal(timeoutMs)
   const combined = signal ? combineSignals(signal, timeout) : timeout
   const sameOrigin = isSameOriginUrl(url)
   // Only reviewed, versioned demo assets can bypass revalidation on repeat visits.
   const revision = __WEG_ASSETS__ === 'demo' && __WEG_REVISIONS__[key]
-  const response = await fetch(revision ? url + '?v=' + revision.slice(0, 16) : url, {
+  const request = sameOrigin ? fetch : fetchEdge
+  const response = await request(revision ? url + '?v=' + revision.slice(0, 16) : url, {
     signal: combined,
     mode: sameOrigin ? 'same-origin' : 'cors',
     credentials: sameOrigin ? 'same-origin' : 'omit',
@@ -187,7 +200,7 @@ async function fetchWithRetry(key: ResourceKey, signal?: AbortSignal): Promise<B
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (signal?.aborted) return undefined
       try {
-        const res = await fetchOnce(key, url, edge ? (key.endsWith('/fatguga.glb') ? 5_000 : 3_000) : baseTimeoutMs + attempt * 2_000, signal)
+        const res = await fetchOnce(key, url, baseTimeoutMs + attempt * 2_000, signal)
         if (res.blob) return res.blob
         if (res.permanent) break
       } catch (err) {
