@@ -200,6 +200,7 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
       selectLandmark(lm);
     }, { signal });
     pin.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (!e.repeat) selectLandmark(lm);
@@ -290,7 +291,7 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
   }, { signal });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!modalOpen) return;
+    if (!modalOpen || e.isComposing) return;
     if (e.key === 'Tab') {
       const last = list.lastElementChild as HTMLButtonElement | null;
       const target = e.shiftKey ? last : closeBtn;

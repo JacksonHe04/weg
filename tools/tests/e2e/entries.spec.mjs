@@ -80,6 +80,14 @@ test('real school readiness, audio, keyboard focus and history @scene', async ({
   await expect(mute).toBeEnabled()
   const initial = await mute.getAttribute('aria-pressed')
   expect(initial).toMatch(/^(true|false)$/)
+  const afterComposition = await frame.evaluate(() => {
+    for (const [code, key] of [['KeyM', 'm'], ['ArrowRight', 'ArrowRight']]) {
+      globalThis.dispatchEvent(new globalThis.KeyboardEvent('keydown', { code, key, isComposing: true, cancelable: true }))
+    }
+    return globalThis.school.getMovementModes().muted
+  })
+  expect(String(afterComposition)).toBe(initial)
+  await expect(page).toHaveURL(url => url.searchParams.get('moment') === 'evening-wake')
   await mute.click()
   await expect(mute).toHaveAttribute('aria-pressed', String(initial !== 'true'))
   await page.keyboard.press('m')

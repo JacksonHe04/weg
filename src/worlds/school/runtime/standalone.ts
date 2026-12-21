@@ -493,7 +493,7 @@ async function boot(): Promise<void> {
   };
   view.onclick = rear;
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey) return;
+    if (e.isComposing || e.repeat || e.metaKey || e.ctrlKey) return;
     if (e.code === 'KeyT') timeButton.click();
   });
   if (new URLSearchParams(location.search).get('view') !== 'desk') rear();

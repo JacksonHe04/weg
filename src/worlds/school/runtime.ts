@@ -416,7 +416,7 @@ async function create(): Promise<School> {
   window.addEventListener(
     'keydown',
     ev => {
-      if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || !document.body.classList.contains('ready')) return
+      if (ev.isComposing || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || !document.body.classList.contains('ready')) return
       const label = promptBtnEl && !promptBtnEl.hidden ? (promptLabelEl?.textContent || '').trim() : ''
       if (ev.code === 'Space') {
         emitParentEvent('weg:school-action', { action: controls.getFlyMode() ? 'fly_vertical' : 'jump' })
@@ -700,7 +700,7 @@ async function create(): Promise<School> {
   }, { signal })
   window.addEventListener('pagehide', () => savePresentState(true), { signal })
   window.addEventListener('keydown', event => {
-    if (!opening?.playing || event.repeat || !['Escape', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyM'].includes(event.code)) return
+    if (!opening?.playing || event.isComposing || event.repeat || !['Escape', 'Space', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyM'].includes(event.code)) return
     event.preventDefault()
     event.stopImmediatePropagation()
     if (event.code === 'KeyM') toggleOpeningSound()
@@ -714,8 +714,10 @@ async function create(): Promise<School> {
   }
   lamp.onclick = () => light(!savedLamp)
   function interrupt() { waking = false }
-  for (const event of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(event, interrupt, { signal })
+  for (const event of ['pointerdown', 'touchstart']) window.addEventListener(event, interrupt, { signal })
   window.addEventListener('keydown', event => {
+    if (event.isComposing) return
+    interrupt()
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.code === 'KeyL' && cut) lamp.click()
     if (event.code === 'KeyT' && document.body.classList.contains('ready') && !fastForward) {

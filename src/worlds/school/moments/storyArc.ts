@@ -917,7 +917,7 @@ export function createStoryArcController(
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!document.body.classList.contains('ready')) return;
     if (e.code === 'KeyE') {
       handleInteractAction();

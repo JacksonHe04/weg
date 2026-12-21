@@ -1307,8 +1307,7 @@ export function createClassroomControls(
 
   // --- Keyboard & HUD Buttons ---
   window.addEventListener('keydown', (e) => {
-    if (paused || e.metaKey || e.ctrlKey || e.altKey || !document.body.classList.contains('ready')) return;
-    if (e.repeat) return;
+    if (paused || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !document.body.classList.contains('ready')) return;
 
     if (e.code === 'KeyM') {
       toggleMute();
