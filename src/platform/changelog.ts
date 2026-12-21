@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.233',
+    date: '2026-12-22',
+    title: '慢网络下的摇杆切换',
+    items: ['网络较慢时，手机上的备用摇杆会在完整控件出现后自动松开，避免角色继续移动或下一次拖动失灵。'],
+  },
+  {
     version: '0.0.230',
     date: '2026-12-22',
     title: '双指移动与转向',

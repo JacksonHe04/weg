@@ -222,13 +222,71 @@ test('interrupted movement stops and a reused scene releases its joystick @scene
   }
 })
 
+async function touchInput(page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  return (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+}
+
+function expectStop(frame) {
+  // Allow normal deceleration before checking for a stuck forward key.
+  return expect.poll(() => frame.evaluate(async () => {
+    const z = () => globalThis.school.getCameraState().worldPos.z
+    const start = z()
+    for (let i = 0; i < 5; i++) await new Promise(resolve => globalThis.requestAnimationFrame(resolve))
+    return Math.abs(z() - start)
+  })).toBeLessThan(0.02)
+}
+
+test('a late control download releases the fallback joystick without losing the next gesture @scene', async ({ page, builds, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Touch injection uses the Chromium DevTools protocol')
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const touch = await touchInput(page)
+  const download = Promise.withResolvers()
+  await page.route(builds.site + '/assets/MobileControls-*.js', async route => {
+    await download.promise
+    await route.continue()
+  })
+  try {
+    await page.goto(builds.site + '/?world=school&opening=0&touch=1&telemetry=0&cdn=0&prod=1', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#loading')).toBeHidden({ timeout: 60_000 })
+    const frame = page.frames().find(item => item.url() === builds.site + '/school/')
+    const pad = frame.locator('#touch-pad')
+    await expect(pad).toBeVisible()
+    await frame.evaluate(() => globalThis.school.setPose(-255, 45, 0, 0, false, 16, true))
+    const z = () => frame.evaluate(() => globalThis.school.getCameraState().worldPos.z)
+    const push = async control => {
+      const box = await control.boundingBox()
+      const finger = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      const start = await z()
+      await touch('touchStart', finger)
+      await touch('touchMove', { ...finger, y: box.y + 5 })
+      await expect.poll(z).toBeLessThan(start - 0.1)
+      return finger
+    }
+    const old = await push(pad)
+    download.resolve()
+    const stick = frame.locator('.weg-joy-ring')
+    await expect(stick).toBeVisible()
+    await expect(pad).toBeHidden()
+    await expectStop(frame)
+    // A hidden touch target can still receive the rest of this contact.
+    await touch('touchMove', { ...old, x: old.x + 18, y: old.y - 38 })
+    await touch('touchEnd')
+    await expectStop(frame)
+    await push(stick)
+    await touch('touchEnd')
+  } finally {
+    download.resolve()
+  }
+})
+
 test('two fingers move and turn together in either order after cancellation @scene', async ({ page, builds, browserName }) => {
   test.skip(browserName !== 'chromium', 'Multi-touch input uses the Chromium DevTools protocol')
   test.setTimeout(120_000)
   const { frame, stick } = await openTouchScene(page, builds.site)
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
-  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const touch = await touchInput(page)
   // Start on the open field, facing -Z. Keep the same scene between gestures.
   await frame.evaluate(() => globalThis.school.setPose(-255, -20, 0, 0, false))
   const box = await stick.boundingBox()
@@ -259,12 +317,6 @@ test('two fingers move and turn together in either order after cancellation @sce
     }).toEqual({ forward: true, turned: true, active: true })
     await touch('touchCancel')
     await expect(stick).not.toHaveClass(/is-active|is-sprinting/)
-    // Let normal deceleration finish before checking for a stuck forward key.
-    await expect.poll(() => frame.evaluate(async () => {
-      const z = () => globalThis.school.getCameraState().worldPos.z
-      const start = z()
-      for (let i = 0; i < 5; i++) await new Promise(resolve => globalThis.requestAnimationFrame(resolve))
-      return Math.abs(z() - start)
-    })).toBeLessThan(0.02)
+    await expectStop(frame)
   }
 })

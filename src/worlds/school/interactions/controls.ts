@@ -1239,6 +1239,12 @@ export function createClassroomControls(
   function endLook(event: PointerEvent) {
     if (event.pointerId === lookPointerId) lookPointerId = undefined;
   }
+  function releaseNativeJoystick() {
+    joyActive = false;
+    joyId = -1;
+    joyX = joyY = 0;
+    if (touchKnob) touchKnob.style.transform = 'translate(0px, 0px)';
+  }
   function resetInput() {
     keys.clear();
     virtualSwimUp = virtualSwimDown = false;
@@ -1248,10 +1254,7 @@ export function createClassroomControls(
     lookPointerId = undefined;
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     dragging = false;
-    joyActive = false;
-    joyId = -1;
-    joyX = joyY = 0;
-    if (touchKnob) touchKnob.style.transform = 'translate(0px, 0px)';
+    releaseNativeJoystick();
   }
   window.addEventListener('pointerup', endLook, { signal });
   canvas.addEventListener('lostpointercapture', endLook, { signal });
@@ -1270,6 +1273,8 @@ export function createClassroomControls(
   if (touchPad && touchKnob) {
     const updateJoy = (clientX: number, clientY: number) => {
       const rect = touchPad.getBoundingClientRect();
+      // A touch can keep its original target after the platform hides this pad.
+      if (!rect.width || !rect.height) return releaseNativeJoystick();
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.5;
       const maxR = rect.width * 0.36;
@@ -1287,6 +1292,7 @@ export function createClassroomControls(
     };
 
     touchPad.addEventListener('touchstart', (e) => {
+      if (paused || joyActive || !e.changedTouches.length) return;
       e.stopPropagation();
       markInteracted();
       const t = e.changedTouches[0];
@@ -1295,6 +1301,7 @@ export function createClassroomControls(
       updateJoy(t.clientX, t.clientY);
     }, { signal });
     touchPad.addEventListener('touchmove', (e) => {
+      if (!joyActive) return;
       e.stopPropagation();
       for (let i = 0; i < e.changedTouches.length; i++) {
         if (e.changedTouches[i].identifier === joyId) {
@@ -1305,11 +1312,8 @@ export function createClassroomControls(
     const endJoy = (e: TouchEvent) => {
       for (let i = 0; i < e.changedTouches.length; i++) {
         if (e.changedTouches[i].identifier === joyId) {
-          joyActive = false;
-          joyId = -1;
-          joyX = 0;
-          joyY = 0;
-          touchKnob.style.transform = 'translate(0px, 0px)';
+          releaseNativeJoystick();
+          break;
         }
       }
     };
@@ -1855,6 +1859,8 @@ export function createClassroomControls(
       vehicleSystem = null;
     },
     update(dt: number, time: number) {
+      // The main controls may finish loading while a stationary thumb is down.
+      if (joyActive && document.body.dataset.wegMobileHost === '1') releaseNativeJoystick();
       updateBuildingInteractions(dt);
       if (paused) {
         vehicleSystem?.update(dt, { throttle: 0, steer: 0, brake: true }, vehicleCollisionCheck, envNightWeight);
