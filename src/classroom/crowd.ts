@@ -11,6 +11,7 @@ import {
   extractGugaAccessories,
   getCachedGugaSuitMask,
   getSharedGugaTextureCache,
+  GUGA_PRESETS,
   loadGugaSuitMask,
   type GugaAccessoryId,
   type GugaPresetId,
@@ -542,8 +543,13 @@ export function buildCampusCrowd(
 
   const N = agents.length;
   let presentGugaVisuals: GugaRiggedVisual[] | null = null;
+  let presentProxyBody: T.InstancedMesh | null = null;
+  let presentProxyFace: T.InstancedMesh | null = null;
+  let presentProxyColors: number[] = [];
   let appearanceSummary: CampusGugaAppearanceSummary | undefined;
   let glbVisuals: (GlbWalkerVisual | null)[] | null = null;
+  let glbProxyTop: T.InstancedMesh | null = null;
+  let glbProxyBottom: T.InstancedMesh | null = null;
   let allMeshes: T.InstancedMesh[] = [];
   let headMesh!: T.InstancedMesh;
   let hairMesh!: T.InstancedMesh;
@@ -595,6 +601,7 @@ export function buildCampusCrowd(
       };
       let blackWithBackpack = 0;
 
+      presentProxyColors = [];
       presentGugaVisuals = agents.map((a, idx) => {
         const gugaHeight =
           a.role === 'teacher'
@@ -603,6 +610,7 @@ export function buildCampusCrowd(
               ? a.heightScale
               : FATGUGA_BASE_HEIGHT_M - 0.06 + rng() * 0.14;
         const look = resolveCampusGugaLook(idx);
+        presentProxyColors.push(GUGA_PRESETS[look.preset].suitHex ?? 0x262930);
         byPreset[look.preset]++;
         if (look.preset === 'helper-black' && look.extraAccessories?.includes('backpack')) {
           blackWithBackpack++;
@@ -621,6 +629,27 @@ export function buildCampusCrowd(
         presentGroup.add(gugaVis.root);
         return gugaVis;
       });
+
+      // Lightweight instanced FatGuga proxy for walkers >24m away (avoids 49.5k-tri 37-bone skinning at distance).
+      const proxyBodyGeo = new T.CapsuleGeometry(0.24, 0.44, 4, 8);
+      const proxyFaceGeo = new T.SphereGeometry(0.16, 8, 6);
+      const proxyBodyMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
+      const proxyFaceMat = new T.MeshStandardMaterial({ color: 0xf6efe4, roughness: 0.84, metalness: 0.0 });
+      proxyBodyMat.userData.finish = 'character';
+      proxyFaceMat.userData.finish = 'character';
+      presentProxyBody = new T.InstancedMesh(proxyBodyGeo, proxyBodyMat, N);
+      presentProxyFace = new T.InstancedMesh(proxyFaceGeo, proxyFaceMat, N);
+      presentProxyBody.castShadow = false;
+      presentProxyBody.receiveShadow = true;
+      presentProxyFace.castShadow = false;
+      presentProxyFace.receiveShadow = true;
+      presentProxyBody.frustumCulled = false;
+      presentProxyFace.frustumCulled = false;
+      presentProxyBody.count = 0;
+      presentProxyFace.count = 0;
+      presentProxyBody.visible = false;
+      presentProxyFace.visible = false;
+      presentGroup.add(presentProxyBody, presentProxyFace);
 
       const blackCount = byPreset['helper-black'];
       appearanceSummary = {
@@ -669,6 +698,26 @@ export function buildCampusCrowd(
         momentGroup.add(vis.root);
         return vis;
       });
+
+      const topGeo = new T.CapsuleGeometry(0.16, 0.42, 4, 8);
+      const botGeo = new T.CylinderGeometry(0.14, 0.12, 0.78, 8);
+      const topMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
+      const botMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
+      topMat.userData.finish = 'character';
+      botMat.userData.finish = 'character';
+      glbProxyTop = new T.InstancedMesh(topGeo, topMat, N);
+      glbProxyBottom = new T.InstancedMesh(botGeo, botMat, N);
+      glbProxyTop.castShadow = false;
+      glbProxyBottom.castShadow = false;
+      glbProxyTop.receiveShadow = true;
+      glbProxyBottom.receiveShadow = true;
+      glbProxyTop.frustumCulled = false;
+      glbProxyBottom.frustumCulled = false;
+      glbProxyTop.count = 0;
+      glbProxyBottom.count = 0;
+      glbProxyTop.visible = false;
+      glbProxyBottom.visible = false;
+      momentGroup.add(glbProxyTop, glbProxyBottom);
     }
   }
   installModels();
@@ -763,61 +812,129 @@ export function buildCampusCrowd(
     }
   };
 
+  const proxyTint = new T.Color();
   function syncMatrices(elapsed: number, nightWeight: number, stormWeight: number, cameraPos?: T.Vector3) {
     const stormyOrLate = nightWeight > 0.68 || stormWeight > 0.45;
     const showPresentGugas = personaMode === 'present' && Boolean(presentGugaVisuals);
     presentGroup.visible = showPresentGugas;
     momentGroup.visible = !showPresentGugas;
+    const inside602 = Boolean(cameraPos && Math.abs(cameraPos.x) < 4.5 && Math.abs(cameraPos.z) < 5.5 && cameraPos.y < 3.8);
+    const highAerial = Boolean(cameraPos && cameraPos.y > 68);
 
     if (showPresentGugas && presentGugaVisuals) {
+      let proxyCount = 0;
+      const riggedCutSq = inside602 ? 18 * 18 : 24 * 24;
+      const farCutSq = inside602 ? 30 * 30 : 84 * 84;
       for (let i = 0; i < N; i++) {
         const a = agents[i];
         const gugaVis = presentGugaVisuals[i];
         const active = isAgentActive(a, stormyOrLate);
-        const nearCam =
-          !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
-        gugaVis.root.visible = active && nearCam;
-        if (!gugaVis.root.visible) continue;
+        const dx = cameraPos ? a.x - cameraPos.x : 0;
+        const dz = cameraPos ? a.z - cameraPos.z : 0;
+        const dSq = dx * dx + dz * dz;
+        const useRigged = active && !highAerial && dSq < riggedCutSq;
+        gugaVis.root.visible = useRigged;
+        if (useRigged) {
+          gugaVis.root.position.set(a.x, a.y, a.z);
+          gugaVis.root.rotation.y = a.yaw;
+          updateRiggedGugaPose(gugaVis, {
+            elapsed,
+            stridePhase: a.stridePhase,
+            speed: a.speed,
+            motionWeight: a.motionWeight,
+            standing: a.standing,
+            gazeYawOffset: a.gazeYawOffset,
+          });
+        } else if (active && !highAerial && dSq < farCutSq && presentProxyBody && presentProxyFace) {
+          const hs = gugaVis.heightScale;
+          const bob = a.standing ? 0 : Math.abs(Math.sin(a.stridePhase)) * 0.025 * a.motionWeight;
+          dummy.position.set(a.x, a.y + 0.48 * hs + bob, a.z);
+          dummy.rotation.set(0, a.yaw, 0);
+          dummy.scale.set(hs, hs, hs);
+          dummy.updateMatrix();
+          presentProxyBody.setMatrixAt(proxyCount, dummy.matrix);
+          presentProxyBody.setColorAt(proxyCount, proxyTint.setHex(presentProxyColors[i] ?? 0x262930));
 
-        gugaVis.root.position.set(a.x, a.y, a.z);
-        gugaVis.root.rotation.y = a.yaw;
-        updateRiggedGugaPose(gugaVis, {
-          elapsed,
-          stridePhase: a.stridePhase,
-          speed: a.speed,
-          motionWeight: a.motionWeight,
-          standing: a.standing,
-          gazeYawOffset: a.gazeYawOffset,
-        });
+          const fwdX = Math.sin(a.yaw) * 0.14 * hs;
+          const fwdZ = Math.cos(a.yaw) * 0.14 * hs;
+          dummy.position.set(a.x + fwdX, a.y + 0.66 * hs + bob, a.z + fwdZ);
+          dummy.scale.set(hs, hs * 0.9, hs * 0.85);
+          dummy.updateMatrix();
+          presentProxyFace.setMatrixAt(proxyCount, dummy.matrix);
+          proxyCount++;
+        }
+      }
+      if (presentProxyBody && presentProxyFace) {
+        presentProxyBody.count = proxyCount;
+        presentProxyFace.count = proxyCount;
+        presentProxyBody.visible = proxyCount > 0;
+        presentProxyFace.visible = proxyCount > 0;
+        if (proxyCount > 0) {
+          presentProxyBody.instanceMatrix.needsUpdate = true;
+          if (presentProxyBody.instanceColor) presentProxyBody.instanceColor.needsUpdate = true;
+          presentProxyFace.instanceMatrix.needsUpdate = true;
+        }
       }
       return;
     }
 
     if (glbVisuals) {
+      let proxyCount = 0;
+      const glbCutSq = inside602 ? 24 * 24 : 34 * 34;
+      const farCutSq = inside602 ? 32 * 32 : 86 * 86;
       for (let i = 0; i < N; i++) {
         const a = agents[i];
         const vis = glbVisuals[i];
         if (!vis) continue;
         const active = isAgentActive(a, stormyOrLate);
-        const nearCam =
-          !cameraPos || (a.x - cameraPos.x) * (a.x - cameraPos.x) + (a.z - cameraPos.z) * (a.z - cameraPos.z) < 92 * 92;
-        vis.root.visible = active && nearCam;
-        if (!vis.root.visible) continue;
+        const dx = cameraPos ? a.x - cameraPos.x : 0;
+        const dz = cameraPos ? a.z - cameraPos.z : 0;
+        const dSq = dx * dx + dz * dz;
+        const useGlb = active && !highAerial && dSq < glbCutSq;
+        vis.root.visible = useGlb;
+        if (useGlb) {
+          const moveAmp = a.standing ? 0 : a.motionWeight;
+          const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31) * moveAmp;
+          const bob = Math.abs(Math.sin(a.stridePhase)) * 0.022 * moveAmp;
+          vis.root.position.set(a.x, a.y + bob, a.z);
+          vis.root.rotation.y = a.yaw;
+          if (vis.leftLeg) vis.leftLeg.rotation.x = swing;
+          if (vis.rightLeg) vis.rightLeg.rotation.x = -swing;
+          if (vis.leftArm) vis.leftArm.rotation.x = -swing * 0.78;
+          if (vis.rightArm) vis.rightArm.rotation.x = swing * 0.78;
+          if (vis.head) {
+            const idleHead = a.standing ? Math.sin(elapsed * 0.9 + i) * 0.16 : Math.sin(elapsed * 0.6 + i) * 0.06;
+            vis.head.rotation.y = idleHead + a.gazeYawOffset;
+          }
+          if (vis.torso) vis.torso.rotation.y = a.standing ? Math.sin(elapsed * 0.5 + i) * 0.05 : -swing * 0.12;
+        } else if (active && !highAerial && dSq < farCutSq && glbProxyTop && glbProxyBottom) {
+          const h = a.heightScale;
+          const bob = a.standing ? 0 : Math.abs(Math.sin(a.stridePhase)) * 0.022 * a.motionWeight;
+          dummy.position.set(a.x, a.y + 1.24 * h + bob, a.z);
+          dummy.rotation.set(0, a.yaw, 0);
+          dummy.scale.set(h, h, h);
+          dummy.updateMatrix();
+          glbProxyTop.setMatrixAt(proxyCount, dummy.matrix);
+          glbProxyTop.setColorAt(proxyCount, proxyTint.setHex(a.shirtHex));
 
-        const moveAmp = a.standing ? 0 : a.motionWeight;
-        const swing = Math.sin(a.stridePhase) * (a.speed > 1.8 ? 0.42 : 0.31) * moveAmp;
-        const bob = Math.abs(Math.sin(a.stridePhase)) * 0.022 * moveAmp;
-        vis.root.position.set(a.x, a.y + bob, a.z);
-        vis.root.rotation.y = a.yaw;
-        if (vis.leftLeg) vis.leftLeg.rotation.x = swing;
-        if (vis.rightLeg) vis.rightLeg.rotation.x = -swing;
-        if (vis.leftArm) vis.leftArm.rotation.x = -swing * 0.78;
-        if (vis.rightArm) vis.rightArm.rotation.x = swing * 0.78;
-        if (vis.head) {
-          const idleHead = a.standing ? Math.sin(elapsed * 0.9 + i) * 0.16 : Math.sin(elapsed * 0.6 + i) * 0.06;
-          vis.head.rotation.y = idleHead + a.gazeYawOffset;
+          dummy.position.set(a.x, a.y + 0.42 * h + bob, a.z);
+          dummy.updateMatrix();
+          glbProxyBottom.setMatrixAt(proxyCount, dummy.matrix);
+          glbProxyBottom.setColorAt(proxyCount, proxyTint.setHex(a.pantsHex));
+          proxyCount++;
         }
-        if (vis.torso) vis.torso.rotation.y = a.standing ? Math.sin(elapsed * 0.5 + i) * 0.05 : -swing * 0.12;
+      }
+      if (glbProxyTop && glbProxyBottom) {
+        glbProxyTop.count = proxyCount;
+        glbProxyBottom.count = proxyCount;
+        glbProxyTop.visible = proxyCount > 0;
+        glbProxyBottom.visible = proxyCount > 0;
+        if (proxyCount > 0) {
+          glbProxyTop.instanceMatrix.needsUpdate = true;
+          if (glbProxyTop.instanceColor) glbProxyTop.instanceColor.needsUpdate = true;
+          glbProxyBottom.instanceMatrix.needsUpdate = true;
+          if (glbProxyBottom.instanceColor) glbProxyBottom.instanceColor.needsUpdate = true;
+        }
       }
       return;
     }

@@ -129,6 +129,7 @@ async function boot(): Promise<void> {
     antialias: false,
     powerPreference: 'high-performance',
   });
+  renderer.debug.checkShaderErrors = Boolean(import.meta.env.DEV);
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.NoToneMapping; // Handled cleanly by our filmic shoulder pass in optics.ts
   renderer.shadowMap.enabled = true;
@@ -167,8 +168,11 @@ async function boot(): Promise<void> {
   const staticWorld = new T.Group();
   staticWorld.add(furn.staticGroup);
   const shell = batchStaticGroup(arch.staticGroup);
+  arch.staticGroup.children.length = 0;
   const teaching = batchStaticGroup(ext.staticGroup);
+  ext.staticGroup.children.length = 0;
   const grounds = batchStaticGroup(ext.site);
+  ext.site.children.length = 0;
   const rainUniform = { value: 0 };
   const lake = lakeSurface(
     textures,

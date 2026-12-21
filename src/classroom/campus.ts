@@ -67,6 +67,11 @@ function ribbon(a: SitePoint, b: SitePoint, width: number) {
 
 // The projected reflection is sampled at wind-displaced coordinates.
 // The actual shoreline, towers, trees AND live dynamic sky/clouds/sunset appear on the water from either bank.
+export interface LakeReflectionConfig {
+  hideDuringReflection: readonly T.Object3D[];
+  getQualityTier?: () => 'ultra' | 'high' | 'balanced' | 'low';
+}
+
 export function lakeSurface(
   tex: ClassroomTextures,
   time: { value: number },
@@ -75,13 +80,14 @@ export function lakeSurface(
   skyAtmosphere?: SkyAtmosphereUniforms,
 ) {
   const lake = new Reflector(new T.ShapeGeometry([groundShape(bank), groundShape(creek)]), {
-    textureWidth: 768,
-    textureHeight: 432,
+    textureWidth: 512,
+    textureHeight: 288,
     multisample: 0,
     clipBias: 0.0004,
   });
   lake.rotation.x = -Math.PI / 2;
   lake.position.y = grade - 0.21;
+  const usePlanarReflUniform = { value: 1 };
   const mat = lake.material as T.ShaderMaterial;
   Object.assign(mat.uniforms, {
     noiseMap: { value: tex.patinaNoise },
@@ -89,12 +95,14 @@ export function lakeSurface(
     lightDir: skyAtmosphere ? skyAtmosphere.uSunDir : sun,
     uRain: rain,
     uSunColor: skyAtmosphere ? skyAtmosphere.uSunColor : { value: new T.Color(0xfff1d6) },
+    uSkyTop: skyAtmosphere ? skyAtmosphere.uSkyTop : { value: new T.Color(0x3a72b8) },
     uSkyHorizon: skyAtmosphere ? skyAtmosphere.uSkyHorizon : { value: new T.Color(0xdcebf7) },
     uNight: skyAtmosphere ? skyAtmosphere.uNight : { value: 0 },
     uDusk: skyAtmosphere ? skyAtmosphere.uDusk : { value: 0 },
     uOvercast: skyAtmosphere ? skyAtmosphere.uOvercast : { value: 0 },
     uSunVisible: skyAtmosphere ? skyAtmosphere.uSunVisible : { value: 1 },
     uFogDensity: skyAtmosphere ? skyAtmosphere.uFogDensity : { value: 0.0036 },
+    uUsePlanarRefl: usePlanarReflUniform,
   });
   mat.vertexShader = `
     uniform mat4 textureMatrix;
@@ -115,8 +123,10 @@ export function lakeSurface(
     uniform float uOvercast;
     uniform float uSunVisible;
     uniform float uFogDensity;
+    uniform float uUsePlanarRefl;
     uniform vec3 lightDir;
     uniform vec3 uSunColor;
+    uniform vec3 uSkyTop;
     uniform vec3 uSkyHorizon;
     varying vec4 projected;
     varying vec3 point;
@@ -146,11 +156,15 @@ export function lakeSurface(
       vec3 ray=toEye/max(dist,0.001);
       vec3 n=normalize(vec3(w.x*.18,1.,w.y*.18));
       vec2 uv=projected.xy/projected.w;
-      vec3 mirrored=texture2D(tDiffuse,clamp(uv+w*vec2(.011,.028),vec2(0.002),vec2(0.998))).rgb;
       float facing=clamp(dot(ray,n),0.,1.);
       // Physical water Schlick Fresnel: steeper angles reveal deep pond green, grazing angles mirror the true sky & sunset!
       float fresnel=0.06+0.88*pow(1.-facing,3.6);
       vec3 reflDir=reflect(-ray,n);
+      vec3 fallbackSky=mix(uSkyHorizon,uSkyTop,pow(clamp(reflDir.y,0.,1.),0.52));
+      fallbackSky=mix(fallbackSky,mix(vec3(0.46,0.50,0.56),vec3(0.025,0.038,0.064),uNight),uOvercast*0.75);
+      vec3 mirrored=uUsePlanarRefl>0.5
+        ? texture2D(tDiffuse,clamp(uv+w*vec2(.011,.028),vec2(0.002),vec2(0.998))).rgb
+        : fallbackSky;
       float clearSpec=(1.-.85*uRain)*(1.-.88*uOvercast);
       float sunSpec=pow(max(dot(reflDir,lightDir),0.),mix(210.,95.,uDusk))*uSunVisible*clearSpec;
       float broadGlint=pow(max(dot(reflDir,lightDir),0.),24.)*uSunVisible*clearSpec*mix(0.08,0.28,uDusk);
@@ -229,6 +243,60 @@ export function lakeSurface(
     }),
   );
   lake.add(underCeiling, pondBed, pondBasinWall);
+
+  // Throttle & detail-cull the secondary planar reflection pass so the pond never
+  // doubles scene draw calls / triangles from high altitude or while camera is stationary.
+  const origBeforeRender = lake.onBeforeRender.bind(lake);
+  let reflConfig: LakeReflectionConfig = { hideDuringReflection: [] };
+  let lastReflTime = -1;
+  let hasRenderedRefl = false;
+  const lastCamPos = new T.Vector3(Infinity, Infinity, Infinity);
+  const lastCamQuat = new T.Quaternion();
+  const lakeCenter = new T.Vector3(-34, grade, -100);
+
+  lake.userData.configureReflection = (cfg: LakeReflectionConfig) => {
+    reflConfig = cfg;
+  };
+  lake.userData.invalidateReflection = () => {
+    hasRenderedRefl = false;
+  };
+
+  lake.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
+    const tier = reflConfig.getQualityTier ? reflConfig.getQualityTier() : 'balanced';
+    const camPos = camera.position;
+    const dist = camPos.distanceTo(lakeCenter);
+    const farSkip =
+      camPos.y > 72 ||
+      dist > 145 ||
+      (tier === 'low' && (camPos.y > 38 || dist > 78)) ||
+      (tier === 'balanced' && (camPos.y > 54 || dist > 110));
+    if (farSkip) {
+      usePlanarReflUniform.value = 0;
+      return;
+    }
+    usePlanarReflUniform.value = 1;
+
+    const now = performance.now();
+    const minInterval = tier === 'ultra' ? 32 : tier === 'high' ? 50 : tier === 'balanced' ? 85 : 140;
+    const moved = lastCamPos.distanceToSquared(camPos) > 0.015;
+    const rotated = Math.abs(lastCamQuat.dot(camera.quaternion)) < 0.99985;
+    if (hasRenderedRefl && !moved && !rotated && now - lastReflTime < 350) return;
+    if (hasRenderedRefl && now - lastReflTime < minInterval) return;
+
+    const hidden = reflConfig.hideDuringReflection;
+    const prevVis = hidden.map((o) => o.visible);
+    for (let i = 0; i < hidden.length; i++) hidden[i].visible = false;
+    try {
+      origBeforeRender(renderer, scene, camera, geometry, material, group);
+      hasRenderedRefl = true;
+      lastReflTime = now;
+      lastCamPos.copy(camPos);
+      lastCamQuat.copy(camera.quaternion);
+    } finally {
+      for (let i = 0; i < hidden.length; i++) hidden[i].visible = prevVis[i];
+    }
+  };
+
   return lake;
 }
 

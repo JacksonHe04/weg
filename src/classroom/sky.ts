@@ -218,7 +218,7 @@ let cachedCloudNoise: T.DataTexture | null = null;
 
 function getCloudNoiseTexture(): T.DataTexture {
   if (cachedCloudNoise) return cachedCloudNoise;
-  const size = 256;
+  const size = 128;
   const rand = seededRandom(20261214);
   const fbmBroad = makePeriodicFBM(4, 4, 4, rand);
   const worleyA = makePeriodicWorley(7, rand);
@@ -829,7 +829,7 @@ export function createDynamicSkySystem(
     ...uniforms,
     uIsProbe: { value: 1 },
   };
-  const probeSkyGeo = new T.SphereGeometry(14, 24, 14);
+  const probeSkyGeo = new T.SphereGeometry(14, 16, 10);
   const probeSkyMat = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -846,7 +846,7 @@ export function createDynamicSkySystem(
   const probeSkyMesh = new T.Mesh(probeSkyGeo, probeSkyMat);
   probeScene.add(probeSkyMesh);
 
-  const probeGroundGeo = new T.CircleGeometry(13.5, 24);
+  const probeGroundGeo = new T.CircleGeometry(13.5, 12);
   const probeGroundMat = new T.MeshBasicMaterial({
     color: 0x5c625e,
     side: T.DoubleSide,
@@ -865,7 +865,6 @@ export function createDynamicSkySystem(
   let lastSnow = -1;
   let lastRare = -1;
   let lastLightning = -1;
-  let lastProbeTime = -100;
   let lastWallMs = 0;
 
   let nextBoltTime = 5.5;
@@ -873,7 +872,7 @@ export function createDynamicSkySystem(
   let boltDuration = 0.35;
   const boltRand = seededRandom(994127);
 
-  function rebuildEnvironment(nowMs: number, elapsed: number) {
+  function rebuildEnvironment(nowMs: number) {
     const groundCol = probeGroundMat.color;
     groundCol.copy(uniforms.uSkyGround.value);
     const nightW = uniforms.uNight.value;
@@ -908,7 +907,6 @@ export function createDynamicSkySystem(
     lastSnow = uniforms.uSnow.value;
     lastRare = uniforms.uRareSunset.value + uniforms.uRareMilkyWay.value + uniforms.uCreamy.value;
     lastLightning = uniforms.uLightning.value;
-    lastProbeTime = elapsed;
     lastWallMs = nowMs;
   }
 
@@ -1014,15 +1012,14 @@ export function createDynamicSkySystem(
         needInitial ||
         forceProbe ||
         (isFastForward
-          ? nowMs - lastWallMs >= 95
-          : (nowMs - lastWallMs >= 140 &&
-              (sunDelta > 0.0008 ||
-                weightDelta > 0.035 ||
-                boltDelta > 0.28 ||
-                elapsed - lastProbeTime >= 1.8)));
+          ? nowMs - lastWallMs >= 260
+          : (nowMs - lastWallMs >= 1500 &&
+              (sunDelta > 0.0015 ||
+                weightDelta > 0.045 ||
+                boltDelta > 0.28)));
 
       if (shouldRefresh) {
-        rebuildEnvironment(nowMs, elapsed);
+        rebuildEnvironment(nowMs);
       }
 
       const dayEnv = T.MathUtils.lerp(

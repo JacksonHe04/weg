@@ -199,6 +199,7 @@ function mergeTexturedParts(
     alphaTest: opts.alphaTest ?? 0,
     transparent: false,
   });
+  mat.userData.finish = 'character';
 
   return { geo: mergedGeo, mat };
 }
@@ -279,6 +280,7 @@ function prepareStudentPrototype(id: string, scene: T.Group): PreparedPrototype 
       metalness: 0.0,
       side: T.DoubleSide,
     });
+    mat.userData.finish = 'character';
     shirtSlot = { geo, mat };
   }
 
@@ -295,6 +297,7 @@ function prepareStudentPrototype(id: string, scene: T.Group): PreparedPrototype 
       metalness: 0.0,
       side: T.DoubleSide,
     });
+    mat.userData.finish = 'character';
     pantsSlot = { geo, mat };
   }
 
@@ -839,7 +842,46 @@ function buildPresentClass(occupiedSeats: SeatAnchor[], prototypes: Map<string, 
   } else {
     // Fallback when FatGuga GLB is absent (e.g. stripped no-asset build)
     presentDrawCalls = buildFallbackSeatedClassmates(occupiedSeats, presentGroup);
-    for (const c of momentColliders) presentColliders.push({ ...c });
+    if (momentColliders.length > 0) {
+      for (const c of momentColliders) presentColliders.push({ ...c });
+    } else {
+      const p = new T.Vector3();
+      const q = new T.Quaternion();
+      const s = new T.Vector3();
+      for (const seat of occupiedSeats) {
+        seat.matrix.decompose(p, q, s);
+        presentColliders.push({
+          id: `student-${seat.row}-${seat.col}`,
+          x: p.x,
+          z: p.z,
+          minY: 0,
+          maxY: 1.38,
+          radius: 0.24,
+          kind: 'seated',
+          headX: p.x,
+          headZ: p.z,
+          headMinY: 0.96,
+          headMaxY: 1.38,
+          headRadius: 0.21,
+          active: true,
+        });
+      }
+      presentColliders.push({
+        id: 'classroom-teacher',
+        x: -0.08,
+        z: -ROOM.halfL + 0.34,
+        minY: 0.16,
+        maxY: 1.88,
+        radius: 0.36,
+        kind: 'teacher',
+        headX: -0.08,
+        headZ: -ROOM.halfL + 0.34,
+        headMinY: 1.45,
+        headMaxY: 1.88,
+        headRadius: 0.32,
+        active: true,
+      });
+    }
   }
 
   return { presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls };
@@ -862,10 +904,26 @@ export function buildClassroomPeople(
   const playerSeatCol = DESK_LAYOUT.playerPairIdx * 2 + DESK_LAYOUT.playerSideInPair;
   const occupiedSeats = seats.filter((s) => !(s.row === playerSeatRow && s.col === playerSeatCol));
 
-  let { momentGroup, momentColliders, teacherBuild, momentDrawCalls } = buildMomentClass(occupiedSeats, prototypes);
-  let { presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls } = buildPresentClass(occupiedSeats, prototypes, momentColliders);
-  group.add(momentGroup, presentGroup);
-  let hadStudents = rosterByRole('student-seated').some(entry => prototypes.has(entry.id));
+  // Build only the initial persona layer at boot; lazily construct the inactive layer on first switch.
+  let momentLayer: ReturnType<typeof buildMomentClass> | null = null;
+  let presentLayer: ReturnType<typeof buildPresentClass> | null = null;
+  let hadStudents = false;
+
+  const ensureMomentLayer = () => {
+    if (momentLayer) return momentLayer;
+    momentLayer = buildMomentClass(occupiedSeats, prototypes);
+    hadStudents = rosterByRole('student-seated').some((entry) => prototypes.has(entry.id));
+    group.add(momentLayer.momentGroup);
+    return momentLayer;
+  };
+  const ensurePresentLayer = () => {
+    if (presentLayer) return presentLayer;
+    const fallbackColliders = momentLayer ? momentLayer.momentColliders : [];
+    presentLayer = buildPresentClass(occupiedSeats, prototypes, fallbackColliders);
+    group.add(presentLayer.presentGroup);
+    return presentLayer;
+  };
+
   // The fallback teacher shares unit geometry with the campus. Release only owned seat buffers.
   function retire(layer: T.Group) {
     group.remove(layer);
@@ -882,12 +940,21 @@ export function buildClassroomPeople(
 
   const setWorldPersonaMode = (mode: WorldPersonaMode) => {
     personaMode = mode;
-    presentGroup.visible = mode === 'present';
-    momentGroup.visible = mode === 'moment';
+    if (mode === 'present') {
+      const pl = ensurePresentLayer();
+      pl.presentGroup.visible = true;
+      if (momentLayer) momentLayer.momentGroup.visible = false;
+    } else {
+      const ml = ensureMomentLayer();
+      ml.momentGroup.visible = true;
+      if (presentLayer) presentLayer.presentGroup.visible = false;
+    }
 
     clearCharacterColliders('seated');
     clearCharacterColliders('teacher');
-    const source = mode === 'present' ? presentColliders : momentColliders;
+    const source = mode === 'present'
+      ? ensurePresentLayer().presentColliders
+      : ensureMomentLayer().momentColliders;
     for (const c of source) {
       registerCharacterCollider(c);
     }
@@ -898,24 +965,28 @@ export function buildClassroomPeople(
 
   return {
     group,
-    get teacher() { return teacherBuild.group; },
+    get teacher() { return ensureMomentLayer().teacherBuild.group; },
     refreshModels() {
-      if (!hadStudents && rosterByRole('student-seated').some(entry => prototypes.has(entry.id))) {
+      if (momentLayer && !hadStudents && rosterByRole('student-seated').some(entry => prototypes.has(entry.id))) {
         const next = buildMomentClass(occupiedSeats, prototypes);
-        retire(momentGroup);
-        ({ momentGroup, momentColliders, teacherBuild, momentDrawCalls } = next);
+        retire(momentLayer.momentGroup);
+        momentLayer = next;
         hadStudents = true;
-        group.add(momentGroup);
+        group.add(momentLayer.momentGroup);
       }
-      if (!gugaTeacherVis && isRiggedGugaPrototype(prototypes.get(FATGUGA_PROTOTYPE_ID))) {
-        const next = buildPresentClass(occupiedSeats, prototypes, momentColliders);
-        retire(presentGroup);
-        ({ presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls } = next);
-        group.add(presentGroup);
+      if (presentLayer && !presentLayer.gugaTeacherVis && isRiggedGugaPrototype(prototypes.get(FATGUGA_PROTOTYPE_ID))) {
+        const next = buildPresentClass(occupiedSeats, prototypes, momentLayer ? momentLayer.momentColliders : []);
+        retire(presentLayer.presentGroup);
+        presentLayer = next;
+        group.add(presentLayer.presentGroup);
       }
       setWorldPersonaMode(personaMode);
     },
-    get studentDrawCalls() { return personaMode === 'present' ? presentDrawCalls : momentDrawCalls; },
+    get studentDrawCalls() {
+      return personaMode === 'present'
+        ? (presentLayer?.presentDrawCalls ?? 0)
+        : (momentLayer?.momentDrawCalls ?? 0);
+    },
     setWorldPersonaMode,
     getWorldPersonaMode: () => personaMode,
     update(t: number, nightWeight: number, outage: boolean) {
@@ -924,16 +995,17 @@ export function buildClassroomPeople(
       setCharacterColliderActive('classroom-teacher', teacherPresent);
 
       if (personaMode === 'present') {
+        const gugaTeacherVis = presentLayer?.gugaTeacherVis;
         if (gugaTeacherVis) {
           gugaTeacherVis.root.visible = teacherPresent;
           if (teacherPresent) {
             updateRiggedGugaLecturingPose(gugaTeacherVis, t);
           }
         }
-      } else {
-        teacherBuild.group.visible = teacherPresent;
+      } else if (momentLayer) {
+        momentLayer.teacherBuild.group.visible = teacherPresent;
         if (teacherPresent) {
-          teacherBuild.animate(t);
+          momentLayer.teacherBuild.animate(t);
         }
       }
     },

@@ -268,6 +268,7 @@ export interface OpticsPipeline {
   resize: (cssW: number, cssH: number) => void;
   render: (time: number) => void;
   getSceneRenderInfo: () => { calls: number; triangles: number };
+  getQualityTierName: () => 'ultra' | 'high' | 'balanced' | 'low';
   dispose: () => void;
 }
 
@@ -292,7 +293,7 @@ const QUALITY_TIERS: readonly QualityTier[] = [
 // These static batches span multiple buildings. Compact a copy of the original
 // transforms into the visible prefix; keep the original conservative bounds.
 function detailBatches(scene: T.Scene) {
-  const buffers: Array<(position: T.Vector3) => void> = [];
+  const buffers: Array<(position: T.Vector3, parkRangeSq: number, farDeskRangeSq: number) => void> = [];
   scene.updateMatrixWorld();
   scene.traverse(obj => {
     if (!(obj instanceof T.InstancedMesh)) return;
@@ -308,12 +309,17 @@ function detailBatches(scene: T.Scene) {
       if (color) obj.getColorAt(i, color);
       return { matrix, center, color, selected: true };
     });
-    buffers.push(position => {
+    buffers.push((position, parkRangeSq, farDeskRangeSq) => {
       let dirty = false;
+      const nearCutSq = 18 ** 2;
       for (const entry of entries) {
         const d = position.distanceToSquared(entry.center);
-        // Use the same cut for both desk levels so no room loses its furniture.
-        const selected = parkingSlots ? d < 125 ** 2 : (d < 27 ** 2) === (deskRange === 'near');
+        // Keep near rooms crisp while culling sub-pixel far desks behind tinted glass (>farDeskRange).
+        const selected = parkingSlots
+          ? d < parkRangeSq
+          : deskRange === 'near'
+            ? d < nearCutSq
+            : d >= nearCutSq && d < farDeskRangeSq;
         if (selected !== entry.selected) dirty = true;
         entry.selected = selected;
       }
@@ -331,10 +337,14 @@ function detailBatches(scene: T.Scene) {
     });
   });
   const last = new T.Vector3(Infinity, Infinity, Infinity);
-  return (position: T.Vector3) => {
-    if (last.distanceToSquared(position) < 0.25) return;
+  let lastTier = '';
+  return (position: T.Vector3, tierName: QualityTier['name']) => {
+    if (lastTier === tierName && last.distanceToSquared(position) < 0.25) return;
     last.copy(position);
-    for (const update of buffers) update(position);
+    lastTier = tierName;
+    const parkRange = tierName === 'low' ? 62 : tierName === 'balanced' ? 80 : 100;
+    const farDeskRange = tierName === 'low' ? 52 : tierName === 'balanced' ? 65 : 85;
+    for (const update of buffers) update(position, parkRange * parkRange, farDeskRange * farDeskRange);
   };
 }
 
@@ -643,9 +653,9 @@ export function createOpticsPipeline(
       if (document.hidden && lastSceneCalls > 0) return;
 
       sampleAdaptiveFrame();
-      updateGrass(camera.position);
-      updateBatches(camera.position);
       const tier = QUALITY_TIERS[tierIndex];
+      updateGrass(camera.position);
+      updateBatches(camera.position, tier.name);
       filmUniforms.uTime.value = time;
       // Compensate for the lower light level under the roof, fading out across
       // the gallery so sunlit paving keeps its contrast as we leave the room.
@@ -696,6 +706,9 @@ export function createOpticsPipeline(
     },
     getSceneRenderInfo() {
       return { calls: lastSceneCalls, triangles: lastSceneTriangles };
+    },
+    getQualityTierName() {
+      return QUALITY_TIERS[tierIndex].name;
     },
     dispose() {
       canvas.removeEventListener('webglcontextlost', onContextLost);

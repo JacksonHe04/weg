@@ -108,18 +108,15 @@ function createGrassClumpGeometry(): T.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  // 10 broader 2-segment gracefully arching blades spread across a natural tuft footprint (40 tris/clump)
+  // 7 fuller 2-segment gracefully arching blades spread across a natural tuft footprint (28 tris/clump)
   const specs: readonly { yaw: number; ox: number; oz: number; h: number; w: number; lean: number }[] = [
-    { yaw: 0.15, ox: 0.00, oz: 0.00, h: 0.155, w: 0.036, lean: 0.085 },
-    { yaw: 0.82, ox: 0.075, oz: 0.035, h: 0.115, w: 0.042, lean: 0.105 },
-    { yaw: 1.48, ox: 0.042, oz: -0.082, h: 0.135, w: 0.038, lean: 0.095 },
-    { yaw: 2.15, ox: -0.078, oz: 0.048, h: 0.125, w: 0.040, lean: 0.110 },
-    { yaw: 2.84, ox: -0.035, oz: -0.074, h: 0.095, w: 0.044, lean: 0.118 },
-    { yaw: 3.46, ox: 0.096, oz: -0.040, h: 0.145, w: 0.035, lean: 0.098 },
-    { yaw: 4.12, ox: -0.098, oz: -0.025, h: 0.108, w: 0.042, lean: 0.115 },
-    { yaw: 4.78, ox: 0.015, oz: 0.095, h: 0.165, w: 0.034, lean: 0.092 },
-    { yaw: 5.42, ox: -0.058, oz: 0.088, h: 0.120, w: 0.038, lean: 0.108 },
-    { yaw: 6.02, ox: 0.068, oz: 0.078, h: 0.088, w: 0.045, lean: 0.122 },
+    { yaw: 0.18, ox: 0.00, oz: 0.00, h: 0.160, w: 0.044, lean: 0.088 },
+    { yaw: 1.05, ox: 0.078, oz: 0.038, h: 0.122, w: 0.050, lean: 0.108 },
+    { yaw: 1.94, ox: 0.038, oz: -0.082, h: 0.140, w: 0.046, lean: 0.098 },
+    { yaw: 2.86, ox: -0.080, oz: 0.042, h: 0.128, w: 0.048, lean: 0.114 },
+    { yaw: 3.74, ox: -0.045, oz: -0.078, h: 0.102, w: 0.052, lean: 0.120 },
+    { yaw: 4.66, ox: 0.090, oz: -0.032, h: 0.150, w: 0.044, lean: 0.100 },
+    { yaw: 5.56, ox: -0.020, oz: 0.092, h: 0.168, w: 0.042, lean: 0.094 },
   ];
 
   const segs = 2;
@@ -214,7 +211,7 @@ export function buildCampusGrassField(
   const maxE = 406;
   const minV = 34;
   const maxV = 508;
-  const res = 0.5; // 0.5m grid resolution
+  const res = 0.75; // 0.75m grid resolution (2.25x faster boot rasterization, identical lawn boundaries)
   const gw = Math.ceil((maxE - minE) / res);
   const gh = Math.ceil((maxV - minV) / res);
 
@@ -369,7 +366,7 @@ export function buildCampusGrassField(
 
   const rasterizeGroup = (root: T.Object3D) => {
     root.traverse((obj) => {
-      if (!(obj instanceof T.Mesh)) return;
+      if (!(obj instanceof T.Mesh) || obj instanceof T.InstancedMesh) return;
       const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       if (!mat) return;
       const kind = classifyMaterialKind(mat, tex);
@@ -379,7 +376,9 @@ export function buildCampusGrassField(
       const posAttr = geo.attributes.position;
       if (!posAttr) return;
 
-      bbox.setFromObject(obj);
+      // Fast 8-corner world AABB instead of Box3.setFromObject (avoids full per-vertex double scan!)
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      bbox.copy(geo.boundingBox!).applyMatrix4(obj.matrixWorld);
       if (bbox.max.y < grade - 0.55 || bbox.min.y > grade + 1.55) return;
       const spanX = bbox.max.x - bbox.min.x;
       const spanZ = bbox.max.z - bbox.min.z;
@@ -440,9 +439,9 @@ export function buildCampusGrassField(
   const tileSize = 12;
   const dummy = new T.Object3D();
   const tint = new T.Color();
-  const innerStep = isConstrainedGrassDevice ? 0.44 : 0.27;
-  const outerStep = isConstrainedGrassDevice ? 1.15 : 0.86;
-  const widthScale = isConstrainedGrassDevice ? 1.24 : 1.04;
+  const innerStep = isConstrainedGrassDevice ? 0.48 : 0.33;
+  const outerStep = isConstrainedGrassDevice ? 1.2 : 0.92;
+  const widthScale = isConstrainedGrassDevice ? 1.32 : 1.16;
 
   // Deterministic macro patch noise for natural Anhui warm olive / tender moss / straw lawn variation
   const patchVal = (wx: number, wz: number) =>
@@ -601,15 +600,24 @@ export function buildCampusGrassField(
   const pending: typeof tiles = [];
   // Allow for jitter at tile edges and the full range of lawn elevations.
   const radiusSq = (fadeEnd + tileSize * Math.SQRT1_2 + 2) ** 2;
+  const indoorRadiusSq = (26 + tileSize * Math.SQRT1_2) ** 2;
   const last = new T.Vector3(Infinity, Infinity, Infinity);
   function update(position: T.Vector3) {
+    // Vertex shader collapses all grass blades to 0 area past fadeEnd (46m); skip tiles at high altitude!
+    if (position.y > grade + fadeEnd + 2) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+    const inside602 = Math.abs(position.x) < 4.5 && Math.abs(position.z) < 5.5 && position.y < 3.8;
+    const activeRadiusSq = inside602 ? indoorRadiusSq : radiusSq;
     if (last.distanceToSquared(position) > 0.25) {
       last.copy(position);
       pending.length = 0;
       for (const tile of tiles) {
         tile.distanceSq = tile.center.distanceToSquared(position);
         const mesh = active.get(tile.id);
-        if (tile.distanceSq <= radiusSq) {
+        if (tile.distanceSq <= activeRadiusSq) {
           if (!mesh) pending.push(tile);
         } else if (mesh) {
           active.delete(tile.id);

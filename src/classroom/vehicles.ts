@@ -604,6 +604,7 @@ export class VehicleInstance {
   readonly id: string;
   readonly kind: VehicleKind;
   readonly spec: VehicleSpec;
+  readonly color: number;
   readonly group: T.Group;
   private readonly rig: ArticulatedRig;
 
@@ -622,6 +623,7 @@ export class VehicleInstance {
     this.id = def.id;
     this.kind = def.kind;
     this.spec = VEHICLE_SPECS[def.kind];
+    this.color = def.color;
 
     const [wx, wz] = locate(def.plan);
     this.x = wx;
@@ -757,6 +759,7 @@ export class VehicleInstance {
 
 export interface VehicleSystem {
   readonly group: T.Group;
+  readonly visualsGroup: T.Group;
   readonly vehicles: readonly VehicleInstance[];
   getMountedVehicle: () => VehicleInstance | null;
   isMounted: () => boolean;
@@ -994,45 +997,189 @@ function buildParkedScooterSlots(): ParkedScooterSlot[] {
   return slots;
 }
 
+interface BakedStaticVehicle {
+  opaqueGeo: T.BufferGeometry | null;
+  opaqueMat: T.MeshStandardMaterial;
+  paintGeo: T.BufferGeometry | null;
+  paintMat: T.MeshStandardMaterial;
+  glassGeo: T.BufferGeometry | null;
+  glassMat: T.MeshStandardMaterial;
+}
+
+function mergePrototypeMeshes(meshes: readonly T.Mesh[], bakeVertexColors: boolean): T.BufferGeometry | null {
+  if (meshes.length === 0) return null;
+  let vertCount = 0;
+  let idxCount = 0;
+  for (const m of meshes) {
+    const g = m.geometry;
+    vertCount += g.attributes.position.count;
+    idxCount += g.index ? g.index.count : g.attributes.position.count;
+  }
+  if (vertCount === 0) return null;
+
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const colors = bakeVertexColors ? new Float32Array(vertCount * 3) : null;
+  const indices = vertCount > 65535 ? new Uint32Array(idxCount) : new Uint16Array(idxCount);
+
+  const v = new T.Vector3();
+  const nm = new T.Matrix3();
+  let vBase = 0;
+  let iOff = 0;
+
+  for (const m of meshes) {
+    const g = m.geometry;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    const tint = g.attributes.color;
+    const rawMat = Array.isArray(m.material) ? m.material[0] : m.material;
+    const stdMat = rawMat instanceof T.MeshStandardMaterial ? rawMat : null;
+    const r = stdMat ? stdMat.color.r : 0.7;
+    const gr = stdMat ? stdMat.color.g : 0.7;
+    const b = stdMat ? stdMat.color.b : 0.7;
+    const rough = stdMat ? stdMat.roughness : 0.55;
+    const metal = stdMat ? stdMat.metalness : 0.25;
+    nm.getNormalMatrix(m.matrixWorld);
+
+    for (let i = 0; i < pos.count; i++) {
+      const o3 = (vBase + i) * 3;
+      const o2 = (vBase + i) * 2;
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      positions[o3] = v.x;
+      positions[o3 + 1] = v.y;
+      positions[o3 + 2] = v.z;
+
+      v.fromBufferAttribute(norm, i).applyNormalMatrix(nm).normalize();
+      normals[o3] = v.x;
+      normals[o3 + 1] = v.y;
+      normals[o3 + 2] = v.z;
+
+      if (bakeVertexColors) {
+        uvs[o2] = rough;
+        uvs[o2 + 1] = metal;
+        colors![o3] = r * (tint?.getX(i) ?? 1);
+        colors![o3 + 1] = gr * (tint?.getY(i) ?? 1);
+        colors![o3 + 2] = b * (tint?.getZ(i) ?? 1);
+      } else if (uv) {
+        uvs[o2] = uv.getX(i);
+        uvs[o2 + 1] = uv.getY(i);
+      }
+    }
+
+    const len = g.index ? g.index.count : pos.count;
+    const flip = m.matrixWorld.determinant() < 0;
+    for (let i = 0; i < len; i += 3) {
+      const a = vBase + (g.index ? g.index.getX(i) : i);
+      const bIdx = vBase + (g.index ? g.index.getX(i + 1) : i + 1);
+      const c = vBase + (g.index ? g.index.getX(i + 2) : i + 2);
+      indices[iOff++] = a;
+      indices[iOff++] = flip ? c : bIdx;
+      indices[iOff++] = flip ? bIdx : c;
+    }
+    vBase += pos.count;
+  }
+
+  const merged = new T.BufferGeometry();
+  merged.setIndex(new T.BufferAttribute(indices, 1));
+  merged.setAttribute('position', new T.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+  if (colors) merged.setAttribute('color', new T.BufferAttribute(colors, 3));
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function bakeStaticVehiclePrototype(proto: T.Group, kind: VehicleKind): BakedStaticVehicle {
+  proto.updateMatrixWorld(true);
+  const opaqueMeshes: T.Mesh[] = [];
+  const paintMeshes: T.Mesh[] = [];
+  const glassMeshes: T.Mesh[] = [];
+
+  proto.traverse((obj) => {
+    if (!(obj instanceof T.Mesh)) return;
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    if (!mat) return;
+    if (mat.name === 'body_paint') {
+      paintMeshes.push(obj);
+    } else if (mat.name === 'auto_glass' || mat.transparent) {
+      glassMeshes.push(obj);
+    } else {
+      opaqueMeshes.push(obj);
+    }
+  });
+
+  const opaqueMat = new T.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.55,
+    metalness: 0.25,
+  });
+  opaqueMat.userData.finish = 'paint';
+
+  const paintMat =
+    kind === 'sedan'
+      ? new T.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.22,
+          metalness: 0.68,
+          clearcoat: 0.78,
+          clearcoatRoughness: 0.12,
+        })
+      : new T.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.3,
+          metalness: 0.35,
+        });
+
+  const glassMat = new T.MeshStandardMaterial({
+    color: 0x101822,
+    roughness: 0.08,
+    metalness: 0.72,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+
+  return {
+    opaqueGeo: mergePrototypeMeshes(opaqueMeshes, true),
+    opaqueMat,
+    paintGeo: mergePrototypeMeshes(paintMeshes, false),
+    paintMat,
+    glassGeo: mergePrototypeMeshes(glassMeshes, false),
+    glassMat,
+  };
+}
+
 function addInstancedScooterPark(
   parent: T.Group,
-  scooterProto: T.Group,
+  bakedScooter: BakedStaticVehicle,
   slots: readonly ParkedScooterSlot[],
 ): void {
   if (slots.length === 0) return;
-  scooterProto.updateMatrixWorld(true);
   const yAxis = new T.Vector3(0, 1, 0);
   const oneScale = new T.Vector3(1, 1, 1);
   const posVec = new T.Vector3();
   const quat = new T.Quaternion();
   const instMat = new T.Matrix4();
-  const finalMat = new T.Matrix4();
   const colorObj = new T.Color();
 
-  scooterProto.traverse((obj) => {
-    if (!(obj instanceof T.Mesh)) return;
-    const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-    if (!srcMat) return;
-    const isPaint = srcMat.name === 'body_paint';
-    let mat: T.Material = srcMat;
-    if (isPaint && srcMat instanceof T.MeshStandardMaterial) {
-      const cloned = srcMat.clone();
-      cloned.color.setHex(0xffffff);
-      cloned.roughness = 0.3;
-      cloned.metalness = 0.35;
-      mat = cloned;
-    }
-    const inst = new T.InstancedMesh(obj.geometry, mat, slots.length);
-    inst.castShadow = true;
+  const attachLayer = (geo: T.BufferGeometry | null, mat: T.Material, tinted: boolean) => {
+    if (!geo) return;
+    const inst = new T.InstancedMesh(geo, mat, slots.length);
+    // Decorative shed scooters sit under opaque shed roofs; skipping shadow map cuts ~140k shadow tris.
+    inst.castShadow = false;
     inst.receiveShadow = true;
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       posVec.set(s.x, s.y, s.z);
       quat.setFromAxisAngle(yAxis, s.yaw);
       instMat.compose(posVec, quat, oneScale);
-      finalMat.multiplyMatrices(instMat, obj.matrixWorld);
-      inst.setMatrixAt(i, finalMat);
-      if (isPaint) {
+      inst.setMatrixAt(i, instMat);
+      if (tinted) {
         colorObj.setHex(s.color);
         inst.setColorAt(i, colorObj);
       }
@@ -1042,43 +1189,84 @@ function addInstancedScooterPark(
     inst.computeBoundingSphere();
     inst.userData.parkingSlots = slots;
     parent.add(inst);
-  });
+  };
+
+  attachLayer(bakedScooter.opaqueGeo, bakedScooter.opaqueMat, false);
+  attachLayer(bakedScooter.paintGeo, bakedScooter.paintMat, true);
 }
 
-// Parked rigs reuse the same opaque wheel, frame and trim geometry. Preserve
-// individual paint, lights and sorted glass, and restore articulation on mount.
-function batchParkedParts(parent: T.Group, vehicles: VehicleInstance[]) {
-  type Part = { mesh: T.Mesh; vehicle: VehicleInstance };
-  const parts = new Map<string, Part[]>();
-  for (const vehicle of vehicles) {
-    vehicle.group.traverseVisible(mesh => {
-      if (!(mesh instanceof T.Mesh) || Array.isArray(mesh.material) || mesh.material.transparent) return;
-      const key = mesh.geometry.uuid + '/' + mesh.material.uuid;
-      const bucket = parts.get(key) ?? [];
-      bucket.push({ mesh, vehicle });
-      parts.set(key, bucket);
+// Collapse all parked drivable vehicles into 2–3 InstancedMeshes per vehicle kind
+// (opaque merged + body paint + sedan glass), hiding each individual articulated rig
+// until the player mounts it with [F]. Cuts ~125 draw calls down to ~7.
+function batchParkedParts(
+  parent: T.Group,
+  vehicles: VehicleInstance[],
+  bakedByKind: Record<VehicleKind, BakedStaticVehicle>,
+) {
+  const byKind: Record<VehicleKind, VehicleInstance[]> = { bicycle: [], scooter: [], sedan: [] };
+  for (const v of vehicles) byKind[v.kind].push(v);
+
+  type KindBatch = {
+    list: VehicleInstance[];
+    opaque: T.InstancedMesh | null;
+    paint: T.InstancedMesh | null;
+    glass: T.InstancedMesh | null;
+  };
+  const kindBatches: KindBatch[] = [];
+
+  for (const kind of ['bicycle', 'scooter', 'sedan'] as const) {
+    const list = byKind[kind];
+    if (list.length === 0) continue;
+    const baked = bakedByKind[kind];
+    const makeLayer = (geo: T.BufferGeometry | null, mat: T.Material, castShadow: boolean) => {
+      if (!geo) return null;
+      const im = new T.InstancedMesh(geo, mat, list.length);
+      im.castShadow = castShadow;
+      im.receiveShadow = true;
+      parent.add(im);
+      return im;
+    };
+    kindBatches.push({
+      list,
+      opaque: makeLayer(baked.opaqueGeo, baked.opaqueMat, kind === 'sedan'),
+      paint: makeLayer(baked.paintGeo, baked.paintMat, true),
+      glass: makeLayer(baked.glassGeo, baked.glassMat, false),
     });
   }
-  const batches: { instances: T.InstancedMesh; bucket: Part[] }[] = [];
-  for (const bucket of parts.values()) {
-    if (bucket.length < 2) continue;
-    const { mesh } = bucket[0];
-    const instances = new T.InstancedMesh(mesh.geometry, mesh.material, bucket.length);
-    instances.castShadow = mesh.castShadow;
-    instances.receiveShadow = mesh.receiveShadow;
-    parent.add(instances);
-    batches.push({ instances, bucket });
-  }
+
+  const euler = new T.Euler(0, 0, 0, 'YXZ');
+  const quat = new T.Quaternion();
+  const pos = new T.Vector3();
+  const oneScale = new T.Vector3(1, 1, 1);
+  const mat4 = new T.Matrix4();
+  const col = new T.Color();
+
   function refresh() {
-    for (const vehicle of vehicles) vehicle.group.updateMatrixWorld(true);
-    for (const { instances, bucket } of batches) {
-      instances.count = 0;
-      for (const { mesh, vehicle } of bucket) {
-        mesh.visible = vehicle.mounted;
-        if (!vehicle.mounted) instances.setMatrixAt(instances.count++, mesh.matrixWorld);
+    for (const { list, opaque, paint, glass } of kindBatches) {
+      let count = 0;
+      for (const v of list) {
+        v.group.visible = v.mounted;
+        if (v.mounted) continue;
+        pos.set(v.x, v.y, v.z);
+        euler.set(v.pitch, v.yaw, v.roll, 'YXZ');
+        quat.setFromEuler(euler);
+        mat4.compose(pos, quat, oneScale);
+        if (opaque) opaque.setMatrixAt(count, mat4);
+        if (paint) {
+          paint.setMatrixAt(count, mat4);
+          paint.setColorAt(count, col.setHex(v.color));
+        }
+        if (glass) glass.setMatrixAt(count, mat4);
+        count++;
       }
-      instances.instanceMatrix.needsUpdate = true;
-      instances.computeBoundingSphere();
+      for (const im of [opaque, paint, glass]) {
+        if (!im) continue;
+        im.count = count;
+        im.visible = count > 0;
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        if (count > 0) im.computeBoundingSphere();
+      }
     }
   }
   refresh();
@@ -1099,6 +1287,11 @@ export interface CreateVehicleSystemOptions {
 export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): VehicleSystem {
   const group = new T.Group();
   group.name = 'campus_vehicles';
+  // Keep mesh visuals separate from the active headlight SpotLight so hiding vehicles
+  // indoors or during water reflections never changes Three.js NUM_SPOT_LIGHTS (0 shader recompiles!).
+  const visualsGroup = new T.Group();
+  visualsGroup.name = 'campus_vehicles_visuals';
+  group.add(visualsGroup);
 
   const protos = opts.prototypes ?? new Map<VehicleKind, T.Group>();
   const resolvedProtos: Record<VehicleKind, T.Group> = {
@@ -1110,13 +1303,19 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
   const spawns = opts.spawns ?? CAMPUS_VEHICLE_SPAWNS;
   const vehicles = spawns.map((def) => {
     const inst = new VehicleInstance(def, resolvedProtos[def.kind]);
-    group.add(inst.group);
+    visualsGroup.add(inst.group);
     return inst;
   });
 
-  const refreshParkedParts = batchParkedParts(group, vehicles);
+  const bakedByKind: Record<VehicleKind, BakedStaticVehicle> = {
+    bicycle: bakeStaticVehiclePrototype(resolvedProtos.bicycle, 'bicycle'),
+    scooter: bakeStaticVehiclePrototype(resolvedProtos.scooter, 'scooter'),
+    sedan: bakeStaticVehiclePrototype(resolvedProtos.sedan, 'sedan'),
+  };
+
+  const refreshParkedParts = batchParkedParts(visualsGroup, vehicles, bakedByKind);
   const parkedScooters = opts.spawns ? [] : buildParkedScooterSlots();
-  addInstancedScooterPark(group, resolvedProtos.scooter, parkedScooters);
+  addInstancedScooterPark(visualsGroup, bakedByKind.scooter, parkedScooters);
 
   // Single active dynamic headlight beam attached only while riding/driving at dusk/night
   const activeBeam = new T.SpotLight(0xfff1d2, 0, 34, Math.PI * 0.24, 0.55, 1.35);
@@ -1457,6 +1656,7 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
 
   return {
     group,
+    visualsGroup,
     vehicles,
     getMountedVehicle: () => mountedVehicle,
     isMounted: () => mountedVehicle !== null,

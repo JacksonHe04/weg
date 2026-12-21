@@ -150,6 +150,8 @@ async function create(): Promise<School> {
   }
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  // Skip synchronous gl.getProgramInfoLog / getShaderInfoLog pipeline stalls in production builds.
+  renderer.debug.checkShaderErrors = Boolean(import.meta.env.DEV)
   const context = renderer.getContext()
   if (!(context instanceof WebGL2RenderingContext)) throw Error('WebGL 2 unavailable')
   const gl = context
@@ -268,9 +270,10 @@ async function create(): Promise<School> {
   document.body.dataset.networkExpired = String(startup.network.aborted)
   document.body.dataset.deferredTextures = String(startup.afterPaint.length)
   reportProgress(1, 'drawing')
-  const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes)
+  const initialPersona: WorldPersonaMode = past ? 'moment' : 'present'
+  const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes, initialPersona)
   desks.dynamicGroup.add(people.group)
-  const campusCrowd = buildCampusCrowd(characterPrototypes)
+  const campusCrowd = buildCampusCrowd(characterPrototypes, initialPersona)
   const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes })
   const rainUniform = { value: 0 }
   const lake = lakeSurface(
@@ -282,7 +285,13 @@ async function create(): Promise<School> {
   )
   await nextFrame()
   const interior = batchStaticGroup(desks.staticGroup)
-  scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
+  desks.staticGroup.children.length = 0
+  const batchedStatic = [room.staticGroup, campus.staticGroup, campus.site].map(g => {
+    const merged = batchStaticGroup(g)
+    g.children.length = 0
+    return merged
+  })
+  scene.add(...batchedStatic,
     interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.grass.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
@@ -360,6 +369,22 @@ async function create(): Promise<School> {
   })
   const dust = createSunlitDust(scene, sun)
   const optics = createOpticsPipeline(renderer, scene, camera, sun, campus.grass.update)
+  if (typeof lake.userData.configureReflection === 'function') {
+    lake.userData.configureReflection({
+      hideDuringReflection: [
+        campus.grass.group,
+        vehicleSystem.visualsGroup,
+        campusCrowd.group,
+        campus.atmosphereMoments.group,
+        interior,
+        desks.dynamicGroup,
+        group,
+        stormWeather.group,
+        snowWeather.group,
+      ],
+      getQualityTier: () => optics.getQualityTierName(),
+    })
+  }
   const resize = () => {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -479,6 +504,8 @@ async function create(): Promise<School> {
     personaMode = mode
     people.setWorldPersonaMode(mode)
     campusCrowd.setWorldPersonaMode(mode)
+    applyRadiance(people.group, lighting)
+    applyRadiance(campusCrowd.group, lighting)
   }
   let special: T.Data3DTexture | undefined
   let pending: AbortController | undefined
@@ -1009,8 +1036,13 @@ async function create(): Promise<School> {
     )
 
     interior.visible = desks.dynamicGroup.visible = Math.abs(x) < 26 && Math.abs(z) < 20 && y < 18
-    lake.visible = Math.hypot(x + 34, z + 100) < 260 && (z < -20 || x < -9 || y > 10 || !!opening)
-    if (fastForward || elapsed - lastShadow > (outdoor ? .36 : .22)) {
+    vehicleSystem.visualsGroup.visible = outdoor || !!opening
+    lake.visible = Math.hypot(x + 34, z + 100) < 240 && (outdoor || !!opening)
+    const tierName = optics.getQualityTierName()
+    const shadowInterval = outdoor
+      ? (tierName === 'low' ? 1.5 : tierName === 'balanced' ? 1.0 : 0.55)
+      : (speed > 0.01 ? (tierName === 'low' ? 0.65 : tierName === 'balanced' ? 0.45 : 0.28) : 999)
+    if (fastForward || elapsed - lastShadow > shadowInterval) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
     }

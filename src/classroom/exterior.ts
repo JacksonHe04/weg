@@ -289,10 +289,10 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     (castShadow ? g : site).add(inst);
   };
   buildFoliageInstanced(shadowMatrices, true);
-  // Spatial batches keep unseen crowns out of both the view and shadow pass.
+  // Spatial batches keep unseen crowns out of both the view and shadow pass (~10 cells instead of 40+).
   const cells = new Map<string, T.Matrix4[]>();
   for (const m of fillMatrices) {
-    const k = Math.floor(m.elements[12] / 29) + '/' + Math.floor(m.elements[14] / 29);
+    const k = Math.floor(m.elements[12] / 90) + '/' + Math.floor(m.elements[14] / 90);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k)!.push(m);
   }
