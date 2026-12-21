@@ -41,21 +41,21 @@ pnpm install
 # 开发模式（默认不加载本机媒体，使用程序材质与光照）
 pnpm dev
 
-# 回环地址开发模式（允许 127.0.0.1 读取白名单内 60 项 CC0 成品）
+# 回环地址开发模式（允许 127.0.0.1 读取白名单内 69 项 CC0 成品）
 pnpm dev:local
 
 # 普通构建（输出 dist-platform/，零外部二进制，可独立运行）
 pnpm build
 pnpm preview
 
-# 完整静态演示与生产构建（打包 60 项经 SHA-256 核验的 CC0 成品至 dist-demo/）
+# 完整静态演示与生产构建（打包 69 项经 SHA-256 核验的 CC0 成品至 dist-demo/）
 pnpm build:demo
 python3 -m http.server 4209 --bind 127.0.0.1 --directory dist-demo
 ```
 
 ### 提交前与发布前白名单审计
 
-仓库使用 `tools/audit.mjs` 与 `supabase/manifest.mjs` 强制核验 60 项 CC0 静态资产哈希及隐私边界，提交与发布前应确保 5 项全绿：
+仓库使用 `tools/audit.mjs` 与 `supabase/manifest.mjs` 强制核验 69 项 CC0 静态资产哈希及隐私边界，提交与发布前应确保 5 项全绿：
 
 ```bash
 pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm audit:demo
@@ -66,10 +66,11 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 长期技术、空间与资产规范统一维护在 `docs/` 目录：
 
 - [docs/README.md](docs/README.md) — 文档中心与阅读路线
+- [WEG 工程架构与 React 迁移路线图](docs/react-migration.md) — 目标目录、分阶段 TODO、验收与回退
 - [docs/architecture.md](docs/architecture.md) — 系统架构、双时间模型、运镜与 Vercel 部署
 - [docs/campus-layout.md](docs/campus-layout.md) — 青阳中学米制坐标系、14 地标与 T1–T5 教学楼布局
 - [docs/weather-and-visuals.md](docs/weather-and-visuals.md) — 天气解耦引擎、物理大气、动态反射与脏旧 PBR
-- [docs/assets-and-3d-pipeline.md](docs/assets-and-3d-pipeline.md) — 60 项 CC0 资产、Sculta / MPFB2 双轨建模与许可排雷
+- [docs/assets-and-3d-pipeline.md](docs/assets-and-3d-pipeline.md) — 69 项 CC0 资产、Sculta / MPFB2 双轨建模与许可排雷
 - [storage/README.md](storage/README.md) — 静态演示与可选远程对象存储说明
 - [public/classroom/CREDITS.md](public/classroom/CREDITS.md) — CC0 1.0 资产逐项署名清单
 
@@ -83,8 +84,8 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 │   ├── moments/           # 内置此刻目录与本机声明式创作校验
 │   ├── worlds/school/     # 青阳中学世界适配器、统一弧线运镜与运行时装配
 │   └── classroom/         # 校园平面、教学楼、交互机关、天空/天气、脏旧 PBR、小地图与人群碰撞
-├── public/classroom/      # 60 项经 SHA-256 审核的 CC0 1.0 贴图、人物 GLB 与探针（附 CREDITS.md）
-├── supabase/manifest.mjs  # 60 项可分发资产白名单与校验哈希
+├── public/classroom/      # 69 项经 SHA-256 审核的 CC0 1.0 贴图、角色与载具等 GLB 和探针（附 CREDITS.md）
+├── supabase/manifest.mjs  # 69 项可分发资产白名单与校验哈希
 ├── storage/               # 可选私有对象存储读取契约示例
 ├── tools/                 # 源码与构建产物隐私/白名单审计脚本
 ├── about/                 # /about/ 世界模型导览入口

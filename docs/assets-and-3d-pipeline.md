@@ -2,15 +2,17 @@
 
 WEG 坚持 **0 API 费用、100% CC0 1.0 公开仓合规**原则，所有进入源码与演示包的贴图、模型和探针均在 `supabase/manifest.mjs` 中登记精确字节数与 SHA-256，由 `tools/audit.mjs` 强制校验。
 
-## 1. 60 项白名单资产总览 (`supabase/manifest.mjs`)
+## 1. 69 项白名单资产总览 (`supabase/manifest.mjs`)
 
 | 类别 | 数量 | 格式与规格 | 来源与许可 |
 | --- | --- | --- | --- |
 | **PBR 材质与环境贴图** | 40 张 | 1K WebP（12 套 3 通道 PBR + 2 张 1536px 天空全景 + 土壤 + 脏旧遮罩） | [Poly Haven](https://polyhaven.com/license)（CC0 1.0） |
 | **东亚高中师生模型** | 18 个 | 精简静态/行走 `.glb`（10 坐姿学生 + 5 行走学生 + 3 教师，单件 ~205–335 KB） | 本地 Blender + [MPFB2 / MakeHuman](https://static.makehumancommunity.org/mpfb.html)（CC0 1.0） |
+| **肥咕嘎与装扮** | 6 项 | 1 张 WebP 服装遮罩、1 个角色 GLB 与 4 个配饰 GLB | [角色与配饰署名](../public/classroom/CREDITS.md) |
+| **可驾驶载具** | 3 个 | 自行车、电动车、轿车 GLB | [载具署名](../public/classroom/CREDITS.md) |
 | **烘焙辐照度探针** | 2 份 | `daylight-probes.bin`、`dusk-probes.bin`（各 153,600 字节，半精度 RGBA 6 方向） | WEG 本地离线烘焙 |
 
-> 完整单品出处清单见 [public/classroom/CREDITS.md](../public/classroom/CREDITS.md)。普通构建（`pnpm build`）不打包任何二进制并自动回退到程序材质；演示与生产构建（`pnpm build:demo`）仅放行上述 60 项经 SHA-256 核验的成品。
+> 完整单品出处清单见 [public/classroom/CREDITS.md](../public/classroom/CREDITS.md)。普通构建（`pnpm build`）不打包任何二进制并自动回退到程序材质；演示与生产构建（`pnpm build:demo`）仅放行上述 69 项经 SHA-256 核验的成品。
 
 ## 2. 双轨 3D 建模分工：Sculta + Blender/MPFB2
 
