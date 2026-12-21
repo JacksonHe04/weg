@@ -1,18 +1,13 @@
 import * as T from 'three'
+import {
+  batchStaticGeometry, bindSchoolControls, buildCampus, buildLake, buildRoom, createPrecipitation, createSchoolOptics,
+} from './runtime/assembly'
 import { applyRadiance } from './environment/radiance'
-import { buildArchitecture } from './buildings/architecture'
 import { buildClassroomPeople } from './characters/classmates'
 import { buildCampusCrowd } from './characters/crowd'
-import { buildFurniture } from './buildings/furniture'
 import { buildDoors } from './buildings/doors'
-import { buildExterior } from './campus/exterior'
-import { lakeSurface } from './campus/campus'
-import { createDynamicSkySystem } from './environment/sky'
-import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from './environment/weather'
+import { WeatherEngine, type WeatherSetOptions } from './environment/weather'
 import { ClassroomAudio } from './sound/audio'
-import { createClassroomControls } from './interactions/controls'
-import { batchStaticGroup, resetObstacles } from './campus/parts'
-import { createOpticsPipeline, createSunlitDust } from './environment/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from './campus/constants'
 import {
   createLandmarkArrivalTracker,
@@ -251,14 +246,11 @@ async function create(): Promise<School> {
   roomNightFill.position.set(0, 3.15, 0)
   scene.add(camera, sun, sun.target, fill, roomNightFill, ...streetLights)
 
-  resetObstacles()
-  const room = buildArchitecture(materials, 0, true)
-  const desks = buildFurniture(materials)
+  const { room, desks } = buildRoom(materials, true)
   const { doors, group } = buildDoors(materials)
   await nextFrame()
   performance.mark('school-room')
-  const campus = buildExterior(materials)
-  const skySystem = createDynamicSkySystem(renderer, scene, campus.skyMesh, materials.sky[0])
+  const { campus, skySystem } = buildCampus(renderer, scene, materials)
   performance.mark('school-exterior')
   const vehiclePrototypes = await vehicles
   const initialCast = flyIn ? available : await cast
@@ -275,22 +267,10 @@ async function create(): Promise<School> {
   desks.dynamicGroup.add(people.group)
   const campusCrowd = buildCampusCrowd(characterPrototypes, initialPersona)
   const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes })
-  const rainUniform = { value: 0 }
-  const lake = lakeSurface(
-    materials,
-    campus.foliageUniforms.time,
-    skySystem.uniforms.uSunDir,
-    rainUniform,
-    skySystem.uniforms,
-  )
+  const { lake, rainUniform } = buildLake(materials, campus, skySystem)
   await nextFrame()
-  const interior = batchStaticGroup(desks.staticGroup)
-  desks.staticGroup.children.length = 0
-  const batchedStatic = [room.staticGroup, campus.staticGroup, campus.site].map(g => {
-    const merged = batchStaticGroup(g)
-    g.children.length = 0
-    return merged
-  })
+  const interior = batchStaticGeometry(desks.staticGroup)
+  const batchedStatic = [room.staticGroup, campus.staticGroup, campus.site].map(batchStaticGeometry)
   scene.add(...batchedStatic,
     interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.grass.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
@@ -337,8 +317,7 @@ async function create(): Promise<School> {
     if (characterPrototypes.size !== count) await attachCast()
     document.body.dataset.castReady = 'true'
   })
-  const stormWeather = createStormWeather(scene)
-  const snowWeather = createSnowWeather(scene)
+  const precipitation = createPrecipitation(scene, camera)
   const lesson = document.createElement('canvas')
   lesson.width = 768
   lesson.height = 432
@@ -376,8 +355,7 @@ async function create(): Promise<School> {
       }
     }
   })
-  const dust = createSunlitDust(scene, sun)
-  const optics = createOpticsPipeline(renderer, scene, camera, sun, campus.grass.update)
+  const { updateDust: dust, optics } = createSchoolOptics(renderer, scene, camera, sun, campus)
   if (typeof lake.userData.configureReflection === 'function') {
     lake.userData.configureReflection({
       hideDuringReflection: [
@@ -388,8 +366,8 @@ async function create(): Promise<School> {
         interior,
         desks.dynamicGroup,
         group,
-        stormWeather.group,
-        snowWeather.group,
+        precipitation.rain.group,
+        precipitation.snow.group,
       ],
       getQualityTier: () => optics.getQualityTierName(),
     })
@@ -407,8 +385,7 @@ async function create(): Promise<School> {
   const audio = new SchoolAudio()
   const hint = document.querySelector<HTMLElement>('#move-hint')!
   const hideHint = () => hint.classList.remove('visible')
-  const controls = createClassroomControls(canvas, camera, doors, desks.seatInteractMeshes, audio, hideHint)
-  controls.setVehicleSystem(vehicleSystem)
+  const controls = bindSchoolControls(canvas, camera, doors, desks, audio, vehicleSystem, hideHint)
   if (!document.getElementById('weg-mobile-host-css')) {
     const hostStyle = document.createElement('style')
     hostStyle.id = 'weg-mobile-host-css'
@@ -1038,8 +1015,7 @@ async function create(): Promise<School> {
     applyWorldLighting(Boolean(fastForward))
     const rainStrength = Math.max(weatherState.rainStrength, cut ? 1.0 : 0)
     const snowStrength = cut ? 0 : weatherState.snowStrength
-    stormWeather.update(elapsed, rainStrength, camera.position, nearestLampPositions)
-    snowWeather.update(elapsed, snowStrength, camera.position, nearestLampPositions)
+    precipitation.update(elapsed, rainStrength, snowStrength, nearestLampPositions)
     campus.atmosphereMoments.update(elapsed)
     campusCrowd.update(
       dt,
@@ -1370,8 +1346,7 @@ async function create(): Promise<School> {
       applyWorldLighting(true)
       const rainNow = Math.max(weatherState.rainStrength, cut ? 1.0 : 0)
       const snowNow = cut ? 0 : weatherState.snowStrength
-      stormWeather.update(elapsed, rainNow, camera.position, nearestLampPositions)
-      snowWeather.update(elapsed, snowNow, camera.position, nearestLampPositions)
+      precipitation.update(elapsed, rainNow, snowNow, nearestLampPositions)
       return weatherEngine.snapshot()
     },
     teleportTo(landmarkId: string) {
@@ -1561,8 +1536,7 @@ async function create(): Promise<School> {
       renderer.setAnimationLoop(null)
       audio.dispose()
       skySystem.dispose()
-      stormWeather.dispose()
-      snowWeather.dispose()
+      precipitation.dispose()
       campus.atmosphereMoments.dispose()
       optics.dispose()
       renderer.dispose()

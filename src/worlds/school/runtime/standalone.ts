@@ -1,28 +1,23 @@
 import * as T from 'three';
-import { buildArchitecture } from '../buildings/architecture';
+import {
+  batchStaticGeometry, bindSchoolControls, buildCampus, buildLake, buildRoom, createPrecipitation, createSchoolOptics,
+} from './assembly';
 import { ClassroomAudio } from '../sound/audio';
 import { getBuildingInteractionStats } from '../interactions/buildingInteractions';
 import { loadCharacterPrototypes } from '../characters/characterRoster';
 import { buildClassroomPeople } from '../characters/classmates';
 import { buildCampusCrowd } from '../characters/crowd';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from '../campus/constants';
-import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from '../interactions/controls';
+import type { CameraStateSnapshot, MovementModes } from '../interactions/controls';
 import { buildDoors } from '../buildings/doors';
 import { createVehicleSystem, loadVehiclePrototypes } from '../interactions/vehicles';
-import { lakeSurface } from '../campus/campus';
-import { createDynamicSkySystem } from '../environment/sky';
 import {
-  createSnowWeather,
-  createStormWeather,
   WeatherEngine,
   type WeatherId,
   type WeatherSetOptions,
   type WeatherSnapshot,
 } from '../environment/weather';
-import { buildExterior } from '../campus/exterior';
-import { buildFurniture } from '../buildings/furniture';
-import { createOpticsPipeline, createSunlitDust } from '../environment/optics';
-import { batchStaticGroup, resetObstacles } from '../campus/parts';
+import { batchStaticGroup } from '../campus/parts';
 import { injectClassroomRadiance, loadOfflineProbes } from '../environment/radiance';
 import { loadClassroomTextures } from '../environment/textures';
 import { createCampusMapUI } from '../campus/campusMap';
@@ -153,34 +148,21 @@ async function boot(): Promise<void> {
   setProgress(54);
 
   // 2. Build classroom architecture, furniture, doors & Qingyang campus exterior
-  resetObstacles();
-  const arch = buildArchitecture(textures);
-  const furn = buildFurniture(textures);
+  const { room: arch, desks: furn } = buildRoom(textures, false);
   const people = buildClassroomPeople(furn.seatAnchors, characterPrototypes);
   furn.dynamicGroup.add(people.group);
   const doorsBuild = buildDoors(textures);
-  const ext = buildExterior(textures);
-  const skySystem = createDynamicSkySystem(renderer, scene, ext.skyMesh, textures.sky[0]);
+  const { campus: ext, skySystem } = buildCampus(renderer, scene, textures);
   const campusCrowd = buildCampusCrowd(characterPrototypes);
   const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes });
 
   // Batch static meshes by material (massive draw-call reduction while preserving dynamic shadows/materials)
   const staticWorld = new T.Group();
   staticWorld.add(furn.staticGroup);
-  const shell = batchStaticGroup(arch.staticGroup);
-  arch.staticGroup.children.length = 0;
-  const teaching = batchStaticGroup(ext.staticGroup);
-  ext.staticGroup.children.length = 0;
-  const grounds = batchStaticGroup(ext.site);
-  ext.site.children.length = 0;
-  const rainUniform = { value: 0 };
-  const lake = lakeSurface(
-    textures,
-    ext.foliageUniforms.time,
-    skySystem.uniforms.uSunDir,
-    rainUniform,
-    skySystem.uniforms,
-  );
+  const shell = batchStaticGeometry(arch.staticGroup);
+  const teaching = batchStaticGeometry(ext.staticGroup);
+  const grounds = batchStaticGeometry(ext.site);
+  const { lake, rainUniform } = buildLake(textures, ext, skySystem);
   lake.visible = false;
   const batchedWorld = batchStaticGroup(staticWorld);
 
@@ -198,8 +180,7 @@ async function boot(): Promise<void> {
     grounds,
     lake,
   );
-  const stormWeather = createStormWeather(scene);
-  const snowWeather = createSnowWeather(scene);
+  const precipitation = createPrecipitation(scene, camera);
   setProgress(70);
 
   // 3. Inject offline 3-bounce 6-lobe indirect radiance + live dynamic sky atmosphere into every surface
@@ -283,14 +264,12 @@ async function boot(): Promise<void> {
   }
 
   // 6. Sunlit floating dust motes & Koenji-grade HDR optical post-processing pipeline
-  const updateDust = createSunlitDust(scene, sun);
-  const optics = createOpticsPipeline(renderer, scene, camera, sun, ext.grass.update);
+  const { updateDust, optics } = createSchoolOptics(renderer, scene, camera, sun, ext);
   optics.resize(window.innerWidth, window.innerHeight);
 
   // 7. Audio & First-Person Controls
   const audio = new ClassroomAudio();
-  const controls = createClassroomControls(canvas, camera, doorsBuild.doors, furn.seatInteractMeshes, audio);
-  controls.setVehicleSystem(vehicleSystem);
+  const controls = bindSchoolControls(canvas, camera, doorsBuild.doors, furn, audio, vehicleSystem);
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -574,8 +553,7 @@ async function boot(): Promise<void> {
     outdoor = Math.abs(p.x) > 7.2 || Math.abs(p.z) > 8.35;
     frameShadow(p.x, p.z);
     applyContinuousTime(true);
-    stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
-    snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+    precipitation.update(elapsed, weatherState.rainStrength, weatherState.snowStrength, nearestLampPositions);
     ext.atmosphereMoments.update(elapsed);
     campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
     people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
@@ -743,8 +721,7 @@ async function boot(): Promise<void> {
     if (arrival) {
       showLandmarkArrival(arrival.zone.name, arrival.zone.subtitle);
     }
-    stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
-    snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+    precipitation.update(elapsed, weatherState.rainStrength, weatherState.snowStrength, nearestLampPositions);
     ext.atmosphereMoments.update(elapsed);
     audio.setFanPower(!(lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7));
     audio.setPlayerAltitude(p.y);
@@ -767,7 +744,7 @@ async function boot(): Promise<void> {
     setWorldTime: (minutes) => {
       worldClock.setMinutes(minutes);
       applyContinuousTime(true);
-      stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
+      precipitation.rain.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
       people.update(elapsed, lightState.nightWeight, lightState.nightWeight > 0.72 && weatherState.stormWeight > 0.7);
       campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
       optics.render(elapsed);
@@ -776,8 +753,7 @@ async function boot(): Promise<void> {
     setWeather: (id, options) => {
       weatherState = weatherEngine.setWeather(id, options);
       applyContinuousTime(true);
-      stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
-      snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+      precipitation.update(elapsed, weatherState.rainStrength, weatherState.snowStrength, nearestLampPositions);
       ext.atmosphereMoments.update(elapsed);
       campusCrowd.update(0.016, elapsed, lightState.nightWeight, weatherState.rainStrength, camera.position);
       optics.render(elapsed);
@@ -797,8 +773,7 @@ async function boot(): Promise<void> {
           immediate: true,
         });
         applyContinuousTime(true);
-        stormWeather.update(elapsed, weatherState.rainStrength, camera.position, nearestLampPositions);
-        snowWeather.update(elapsed, weatherState.snowStrength, camera.position, nearestLampPositions);
+        precipitation.update(elapsed, weatherState.rainStrength, weatherState.snowStrength, nearestLampPositions);
       }
       ext.atmosphereMoments.setActiveMoment(id);
       ext.atmosphereMoments.update(elapsed);
