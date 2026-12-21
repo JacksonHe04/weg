@@ -11,7 +11,9 @@ export function createChannel<T>(initial: T) {
     getSnapshot: () => value,
     subscribe(listener) {
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      return () => {
+        listeners.delete(listener)
+      }
     },
   }
   function publish(next: T) {

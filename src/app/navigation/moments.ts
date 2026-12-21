@@ -3,7 +3,12 @@ import type { MomentView } from '../../features/moments/index.ts'
 
 type Stop = { timeline: 'present' } | { timeline: 'moment'; moment: Moment }
 
-export function adjacent(rail: readonly Moment[], active: Moment, timeline: TimelineMode, step: number): Stop | undefined {
+export function adjacent(
+  rail: readonly Moment[],
+  active: Moment,
+  timeline: TimelineMode,
+  step: number,
+): Stop | undefined {
   // Present is the final stop, to the right of all dated moments.
   const index = timeline === 'moment' ? rail.findIndex(item => item.id === active.id) : rail.length
   if (index < 0) return step > 0 ? { timeline: 'present' } : undefined

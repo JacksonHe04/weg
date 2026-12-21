@@ -22,9 +22,17 @@ export function WorldClock({ clock, timeline, fallbackDate, cycle }: WorldClockP
   const date = time.date ?? fallbackDate()
   const shortDate = time.shortDate ?? (date.length === 10 ? date.slice(2) : date)
   return (
-    <button id="world-clock" className="weg-clock" type="button" data-timeline={mode} data-phase={time.phase}
-      data-fast-forward={mode === 'returning' || !!time.fastForwarding} title={labels[mode]}
-      aria-label="校园日期与 24 小时时间" onClick={cycle}>
+    <button
+      id="world-clock"
+      className="weg-clock"
+      type="button"
+      data-timeline={mode}
+      data-phase={time.phase}
+      data-fast-forward={mode === 'returning' || !!time.fastForwarding}
+      title={labels[mode]}
+      aria-label="校园日期与 24 小时时间"
+      onClick={cycle}
+    >
       <span className="weg-clock-dot" aria-hidden />
       <span className="weg-clock-date">
         <span className="weg-clock-date-full">{date}</span>

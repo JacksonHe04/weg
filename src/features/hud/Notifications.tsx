@@ -12,12 +12,18 @@ export function Notifications({ toast, arrival }: NotificationProps) {
   const landmark = useSyncExternalStore(arrival.subscribe, arrival.getSnapshot)
   return (
     <>
-      <div id="landmark-arrival" className={landmark?.visible ? 'landmark-arrival visible' : 'landmark-arrival'}
-        aria-live="polite" hidden={!landmark}>
+      <div
+        id="landmark-arrival"
+        className={landmark?.visible ? 'landmark-arrival visible' : 'landmark-arrival'}
+        aria-live="polite"
+        hidden={!landmark}
+      >
         <span className="landmark-arrival-eyebrow">{landmark?.value.subtitle}</span>
         <strong className="landmark-arrival-title">{landmark?.value.name}</strong>
       </div>
-      <output aria-live="polite" className={hint?.visible ? 'visible' : undefined}>{hint?.value}</output>
+      <output aria-live="polite" className={hint?.visible ? 'visible' : undefined}>
+        {hint?.value}
+      </output>
     </>
   )
 }

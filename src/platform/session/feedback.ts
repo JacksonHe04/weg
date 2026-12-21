@@ -34,13 +34,18 @@ export function createFeedback<T>(duration: number, fade: number) {
     if (previous?.visible) reveal()
     else {
       channel.publish({ value, visible: false })
-      frame = window.requestAnimationFrame(() => { frame = window.requestAnimationFrame(reveal) })
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(reveal)
+      })
     }
   }
 
   return {
     read: channel.read,
     show,
-    clear() { cancel(); channel.reset() },
+    clear() {
+      cancel()
+      channel.reset()
+    },
   }
 }

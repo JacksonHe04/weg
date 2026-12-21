@@ -3,8 +3,13 @@ export type HistoryChange = 'push' | 'replace' | 'restore'
 // Carry only supported experience flags through navigation. Do not copy
 // acquisition tags, identity hints or custom telemetry URLs into shared links.
 const retained = {
-  hud: ['0'], opening: ['0'], cdn: ['0'], touch: ['0', '1'], prod: ['1'],
-  localDebug: ['0'], telemetry: ['0', 'off'],
+  hud: ['0'],
+  opening: ['0'],
+  cdn: ['0'],
+  touch: ['0', '1'],
+  prod: ['1'],
+  localDebug: ['0'],
+  telemetry: ['0', 'off'],
   weather: ['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm', 'snow'],
 }
 

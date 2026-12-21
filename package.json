@@ -1,6 +1,6 @@
 {
   "name": "weg",
-  "version": "0.0.192",
+  "version": "0.0.193",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
@@ -15,7 +15,7 @@
     "audit:demo": "node tools/audit.mjs dist-demo --demo",
     "audit:build": "node tools/audit.mjs dist-platform",
     "lint": "eslint --max-warnings=0 src tools vite.config.js eslint.config.mjs",
-    "format:check": "prettier --check eslint.config.mjs .prettierrc.json tools/tsconfig.json \"tools/tests/*.config.mjs\" \"tools/tests/unit/**/*.ts\" \"src/shared/**/*.{ts,tsx}\"",
+    "format:check": "prettier --check eslint.config.mjs .prettierrc.json tools/tsconfig.json \"tools/tests/*.config.mjs\" \"tools/tests/unit/**/*.ts\" \"src/{shared,app/navigation,features/hud}/**/*.{ts,tsx}\" \"src/platform/session/{feedback,snapshot}.ts\"",
     "typecheck": "tsc --noEmit && tsc -p tools/tsconfig.json",
     "check:boundaries": "node tools/check-boundaries.mjs",
     "check:bundle": "node tools/check-bundle.mjs",
