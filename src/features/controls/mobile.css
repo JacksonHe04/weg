@@ -243,3 +243,7 @@ body.weg-touch-active nav [data-axis=moment] svg {
   width: 42px;
   height: 30px;
 }
+@media (max-width: 350px) {
+  .weg-joy-zone { width: 120px }
+  .weg-touch-btn-int { right: 72px; width: 48px; height: 48px }
+}

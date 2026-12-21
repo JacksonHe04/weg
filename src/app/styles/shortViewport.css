@@ -12,7 +12,7 @@
   .weg-minimap-loc { font-size: 8.5px !important; bottom: 3px !important; padding: 1px 4px !important }
   body.has-minimap header {
     left: calc(max(var(--gap), var(--weg-safe-left)) + 90px);
-    top: var(--top);
+    top: calc(var(--top) + 40px);
     height: 32px;
     font-size: 12px;
     gap: 8px;
@@ -35,6 +35,7 @@
   .hud-icon-btn { width: 32px }
   .hud-icon-btn svg { width: 15px; height: 15px }
   nav [data-axis=world] { width: 40px; height: 28px }
+  nav [data-axis=world][data-step="-1"] { top: calc(var(--top) + 42px) }
   nav [data-axis=world] svg { width: 32px; height: 22px; padding: 2px }
   .settings-panel {
     top: calc(var(--top) + 38px);
@@ -43,7 +44,7 @@
   body.weg-touch-active #caption,
   #caption {
     left: calc(max(14px, var(--weg-safe-left)) + 126px);
-    bottom: calc(16px + var(--weg-safe-bottom));
+    bottom: calc(46px + var(--weg-safe-bottom));
     max-width: calc(100vw - 360px);
   }
   h1 { font-size: 16px; margin: 2px 0 6px }
@@ -81,4 +82,13 @@
   .weg-touch-btn-veh { width: 44px; height: 44px; right: 8px; bottom: 66px }
   .weg-touch-btn-sub { width: 42px; height: 42px; right: 62px; bottom: 62px }
   .weg-mobile-hint { top: calc(var(--top) + 124px); bottom: auto; font-size: 10.5px }
+}
+
+/* Keep the clock on its own row when the toolbar would reach the minimap. */
+@media (max-height: 540px) and (max-width: 700px) {
+  #hud-topbar { flex-direction: column; align-items: flex-end }
+  .settings-panel {
+    top: calc(var(--top) + 74px);
+    max-height: calc(100dvh - var(--top) - 84px - var(--weg-safe-bottom));
+  }
 }

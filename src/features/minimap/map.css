@@ -1,7 +1,7 @@
 /* Top-left 1:1 square PUBG-style minimap */
 #hud-minimap {
   position: fixed;
-  left: max(var(--gap, 22px), env(safe-area-inset-left));
+  left: max(var(--gap, 22px), var(--weg-safe-left, env(safe-area-inset-left)));
   top: var(--top, max(18px, env(safe-area-inset-top)));
   z-index: 20;
 }

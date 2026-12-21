@@ -1,5 +1,5 @@
 @media (prefers-reduced-motion: reduce) {
-  .hud-toast, #caption { transition: none }
+  header, .hud-toast, #caption { transition: none }
   .weg-clock[data-timeline="present"] .weg-clock-dot,
   .weg-clock[data-timeline="returning"],
   .weg-clock[data-fast-forward="true"],

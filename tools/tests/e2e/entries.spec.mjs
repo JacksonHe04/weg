@@ -160,6 +160,15 @@ test('interrupted movement stops and a reused scene releases its joystick @scene
   await expect(page.locator('#loading')).toBeHidden({ timeout: 60_000 })
   const stick = page.locator('.weg-joy-ring')
   await expect(stick).toBeVisible()
+  await expect(page.locator('#btn-settings')).toBeVisible()
+  // Insets stand in for the camera cutout and system gesture area.
+  await page.addStyleTag({ content: ':root { --weg-safe-left: 47px; --weg-safe-right: 47px; --weg-safe-bottom: 21px }' })
+  const above = page.locator('nav [data-axis="world"][data-step="-1"]')
+  const receivesTap = node => {
+    const rect = node.getBoundingClientRect()
+    return node.contains(node.ownerDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  }
+  expect(await above.evaluate(receivesTap)).toBe(true)
   const frame = page.frames().find(item => item.url() === builds.site + '/school/')
   expect(frame).toBeDefined()
 
@@ -192,6 +201,8 @@ test('interrupted movement stops and a reused scene releases its joystick @scene
     await expect(stick).toHaveClass(/is-sprinting/)
     await page.keyboard.press('ArrowLeft')
     await expect(page).toHaveURL(url => url.searchParams.get('moment') === 'gaokao-eve')
+    await expect(page.locator('#btn-return-present')).toBeVisible()
+    expect(await above.evaluate(receivesTap)).toBe(true)
     await expect(stick).not.toHaveClass(/is-active|is-sprinting/)
     expect(frame.isDetached()).toBe(false)
   } finally {

@@ -31,7 +31,10 @@
   header span { grid-column: 2 }
   #caption h1 { text-wrap: balance; font-size: clamp(18.5px, 5.1vw, 24px) }
   nav [data-axis=world] { width: 40px; height: 32px }
-  nav [data-axis=world][data-step="-1"] { top: calc(18px + var(--weg-safe-top)) }
+  nav [data-axis=world][data-step="-1"] {
+    top: calc(18px + var(--weg-safe-top));
+    left: min(50%, calc(100% - 202px));
+  }
   nav [data-axis=world] svg { width: 34px; height: 24px; padding: 2px }
   .hud-topbar-primary { gap: 4px }
   #hud-topbar .weg-clock { height: 32px; padding: 0 7px; gap: 4px }
