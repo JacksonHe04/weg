@@ -1,11 +1,11 @@
 #heart, output, .interact {
-  position: fixed; background: var(--glass); backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  position: fixed; background: var(--glass); backdrop-filter: var(--weg-control-blur);
+  -webkit-backdrop-filter: var(--weg-control-blur);
   border: 1px solid #ffffff35; border-radius: 30px;
 }
 #heart[hidden] { display: none !important }
 #caption {
-  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  bottom: calc(max(72px, 7vh) + var(--weg-safe-bottom));
   max-width: min(74vw, 720px);
   transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1), transform 0.95s cubic-bezier(0.22, 1, 0.36, 1), filter 0.95s ease;
 }
@@ -23,13 +23,13 @@ body[data-timeline="returning"] #heart {
 body[data-timeline="moment"] #meta { color: #f8deab }
 h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-spacing: .08em; margin: 9px 0 18px; overflow-wrap: anywhere }
 #dots { display: flex; align-items: center; gap: 5px; overflow: hidden }
-#dots i { background: #ffffff52; width: 10px; height: 3px; border-radius: 2px; transition: width .2s, background .2s }
+#dots i { background: #ffffff52; width: 10px; height: 3px; border-radius: 2px; transition: width var(--weg-control-duration), background var(--weg-control-duration) }
 #dots i.current { background: #f6d58b; width: 30px }
 #dots i.live { width: 6px; height: 6px; border-radius: 50%; background: #ffffff70 }
-#dots i.live.current { width: 22px; height: 4px; border-radius: 999px; background: #fffdf5 }
+#dots i.live.current { width: 22px; height: 4px; border-radius: var(--weg-pill-radius); background: #fffdf5 }
 
 nav { position: fixed; inset: 0; pointer-events: none; -webkit-touch-callout: none }
-body:has(#loading:not([hidden])) nav { z-index: 6 }
+body:has(#loading:not([hidden])) nav { z-index: var(--weg-layer-navigation) }
 body:has(#loading:not([hidden])) #heart { visibility: hidden }
 nav button {
   display: grid; place-items: center; position: absolute; pointer-events: auto;
@@ -38,14 +38,14 @@ nav button {
 nav button > * { pointer-events: none }
 nav [data-axis=world] { left: 50%; translate: -50% 0; width: 122px; height: 52px }
 nav [data-axis=moment] { top: 50%; translate: 0 -50%; width: 56px; height: clamp(88px, 16vh, 146px) }
-nav [data-axis=world][data-step="-1"] { top: calc(10px + env(safe-area-inset-top)) }
-nav [data-axis=world][data-step="1"] { bottom: calc(10px + env(safe-area-inset-bottom)) }
-nav [data-axis=moment][data-step="-1"] { left: max(16px, env(safe-area-inset-left)) }
-nav [data-axis=moment][data-step="1"] { right: max(16px, env(safe-area-inset-right)) }
+nav [data-axis=world][data-step="-1"] { top: calc(10px + var(--weg-safe-top)) }
+nav [data-axis=world][data-step="1"] { bottom: calc(10px + var(--weg-safe-bottom)) }
+nav [data-axis=moment][data-step="-1"] { left: max(16px, var(--weg-safe-left)) }
+nav [data-axis=moment][data-step="1"] { right: max(16px, var(--weg-safe-right)) }
 nav [data-axis] svg {
   width: 62px; height: 36px; padding: 4px; border-radius: 24px;
   background: #11192255; backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
-  border: 1px solid #ffffff38; transition: background .2s, opacity .2s, border-color .2s;
+  border: 1px solid #ffffff38; transition: background var(--weg-control-duration), opacity var(--weg-control-duration), border-color var(--weg-control-duration);
 }
 nav [data-axis=world][data-step="1"] svg { rotate: 180deg }
 nav [data-axis=moment][data-step="-1"] svg { rotate: -90deg }
@@ -70,8 +70,8 @@ nav [data-axis=world][aria-disabled=true]:hover svg {
 nav [data-axis=world][aria-disabled=true]:active { transform: none }
 
 #heart {
-  right: max(var(--gap), env(safe-area-inset-right));
-  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  right: max(var(--gap), var(--weg-safe-right));
+  bottom: calc(max(72px, 7vh) + var(--weg-safe-bottom));
   width: 50px; height: 50px;
 }
 #heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }

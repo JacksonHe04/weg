@@ -7,7 +7,7 @@
 }
 
 @media (max-width: 760px) {
-  body.has-minimap header { left: max(var(--gap), env(safe-area-inset-left)); top: calc(var(--top) + 94px); height: auto }
+  body.has-minimap header { left: max(var(--gap), var(--weg-safe-left)); top: calc(var(--top) + 94px); height: auto }
   #hud-topbar { gap: 6px }
   .hud-topbar-primary,
   .hud-toolbar { gap: 6px }
@@ -31,7 +31,7 @@
   header span { grid-column: 2 }
   #caption h1 { text-wrap: balance; font-size: clamp(18.5px, 5.1vw, 24px) }
   nav [data-axis=world] { width: 40px; height: 32px }
-  nav [data-axis=world][data-step="-1"] { top: calc(18px + env(safe-area-inset-top)) }
+  nav [data-axis=world][data-step="-1"] { top: calc(18px + var(--weg-safe-top)) }
   nav [data-axis=world] svg { width: 34px; height: 24px; padding: 2px }
   .hud-topbar-primary { gap: 4px }
   #hud-topbar .weg-clock { height: 32px; padding: 0 7px; gap: 4px }

@@ -1,7 +1,7 @@
 output {
   top: 15%;
   left: 50%;
-  z-index: 40;
+  z-index: var(--weg-layer-notice);
   transform: translate(-50%, -6px);
   padding: 9px 18px;
   pointer-events: none;
@@ -25,7 +25,7 @@ output:empty { display: none }
   position: fixed;
   top: calc(var(--top) + 64px);
   left: 50%;
-  z-index: 24;
+  z-index: var(--weg-layer-arrival);
   transform: translate(-50%, 6px);
   display: inline-flex;
   flex-direction: column;

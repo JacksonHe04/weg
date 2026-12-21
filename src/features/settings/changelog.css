@@ -3,10 +3,10 @@
 .weg-changelog-modal {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: var(--weg-layer-changelog);
   display: grid;
   place-items: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: max(16px, var(--weg-safe-top)) max(16px, var(--weg-safe-right)) max(16px, var(--weg-safe-bottom)) max(16px, var(--weg-safe-left));
   background: rgba(8, 12, 18, 0.68);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -48,7 +48,7 @@
 .weg-changelog-heading-icon svg { width: 16px; height: 16px }
 .weg-changelog-badge {
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--weg-pill-radius);
   background: rgba(255, 224, 154, 0.16);
   border: 1px solid rgba(255, 224, 154, 0.42);
   color: #ffe9b8;
@@ -100,7 +100,7 @@
   margin: 0 0 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #fffdf5;
+  color: var(--weg-surface-text);
 }
 .weg-changelog-notes {
   margin: 0;

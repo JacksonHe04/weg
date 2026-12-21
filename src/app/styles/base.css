@@ -1,10 +1,27 @@
 :root {
+  --weg-surface-text: #fffdf5;
+  --weg-pill-radius: 999px;
+  --weg-control-blur: blur(14px);
+  --weg-control-duration: .2s;
+  --weg-safe-top: env(safe-area-inset-top);
+  --weg-safe-right: env(safe-area-inset-right);
+  --weg-safe-bottom: env(safe-area-inset-bottom);
+  --weg-safe-left: env(safe-area-inset-left);
+  --weg-layer-navigation: 6;
+  --weg-layer-arrival: 24;
+  --weg-layer-toolbar: 25;
+  --weg-layer-touch: 26;
+  --weg-layer-settings: 35;
+  --weg-layer-notice: 40;
+  --weg-layer-shutter: 60;
+  --weg-layer-changelog: 65;
+
   color-scheme: dark;
   font: 14px/1.5 -apple-system, "PingFang SC", sans-serif;
-  color: #fffdf5;
+  color: var(--weg-surface-text);
   background: #13191d;
   --gap: clamp(20px, 3.5vw, 64px);
-  --top: calc(18px + env(safe-area-inset-top));
+  --top: calc(18px + var(--weg-safe-top));
   --glass: #15191e59;
 }
 * { box-sizing: border-box }
@@ -17,7 +34,7 @@ main, iframe, canvas, .shade { position: fixed; inset: 0; width: 100%; height: 1
 button, select, input { font: inherit; color: inherit }
 button {
   cursor: pointer; border: 0; background: transparent; padding: 0;
-  transition: background .2s, transform .2s, border-color .2s, color .2s, opacity .2s, box-shadow .2s;
+  transition: background var(--weg-control-duration), transform var(--weg-control-duration), border-color var(--weg-control-duration), color var(--weg-control-duration), opacity var(--weg-control-duration), box-shadow var(--weg-control-duration);
 }
 button:hover { background: #ffffff1a }
 button:active { transform: scale(.94) }

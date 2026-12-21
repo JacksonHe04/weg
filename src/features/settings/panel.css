@@ -3,8 +3,8 @@
 .settings-panel {
   position: fixed;
   top: calc(var(--top) + 48px);
-  right: max(var(--gap), env(safe-area-inset-right));
-  z-index: 35;
+  right: max(var(--gap), var(--weg-safe-right));
+  z-index: var(--weg-layer-settings);
   width: min(356px, calc(100vw - 24px));
   max-height: calc(100dvh - var(--top) - 68px);
   display: flex;
@@ -41,7 +41,7 @@
 .sd-title-icon svg { width: 15px; height: 15px }
 .sd-badge {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--weg-pill-radius);
   background: rgba(255, 224, 154, 0.18);
   border: 1px solid rgba(255, 224, 154, 0.45);
   color: #ffe3a3;
@@ -61,7 +61,7 @@
 }
 .sd-icon-btn:hover {
   background: rgba(255, 255, 255, 0.14);
-  color: #fffdf5;
+  color: var(--weg-surface-text);
 }
 .sd-icon-btn svg { width: 14px; height: 14px }
 .sd-body {
@@ -111,7 +111,7 @@
   border-radius: 8px;
   border: 1px solid rgba(255, 250, 240, 0.14);
   background: rgba(255, 255, 255, 0.07);
-  color: #fffdf5;
+  color: var(--weg-surface-text);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   user-select: text;
@@ -178,7 +178,7 @@
 .sd-icon-tile:hover {
   background: rgba(255, 255, 255, 0.14);
   border-color: rgba(255, 250, 240, 0.28);
-  color: #fffdf5;
+  color: var(--weg-surface-text);
 }
 .sd-icon-tile svg { width: 15px; height: 15px }
 .sd-icon-tile[aria-pressed="true"] {
