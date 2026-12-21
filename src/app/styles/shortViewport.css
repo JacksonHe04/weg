@@ -63,25 +63,6 @@
     padding: 7px 14px;
   }
   .interact { bottom: 22% }
-  .weg-joy-zone {
-    width: 116px;
-    height: 116px;
-    left: max(10px, var(--weg-safe-left));
-    bottom: max(10px, var(--weg-safe-bottom));
-  }
-  .weg-joy-ring { width: 92px; height: 92px }
-  .weg-joy-knob { width: 36px; height: 36px }
-  .weg-mobile-actions {
-    width: 136px;
-    height: 136px;
-    right: max(12px, var(--weg-safe-right));
-    bottom: max(10px, var(--weg-safe-bottom));
-  }
-  .weg-touch-btn-jump { width: 56px; height: 56px; right: 2px; bottom: 2px }
-  .weg-touch-btn-int { width: 46px; height: 46px; right: 66px; bottom: 6px }
-  .weg-touch-btn-veh { width: 44px; height: 44px; right: 8px; bottom: 66px }
-  .weg-touch-btn-sub { width: 42px; height: 42px; right: 62px; bottom: 62px }
-  .weg-mobile-hint { top: calc(var(--top) + 124px); bottom: auto; font-size: 10.5px }
 }
 
 /* Keep the clock on its own row when the toolbar would reach the minimap. */

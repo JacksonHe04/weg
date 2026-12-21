@@ -323,6 +323,7 @@ export function createMobileControls(opts: MobileControlsOptions) {
         setInteractionTarget(null)
       }, { once: true })
       syncIframeTouchFlag(target)
+      return bindSignal
     },
     isTouchActive: () => touchActive,
     destroy() {

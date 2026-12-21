@@ -153,24 +153,36 @@ test('registration holds the opening, preserves the graduation edit and supports
   await expect(graduation).toHaveValue('2023')
 })
 
+async function openTouchScene(page, site) {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto(site + '/?world=school&opening=0&touch=1&telemetry=0&cdn=0&prod=1')
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 60_000 })
+  const frame = page.frames().find(item => item.url() === site + '/school/')
+  expect(frame).toBeDefined()
+  const stick = frame.locator('.weg-joy-ring')
+  await expect(frame.locator('#scene')).toBeVisible()
+  await expect(stick).toBeVisible()
+  await expect(page.locator('.weg-joy-ring')).toHaveCount(0)
+  return { frame, stick }
+}
+
 test('interrupted movement stops and a reused scene releases its joystick @scene', async ({ page, builds }) => {
   test.setTimeout(120_000)
-  await page.setViewportSize({ width: 844, height: 390 })
-  await page.goto(builds.site + '/?world=school&opening=0&touch=1&telemetry=0&cdn=0&prod=1')
-  await expect(page.locator('#loading')).toBeHidden({ timeout: 60_000 })
-  const stick = page.locator('.weg-joy-ring')
-  await expect(stick).toBeVisible()
+  const { frame, stick } = await openTouchScene(page, builds.site)
   await expect(page.locator('#btn-settings')).toBeVisible()
   // Insets stand in for the camera cutout and system gesture area.
   await page.addStyleTag({ content: ':root { --weg-safe-left: 47px; --weg-safe-right: 47px; --weg-safe-bottom: 21px }' })
+  await page.evaluate(() => globalThis.dispatchEvent(new globalThis.Event('resize')))
+  expect((await stick.boundingBox()).x).toBeGreaterThanOrEqual(47)
+  const jump = await frame.locator('[data-touch-action="jump"]').boundingBox()
+  expect(jump.x + jump.width).toBeLessThanOrEqual(844 - 47)
+  expect(jump.y + jump.height).toBeLessThanOrEqual(390 - 21)
   const above = page.locator('nav [data-axis="world"][data-step="-1"]')
   const receivesTap = node => {
     const rect = node.getBoundingClientRect()
     return node.contains(node.ownerDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   }
   expect(await above.evaluate(receivesTap)).toBe(true)
-  const frame = page.frames().find(item => item.url() === builds.site + '/school/')
-  expect(frame).toBeDefined()
 
   // An interrupted flight may never receive keyup or blur. Above the field
   // there are no collisions or gravity to mask an unwanted movement.
@@ -207,5 +219,52 @@ test('interrupted movement stops and a reused scene releases its joystick @scene
     expect(frame.isDetached()).toBe(false)
   } finally {
     await page.mouse.up()
+  }
+})
+
+test('two fingers move and turn together in either order after cancellation @scene', async ({ page, builds, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Multi-touch input uses the Chromium DevTools protocol')
+  test.setTimeout(120_000)
+  const { frame, stick } = await openTouchScene(page, builds.site)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  // Start on the open field, facing -Z. Keep the same scene between gestures.
+  await frame.evaluate(() => globalThis.school.setPose(-255, -20, 0, 0, false))
+  const box = await stick.boundingBox()
+  const left = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }
+  const run = { ...left, y: box.y + 5 }
+  const right = { x: 581, y: 184, id: 2 }
+  const sample = () => stick.evaluate(node => {
+    const { worldPos, yaw } = globalThis.school.getCameraState()
+    return { z: worldPos.z, yaw, active: node.matches('.is-active.is-sprinting') }
+  })
+  for (const lookFirst of [false, true]) {
+    if (lookFirst) {
+      await touch('touchStart', right)
+      await touch('touchStart', right, left)
+      await touch('touchMove', right, run)
+    } else {
+      await touch('touchStart', left)
+      await touch('touchMove', run)
+      await touch('touchStart', run, right)
+    }
+    await expect(stick).toHaveClass(/is-sprinting/)
+    const before = await sample()
+    const turn = { ...right, x: right.x - 70 }
+    await touch('touchMove', ...(lookFirst ? [turn, run] : [run, turn]))
+    await expect.poll(async () => {
+      const { z, yaw, active } = await sample()
+      return { forward: z < before.z - 0.1, turned: yaw > before.yaw + 0.05, active }
+    }).toEqual({ forward: true, turned: true, active: true })
+    await touch('touchCancel')
+    await expect(stick).not.toHaveClass(/is-active|is-sprinting/)
+    // Let normal deceleration finish before checking for a stuck forward key.
+    await expect.poll(() => frame.evaluate(async () => {
+      const z = () => globalThis.school.getCameraState().worldPos.z
+      const start = z()
+      for (let i = 0; i < 5; i++) await new Promise(resolve => globalThis.requestAnimationFrame(resolve))
+      return Math.abs(z() - start)
+    })).toBeLessThan(0.02)
   }
 })

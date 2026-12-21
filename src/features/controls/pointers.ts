@@ -2,6 +2,7 @@ import type { MobileInput, TouchPad } from '../../platform/mobileControls'
 
 // Keep drag updates out of React. Each pad and each pointer can own only one contact.
 export function bindPointers(root: HTMLElement, input: MobileInput) {
+  const view = root.ownerDocument.defaultView!
   const ac = new AbortController()
   const { signal } = ac
   const ring = root.querySelector<HTMLElement>('.weg-joy-ring')!
@@ -43,10 +44,6 @@ export function bindPointers(root: HTMLElement, input: MobileInput) {
     }
   }
 
-  root.addEventListener('touchstart', e => {
-    e.preventDefault()
-    e.stopPropagation()
-  }, { passive: false, signal })
   root.addEventListener('click', e => {
     // Assistive activation and keyboard clicks have no preceding pointer event.
     if (e.detail !== 0 || !input.canPress()) return
@@ -58,7 +55,7 @@ export function bindPointers(root: HTMLElement, input: MobileInput) {
     input.release(pad)
   }, { signal })
   root.addEventListener('pointerdown', e => {
-    if (!input.canPress() || e.button !== 0) return
+    if (!input.canPress() || (e.pointerType !== 'touch' && e.button !== 0)) return
     const node = (e.target as Element).closest<HTMLElement>('[data-touch-action], [data-el="joy-zone"]')
     if (!node || node.hidden) return
     e.preventDefault()
@@ -79,10 +76,10 @@ export function bindPointers(root: HTMLElement, input: MobileInput) {
   root.addEventListener('pointerout', e => {
     const node = contacts.get(e.pointerId)?.node
     if (node && !node.hasPointerCapture?.(e.pointerId) &&
-        !(e.relatedTarget instanceof Node && node.contains(e.relatedTarget))) end(e)
+        !(e.relatedTarget instanceof view.Node && node.contains(e.relatedTarget))) end(e)
   }, { signal })
-  window.addEventListener('pointercancel', end, { capture: true, signal })
-  window.addEventListener('pointerup', end, { capture: true, signal })
+  view.addEventListener('pointercancel', end, { capture: true, signal })
+  view.addEventListener('pointerup', end, { capture: true, signal })
   const disconnect = input.connect(cancel)
   return () => {
     ac.abort()

@@ -1171,14 +1171,14 @@ export function createClassroomControls(
   }, { signal });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (paused || e.button !== 0 || !document.body.classList.contains('ready')) return;
+    if (paused || (e.pointerType !== 'touch' && e.button !== 0) || !document.body.classList.contains('ready')) return;
     markInteracted();
     if (e.pointerType === 'touch') {
       if (lookPointerId !== undefined) return;
       lookPointerId = e.pointerId;
       lastPointerX = e.clientX;
       lastPointerY = e.clientY;
-      if (canvas.isConnected) canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* Window listeners handle release. */ }
       return;
     }
     dragging = true;
@@ -1234,8 +1234,8 @@ export function createClassroomControls(
     dragging = false;
   }, { signal });
 
-  // The first finger may own a joystick in the parent document. Touch events
-  // then target the iframe itself, but each pointer still reaches its own canvas.
+  // Joystick, actions and camera share the scene window. Only the pointer
+  // that started on the canvas can move or release the camera.
   function endLook(event: PointerEvent) {
     if (event.pointerId === lookPointerId) lookPointerId = undefined;
   }
@@ -1253,7 +1253,7 @@ export function createClassroomControls(
     joyX = joyY = 0;
     if (touchKnob) touchKnob.style.transform = 'translate(0px, 0px)';
   }
-  canvas.addEventListener('pointerup', endLook, { signal });
+  window.addEventListener('pointerup', endLook, { signal });
   canvas.addEventListener('lostpointercapture', endLook, { signal });
   window.addEventListener('pointercancel', event => {
     endLook(event);

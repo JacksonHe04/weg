@@ -1,0 +1,210 @@
+/* Mobile Touch Controls Layer (strictly hidden on desktop unless touch is active) */
+.weg-mobile-controls[hidden] { display: none !important }
+.weg-mobile-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.weg-mobile-hint[hidden] { display: none !important }
+.weg-mobile-hint {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--weg-controls-top) + 236px);
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  max-width: min(88vw, 360px);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 250, 240, 0.16);
+  background: rgba(14, 19, 25, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 251, 240, 0.88);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.weg-joy-zone {
+  position: fixed;
+  left: max(12px, var(--weg-safe-left));
+  bottom: max(14px, var(--weg-safe-bottom));
+  width: 136px;
+  height: 136px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+.weg-joy-ring {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 250, 240, 0.34);
+  background: rgba(16, 21, 27, 0.36);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  display: grid;
+  place-items: center;
+  transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+}
+.weg-joy-ring.is-active {
+  border-color: rgba(255, 242, 204, 0.62);
+  background: rgba(18, 24, 30, 0.48);
+}
+.weg-joy-ring.is-sprinting {
+  border-color: rgba(255, 216, 130, 0.9);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.34), 0 0 16px rgba(255, 214, 128, 0.36);
+}
+.weg-joy-sprint-tag {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 246, 224, 0.46);
+  pointer-events: none;
+}
+.weg-joy-ring.is-sprinting .weg-joy-sprint-tag {
+  color: #ffe39e;
+  font-weight: 600;
+}
+.weg-joy-knob {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 252, 244, 0.68);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 252, 244, 0.78), rgba(226, 220, 206, 0.48));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.weg-mobile-actions {
+  position: fixed;
+  right: max(14px, var(--weg-safe-right));
+  bottom: max(16px, var(--weg-safe-bottom));
+  width: 152px;
+  height: 152px;
+  pointer-events: none;
+}
+.weg-touch-btn {
+  appearance: none;
+  padding: 0;
+  font: inherit;
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 250, 240, 0.34);
+  background: rgba(16, 21, 27, 0.48);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--weg-surface-text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.weg-touch-btn[hidden] { display: none !important }
+.weg-touch-btn:active,
+.weg-touch-btn.is-pressed {
+  transform: scale(0.92);
+  background: rgba(255, 232, 178, 0.26);
+  border-color: rgba(255, 232, 178, 0.86);
+}
+.weg-touch-btn-jump {
+  right: 4px;
+  bottom: 4px;
+  width: 64px;
+  height: 64px;
+  border-color: rgba(255, 245, 216, 0.5);
+  background: rgba(20, 26, 34, 0.56);
+}
+.weg-touch-btn-jump[data-mode="fly"],
+.weg-touch-btn-jump[data-mode="swim"],
+.weg-touch-btn-sub {
+  border-color: rgba(146, 214, 255, 0.72);
+  background: rgba(24, 48, 68, 0.56);
+  color: #d6f1ff;
+}
+.weg-touch-btn-int {
+  right: 78px;
+  bottom: 10px;
+  width: 52px;
+  height: 52px;
+}
+.weg-touch-btn-veh {
+  right: 12px;
+  bottom: 78px;
+  width: 50px;
+  height: 50px;
+}
+.weg-touch-btn-sub {
+  right: 72px;
+  bottom: 72px;
+  width: 48px;
+  height: 48px;
+}
+.weg-touch-btn.is-highlighted {
+  transform: scale(1.08);
+  border-color: rgba(255, 216, 128, 0.94);
+  background: rgba(245, 198, 108, 0.3);
+  color: #fff2cc;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), 0 0 18px rgba(255, 214, 126, 0.44);
+}
+.weg-touch-btn.is-highlighted.is-pressed {
+  transform: scale(0.98);
+}
+.weg-touch-icon {
+  display: inline-grid;
+  place-items: center;
+  pointer-events: none;
+}
+.weg-touch-icon svg { width: 19px; height: 19px }
+.weg-touch-btn-jump .weg-touch-icon svg { width: 23px; height: 23px }
+.weg-touch-label {
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: rgba(255, 252, 244, 0.92);
+  pointer-events: none;
+}
+
+@media (max-width: 350px) {
+  .weg-joy-zone { width: 120px }
+  .weg-touch-btn-int { right: 72px; width: 48px; height: 48px }
+}
+
+@media (max-height: 540px) {
+  .weg-joy-zone {
+    width: 116px;
+    height: 116px;
+    left: max(10px, var(--weg-safe-left));
+    bottom: max(10px, var(--weg-safe-bottom));
+  }
+  .weg-joy-ring { width: 92px; height: 92px }
+  .weg-joy-knob { width: 36px; height: 36px }
+  .weg-mobile-actions {
+    width: 136px;
+    height: 136px;
+    right: max(12px, var(--weg-safe-right));
+    bottom: max(10px, var(--weg-safe-bottom));
+  }
+  .weg-touch-btn-jump { width: 56px; height: 56px; right: 2px; bottom: 2px }
+  .weg-touch-btn-int { width: 46px; height: 46px; right: 66px; bottom: 6px }
+  .weg-touch-btn-veh { width: 44px; height: 44px; right: 8px; bottom: 66px }
+  .weg-touch-btn-sub { width: 42px; height: 42px; right: 62px; bottom: 62px }
+  .weg-mobile-hint { top: calc(var(--weg-controls-top) + 124px); bottom: auto; font-size: 10.5px }
+}

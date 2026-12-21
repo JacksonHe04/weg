@@ -63,7 +63,7 @@
 }
 body[data-timeline="returning"] .landmark-arrival,
 body:has(#loading:not([hidden])) .landmark-arrival,
-body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, .hud-toast, #landmark-arrival, .interact, .stick, .shade, .settings-panel, .weg-mobile-controls, .weg-changelog-modal) {
+body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, .hud-toast, #landmark-arrival, .interact, .stick, .shade, .settings-panel, .weg-changelog-modal) {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;

@@ -2,6 +2,7 @@ import { StrictMode, useLayoutEffect, useRef, useSyncExternalStore } from 'react
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowUp, Bike, Hand } from 'lucide-react'
 import type { MobileInput } from '../../platform/mobileControls'
+import sceneCss from './scene.css?inline'
 import { bindPointers } from './pointers'
 
 function MobileControls({ input }: { input: MobileInput }) {
@@ -32,13 +33,11 @@ function MobileControls({ input }: { input: MobileInput }) {
         </button>
         <button type="button" className={'weg-touch-btn weg-touch-btn-veh' + (vehicle || driving ? ' is-highlighted' : '')}
           data-el="btn-vehicle" data-touch-action="vehicle" aria-label={vehicleLabel} aria-keyshortcuts="F">
-          <span className="weg-touch-key">F</span>
           <span className="weg-touch-icon"><Bike size={19} /></span>
           <span className="weg-touch-label" data-el="vehicle-label">{vehicleLabel.slice(0, 6)}</span>
         </button>
         <button type="button" className={'weg-touch-btn weg-touch-btn-int' + (interact ? ' is-highlighted' : '')}
           data-el="btn-interact" data-touch-action="interact" aria-label={actionLabel} aria-keyshortcuts="E">
-          <span className="weg-touch-key">E</span>
           <span className="weg-touch-icon"><Hand size={20} /></span>
           <span className="weg-touch-label" data-el="interact-label">{actionLabel.slice(0, 6)}</span>
         </button>
@@ -52,13 +51,28 @@ function MobileControls({ input }: { input: MobileInput }) {
   )
 }
 
-export function mount(input: MobileInput) {
-  const container = document.createElement('div')
-  document.body.append(container)
+export function mount(input: MobileInput, scene: Document) {
+  // The iframe may report zero safe-area insets even on a notched phone.
+  const container = scene.createElement('div')
+  const styles = scene.createElement('style')
+  styles.textContent = sceneCss
+  function applyInsets() {
+    const host = getComputedStyle(document.documentElement)
+    for (const name of ['--weg-safe-left', '--weg-safe-right', '--weg-safe-bottom', '--weg-surface-text']) {
+      container.style.setProperty(name, host.getPropertyValue(name))
+    }
+    container.style.setProperty('--weg-controls-top', host.getPropertyValue('--top'))
+  }
+  applyInsets()
+  window.addEventListener('resize', applyInsets)
+  scene.head.append(styles)
+  scene.body.append(container)
   const root = createRoot(container)
   root.render(<StrictMode><MobileControls input={input} /></StrictMode>)
   return () => {
+    window.removeEventListener('resize', applyInsets)
     root.unmount()
+    styles.remove()
     container.remove()
   }
 }

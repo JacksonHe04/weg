@@ -6,6 +6,9 @@
   }
 }
 
+@media (max-width: 900px) {
+  nav [data-axis=world] { width: 72px }
+}
 @media (max-width: 760px) {
   body.has-minimap header { left: max(var(--gap), var(--weg-safe-left)); top: calc(var(--top) + 94px); height: auto }
   #hud-topbar { gap: 6px }
