@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人技术笔记 · 世界模型与 3D</title>
+  <meta name="description" content="从教室窗前的视差实验开始，记录世界模型如何预测行动的结果，3D 场景如何表达深度、遮挡和记忆。">
+  <meta name="theme-color" content="#f4efe6">
+  <link rel="canonical" href="https://inon.space/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23a63b2a'/%3E%3Cpath d='M7 12l9-5 9 5v9l-9 5-9-5zM7 12l9 5 9-5M16 17v9' fill='none' stroke='white'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M3 9 16 2 29 9V23L16 30 3 23ZM3 9l13 7 13-7M16 16v14" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <circle cx="16" cy="16" r="3.2" fill="var(--cinnabar)"/>
+        </svg>
+        <span class="brand-name">个人技术笔记</span>
+      </a>
+      <nav class="desktop-nav" aria-label="章节导航">
+        <a href="#space">3D 视差</a><a href="#definition">世界模型</a><a href="#routes">技术路线</a>
+        <a href="#sandbox">推演实验</a><a href="#models">模型</a><a href="#timeline">时间线</a><a href="#references">文献</a>
+      </nav>
+      <details class="mobile-menu">
+        <summary aria-label="打开章节目录">目录</summary>
+        <nav aria-label="移动端章节导航">
+          <a href="#space">3D 视差</a><a href="#definition">世界模型</a><a href="#loop">核心循环</a>
+          <a href="#routes">技术路线</a><a href="#sandbox">推演实验</a><a href="#models">代表模型</a>
+          <a href="#timeline">时间线</a><a href="#challenges">挑战与边界</a><a href="#references">延伸阅读</a>
+        </nav>
+      </details>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>世界模型与 3D</h1>
+          <p class="hero-tagline">往右走一步，<br>窗外的山会动多少？</p>
+          <p class="hero-lede">我在做三维校园时，常用一个小动作检查场景。站在教室窗前，向右挪半步，再回到原处。窗框、教学楼、远山各自移了多远？刚才被挡住的那扇窗，回来时还在吗？</p>
+          <a class="hero-scroll" href="#space">从视差实验读起 ↓</a>
+          <a class="hero-scroll" href="#definition">跳到世界模型 ↓</a>
+        </div>
+        <figure class="hero-figure">
+          <svg id="window-view" viewBox="0 0 480 340" role="img" aria-label="教室窗前，窗框外是一栋教学楼和远山。移动视点可以观察不同深度的位移。">
+            <defs>
+              <pattern id="windows" width="48" height="44" patternUnits="userSpaceOnUse">
+                <rect width="48" height="44" fill="#d9c7a9"/>
+                <path d="M0 0H48V5H0Z" fill="#efdfc3"/>
+                <path d="M5 10H43V36H5Z" fill="#506d77"/>
+                <path d="M8 34 31 11H42L19 34" fill="#6c8890"/>
+                <path d="M24 10V36M5 19H43" stroke="#c3ccc2" stroke-width="2"/>
+              </pattern>
+            </defs>
+            <rect width="480" height="340" fill="#d3e3e6"/>
+            <circle cx="355" cy="78" r="33" fill="#f8f4ec"/>
+            <g data-depth="200">
+              <path d="M-20 154 36 96 88 113 153 59 209 103 263 79 325 134 409 100 500 139V340H-20" fill="#9eb8bd"/>
+              <path d="M-20 128 54 163 127 114 172 129 213 109 303 171 430 116 500 143V340H-20" fill="#537c91"/>
+            </g>
+            <g data-depth="20">
+              <path d="M-40 167H340V330H-40Z" fill="url(#windows)"/>
+              <path d="M-40 161H346V174H-40Z" fill="#9d493b"/>
+              <path d="M340 167 388 195V330H340Z" fill="#a69882"/>
+              <path d="M340 161 392 191V202L340 174" fill="#783e33"/>
+              <path d="M-40 319Q97 282 143 308T305 305Q415 258 520 304V340H-40" fill="#426459"/>
+            </g>
+            <g data-depth="2" fill="#2c3f42">
+              <path d="M-100 0H580V14H-100ZM-100 310H580V340H-100ZM-100 80H580V92H-100Z"/>
+              <path d="M37 0H56V320H37ZM240 0H259V320H240ZM443 0H462V320H443Z"/>
+              <path d="M55 14V308M258 14V308M461 14V308" stroke="#c9b99e" stroke-width="4"/>
+            </g>
+          </svg>
+          <figcaption><label for="position">左右移动视点</label><output id="offset" for="position">向右 0.25 m</output></figcaption>
+          <input id="position" type="range" min="-50" max="50" value="25" aria-label="视点横移距离，单位厘米">
+        </figure>
+      </div>
+    </section>
+    <section class="section" id="space">
+      <div class="wrap">
+        <div class="section-head"><h2>从一扇窗量出深度</h2></div>
+        <div class="definition-grid">
+          <aside class="measurements" aria-label="三层景物在图中的水平位移">
+            <p>景物距离与投影位移</p>
+            <div>窗框 · 2 m <output id="shift-2">−30 px</output></div>
+            <div>教学楼 · 20 m <output id="shift-20">−3 px</output></div>
+            <div>远山 · 200 m <output id="shift-200">−0.3 px</output></div>
+          </aside>
+          <div class="definition-body">
+            <p>把滑块拉到最右端。窗框已经越过一整扇楼窗，山脊却几乎没动。试着把视点拉回零点，三层景物都会回到原位。</p>
+            <p>我把相机朝向固定，只沿水平方向移动。针孔相机里，横坐标相对于画面中心的偏移是 <strong>x = f (X − C) / Z</strong>。X 是物体横坐标，C 是相机横坐标，Z 是深度，f 是用像素表示的焦距。于是相机右移 ΔC，画面中的点就移动 −f ΔC / Z。</p>
+            <p>图中用 480 像素宽的参考画面，取 f = 240 像素。相机向右移动半米，2 米外的窗框向左移动 60 像素，20 米外的楼只移动 6 像素。手机上整张图会等比缩放。三层距离只是实验设定，天空作为无限远的背景固定。</p>
+            <h3>被遮住的窗户去哪了？</h3>
+            <p>画窗框前，我先画完整栋楼。这样一来，视点改变时，原来被挡住的部分自然就露出来了。如果手里只有一张照片，直接挪动前景，背后会留下没有颜色的空洞。第二个拍摄角度可以补一部分，两个角度都看不到的地方仍然未知。</p>
+            <h3>用往返运动检查空间记忆</h3>
+            <p>给能响应动作的生成模型同样的任务，我会选一扇有独特标记的窗，记录起点画面，横移到标记被遮住，再原路返回。比较时先对齐相机位姿，再看窗格数量和标记的位置。这样能把相机走偏和场景内容变化分开检查。</p>
+            <p class="definition-scope">这幅图只演示理想投影。真实场景有旋转、反射和移动物体，单靠横移公式无法解释所有变化。接下来换一个问题，模型能否从观察中学会这些变化？</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- guide -->
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <p class="footer-title">个人技术笔记</p>
+        <p class="footer-note">世界模型导览整理于 2026 年 10 月。3D 视差实验更新于 2026 年 12 月。</p>
+        <a class="filing" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">皖ICP备2026048386号-1</a>
+      </div>
+      <a class="footer-top" href="#top">回到顶部 ↑</a>
+    </div>
+  </footer>
+  <script type="module" src="/notes/view.js"></script>
+</body>
+</html>

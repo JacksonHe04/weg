@@ -1,0 +1,17 @@
+.hero #window-view { display: block; width: 100%; overflow: hidden; }
+.hero h1 { font-size: clamp(2.4rem, 6.1vw, 5.6rem); line-height: 1.2; margin: 0; }
+.hero-figure figcaption, .measurements div { display: flex; justify-content: space-between; gap: 8px; }
+.hero-figure figcaption { font: 15px/1.6 var(--sans); color: var(--ink); margin-top: 16px; }
+.hero-scroll + .hero-scroll { margin-left: 20px; }
+#position { width: 100%; accent-color: var(--cinnabar); height: 32px; cursor: ew-resize; }
+output { font-family: var(--mono); color: var(--cinnabar); }
+.measurements { align-self: start; font-size: 1rem; }
+.measurements p { margin-bottom: 20px; color: var(--muted); }
+.measurements div { padding: 16px 0; border-top: 1px solid var(--line); }
+.definition-body h3 { margin: 2em 0 .6em; font: 600 1.5rem/1.5 var(--serif); }
+.filing { display: inline-block; margin-top: 1.25rem; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 760px) {
+  .hero h1 { font-size: min(12.5vw, 4rem); }
+  .hero-scroll { font-size: .82rem; letter-spacing: normal; }
+  .hero-grid { gap: 32px; }
+}
