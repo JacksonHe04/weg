@@ -99,6 +99,8 @@ const ACCESSORY_IDS: readonly GugaAccessoryId[] = ['glasses', 'headphones', 'tie
 const MOUNT_TAG = 'gugaWardrobeAccessory';
 
 const sharedTextureCache = new Map<string, T.CanvasTexture>();
+const cachedAccessoryPrototypes = new Map<GugaAccessoryId, T.Group>();
+const pendingAccessoryLoads = new Map<GugaAccessoryId, Promise<T.Group | null>>();
 let cachedMaskImage: HTMLImageElement | null = null;
 let pendingMaskLoad: Promise<HTMLImageElement | null> | null = null;
 
@@ -162,17 +164,64 @@ export function loadGugaSuitMask(signal?: AbortSignal): Promise<HTMLImageElement
 }
 
 /**
+ * Returns a globally cached Sculta accessory prototype if already loaded.
+ */
+export function getCachedGugaAccessoryPrototype(id: GugaAccessoryId): T.Group | undefined {
+  return cachedAccessoryPrototypes.get(id);
+}
+
+/**
+ * Loads a single Sculta accessory GLB through WEG's unified `resource()` pipeline,
+ * caching the parsed scene globally across preview and in-game player avatar.
+ */
+export function loadGugaAccessoryPrototype(
+  id: GugaAccessoryId,
+  signal?: AbortSignal,
+): Promise<T.Group | null> {
+  const existing = cachedAccessoryPrototypes.get(id);
+  if (existing) return Promise.resolve(existing);
+  const pending = pendingAccessoryLoads.get(id);
+  if (pending && !signal) return pending;
+
+  const task = (async () => {
+    try {
+      const blob = await resource(worldKey('school', GUGA_ACCESSORY_FILES[id]), signal);
+      signal?.throwIfAborted();
+      if (!blob) return null;
+      const loader = new GLTFLoader();
+      const parsed = await loader.parseAsync(await blob.arrayBuffer(), '');
+      signal?.throwIfAborted();
+      configureAccessoryMeshes(parsed.scene);
+      cachedAccessoryPrototypes.set(id, parsed.scene);
+      return parsed.scene;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return null;
+    } finally {
+      if (!signal) {
+        pendingAccessoryLoads.delete(id);
+      }
+    }
+  })();
+
+  if (!signal) {
+    pendingAccessoryLoads.set(id, task);
+  }
+  return task;
+}
+
+/**
  * Extracts already-loaded Sculta accessory prototypes from `loadCharacterPrototypes()`.
  */
 export function extractGugaAccessories(
   prototypes?: Map<string, T.Group>,
 ): Partial<Record<GugaAccessoryId, T.Group>> {
   const result: Partial<Record<GugaAccessoryId, T.Group>> = {};
-  if (!prototypes) return result;
   for (const id of ACCESSORY_IDS) {
-    const proto = prototypes.get(`accessories/${id}`);
+    const proto = prototypes?.get(`accessories/${id}`) ?? cachedAccessoryPrototypes.get(id);
     if (proto) {
       configureAccessoryMeshes(proto);
+      cachedAccessoryPrototypes.set(id, proto);
       result[id] = proto;
     }
   }

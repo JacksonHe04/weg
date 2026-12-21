@@ -37,6 +37,8 @@ export interface GugaVisualOptions {
   hideHead?: boolean;
   appearancePreset?: GugaPresetId;
   extraAccessories?: readonly GugaAccessoryId[];
+  /** When true, mount `extraAccessories` verbatim instead of unioning with preset defaults. */
+  overrideAccessories?: boolean;
   scultaAccessories?: Partial<Record<GugaAccessoryId, T.Group>>;
   maskImage?: CanvasImageSource | null;
   textureCache?: Map<string, T.CanvasTexture>;
@@ -424,9 +426,11 @@ export function createRiggedGugaVisual(
   const neck = captureBoneBinding(root, rootWorldInv, 'Neck');
   const head = captureBoneBinding(root, rootWorldInv, 'Head');
   const spine2 = captureBoneBinding(root, rootWorldInv, 'Spine2');
-  const requestedScultaIds: GugaAccessoryId[] = preset
-    ? Array.from(new Set([...preset.accessories, ...(options?.extraAccessories ?? [])]))
-    : [...(options?.extraAccessories ?? [])];
+  const requestedScultaIds: GugaAccessoryId[] = options?.overrideAccessories
+    ? Array.from(new Set(options.extraAccessories ?? []))
+    : preset
+      ? Array.from(new Set([...preset.accessories, ...(options?.extraAccessories ?? [])]))
+      : [...(options?.extraAccessories ?? [])];
   const headAccessories: T.Object3D[] = [];
   if (preset || requestedScultaIds.length > 0) {
     if (options?.scultaAccessories && requestedScultaIds.length > 0) {
