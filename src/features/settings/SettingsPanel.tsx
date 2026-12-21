@@ -11,6 +11,7 @@ import { WeatherPicker } from './WeatherPicker'
 export type Overlay = 'settings' | 'changelog' | 'closed'
 
 interface Props extends Omit<PickerProps, 'display'> {
+  canSelectAvatar(): boolean
   overlay: Snapshot<Overlay>
   display: Snapshot<PickerProps['display']>
   panel: RefObject<HTMLElement | null>
@@ -30,7 +31,7 @@ function Pickers({ display, getControls, refresh, notice }: Pick<Props, 'display
   )
 }
 
-export function SettingsPanel({ overlay, local, panel, debugSlot, change, ...pickers }: Props) {
+export function SettingsPanel({ overlay, local, panel, debugSlot, change, canSelectAvatar, ...pickers }: Props) {
   const visible = useSyncExternalStore(overlay.subscribe, overlay.getSnapshot)
   const dismiss = useRef<HTMLButtonElement>(null)
   const close = () => change('closed')
@@ -63,7 +64,7 @@ export function SettingsPanel({ overlay, local, panel, debugSlot, change, ...pic
             {local && <div ref={debugSlot} data-el="local-slot" />}
           </div>
           <div className="sd-footer">
-            <button type="button" className="sd-version-btn" onClick={() => {
+            {canSelectAvatar() && <button type="button" className="sd-version-btn" onClick={() => {
               const url = new URL(location.href)
               url.searchParams.set('entry', '1')
               location.assign(url)
@@ -73,7 +74,7 @@ export function SettingsPanel({ overlay, local, panel, debugSlot, change, ...pic
                 <span className="sd-version-text">重新选择形象</span>
               </span>
               <span className="sd-version-arrow"><ChevronRight size={13} aria-hidden /></span>
-            </button>
+            </button>}
             <button type="button" className="sd-version-btn" data-act="open-changelog"
               title="查看版本与更新日志" aria-label="查看版本与更新日志" onClick={() => change('changelog')}>
               <span className="sd-version-left">

@@ -1,6 +1,8 @@
 import type { MomentWorld } from '../../platform/moments/declaration.ts'
 import { schoolMoments } from './moments/index.ts'
 
+export const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
+
 // Safe to import before loading the renderer or the avatar preview.
 export const schoolDefinition = {
   id: 'school', name: '青阳中学',

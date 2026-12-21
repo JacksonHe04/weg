@@ -38,6 +38,7 @@ import type { MomentProgressSnapshot, School } from './index'
 import { combineSignals, timeoutSignal } from '../../platform/signals'
 import { remoteEnabled } from '../../platform/storage'
 import { schoolMoments } from './moments'
+import { PRESENT_STORAGE_KEY } from './definition'
 import {
   createOpeningTrajectory,
   defaultOpeningTarget,
@@ -49,7 +50,6 @@ import {
 } from './opening'
 import type { LoadProgress, MomentSpaceBounds, TimelineExitReason, TimelineMode, WeatherId } from '../../platform/world'
 
-const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
 interface PresentSavedState {
   x: number

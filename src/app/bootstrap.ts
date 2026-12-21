@@ -3,7 +3,7 @@ import { bindOpeningAudio } from './boot/openingAudio'
 import css from './styles/index.css?inline'
 import { createMapHost, mapCss } from '../features/minimap'
 import clockCss from '../shared/ui/worldClock.css?inline'
-import { worlds } from '../worlds'
+import { worlds, type RegisteredWorld } from '../worlds'
 import { adjacent, momentView } from './navigation/moments'
 import { momentUrl, writeHistory, type HistoryChange } from './navigation/history'
 import { createMomentCatalog } from '../platform/moments/catalog'
@@ -20,11 +20,9 @@ import type {
   MovementModes,
   TimelineExitReason,
   TimelineMode,
-  World,
 } from '../platform/world'
 
 const { find, first, inWorld, liked, toggle } = createMomentCatalog(worlds)
-const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const root = el('#stage')
@@ -60,7 +58,7 @@ if (openingSuppressed) document.body.dataset.opening = '0'
 let opening = !openingSuppressed
 let timeline: TimelineMode = 'present'
 let active: Moment = first
-let world: World = worlds[0]
+let world: RegisteredWorld = worlds[0]
 let mountedOnce = false
 const sessions = createWorldSession()
 let fade: Animation | undefined
@@ -73,14 +71,16 @@ let sceneInput: { target: Window; signal: AbortSignal } | undefined
 let mobileControls: MobileControlsController | undefined
 let modes: MovementModes = initialMovement
 
+const initialWorldId = find(initialParams.get('moment') ?? '')?.world ?? initialParams.get('world')
+const initialWorld = worlds.find(item => item.id === initialWorldId) ?? worlds[0]
 const telemetry = createTelemetry()
 telemetry.bindWindowErrors(window, 'host')
 telemetry.trackBoot({
-  world: initialParams.get('world') || 'school',
+  world: initialWorld.id,
   moment: initialParams.get('moment') || null,
 })
 
-const welcome = prepareWelcome(loading, telemetry)
+const welcome = prepareWelcome(loading, telemetry, initialWorld.loadEntry)
 
 function collectSample(): HeartbeatSample {
   const s = window.__school
@@ -107,7 +107,8 @@ function collectSample(): HeartbeatSample {
 
 function hasSavedPresent(): boolean {
   try {
-    return Boolean(localStorage.getItem(PRESENT_STORAGE_KEY))
+    const key = worlds[0].presentStorageKey
+    return Boolean(key && localStorage.getItem(key))
   } catch {
     return false
   }
@@ -190,7 +191,7 @@ function toggleElevation() {
     notice('正在降落至地面')
   } else {
     stage.enterOverview?.()
-    notice('俯瞰校园视角')
+    notice(world.id === 'school' ? '俯瞰校园视角' : '俯瞰视角')
   }
   sessions.refreshMovement()
 }
@@ -253,7 +254,7 @@ function triggerScreenshot() {
   const stamp =
     `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-` +
     `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
-  const filename = `weg-qingyang-${stamp}.png`
+  const filename = `weg-${world.id === 'school' ? 'qingyang' : world.id}-${stamp}.png`
   const link = document.createElement('a')
   link.href = dataUrl
   link.download = filename
@@ -273,7 +274,7 @@ const muteControl = {
   toggle: toggleMute,
 }
 function syncTouchReadiness() {
-  mobileControls?.setSceneReady(sessions.controlsReady.getSnapshot() && Boolean(loading.hidden))
+  mobileControls?.setSceneReady(sessions.capabilities.getSnapshot().movement === 'ready' && Boolean(loading.hidden))
 }
 
 const hud: HostHud = {
@@ -327,9 +328,15 @@ function pastRail(worldId: string): Moment[] {
   return [...inWorld(worldId)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
 }
 
+function neighboringWorld(step: number) {
+  return worlds[worlds.indexOf(world) + step]
+}
+
 const move: Move = (axis, step) => {
   if (axis === 'world') {
-    notice('没有新的世界')
+    const next = neighboringWorld(step)
+    if (next) showPresent(next)
+    else notice('没有新的世界')
     return
   }
   const stop = adjacent(pastRail(world.id), active, timeline, step)
@@ -458,7 +465,7 @@ async function start() {
         loadingLabel.textContent = picture === 'compiling' ? '正在准备光影' : '正在绘制第一帧'
         pictureProgress.removeAttribute('value')
       } else if (picture === 'drawing') {
-        loadingLabel.textContent = '正在搭建校园'
+        loadingLabel.textContent = target.id === 'school' ? '正在搭建校园' : '正在搭建场景'
         pictureProgress.removeAttribute('value')
         if (!assetsRecorded) {
           assetsRecorded = true
@@ -556,10 +563,14 @@ function resumeWorld() {
 retry.onclick = resumeWorld
 
 function updateNavigation() {
-  selection.publish(momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)))
+  selection.publish({
+    ...momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)),
+    previousWorld: neighboringWorld(-1)?.name,
+    nextWorld: neighboringWorld(1)?.name,
+  })
 }
 
-function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Moment, change: HistoryChange) {
+function renderView(nextWorld: RegisteredWorld, nextTimeline: TimelineMode, nextMoment: Moment, change: HistoryChange) {
   const hadSession = mountedOnce
   const previousWorld = world
   const previousTimeline = timeline
@@ -614,9 +625,8 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
   }
 }
 
-function showPresent(targetWorld: World, change: HistoryChange = 'push') {
-  const defaultMoment = inWorld(targetWorld.id)[0] ?? first
-  renderView(targetWorld, 'present', defaultMoment, change)
+function showPresent(targetWorld: RegisteredWorld, change: HistoryChange = 'push') {
+  renderView(targetWorld, 'present', targetWorld.present, change)
 }
 
 function showMoment(item: Moment, change: HistoryChange = 'push') {
@@ -694,6 +704,7 @@ async function prepareSettings() {
   const { mountSettingsPanel, mountLocalDebugSection } = await import('../features/settings')
   settingsPanel = mountSettingsPanel({
     settingsBtn,
+    canSelectAvatar: () => !!world.loadEntry,
     subscribeClock: sessions.clock.subscribe,
     getControls: () => sessions.stage,
     mountDebug: options => mountLocalDebugSection({ ...options, getSchool: () => window.__school }),

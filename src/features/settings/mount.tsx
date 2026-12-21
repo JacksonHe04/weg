@@ -12,6 +12,7 @@ import { SettingsPanel, type Overlay } from './SettingsPanel'
 
 export interface SettingsPanelOptions {
   settingsBtn: HTMLButtonElement
+  canSelectAvatar(): boolean
   getControls: () => WorldControls | undefined
   subscribeClock?: (notify: () => void) => () => void
   mountDebug(options: Omit<LocalDebugSectionOptions, 'getSchool'>): LocalDebugSectionHandle
@@ -102,7 +103,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   const root = createRoot(settingsBtn)
   // The host may bind the scene immediately after mount, before the next paint.
   flushSync(() => root.render(
-    <SettingsPanel overlay={overlay.read} display={display.read} panel={panel} debugSlot={debugSlot}
+    <SettingsPanel canSelectAvatar={opts.canSelectAvatar} overlay={overlay.read} display={display.read} panel={panel} debugSlot={debugSlot}
       local={local} change={change} refresh={refresh} getControls={getControls} notice={notice} />,
   ))
   settingsBtn.title = local ? '设置（含本地开发调试）' : '设置 · 时间、天空与天气'

@@ -101,11 +101,13 @@
       const retry = document.getElementById('retry');
       const params = new URLSearchParams(location.search);
       const moment = params.get('moment');
-      const frame = document.createElement('iframe');
-      frame.title = '青阳中学 · 602';
-      frame.src = '/school/';
-      frame.setAttribute('data-preload', '');
-      document.getElementById('stage').append(frame);
+      if (!params.get('world') || params.get('world') === 'school') {
+        const frame = document.createElement('iframe');
+        frame.title = '青阳中学 · 602';
+        frame.src = '/school/';
+        frame.setAttribute('data-preload', '');
+        document.getElementById('stage').append(frame);
+      }
       let hasPresent = false;
       try { hasPresent = Boolean(localStorage.getItem('weg.school.present.v1')); } catch {}
       const momentEl = document.getElementById('loading-moment');

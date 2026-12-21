@@ -2,7 +2,7 @@ import { thumbHashToRGBA } from 'thumbhash'
 import type { TelemetryController } from '../platform/telemetry'
 import { readEntryProfile } from '../platform/entry/profile'
 import { loadEntry } from './boot/loadEntry'
-import { loadSchoolEntry } from '../worlds'
+import type { EntryLoader } from '../worlds'
 import './welcome.css'
 
 // Sampled from the game's own 17:45 opening frame. The live scene replaces it
@@ -18,13 +18,13 @@ function paintPlaceholder() {
   return image
 }
 
-export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryController) {
+export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryController, loadPreview?: EntryLoader) {
   const documentRoot = document.documentElement
-  const placeholder = paintPlaceholder()
+  const placeholder = loadPreview ? paintPlaceholder() : undefined
   const panel = document.createElement('div')
   panel.id = 'welcome-panel'
-  loading.append(placeholder, panel)
-  let widget: ReturnType<Awaited<ReturnType<typeof loadSchoolEntry>>['mountEntry']> | undefined
+  if (placeholder) loading.append(placeholder, panel)
+  let widget: ReturnType<Awaited<ReturnType<EntryLoader>>['mountEntry']> | undefined
   let selectedAvatar = ''
   let shownAt = 0
   let submittedAt = 0
@@ -35,10 +35,10 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
   const preview = params.get('entry') === '1'
   const skip = !preview && (params.get('hud') === '0' || params.get('opening') === '0')
   const ready = (async () => {
-    if (skip || (!preview && readEntryProfile())) return
+    if (!loadPreview || skip || (!preview && readEntryProfile())) return
     documentRoot.dataset.welcome = 'loading'
     try {
-      const { mountEntry } = await loadEntry(loadSchoolEntry)
+      const { mountEntry } = await loadEntry(loadPreview)
       shownAt = performance.now()
       widget = mountEntry(panel, profile => {
         if (submittedAt) return
@@ -100,7 +100,7 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
         widget = undefined
       }
       panel.remove()
-      placeholder.remove()
+      placeholder?.remove()
       released = true
     },
   }

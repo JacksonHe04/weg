@@ -7,6 +7,8 @@ export interface MomentView {
   dots: readonly string[]
   selected?: string
   liked: boolean
+  previousWorld?: string
+  nextWorld?: string
   previous?: string
   next?: string
 }
@@ -36,7 +38,7 @@ function Arrow({ move, axis, step, title }: {
   step: -1 | 1
   title?: string
 }) {
-  const label = (step < 0 ? '上个' : '下个') + (axis === 'world' ? '世界（没有新的世界）' : '此刻')
+  const label = (step < 0 ? '上个' : '下个') + (axis === 'world' ? '世界（' + (title ?? '没有新的世界') + '）' : '此刻')
   const unavailable = axis === 'world' ? '没有新的世界' : step < 0 ? '已是最早的此刻' : '已在最新的现实世界'
   return (
     <button type="button" data-axis={axis} data-step={step} title={title ?? unavailable}
@@ -49,7 +51,7 @@ function Arrow({ move, axis, step, title }: {
 export function MomentNavigation({ view, move, toggleLike }: NavigationProps) {
   return (
     <>
-      <Arrow move={move} axis="world" step={-1} />
+      <Arrow move={move} axis="world" step={-1} title={view.previousWorld} />
       <Arrow move={move} axis="moment" step={-1} title={view.previous} />
       <button type="button" id="heart" hidden={!view.selected} aria-pressed={view.liked}
         title={view.liked ? '取消本机收藏' : '喜欢并收藏到本机'} aria-label="喜欢并收藏" onClick={toggleLike}>
@@ -58,7 +60,7 @@ export function MomentNavigation({ view, move, toggleLike }: NavigationProps) {
         </svg>
       </button>
       <Arrow move={move} axis="moment" step={1} title={view.next} />
-      <Arrow move={move} axis="world" step={1} />
+      <Arrow move={move} axis="world" step={1} title={view.nextWorld} />
     </>
   )
 }
