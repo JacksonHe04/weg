@@ -1,3 +1,5 @@
+import type { WorldControls } from './world/capabilities'
+
 export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
 export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm' | 'snow'
@@ -44,7 +46,7 @@ export interface ClockMeta {
   fastForwarding?: boolean
 }
 
-export interface Stage {
+export interface Stage extends WorldControls {
   enter(moment: Moment, options?: { timeline?: TimelineMode }): void
   dispose(): void
   returnToPresent?(): void

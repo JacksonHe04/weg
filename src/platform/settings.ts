@@ -1,6 +1,6 @@
 import { combineSignals } from './signals'
 import { APP_VERSION, renderChangelogHtml } from './changelog'
-import type { SchoolHostHandle } from '../worlds/school'
+import type { WorldControls } from './world/capabilities'
 import {
   ChevronRight,
   Cloud,
@@ -22,12 +22,13 @@ import {
   renderIcon,
 } from './icons'
 import type { IconNode } from 'lucide'
-import { isLocalDebugAllowed, mountLocalDebugSection, type LocalDebugSectionHandle } from './localDebug'
+import { isLocalDebugAllowed, type LocalDebugSectionHandle, type LocalDebugSectionOptions } from './localDebug'
 import type { Moment, RarePhenomenonId, TimelineMode, WeatherId } from './world'
 
 export interface SettingsPanelOptions {
   settingsBtn: HTMLButtonElement
-  getSchool: () => SchoolHostHandle | undefined
+  getControls: () => WorldControls | undefined
+  mountDebug(options: Omit<LocalDebugSectionOptions, 'getSchool'>): LocalDebugSectionHandle
   getTimeline: () => TimelineMode
   getActiveMoment: () => Moment
   getMoments: () => readonly Moment[]
@@ -307,7 +308,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     button.addEventListener('blur', clearTimeHint, { signal })
     button.onclick = () => {
       clearTimeHint()
-      const s = opts.getSchool()
+      const s = opts.getControls()?.time
       if (!s) return
       s.setWorldTime(preset.minutes)
       refreshFromWorld(true)
@@ -326,7 +327,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     })
     button.dataset.rare = sky.id
     button.onclick = () => {
-      const s = opts.getSchool()
+      const s = opts.getControls()?.weather
       if (!s) return
       const curId = s.getWeather()?.id ?? 'partly-cloudy'
       const compatibleWeather: WeatherId =
@@ -347,7 +348,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     })
     button.dataset.weather = w.id
     button.onclick = () => {
-      const s = opts.getSchool()
+      const s = opts.getControls()?.weather
       if (!s) return
       const curRare = s.getWeather()?.rare ?? 'none'
       s.setWeather(w.id, { rare: w.id === 'sunny' || w.id === 'partly-cloudy' ? curRare : 'none', immediate: true })
@@ -365,10 +366,9 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
   const localSlot = q<HTMLElement>('[data-el="local-slot"]')
   if (localAllowed) {
-    localSection = mountLocalDebugSection({
+    localSection = opts.mountDebug({
       container: localSlot,
       panel,
-      getSchool: opts.getSchool,
       getTimeline: opts.getTimeline,
       getActiveMoment: opts.getActiveMoment,
       getMoments: opts.getMoments,
@@ -418,12 +418,13 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
 
   function refreshFromWorld(forceInputs = false) {
     if (!open) return
-    const s = opts.getSchool()
-    if (!s) return
-
-    const wt = s.getWorldTime()
-    const weather = s.getWeather()
-    const timeScale = s.getTimeScale()
+    const controls = opts.getControls()
+    const wt = controls?.time?.getWorldTime()
+    const weather = controls?.weather?.getWeather()
+    const timeScale = controls?.time?.getTimeScale() ?? null
+    timePresetGrid.closest('section')!.hidden = !controls?.time
+    skyGrid.closest('section')!.hidden = !controls?.weather
+    weatherGrid.closest('section')!.hidden = !controls?.weather
 
     if (wt) {
       updateTimeUI(wt, timeScale, forceInputs)
@@ -447,7 +448,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     changelogOpen = next
     changelogModal.hidden = !changelogOpen
     if (changelogOpen) {
-      opts.getSchool()?.releasePointerLock()
+      opts.getControls()?.releasePointerLock?.()
       opts.onChangelogOpen?.()
     } else if (!open) {
       opts.onClose?.()
@@ -463,7 +464,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     settingsBtn.setAttribute('aria-expanded', String(open))
     clearInterval(syncTimer)
     if (open) {
-      opts.getSchool()?.releasePointerLock()
+      opts.getControls()?.releasePointerLock?.()
       refreshFromWorld(true)
       syncTimer = window.setInterval(() => refreshFromWorld(false), 260)
       opts.onOpen?.()
@@ -490,7 +491,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   minutesInput.oninput = () => {
     const mins = clamp(Number(minutesInput.value) || 0, 0, 1439)
     minutesVal.textContent = formatMinutes(mins)
-    const s = opts.getSchool()
+    const s = opts.getControls()?.time
     if (!s) return
     s.setWorldTime(mins)
     const wt = s.getWorldTime()
@@ -500,7 +501,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   }
 
   resetTimeBtn.onclick = () => {
-    const s = opts.getSchool()
+    const s = opts.getControls()?.time
     if (!s) return
     const snap = s.resetWorldTime()
     refreshFromWorld(true)

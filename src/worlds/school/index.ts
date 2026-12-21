@@ -186,7 +186,6 @@ export function mount(host: Host): Stage {
   const timelineListeners = new Set<(timeline: TimelineMode, reason?: TimelineExitReason) => void>()
 
   const notifyModeListeners = (state: MovementModes) => {
-    host.hud.setMovementModes?.(state)
     for (const cb of modeListeners) {
       try {
         cb(state)
@@ -198,7 +197,6 @@ export function mount(host: Host): Stage {
 
   const notifyTimelineListeners = (next: TimelineMode, reason?: TimelineExitReason) => {
     currentTimeline = next
-    host.hud.setTimeline?.(next)
     for (const cb of timelineListeners) {
       try {
         cb(next, reason)
@@ -322,7 +320,7 @@ export function mount(host: Host): Stage {
     return muted
   }
 
-  window.__school = {
+  const controls: SchoolHostHandle = window.__school = {
     getWorldTime: () => school?.getWorldTime(),
     setWorldTime: minutes => school?.setWorldTime(minutes),
     setWorldEpochMs: epochMs => school?.setWorldEpochMs(epochMs),
@@ -444,6 +442,10 @@ export function mount(host: Host): Stage {
   else host.root.append(frame)
 
   return {
+    time: controls,
+    weather: controls,
+    map: controls,
+    releasePointerLock: controls.releasePointerLock,
     enter(item, options) {
       const nextTimeline: TimelineMode = options?.timeline ?? 'present'
       if (current === item && currentTimeline === nextTimeline && nextTimeline !== 'returning') return
@@ -496,7 +498,7 @@ export function mount(host: Host): Stage {
       host.hud.setControlsReady?.(false)
       host.hud.clearClock()
       host.hud.setMapModalOpen(false)
-      if (window.__school) window.__school = undefined
+      if (window.__school === controls) window.__school = undefined
       frame.onload = null
       school?.dispose()
       frame.remove()

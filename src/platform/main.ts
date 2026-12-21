@@ -18,14 +18,15 @@ import {
 } from './icons'
 import { navigation, type Move } from './input'
 import { mountMobileControls, type MobileControlsController } from './mobileControls'
+import { mountLocalDebugSection } from './localDebug'
 import { mountSettingsPanel, type SettingsPanelController } from './settings'
 import { createTelemetry, type HeartbeatSample } from './telemetry'
+import { createWorldSession, initialMovement } from './session/worldSession'
 import type {
   ClockMeta,
   HostHud,
   Moment,
   MovementModes,
-  Stage,
   TimelineExitReason,
   TimelineMode,
   World,
@@ -81,12 +82,8 @@ let timeline: TimelineMode = 'present'
 let active: Moment = first
 let world: World = worlds[0]
 let mountedOnce = false
-let stage: Stage | undefined
-let unsubModes: (() => void) | undefined
-let unsubTimeline: (() => void) | undefined
-let session: AbortController | undefined
+const sessions = createWorldSession()
 let fade: Animation | undefined
-let deadline = 0
 let toastTimer = 0
 let toastHideTimer = 0
 let arrivalTimer = 0
@@ -99,7 +96,7 @@ let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
 let settingsPanel: SettingsPanelController | undefined
 let mobileControls: MobileControlsController | undefined
-let modes: MovementModes = { fly: false, boost: false, seated: true, muted: false, airborne: false, cameraMode: 'first' }
+let modes: MovementModes = initialMovement
 
 const telemetry = createTelemetry()
 telemetry.bindWindowErrors(window, 'host')
@@ -253,13 +250,14 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
 }
 
 function requestReturnToPresent() {
+  const stage = sessions.stage
   if (timeline === 'present' || timeline === 'returning') return
   if (customReturnPresent) {
     customReturnPresent()
     return
   }
   if (stage?.returnToPresent) {
-    handleTimelineChange('returning', 'manual')
+    if (!stage.onTimelineChange) handleTimelineChange('returning', 'manual')
     stage.returnToPresent()
     return
   }
@@ -274,6 +272,7 @@ worldClock.onclick = () => {
 returnPresentBtn.onclick = () => requestReturnToPresent()
 
 elevationBtn.onclick = () => {
+  const stage = sessions.stage
   if (!stage) return
   if (modes.airborne) {
     stage.landToGround?.()
@@ -282,16 +281,15 @@ elevationBtn.onclick = () => {
     stage.enterOverview?.()
     notice('俯瞰校园视角')
   }
-  const updated = stage.getMovementModes?.()
-  if (updated) applyMovementModes(updated)
+  sessions.refreshMovement()
 }
 
 function toggleFly() {
+  const stage = sessions.stage
   if (!stage?.setFlyMode) return
   const next = !modes.fly
   stage.setFlyMode(next)
-  const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, fly: next, airborne: next || modes.airborne })
+  sessions.refreshMovement()
   telemetry.trackAction('fly_toggle', { fly: next }, collectSample())
   notice(
     next
@@ -301,20 +299,20 @@ function toggleFly() {
 }
 
 function toggleBoost() {
+  const stage = sessions.stage
   if (!stage?.setBoostMode) return
   const next = !modes.boost
   stage.setBoostMode(next)
-  const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, boost: next })
+  sessions.refreshMovement()
   telemetry.trackAction('boost_toggle', { boost: next }, collectSample())
   notice(next ? '加速模式已开启' : '已关闭加速模式')
 }
 
 function toggleCameraMode() {
+  const stage = sessions.stage
   if (!stage?.toggleCameraMode) return
   const nextMode = stage.toggleCameraMode()
-  const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, cameraMode: nextMode })
+  sessions.refreshMovement()
   telemetry.trackAction('camera_1p3p', { cameraMode: nextMode }, collectSample())
   const touchHint = isTouchHintMode()
   notice(
@@ -325,10 +323,8 @@ function toggleCameraMode() {
 }
 
 function toggleMute() {
-  if (!stage?.toggleMute) return
-  const muted = stage.toggleMute()
-  const updated = stage.getMovementModes?.()
-  applyMovementModes(updated ?? { ...modes, muted })
+  const muted = sessions.mute.toggle()
+  if (muted === undefined) return
   telemetry.trackAction('mute_toggle', { muted }, collectSample())
 }
 
@@ -337,6 +333,7 @@ boostBtn.onclick = toggleBoost
 cameraModeBtn.onclick = toggleCameraMode
 
 function triggerScreenshot() {
+  const stage = sessions.stage
   const dataUrl =
     stage?.captureScreenshot?.() ??
     root.querySelector('iframe')?.contentDocument?.querySelector('canvas')?.toDataURL('image/png') ??
@@ -399,9 +396,6 @@ const hud: HostHud = {
   setHasMinimap(activeMap) {
     minimapMount.hidden = !activeMap
     document.body.classList.toggle('has-minimap', activeMap)
-    hudToolbar.hidden = !activeMap
-    settingsBtn.hidden = !activeMap
-    if (!activeMap) settingsPanel?.close()
   },
   setControlsReady(ready) {
     hudToolbar.hidden = !ready
@@ -556,26 +550,18 @@ for (const arrow of arrows) {
 }
 
 function leave(preservePreload = false) {
-  session?.abort()
-  session = undefined
-  clearTimeout(deadline)
+  sessions.leave()
   fade?.cancel()
   fade = undefined
   releaseLoadingAudio()
-  unsubModes?.()
-  unsubModes = undefined
-  unsubTimeline?.()
-  unsubTimeline = undefined
   clearLandmarkArrival()
-  stage?.dispose()
-  stage = undefined
   customReturnPresent = undefined
   hud.clearClock()
   hud.setHasMinimap(false)
   hud.setControlsReady?.(false)
   hud.setMapModalOpen(false)
   mobileControls?.setSceneReady(false)
-  applyMovementModes({ fly: false, boost: false, seated: true, muted: false, airborne: false })
+  applyMovementModes(initialMovement)
   minimapMount.replaceChildren()
   modalMount.replaceChildren()
   if (!preservePreload) root.replaceChildren()
@@ -583,8 +569,7 @@ function leave(preservePreload = false) {
 
 async function start() {
   const target = world
-  leave(!session && target.id === 'school' && !!root.querySelector('[data-preload]'))
-  const { signal } = session = new AbortController()
+  leave(!sessions.active && target.id === 'school' && !!root.querySelector('[data-preload]'))
   const loadStartMs = performance.now()
   let assetsRecorded = false
   let firstFrameRecorded = false
@@ -613,7 +598,6 @@ async function start() {
   loadingAudio.setAttribute('aria-pressed', 'false')
   retry.hidden = true
   function fail(message: string) {
-    if (signal.aborted) return
     telemetry.trackAssetsLoaded({
       durationMs: performance.now() - loadStartMs,
       outcome: message.includes('超时') ? 'timeout' : 'error',
@@ -627,43 +611,24 @@ async function start() {
     loadingLabel.textContent = message
     retry.hidden = false
   }
-  deadline = window.setTimeout(() => fail('场景加载超时，请重试'), 30000)
-  try {
-    const adapter = await target.load()
-    if (signal.aborted) return
-    stage = adapter.mount({
-      root, signal, notice, opening, fail, hud,
-      takeOpeningAudio() {
-        const context = pendingAudio
-        pendingAudio = undefined
-        return context
-      },
-      progress({ scene, picture }) {
-        if (signal.aborted || loading.hidden) return
-        sceneProgress.value = scene
-        loading.dataset.picture = picture
-        stages[picture] ??= Math.round(performance.now() - loadStartMs)
-        if (picture === 'compiling' || picture === 'painting') {
-          loadingLabel.textContent = picture === 'compiling' ? '正在准备光影' : '正在绘制第一帧'
-          pictureProgress.removeAttribute('value')
-        } else if (picture === 'drawing') {
-          loadingLabel.textContent = '正在搭建校园'
-          pictureProgress.removeAttribute('value')
-          if (!assetsRecorded) {
-            assetsRecorded = true
-            telemetry.trackAssetsLoaded({
-              durationMs: performance.now() - loadStartMs,
-              outcome: 'ok',
-              ...readAssetCounts(),
-            })
-          }
-        } else {
-          pictureProgress.value = picture === 'done' ? 1 : 0
-        }
-      },
-      async ready(revealed) {
-        if (signal.aborted || loading.dataset.state !== 'loading') return
-        clearTimeout(deadline)
+  return sessions.start(target, active, timeline, {
+    root, notice, opening, fail, hud,
+    takeOpeningAudio() {
+      const context = pendingAudio
+      pendingAudio = undefined
+      return context
+    },
+    progress({ scene, picture }) {
+      if (loading.hidden) return
+      sceneProgress.value = scene
+      loading.dataset.picture = picture
+      stages[picture] ??= Math.round(performance.now() - loadStartMs)
+      if (picture === 'compiling' || picture === 'painting') {
+        loadingLabel.textContent = picture === 'compiling' ? '正在准备光影' : '正在绘制第一帧'
+        pictureProgress.removeAttribute('value')
+      } else if (picture === 'drawing') {
+        loadingLabel.textContent = '正在搭建校园'
+        pictureProgress.removeAttribute('value')
         if (!assetsRecorded) {
           assetsRecorded = true
           telemetry.trackAssetsLoaded({
@@ -672,60 +637,66 @@ async function start() {
             ...readAssetCounts(),
           })
         }
-        opening = false
-        loading.dataset.state = 'revealing'
-        sceneProgress.value = pictureProgress.value = 1
-        if (!reducedMotion.matches) {
-          fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' })
-          try { await fade.finished } catch { return }
-        }
-        if (signal.aborted) return
-        loading.hidden = true
-        fade?.cancel()
-        fade = undefined
-        root.inert = false
-        revealed?.()
-        releaseLoadingAudio()
-        mobileControls?.setSceneReady(true)
-        if (!firstFrameRecorded) {
-          firstFrameRecorded = true
-          const iframeWin = root.querySelector('iframe')?.contentWindow as (Window & { __wegGpuRenderer?: string }) | null
-          const sample = collectSample()
-          telemetry.trackFirstFrame(performance.now() - loadStartMs, {
-            gpuRenderer: iframeWin?.__wegGpuRenderer,
-            stages,
-            timeline,
-            momentId: timeline === 'moment' ? active.id : undefined,
+      } else {
+        pictureProgress.value = picture === 'done' ? 1 : 0
+      }
+    },
+    async ready(revealed, signal) {
+      if (signal.aborted || loading.dataset.state !== 'loading') return
+      if (!assetsRecorded) {
+        assetsRecorded = true
+        telemetry.trackAssetsLoaded({
+          durationMs: performance.now() - loadStartMs,
+          outcome: 'ok',
+          ...readAssetCounts(),
+        })
+      }
+      opening = false
+      loading.dataset.state = 'revealing'
+      sceneProgress.value = pictureProgress.value = 1
+      if (!reducedMotion.matches) {
+        fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' })
+        try { await fade.finished } catch { return }
+      }
+      if (signal.aborted) return
+      loading.hidden = true
+      fade?.cancel()
+      fade = undefined
+      root.inert = false
+      revealed?.()
+      releaseLoadingAudio()
+      mobileControls?.setSceneReady(true)
+      if (!firstFrameRecorded) {
+        firstFrameRecorded = true
+        const iframeWin = root.querySelector('iframe')?.contentWindow as (Window & { __wegGpuRenderer?: string }) | null
+        const sample = collectSample()
+        telemetry.trackFirstFrame(performance.now() - loadStartMs, {
+          gpuRenderer: iframeWin?.__wegGpuRenderer,
+          stages,
+          timeline,
+          momentId: timeline === 'moment' ? active.id : undefined,
+        })
+        if (sample.zoneName) {
+          telemetry.trackZoneEnter({
+            zoneName: sample.zoneName,
+            subtitle: timeline === 'moment' ? active.title : world.name,
+            x: sample.x,
+            y: sample.y,
+            z: sample.z,
           })
-          if (sample.zoneName) {
-            telemetry.trackZoneEnter({
-              zoneName: sample.zoneName,
-              subtitle: timeline === 'moment' ? active.title : world.name,
-              x: sample.x,
-              y: sample.y,
-              z: sample.z,
-            })
-          }
         }
-      },
-      bindInput: target => {
-        bind(target, signal)
-        target.addEventListener('weg:first-movement', () => {
-          telemetry.trackAction('movement_input', undefined, collectSample())
-        }, { signal, once: true })
-        settingsPanel?.bindSceneWindow(target, signal)
-        mobileControls?.bindSceneWindow(target, signal)
-        telemetry.bindWindowErrors(target, 'school', signal)
-      },
-    })
-    unsubModes = stage.onMovementModeChange?.(applyMovementModes)
-    unsubTimeline = stage.onTimelineChange?.(handleTimelineChange)
-    const initialModes = stage.getMovementModes?.()
-    if (initialModes) applyMovementModes(initialModes)
-    stage.enter(active, { timeline })
-  } catch {
-    fail('未能打开场景，请重试')
-  }
+      }
+    },
+    bindInput(target, signal) {
+      bind(target, signal)
+      target.addEventListener('weg:first-movement', () => {
+        telemetry.trackAction('movement_input', undefined, collectSample())
+      }, { signal, once: true })
+      settingsPanel?.bindSceneWindow(target, signal)
+      mobileControls?.bindSceneWindow(target, signal)
+      telemetry.bindWindowErrors(target, 'school', signal)
+    },
+  })
 }
 retry.onclick = () => void start()
 
@@ -845,10 +816,10 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
     }
   }
 
-  if (!session || previousWorld !== world || (changed && loading.dataset.state === 'revealing' && !loading.hidden)) {
+  if (!sessions.active || previousWorld !== world || (changed && loading.dataset.state === 'revealing' && !loading.hidden)) {
     void start()
   } else if (changed) {
-    stage?.enter(active, { timeline })
+    sessions.enter(active, timeline)
   }
 }
 
@@ -930,7 +901,8 @@ mobileControls = mountMobileControls({
 
 settingsPanel = mountSettingsPanel({
   settingsBtn,
-  getSchool: () => window.__school,
+  getControls: () => sessions.stage,
+  mountDebug: options => mountLocalDebugSection({ ...options, getSchool: () => window.__school }),
   getTimeline: () => timeline,
   getActiveMoment: () => active,
   getMoments: () => pastRail(world.id),
