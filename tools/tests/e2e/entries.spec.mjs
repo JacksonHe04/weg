@@ -31,8 +31,8 @@ test('About and the reading edition publish the same chapters with distinct cont
     await expect(page.locator('#' + id + ' h2')).toHaveText(headings[index])
   }
   await page.getByRole('slider', { name: '视点横移距离，单位厘米' }).press('End')
-  await expect(page.locator('#shift-2')).toHaveText('-60.000 px')
-  await expect(page.locator('#shift-200')).toHaveText('-0.600 px')
+  await expect(page.locator('#shift-2')).toHaveText('-60 px')
+  await expect(page.locator('#shift-200')).toHaveText('-0.6 px')
 })
 
 test('a fresh browser can opt out locally, reload and opt back in', async ({ page, builds }) => {
@@ -63,8 +63,13 @@ test('a failed school iframe can be retried without enabling telemetry', async (
 
 test('real school readiness, audio, keyboard focus and history @scene', async ({ page, builds }) => {
   test.setTimeout(90_000)
+  const issues = []
+  page.on('pageerror', err => issues.push(err.message))
   await page.goto(builds.site + entry)
-  await expect(page.locator('#loading')).toHaveAttribute('hidden', '', { timeout: 60_000 })
+  const loading = page.locator('#loading')
+  await expect(loading).toBeHidden({ timeout: 60_000 })
+  await expect(page.locator('#hud-retry')).toBeHidden()
+  expect(issues).toEqual([])
   const frame = page.frames().find(item => item.url() === builds.site + '/school/')
   expect(frame).toBeDefined()
   await expect(frame.locator('#scene')).toBeVisible()

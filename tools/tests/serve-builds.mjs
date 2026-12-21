@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { preview } from 'vite'
 
@@ -7,7 +8,20 @@ const root = resolve(import.meta.dirname, '../..')
 // Exercise exactly the audited builds. Each server gets its own empty loopback port.
 export default async function setup() {
   const servers = []
-  const close = async () => { await Promise.all(servers.map(server => server.close())) }
+  // Keep directly launched Firefox away from the user's protected macOS profile.
+  const firefoxData = process.platform === 'darwin' && !process.env.MOZ_APP_DATA
+    ? mkdtempSync(resolve(tmpdir(), 'weg-firefox-')) : undefined
+  if (firefoxData) process.env.MOZ_APP_DATA = firefoxData
+  const close = async () => {
+    try {
+      await Promise.all(servers.map(server => server.close()))
+    } finally {
+      if (firefoxData) {
+        delete process.env.MOZ_APP_DATA
+        rmSync(firefoxData, { recursive: true, force: true })
+      }
+    }
+  }
   async function serve(dir) {
     const outDir = resolve(root, dir)
     if (!existsSync(resolve(outDir, 'index.html'))) throw Error('Build ' + dir + ' before running the browser tests')

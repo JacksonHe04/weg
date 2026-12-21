@@ -73,7 +73,7 @@ class NodeStub extends EventTarget {
     const self = (this.className || this.attributes.get('class')) === name ? [this] : []
     return self.concat(this.children.flatMap(c => c.all(name)))
   }
-  focus() { document.activeElement = this }
+  focus() { globalThis.document.activeElement = this }
   click() { this.dispatchEvent(new Event('click')) }
 }
 
@@ -175,7 +175,7 @@ test('map slots survive ref replay; teleport, pause, focus and disposal belong t
       assert.equal(jumps.at(-1), lm.id)
       assert.equal(mini.all('weg-minimap-loc')[0].textContent, lm.shortName)
       assert(!modal && !paused)
-      assert.equal(document.activeElement, view)
+      assert.equal(globalThis.document.activeElement, view)
     }
   }
   map.openMap()
@@ -185,15 +185,15 @@ test('map slots survive ref replay; teleport, pause, focus and disposal belong t
   assert.equal(map.teleportTo('not-a-landmark'), false)
   map.openMap()
   const close = panel.all('weg-map-close')[0]
-  assert.equal(document.activeElement, close)
+  assert.equal(globalThis.document.activeElement, close)
   key(page, 'Tab', true)
-  assert.equal(document.activeElement, items.at(-1))
+  assert.equal(globalThis.document.activeElement, items.at(-1))
   key(page, 'Tab')
-  assert.equal(document.activeElement, close)
+  assert.equal(globalThis.document.activeElement, close)
   key(page, 'ArrowLeft')
   assert.equal(moves, 0)
   assert(key(page, 'Escape').defaultPrevented)
-  assert.equal(document.activeElement, view)
+  assert.equal(globalThis.document.activeElement, view)
   key(page, 'ArrowLeft')
   assert.equal(moves, 1)
   map.openMap()

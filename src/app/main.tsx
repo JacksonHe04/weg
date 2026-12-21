@@ -6,12 +6,12 @@ import { NavigationPortals, type NavigationProps } from './navigation/mount'
 import type { MapHost } from '../features/minimap'
 import type { Snapshot } from '../platform/session/snapshot'
 
-function MapPortals({ host, visible }: { host: MapHost; visible: Snapshot<boolean> }) {
+function MapPortals({ host: { miniRef, modalRef }, visible }: { host: MapHost; visible: Snapshot<boolean> }) {
   const active = useSyncExternalStore(visible.subscribe, visible.getSnapshot)
   return createPortal(
     <>
-      <div id="hud-minimap" hidden={!active} ref={host.miniRef} />
-      <div id="hud-modal" ref={host.modalRef} />
+      <div id="hud-minimap" hidden={!active} ref={miniRef} />
+      <div id="hud-modal" ref={modalRef} />
     </>,
     document.body,
   )
