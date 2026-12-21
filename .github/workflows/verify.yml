@@ -2,8 +2,10 @@ name: Verify WEG
 
 on:
   pull_request:
+    paths-ignore: ['infra/telemetry/**', 'infra/catalog/**']
   push:
     branches: [main]
+    paths-ignore: ['infra/telemetry/**', 'infra/catalog/**']
 
 permissions:
   contents: read
@@ -42,6 +44,12 @@ jobs:
           pnpm build
           pnpm audit:build
           pnpm check:bundle dist-platform
+      - name: Check reading, privacy and recovery on the built pages
+        if: matrix.check == 'platform'
+        run: |
+          node tools/build-notes.mjs
+          pnpm exec playwright install --with-deps chromium firefox webkit
+          pnpm test:e2e --grep-invert @scene
       - name: Build the school demo
         if: matrix.check == 'demo'
         run: |

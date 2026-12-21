@@ -62,7 +62,9 @@ test('a failed school iframe can be retried without enabling telemetry', async (
 })
 
 test('real school readiness, audio, keyboard focus and history @scene', async ({ page, builds }) => {
-  test.setTimeout(90_000)
+  // Software WebGL in headless browsers can stall actionability checks during the first shader pass.
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 880, height: 540 })
   const issues = []
   page.on('pageerror', err => issues.push(err.message))
   await page.goto(builds.site + entry)
