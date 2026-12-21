@@ -11,6 +11,7 @@ export type TelemetryEventType =
   | 'page_boot'
   | 'assets_loaded'
   | 'first_frame_ready'
+  | 'web_vital'
   | 'zone_enter'
   | 'heartbeat'
   | 'action'
@@ -315,6 +316,27 @@ export function createTelemetry(): TelemetryController {
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
   flushTimer = window.setInterval(() => flush(false), FLUSH_INTERVAL_MS)
+
+  // The host document's Web Vitals do not represent a painted WebGL frame.
+  // Never include performance entries, DOM selectors, or resource URLs.
+  if (endpoint) {
+    void import('web-vitals').then(({ onCLS, onINP, onLCP, onTTFB }) => {
+      if (destroyed) return
+      const report = ({ name, value, rating }: import('web-vitals').Metric) => {
+        if (destroyed || !Number.isFinite(value)) return
+        enqueue(buildEvent('web_vital', {
+          action: name,
+          payload: { value: +value.toFixed(4), rating },
+        }))
+        // Some final metrics arrive after the visibilitychange queue was drained.
+        if (document.visibilityState === 'hidden') flush(true)
+      }
+      onCLS(report)
+      onINP(report)
+      onLCP(report)
+      onTTFB(report)
+    }).catch(() => { /* Diagnostics must not block the campus. */ })
+  }
 
   const controller: TelemetryController = {
     visitorId,

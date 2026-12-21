@@ -687,6 +687,7 @@ export function createClassroomControls(
   let lastPointerX = 0;
   let lastPointerY = 0;
   let hasInteracted = false;
+  let reportedMovement = false;
 
   // Touch joystick state
   let joyActive = false;
@@ -1849,6 +1850,14 @@ export function createClassroomControls(
         flyVelocity.set(0, 0, 0);
         vehicleSystem?.update(dt, { throttle: 0, steer: 0, brake: true }, vehicleCollisionCheck, envNightWeight);
         return;
+      }
+
+      // Include keyboard and touch movement without recording keys or every frame.
+      if (!reportedMovement && document.visibilityState === 'visible' &&
+          (isDown('KeyW') !== isDown('KeyS') || isDown('KeyA') !== isDown('KeyD') ||
+           (joyActive && Math.hypot(joyX, joyY) > 0.15))) {
+        reportedMovement = true;
+        window.dispatchEvent(new Event('weg:first-movement'));
       }
 
       if (vehicleSystem?.isMounted()) {

@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.156',
+    date: '2026-12-22',
+    title: '进场体验观测',
+    items: ['分开统计网页加载、校园画面出现和首次移动输入，帮助定位进场和操作卡顿。'],
+  },
+  {
     version: '0.0.155',
     date: '2026-12-22',
     title: '开场加载恢复',

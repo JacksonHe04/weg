@@ -172,6 +172,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      web-vitals:
+        specifier: 6.2.3
+        version: 6.2.3
     devDependencies:
       '@types/three':
         specifier: ^0.187.0
@@ -518,6 +521,9 @@ packages:
       yaml:
         optional: true
 
+  web-vitals@6.2.3:
+    resolution: {integrity: sha512-Dmy+vdO1UPMqXiAtZSNayhl4f794Bxfd94W4HIj2HlYtczEQfEOon969memlcpcHrTuOKLa5baFjX7WbgmOq+A==}
+
 snapshots:
 
   '@dimforge/rapier3d-compat@0.12.0': {}
@@ -746,3 +752,5 @@ snapshots:
       tinyglobby: 0.2.17
     optionalDependencies:
       fsevents: 2.3.3
+
+  web-vitals@6.2.3: {}

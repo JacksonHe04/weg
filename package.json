@@ -1,6 +1,6 @@
 {
   "name": "weg",
-  "version": "0.0.155",
+  "version": "0.0.156",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
@@ -27,7 +27,8 @@
   "packageManager": "pnpm@12.6.0",
   "dependencies": {
     "lucide": "^1.91.0",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "web-vitals": "6.2.3"
   },
   "files": [
     "dist-platform"

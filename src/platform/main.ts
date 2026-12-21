@@ -710,6 +710,9 @@ async function start() {
       },
       bindInput: target => {
         bind(target, signal)
+        target.addEventListener('weg:first-movement', () => {
+          telemetry.trackAction('movement_input', undefined, collectSample())
+        }, { signal, once: true })
         settingsPanel?.bindSceneWindow(target, signal)
         mobileControls?.bindSceneWindow(target, signal)
         telemetry.bindWindowErrors(target, 'school', signal)
