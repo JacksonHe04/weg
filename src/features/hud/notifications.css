@@ -1,4 +1,4 @@
-output {
+.hud-toast {
   top: 15%;
   left: 50%;
   z-index: var(--weg-layer-notice);
@@ -14,11 +14,11 @@ output {
   transition: opacity .22s ease, transform .22s ease;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
 }
-output.visible {
+.hud-toast.visible {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-output:empty { display: none }
+.hud-toast:empty { display: none }
 
 /* Soft top-center landmark arrival typography (#042, hidden when ?hud=0 or modal/returning) */
 .landmark-arrival {
@@ -63,7 +63,7 @@ output:empty { display: none }
 }
 body[data-timeline="returning"] .landmark-arrival,
 body:has(#loading:not([hidden])) .landmark-arrival,
-body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #landmark-arrival, .interact, .stick, .shade, .settings-panel, .weg-mobile-controls, .weg-changelog-modal) {
+body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, .hud-toast, #landmark-arrival, .interact, .stick, .shade, .settings-panel, .weg-mobile-controls, .weg-changelog-modal) {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;

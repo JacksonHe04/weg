@@ -21,7 +21,7 @@ export function Notifications({ toast, arrival }: NotificationProps) {
         <span className="landmark-arrival-eyebrow">{landmark?.value.subtitle}</span>
         <strong className="landmark-arrival-title">{landmark?.value.name}</strong>
       </div>
-      <output aria-live="polite" className={hint?.visible ? 'visible' : undefined}>
+      <output aria-live="polite" className={hint?.visible ? 'hud-toast visible' : 'hud-toast'}>
         {hint?.value}
       </output>
     </>

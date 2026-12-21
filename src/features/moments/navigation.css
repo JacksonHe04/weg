@@ -1,4 +1,4 @@
-#heart, output, .interact {
+#heart, .hud-toast, .interact {
   position: fixed; background: var(--glass); backdrop-filter: var(--weg-control-blur);
   -webkit-backdrop-filter: var(--weg-control-blur);
   border: 1px solid #ffffff35; border-radius: 30px;

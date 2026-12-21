@@ -163,7 +163,12 @@
 }
 .sd-toggle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
 .sd-pill-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px }
-.sd-sky-pill { padding: 6px 6px; justify-content: center }
+.sd-sky-pill {
+  min-width: 0;
+  padding: 6px;
+  white-space: normal;
+  text-wrap: balance;
+}
 .sd-icon-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px }
 .sd-icon-tile {
   display: inline-grid;
@@ -190,7 +195,7 @@
 .sd-pill-row { display: flex; flex-wrap: wrap; gap: 4px }
 .sd-time-slider-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
 }
@@ -201,14 +206,8 @@
   cursor: pointer;
 }
 .sd-time-slider-row output {
-  position: static;
-  transform: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-  width: 38px;
+  min-width: 38px;
+  width: max-content;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -269,13 +268,6 @@
 }
 .sd-slider-row input[type="range"] { width: 100%; accent-color: #ffe1a6; cursor: pointer }
 .sd-slider-row output {
-  position: static;
-  transform: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-align: right;
