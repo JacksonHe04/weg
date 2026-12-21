@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.161',
+    date: '2026-12-22',
+    title: '访问统计偏好',
+    items: ['新增浏览器统计偏好，可将本浏览器的历史和后续访问排除在统计之外。'],
+  },
+  {
     version: '0.0.157',
     date: '2026-12-22',
     title: '访问来源统计',

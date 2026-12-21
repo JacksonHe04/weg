@@ -257,6 +257,29 @@ async function handlePostEvents(request: Request, env: Env): Promise<Response> {
   return jsonResponse(request, { ok: true, accepted: statements.length }, 202)
 }
 
+async function updatePreference(request: Request, env: Env): Promise<Response> {
+  // Never use a query parameter, shared IP or client-supplied display name.
+  if (request.headers.get('Origin') !== 'https://weg.inon.space' ||
+      request.headers.get('Content-Type') !== 'application/json') {
+    return jsonResponse(request, { ok: false }, 403)
+  }
+  const raw = await readBoundedText(request, 256)
+  let input
+  try { input = JSON.parse(raw || '{}') } catch { input = null }
+  if (typeof input?.visitorId !== 'string' || !/^(?:[a-f0-9]{32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(input.visitorId)
+      || typeof input.excluded !== 'boolean') {
+    return jsonResponse(request, { ok: false }, 400)
+  }
+  if (input.excluded) {
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO weg_opt_out (visitor_id,changed_at) SELECT ?,? WHERE EXISTS (SELECT 1 FROM weg_events WHERE visitor_id=? LIMIT 1)',
+    ).bind(input.visitorId,Date.now(),input.visitorId).run()
+  } else {
+    await env.DB.prepare('DELETE FROM weg_opt_out WHERE visitor_id=?').bind(input.visitorId).run()
+  }
+  return jsonResponse(request, { ok: true })
+}
+
 async function handleGetStats(request: Request, env: Env): Promise<Response> {
   const authorized = await verifyBearerToken(request, env.ADMIN_TOKEN)
   if (!authorized) {
@@ -279,7 +302,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
         ROUND(AVG(CASE WHEN first_frame_ms > 0 THEN first_frame_ms END), 0) AS avg_first_frame_ms,
         SUM(reached_first_frame) AS first_frame_sessions,
         SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS error_sessions
-      FROM weg_sessions
+      FROM weg_report_sessions
       WHERE last_event_at >= ?`,
     )
       .bind(sinceMs)
@@ -292,7 +315,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
         COALESCE(city, 'UNKNOWN') AS city,
         COUNT(*) AS sessions,
         COUNT(DISTINCT visitor_id) AS visitors
-      FROM weg_sessions
+      FROM weg_report_sessions
       WHERE last_event_at >= ?
       GROUP BY country, region, city
       ORDER BY sessions DESC
@@ -306,7 +329,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
         COALESCE(device_type, 'unknown') AS device_type,
         COALESCE(browser, 'unknown') AS browser,
         COUNT(*) AS sessions
-      FROM weg_sessions
+      FROM weg_report_sessions
       WHERE last_event_at >= ?
       GROUP BY device_type, browser
       ORDER BY sessions DESC
@@ -320,7 +343,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
         zone_name,
         COUNT(*) AS entries,
         COUNT(DISTINCT session_id) AS unique_sessions
-      FROM weg_events
+      FROM weg_report_events
       WHERE event_ts >= ? AND zone_name IS NOT NULL AND event_type IN ('zone_enter', 'heartbeat')
       GROUP BY zone_name
       ORDER BY unique_sessions DESC, entries DESC
@@ -333,7 +356,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
       `SELECT
         action_name,
         COUNT(*) AS count
-      FROM weg_events
+      FROM weg_report_events
       WHERE event_ts >= ? AND event_type = 'action' AND action_name IS NOT NULL
       GROUP BY action_name
       ORDER BY count DESC
@@ -351,7 +374,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
         browser,
         error_message,
         received_at
-      FROM weg_events
+      FROM weg_report_events
       WHERE event_ts >= ? AND event_type = 'runtime_error'
       ORDER BY event_ts DESC
       LIMIT 30`,
@@ -360,9 +383,9 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
       .all(),
 
     filterSessionId
-      ? env.DB.prepare(`SELECT * FROM weg_sessions WHERE session_id = ? LIMIT 1`).bind(filterSessionId).all()
+      ? env.DB.prepare(`SELECT * FROM weg_report_sessions WHERE session_id = ? LIMIT 1`).bind(filterSessionId).all()
       : env.DB.prepare(
-          `SELECT * FROM weg_sessions WHERE last_event_at >= ? ORDER BY last_event_at DESC LIMIT ?`,
+          `SELECT * FROM weg_report_sessions WHERE last_event_at >= ? ORDER BY last_event_at DESC LIMIT ?`,
         )
           .bind(sinceMs, sessionLimit)
           .all(),
@@ -378,7 +401,7 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
       `SELECT
         session_id, event_type, event_ts, zone_name, pos_x, pos_y, pos_z,
         active_seconds, fps, draw_calls, action_name, duration_ms, error_message, payload_json
-      FROM weg_events
+      FROM weg_report_events
       WHERE session_id IN (${placeholders})
       ORDER BY event_ts ASC, id ASC`,
     )
@@ -435,6 +458,9 @@ export default {
     try {
       if (url.pathname === '/api/health' && request.method === 'GET') {
         return jsonResponse(request, { ok: true, service: 'weg-telemetry' })
+      }
+      if (url.pathname === '/api/preference' && request.method === 'POST') {
+        return await updatePreference(request, env)
       }
       if (url.pathname === '/api/events' && request.method === 'POST') {
         return await handlePostEvents(request, env)

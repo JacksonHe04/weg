@@ -5,4 +5,4 @@ export function blocked(id) {
   const file = id.split(/[?#]/)[0].replaceAll('\\', '/')
   return restricted.test(file) || extension.test(file)
 }
-export const distributable = file => !blocked(file) && /^(?:(?:about\/|school\/|classroom\/)?index\.html|assets\/[\w.-]+\.(js|css))$/.test(file)
+export const distributable = file => !blocked(file) && /^(?:(?:about\/|privacy\/|school\/|classroom\/)?index\.html|assets\/[\w.-]+\.(js|css))$/.test(file)

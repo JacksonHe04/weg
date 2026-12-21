@@ -32,3 +32,5 @@ Set `WEG_TELEMETRY_URL` and `WEG_TELEMETRY_ADMIN_TOKEN` in environment or `.env.
 ```bash
 node cloudflare/telemetry-worker/query-stats.mjs
 ```
+
+Apply `traffic.sql` after `schema.sql` before deploying the collector and reporting worker. Both report APIs read the shared filtered views. Browser preferences affect historical metrics without removing raw events. Automated browser sessions and explicitly marked QA sessions are filtered separately. The opt-out page uses the WEG origin's stored visitor ID and never accepts a visitor ID from a link.

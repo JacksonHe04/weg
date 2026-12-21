@@ -1,8 +1,7 @@
 import { APP_VERSION } from './changelog'
 
-export const DEFAULT_TELEMETRY_ENDPOINT = 'https://weg-telemetry.yingyingdontkill.workers.dev/api/events'
-
-const VISITOR_STORAGE_KEY = 'weg.telemetry.visitor_id.v1'
+import { VISITOR_STORAGE_KEY, OPT_OUT, TELEMETRY_ORIGIN } from './traffic'
+export const DEFAULT_TELEMETRY_ENDPOINT = TELEMETRY_ORIGIN + '/api/events'
 const USER_TAG_STORAGE_KEY = 'weg.telemetry.user_tag.v1'
 const MAX_QUEUE = 50
 const FLUSH_INTERVAL_MS = 4500
@@ -147,13 +146,19 @@ function resolveUserTag(): string | undefined {
 
 function resolveEndpoint(): string | null {
   try {
+    if (localStorage.getItem(OPT_OUT)) return null
+  } catch { /* Storage may be unavailable. */ }
+  const production = location.origin === 'https://weg.inon.space'
+  if (navigator.webdriver) return null
+  try {
     const params = new URLSearchParams(window.location.search)
     const override = params.get('telemetry')
     if (override === '0' || override === 'off') return null
-    if (override && /^https?:\/\//i.test(override)) return override
+    if (!production && override && /^https?:\/\//i.test(override)) return override
   } catch {
     /* ignore */
   }
+  if (!production) return null
   const envEndpoint = (import.meta.env.VITE_TELEMETRY_ENDPOINT as string | undefined)?.trim()
   if (envEndpoint === 'off' || envEndpoint === '0') return null
   return envEndpoint || DEFAULT_TELEMETRY_ENDPOINT

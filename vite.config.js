@@ -48,7 +48,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       copyPublicDir: false,
       assetsInlineLimit: 0,
       rolldownOptions: {
-        input: ['index.html', 'about/index.html', 'school/index.html', 'classroom/index.html'].map(path),
+        input: ['index.html', 'about/index.html', 'privacy/index.html', 'school/index.html', 'classroom/index.html'].map(path),
         output: {
           codeSplitting: {
             groups: [
@@ -119,7 +119,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
           }
           if (/^\/node_modules\/(?:\.pnpm\/vite@[\w.+-]+\/node_modules\/)?vite\/dist\/client\/env\.mjs$/.test(url)) return next()
           if (blocked(url) || url.includes('..') || /[%\\]/.test(url)) return deny()
-          if (/^\/(?:(?:school|classroom|about)\/)?(?:index\.html)?$/.test(url) ||
+          if (/^\/(?:(?:school|classroom|about|privacy)\/)?(?:index\.html)?$/.test(url) ||
               /^\/(?:src\/[\w/-]+\.(ts|css)|@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) {
             return next()
           }

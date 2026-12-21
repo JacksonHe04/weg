@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>访问统计偏好 · WEG</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;display:grid;min-height:100svh;place-items:center;color:#182622;background:#f6f8f6;font:16px/1.7 system-ui,sans-serif}
+    main{max-width:440px;padding:28px}
+    strong{letter-spacing:.08em;font-size:14px}
+    h1{font-size:26px;line-height:1.4;margin:22px 0 12px}
+    p{color:#56625d;font-size:15px}
+    button{font:inherit;font-weight:550;background:#15392e;color:white;display:block;border:none;width:100%;padding:12px;cursor:pointer;border-radius:10px;margin:26px 0 12px}
+    button:disabled{opacity:.55}
+    a{color:#275d49;text-underline-offset:4px}
+    small{display:block;margin-bottom:30px;color:#66736e}
+  </style>
+</head>
+<body>
+  <main>
+    <strong>WEG</strong>
+    <h1 id="status" role="status">访问统计偏好</h1>
+    <p id="info">仅对当前浏览器生效。请在曾经打开校园的浏览器中操作。</p>
+    <button type="button" disabled>正在读取…</button>
+    <small>更换浏览器、使用应用内浏览器或清除网站数据后，需要重新设置。</small>
+    <a href="/">返回校园</a>
+  </main>
+  <script type="module" src="/src/platform/privacy.ts"></script>
+</body>
+</html>
