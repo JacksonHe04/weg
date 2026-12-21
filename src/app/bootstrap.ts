@@ -16,8 +16,7 @@ import {
 } from '../platform/icons'
 import { navigation, type Move } from '../platform/input'
 import { mountMobileControls, type MobileControlsController } from '../platform/mobileControls'
-import { mountLocalDebugSection } from '../platform/localDebug'
-import { mountSettingsPanel, type SettingsPanelController } from '../platform/settings'
+import type { SettingsPanelController } from '../features/settings'
 import { createTelemetry, type HeartbeatSample } from '../platform/telemetry'
 import { select } from '../platform/session/snapshot'
 import { mountLegacyMute } from '../features/hud/legacyMute'
@@ -94,6 +93,7 @@ let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
 let settingsPanel: SettingsPanelController | undefined
+let sceneInput: { target: Window; signal: AbortSignal } | undefined
 let mobileControls: MobileControlsController | undefined
 let modes: MovementModes = initialMovement
 
@@ -404,7 +404,7 @@ const hud: HostHud = {
   },
   setControlsReady(ready) {
     hudToolbar.hidden = !ready
-    settingsBtn.hidden = !ready
+    settingsBtn.hidden = !ready || !settingsPanel
     if (!ready) settingsPanel?.close()
     mobileControls?.setSceneReady(ready && loading.hidden)
   },
@@ -700,6 +700,10 @@ async function start() {
       target.addEventListener('weg:first-movement', () => {
         telemetry.trackAction('movement_input', undefined, collectSample())
       }, { signal, once: true })
+      sceneInput = { target, signal }
+      signal.addEventListener('abort', () => {
+        if (sceneInput?.signal === signal) sceneInput = undefined
+      }, { once: true })
       settingsPanel?.bindSceneWindow(target, signal)
       mobileControls?.bindSceneWindow(target, signal)
       telemetry.bindWindowErrors(target, 'school', signal)
@@ -907,32 +911,42 @@ mobileControls = mountMobileControls({
   isBlocked: () => hudHidden || !loading.hidden || mapModalOpen || Boolean(settingsPanel?.isOpen()),
 })
 
-settingsPanel = mountSettingsPanel({
-  settingsBtn,
-  getControls: () => sessions.stage,
-  mountDebug: options => mountLocalDebugSection({ ...options, getSchool: () => window.__school }),
-  getTimeline: () => timeline,
-  getActiveMoment: () => active,
-  getMoments: () => pastRail(world.id),
-  showPresent: () => showPresent(world),
-  showMoment: m => showMoment(m),
-  captureScreenshot: triggerScreenshot,
-  onOpen: () => {
-    mobileControls?.setSceneReady(false)
-    telemetry.trackAction('settings_open', undefined, collectSample())
-  },
-  onChangelogOpen: () => {
-    mobileControls?.setSceneReady(false)
-    telemetry.trackAction('changelog_open', undefined, collectSample())
-  },
-  onClose: () => {
-    mobileControls?.setSceneReady(loading.hidden)
-    if (!root.inert && !mapModalOpen) {
-      root.querySelector('iframe')?.contentWindow?.focus()
-    }
-  },
-  notice,
-})
+async function prepareSettings() {
+  const [{ mountSettingsPanel }, { mountLocalDebugSection }] = await Promise.all([
+    import('../features/settings'), import('../platform/localDebug'),
+  ])
+  settingsPanel = mountSettingsPanel({
+    settingsBtn,
+    subscribeClock: sessions.clock.subscribe,
+    getControls: () => sessions.stage,
+    mountDebug: options => mountLocalDebugSection({ ...options, getSchool: () => window.__school }),
+    getTimeline: () => timeline,
+    getActiveMoment: () => active,
+    getMoments: () => pastRail(world.id),
+    showPresent: () => showPresent(world),
+    showMoment: m => showMoment(m),
+    captureScreenshot: triggerScreenshot,
+    onOpen: () => {
+      mobileControls?.setSceneReady(false)
+      telemetry.trackAction('settings_open', undefined, collectSample())
+    },
+    onChangelogOpen: () => {
+      mobileControls?.setSceneReady(false)
+      telemetry.trackAction('changelog_open', undefined, collectSample())
+    },
+    onClose: () => {
+      mobileControls?.setSceneReady(loading.hidden)
+      if (!root.inert && !mapModalOpen) {
+        root.querySelector('iframe')?.contentWindow?.focus()
+      }
+    },
+    notice,
+  })
+  if (sceneInput) settingsPanel.bindSceneWindow(sceneInput.target, sceneInput.signal)
+  settingsBtn.hidden = !sessions.controlsReady.getSnapshot()
+}
+
+void prepareSettings().catch(() => notice('设置加载失败，请刷新后重试'))
 
 route()
 document.body.dataset.mounted = ''
