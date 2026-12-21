@@ -12,6 +12,10 @@ export default defineConfig({
   use: { serviceWorkers: 'block', reducedMotion: 'reduce' },
   projects: browsers.map(browserName => ({
     name: browserName,
-    use: { browserName },
+    use: {
+      browserName,
+      // Prefer the Mac's native graphics driver for the WebGL scene test.
+      launchOptions: browserName === 'chromium' && process.platform === 'darwin' ? { args: ['--enable-gpu'] } : {},
+    },
   })),
 })
