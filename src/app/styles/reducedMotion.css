@@ -1,0 +1,10 @@
+@media (prefers-reduced-motion: reduce) {
+  output, #caption { transition: none }
+  .weg-clock[data-timeline="present"] .weg-clock-dot,
+  .weg-clock[data-timeline="returning"],
+  .weg-clock[data-fast-forward="true"],
+  .weg-clock[data-timeline="returning"] .weg-clock-dot,
+  .weg-clock[data-fast-forward="true"] .weg-clock-dot,
+  .sd-live-btn[data-live="true"] svg,
+  .sd-live-btn.is-spinning svg { animation: none }
+}

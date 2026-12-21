@@ -1,0 +1,18 @@
+@media (max-width: 1640px) {
+  .settings-panel {
+    top: calc(var(--top) + 96px);
+    max-height: calc(100dvh - var(--top) - 116px);
+  }
+}
+@media (max-width: 760px) {
+  .settings-panel {
+    top: calc(var(--top) + 84px);
+    max-height: calc(100dvh - var(--top) - 102px);
+  }
+}
+@media (max-width: 680px) {
+  .settings-panel {
+    top: calc(var(--top) + 74px);
+    max-height: calc(100dvh - var(--top) - 92px);
+  }
+}
