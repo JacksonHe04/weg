@@ -1,4 +1,4 @@
-import '../src/main.ts'
+import '../guide.ts'
 import './view.css'
 
 const position = document.querySelector('#position')

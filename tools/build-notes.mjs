@@ -1,28 +1,39 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { build } from 'vite'
 import { distributable } from './privacy.mjs'
 
 // Use the published guide as the single source for the chapters and experiments.
-const read = file => readFileSync(file, 'utf8')
-const guide = read('about/index.html')
-const chapters = guide.match(/<section class="section" id="definition"[\s\S]*?(?=<\/main>)/)?.[0]
-if (!chapters || !chapters.includes('id="references"')) throw Error('Missing guide chapters')
-const html = read('notes/index.html')
-  .replace('<!-- guide -->', () => chapters)
-  .replace('本页采用 WEG 的宽收口径', '这些笔记采用较宽的定义')
-const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]))
-for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
-  if (!ids.has(id)) throw Error('Unresolved chapter: ' + id)
+const repo = resolve(import.meta.dirname, '..')
+const guide = readFileSync(resolve(repo, 'about/index.html'), 'utf8')
+const chapters = guide.match(/<!-- guide:start -->([\s\S]*?)<!-- guide:end -->/)?.[1]
+if (!chapters) throw Error('Missing guide chapter markers')
+
+function insertGuide(template) {
+  const html = template
+    .replace('<!-- guide -->', () => chapters)
+    .replace('本页采用 WEG 的宽收口径', '这些笔记采用较宽的定义')
+  const ids = new Set()
+  for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) {
+    if (ids.has(id)) throw Error('Duplicate ID: ' + id)
+    ids.add(id)
+  }
+  for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) {
+    if (!ids.has(id)) throw Error('Unresolved chapter: ' + id)
+  }
+  return html
 }
+
 const result = await build({
+  root: resolve(repo, 'src/about/standalone'),
   configFile: false,
   publicDir: false,
   envDir: false,
   plugins: [{
     name: 'notes-entry',
-    transformIndexHtml: { order: 'pre', handler: () => html },
+    transformIndexHtml: { order: 'pre', handler: insertGuide },
   }],
-  build: { outDir: 'dist/notes', emptyOutDir: true, write: true },
+  build: { outDir: resolve(repo, 'dist/notes'), emptyOutDir: true, write: true },
 })
 for (const { output } of [result].flat()) {
   for (const file of output) {

@@ -113,7 +113,7 @@ tools/
 
 #### About 一份正文，两种发布方式
 
-当前[构建脚本](../tools/build-notes.mjs)从 [About](../about/index.html) 提取世界模型定义至参考文献的 **8 个章节**，插入[独立阅读版模板](../notes/index.html)。两版共用同一份导览交互和基础样式。正文只在 About 修改。
+当前[构建脚本](../tools/build-notes.mjs)从 [About](../about/index.html) 提取世界模型定义至参考文献的 **8 个章节**，插入[独立阅读版模板](../src/about/standalone/index.html)。两版共用同一份导览交互和基础样式。正文只在 About 修改。
 
 | 出口 | 两版共用 | 该版本独有 |
 | --- | --- | --- |
