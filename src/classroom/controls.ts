@@ -40,13 +40,8 @@ import {
   sampleBuildingFloorY,
 } from './teachingBuildings';
 import { updatePondSwimEffects } from './zones/pondAndBridge';
-import {
-  computeOverviewPose,
-  createSweepingArcTrajectory,
-  sampleCameraArc,
-  type CameraArcPose,
-  type CameraArcTrajectory,
-} from '../worlds/school/opening';
+import { computeOverviewPose, createSweepingArcTrajectory } from './cameraRig';
+import { sampleCameraArc, type CameraArcPose, type CameraArcTrajectory } from '../engine/camera/arc.ts';
 
 const { clamp, damp } = T.MathUtils;
 
