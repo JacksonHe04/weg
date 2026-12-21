@@ -1,0 +1,70 @@
+output {
+  top: 15%;
+  left: 50%;
+  z-index: 40;
+  transform: translate(-50%, -6px);
+  padding: 9px 18px;
+  pointer-events: none;
+  text-align: center;
+  width: max-content;
+  max-width: 86vw;
+  font-size: 13px;
+  letter-spacing: .06em;
+  opacity: 0;
+  transition: opacity .22s ease, transform .22s ease;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+output.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+output:empty { display: none }
+
+/* Soft top-center landmark arrival typography (#042, hidden when ?hud=0 or modal/returning) */
+.landmark-arrival {
+  position: fixed;
+  top: calc(var(--top) + 64px);
+  left: 50%;
+  z-index: 24;
+  transform: translate(-50%, 6px);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 20px 8px;
+  pointer-events: none;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  text-shadow: 0 2px 14px rgba(6, 10, 16, 0.72);
+}
+.landmark-arrival.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.landmark-arrival[hidden] { display: none }
+.landmark-arrival-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 240, 206, 0.84);
+  font-weight: 400;
+}
+.landmark-arrival-title {
+  font: 500 clamp(19px, 2.2vw, 26px)/1.35 "Songti SC", "STSong", serif;
+  letter-spacing: 0.16em;
+  color: #fffdf6;
+}
+.landmark-arrival::after {
+  content: "";
+  width: 34px;
+  height: 1px;
+  margin-top: 3px;
+  background: linear-gradient(90deg, transparent, rgba(255, 232, 178, 0.78), transparent);
+}
+body[data-timeline="returning"] .landmark-arrival,
+body:has(#loading:not([hidden])) .landmark-arrival,
+body.hud-hidden :is(header, #hud-minimap, #hud-topbar, #caption, nav, output, #landmark-arrival, .interact, .stick, .shade, .settings-panel, .weg-mobile-controls, .weg-changelog-modal) {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}

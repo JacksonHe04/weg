@@ -1,0 +1,77 @@
+#heart, output, .interact {
+  position: fixed; background: var(--glass); backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid #ffffff35; border-radius: 30px;
+}
+#heart[hidden] { display: none !important }
+#caption {
+  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  max-width: min(74vw, 720px);
+  transition: opacity 0.95s cubic-bezier(0.22, 1, 0.36, 1), transform 0.95s cubic-bezier(0.22, 1, 0.36, 1), filter 0.95s ease;
+}
+body[data-timeline="returning"] #caption {
+  opacity: 0;
+  transform: translateY(10px);
+  filter: blur(2px);
+}
+body[data-timeline="returning"] #heart {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+#meta { letter-spacing: .12em; font-weight: 500; opacity: .9 }
+body[data-timeline="moment"] #meta { color: #f8deab }
+h1 { font: 500 clamp(24px, 3vw, 42px)/1.4 "Songti SC", "STSong", serif; letter-spacing: .08em; margin: 9px 0 18px; overflow-wrap: anywhere }
+#dots { display: flex; align-items: center; gap: 5px; overflow: hidden }
+#dots i { background: #ffffff52; width: 10px; height: 3px; border-radius: 2px; transition: width .2s, background .2s }
+#dots i.current { background: #f6d58b; width: 30px }
+#dots i.live { width: 6px; height: 6px; border-radius: 50%; background: #ffffff70 }
+#dots i.live.current { width: 22px; height: 4px; border-radius: 999px; background: #fffdf5 }
+
+nav { position: fixed; inset: 0; pointer-events: none; -webkit-touch-callout: none }
+body:has(#loading:not([hidden])) nav { z-index: 6 }
+body:has(#loading:not([hidden])) #heart { visibility: hidden }
+nav button {
+  display: grid; place-items: center; position: absolute; pointer-events: auto;
+  touch-action: none; border-radius: 40px;
+}
+nav button > * { pointer-events: none }
+nav [data-axis=world] { left: 50%; translate: -50% 0; width: 122px; height: 52px }
+nav [data-axis=moment] { top: 50%; translate: 0 -50%; width: 56px; height: clamp(88px, 16vh, 146px) }
+nav [data-axis=world][data-step="-1"] { top: calc(10px + env(safe-area-inset-top)) }
+nav [data-axis=world][data-step="1"] { bottom: calc(10px + env(safe-area-inset-bottom)) }
+nav [data-axis=moment][data-step="-1"] { left: max(16px, env(safe-area-inset-left)) }
+nav [data-axis=moment][data-step="1"] { right: max(16px, env(safe-area-inset-right)) }
+nav [data-axis] svg {
+  width: 62px; height: 36px; padding: 4px; border-radius: 24px;
+  background: #11192255; backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px);
+  border: 1px solid #ffffff38; transition: background .2s, opacity .2s, border-color .2s;
+}
+nav [data-axis=world][data-step="1"] svg { rotate: 180deg }
+nav [data-axis=moment][data-step="-1"] svg { rotate: -90deg }
+nav [data-axis=moment][data-step="1"] svg { rotate: 90deg }
+nav button[aria-disabled=true] svg { opacity: .42 }
+nav [data-axis=moment]:not([aria-disabled=true]):hover svg { background: #11192299 }
+
+/* Disabled world navigation arrows: visually muted, still clickable for toast */
+nav [data-axis=world][aria-disabled=true] { cursor: not-allowed }
+nav [data-axis=world][aria-disabled=true]:hover { background: transparent }
+nav [data-axis=world][aria-disabled=true] svg {
+  opacity: .32;
+  background: #0f161d40;
+  border-style: dashed;
+  border-color: #ffffff2e;
+  color: rgba(255, 253, 245, 0.62);
+}
+nav [data-axis=world][aria-disabled=true]:hover svg {
+  opacity: .44;
+  background: #0f161d5c;
+}
+nav [data-axis=world][aria-disabled=true]:active { transform: none }
+
+#heart {
+  right: max(var(--gap), env(safe-area-inset-right));
+  bottom: calc(max(72px, 7vh) + env(safe-area-inset-bottom));
+  width: 50px; height: 50px;
+}
+#heart[aria-pressed=true] svg { fill: #ff8378; color: #ff8378 }
