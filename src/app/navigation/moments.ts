@@ -29,7 +29,7 @@ export function momentView(
   const position = rail.findIndex(item => item.id === active.id)
   const place = active.spaceBounds?.label
   const meta = [active.date, place && !active.title.includes(place) ? place : undefined].filter(Boolean).join(' · ')
-  const count = rail.length > 1 && position >= 0 ? `　/　${position + 1} of ${rail.length}` : ''
+  const count = rail.length > 1 && position >= 0 ? `\u3000/\u3000${position + 1} of ${rail.length}` : ''
   return {
     title: present ? worldName : active.title,
     meta: present ? '现实世界' : (meta || active.creator) + count,

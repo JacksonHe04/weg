@@ -29,7 +29,9 @@ jobs:
         if: matrix.check == 'source'
         run: |
           pnpm typecheck
-          node tools/check-boundaries.mjs
+          pnpm lint
+          pnpm format:check
+          pnpm check:boundaries
           pnpm audit:source
       - name: Exercise the application contracts
         if: matrix.check == 'tests'
@@ -39,15 +41,15 @@ jobs:
         run: |
           pnpm build
           pnpm audit:build
-          node tools/check-bundle.mjs dist-platform
+          pnpm check:bundle dist-platform
       - name: Build the school demo
         if: matrix.check == 'demo'
         run: |
           pnpm build:demo
           pnpm audit:demo
-          node tools/check-bundle.mjs dist-demo
+          pnpm check:bundle dist-demo
       - name: Build the independent reading edition
         if: matrix.check == 'reading'
         run: |
           node tools/build-notes.mjs
-          node tools/check-bundle.mjs dist/notes
+          pnpm check:bundle dist/notes

@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { createChannel, sameFields, select } from '../../../src/platform/session/snapshot'
+import { createChannel, sameFields, select } from '@/platform/session/snapshot'
 
 test('a selector detaches cleanly across remounts and ignores unrelated frame updates', () => {
   const initial = { muted: false, heading: 0 }
@@ -24,7 +24,7 @@ test('a selector detaches cleanly across remounts and ignores unrelated frame up
 })
 
 test('flat display snapshots compare values, including removed fields and explicit zero', () => {
-  const previous = { time: '12:00', progress: 0 }
+  const previous: { time: string; progress?: number } = { time: '12:00', progress: 0 }
   expect(sameFields(undefined, previous)).toBe(false)
   expect(sameFields(previous, { ...previous })).toBe(true)
   expect(sameFields(previous, { time: '12:00' })).toBe(false)

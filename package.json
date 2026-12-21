@@ -1,6 +1,6 @@
 {
   "name": "weg",
-  "version": "0.0.191",
+  "version": "0.0.192",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
@@ -14,7 +14,11 @@
     "audit:source": "node tools/audit.mjs",
     "audit:demo": "node tools/audit.mjs dist-demo --demo",
     "audit:build": "node tools/audit.mjs dist-platform",
-    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings=0 src tools vite.config.js eslint.config.mjs",
+    "format:check": "prettier --check eslint.config.mjs .prettierrc.json tools/tsconfig.json \"tools/tests/*.config.mjs\" \"tools/tests/unit/**/*.ts\" \"src/shared/**/*.{ts,tsx}\"",
+    "typecheck": "tsc --noEmit && tsc -p tools/tsconfig.json",
+    "check:boundaries": "node tools/check-boundaries.mjs",
+    "check:bundle": "node tools/check-bundle.mjs",
     "test": "node --test tools/tests/*.test.mjs && pnpm test:unit",
     "test:unit": "vitest run --config tools/tests/vitest.config.mjs",
     "test:e2e": "playwright test --config tools/tests/playwright.config.mjs"
