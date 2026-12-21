@@ -1,0 +1,42 @@
+.campus-placeholder, #welcome-panel { display: none }
+html[data-welcome] body > :not(#stage, #loading, script) { visibility: hidden !important; pointer-events: none }
+html[data-welcome] #loading {
+  display: block; padding: 0; z-index: 1000; background: transparent;
+  pointer-events: auto; color-scheme: light; touch-action: auto;
+}
+html[data-welcome] #loading::after,html[data-welcome] #loading .loading-window { display: none }
+html[data-welcome] #loading .campus-placeholder {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none; transition: opacity .65s;
+}
+html[data-welcome] #loading[data-painted] .campus-placeholder { opacity: 0 }
+html[data-welcome] #loading::before {
+  content: ''; position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(100deg,rgba(12,16,22,.18),rgba(33,27,21,.09));
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: backdrop-filter .7s, background-color .7s, opacity .7s;
+}
+html[data-welcome] #welcome-panel {
+  position: absolute; inset: 0; z-index: 2; display: block;
+  transition: opacity .32s, transform .45s; touch-action: pan-y;
+}
+html[data-welcome] #loading .loading-copy { display:none }
+html[data-welcome] #loading[data-state="error"] .loading-copy,
+html[data-welcome="submitted"] #loading:not([data-painted]) .loading-copy {
+  position: absolute; inset: auto 12px max(14px,env(safe-area-inset-bottom));
+  z-index: 4; margin: auto; display: flex; align-items: center; justify-content: center;
+  max-width: calc(100% - 24px); width: max-content; padding: 9px 15px; gap: 12px;
+  background: #17251feb; border-radius: 12px; color: white; pointer-events: auto;
+}
+html[data-welcome] #loading :is(#loading-moment,#loading-audio,.loading-progress) { display:none }
+html[data-welcome] #loading #loading-label { font: 14px/1.5 system-ui,sans-serif; margin:0 }
+html[data-welcome] #loading .loading-actions { min-height: 0 }
+html[data-welcome] #loading #retry { margin:0; white-space:nowrap }
+html[data-welcome="submitted"] #welcome-panel { pointer-events:none;opacity:.7 }
+html[data-welcome="revealing"] #welcome-panel { opacity:0;transform:translateY(-8px);pointer-events:none }
+html[data-welcome="revealing"] #loading::before { opacity:0;backdrop-filter:blur(0px);-webkit-backdrop-filter:blur(0px) }
+html[data-welcome="revealing"] #loading .campus-placeholder { opacity:0; transition:none }
+@media (prefers-reduced-motion:reduce) {
+  html[data-welcome] #welcome-panel,html[data-welcome] #loading::before,
+  html[data-welcome] #loading .campus-placeholder {transition:none}
+}

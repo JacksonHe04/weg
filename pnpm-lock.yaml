@@ -181,6 +181,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      thumbhash:
+        specifier: 0.1.1
+        version: 0.1.1
       web-vitals:
         specifier: 6.2.3
         version: 6.2.3
@@ -614,6 +617,9 @@ packages:
   three@0.187.0:
     resolution: {integrity: sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==}
 
+  thumbhash@0.1.1:
+    resolution: {integrity: sha512-kH5pKeIIBPQXAOni2AiY/Cu/NKdkFREdpH+TLdM0g6WA7RriCv0kPLgP731ady67MhTAqrVG/4mnEeibVuCJcg==}
+
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -1023,6 +1029,8 @@ snapshots:
       three: 0.187.0
 
   three@0.187.0: {}
+
+  thumbhash@0.1.1: {}
 
   tinybench@6.2.5: {}
 
