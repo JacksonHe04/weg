@@ -13,18 +13,18 @@ import {
   loadGugaSuitMask,
   type GugaAccessoryId,
   type GugaPresetMaterialBinding,
-} from '../../../classroom/gugaAppearance';
+} from '../characters/gugaAppearance';
 import {
   createGuestAvatarController,
   disposeGuestAvatarModel,
   type GuestAvatarController,
-} from '../../../classroom/guestAvatarRig';
+} from '../characters/guestAvatarRig';
 import {
   createRiggedGugaVisual,
   isRiggedGugaPrototype,
   updateRiggedGugaPose,
   type GugaRiggedVisual,
-} from '../../../classroom/gugaRiggedCharacter';
+} from '../characters/gugaRiggedCharacter';
 import { parseAvatarSelection, type ParsedAvatarSelection } from './catalog';
 
 export interface AvatarPreviewStatus {

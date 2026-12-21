@@ -1,7 +1,7 @@
 import { CampusBgmDirector, type BgmStateSnapshot, type BgmTrackId } from './bgm';
-import { CEILING_FANS, ROOM } from './constants';
-import { seededRandom } from './parts';
-import { grade, unlocate } from './site';
+import { CEILING_FANS, ROOM } from '../../../classroom/constants';
+import { seededRandom } from '../../../classroom/parts';
+import { grade, unlocate } from '../../../classroom/site';
 
 export type StepSurface = 'tile' | 'stair' | 'grass' | 'asphalt' | 'water';
 

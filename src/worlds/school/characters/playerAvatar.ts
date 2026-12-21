@@ -1,15 +1,15 @@
 import * as T from 'three';
-import { loadGuestAvatar } from '../worlds/school/avatarAssets';
+import { loadGuestAvatar } from '../avatarAssets';
 import {
   getSelectionLabel,
   parseAvatarSelection,
   type ParsedAvatarSelection,
-} from '../worlds/school/entry/catalog';
+} from '../entry/catalog';
 import {
   AVATAR_CHANGED_EVENT,
   ENTRY_PROFILE_STORAGE_KEY,
   readEntryProfile,
-} from '../platform/entry/profile';
+} from '../../../platform/entry/profile';
 import {
   applyGugaAccessories,
   createTintedGugaTexture,

@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { encodeRoughness, encodeTiledNormals } from '../engine/rendering/materialMaps';
-import { seededRandom } from './parts';
+import { encodeRoughness, encodeTiledNormals } from '../../../engine/rendering/materialMaps';
+import { seededRandom } from '../../../classroom/parts';
 
 export interface PBRSet {
   map: T.Texture;

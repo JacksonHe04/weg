@@ -4,7 +4,7 @@ import { ensureCampusInteriorsRegistered } from './buildingInteriors';
 import { DOOR_SPECS, ROOM } from './constants';
 import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
 import { T1_FIRST_FLOOR_ROOMS } from '../worlds/school/buildings/layout';
-import type { ClassroomTextures } from './textures';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
 
 export interface DoorController {
   id: string;

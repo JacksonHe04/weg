@@ -1,7 +1,7 @@
 import * as T from 'three';
-import type { RarePhenomenonId, WeatherId } from '../platform/world';
-import { seededRandom } from './parts';
-import { bay, grade, northern, parapet, wall, wingEast, wingWest } from './site';
+import type { RarePhenomenonId, WeatherId } from '../../../platform/world';
+import { seededRandom } from '../../../classroom/parts';
+import { bay, grade, northern, parapet, wall, wingEast, wingWest } from '../../../classroom/site';
 
 export type { WeatherId, RarePhenomenonId };
 

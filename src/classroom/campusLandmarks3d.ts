@@ -13,8 +13,8 @@ import {
 } from './campusPlan';
 import { edges, grade, locate, type Outline, type SitePoint } from './site';
 import { plan } from './plan';
-import type { ClassroomTextures } from './textures';
-import type { CampusWeatheredPalette } from './weathering';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import type { CampusWeatheredPalette } from '../worlds/school/environment/weathering';
 import { buildGatesAndPerimeterZone } from './zones/gatesAndPerimeter';
 import { buildPondAndBridgeZone } from './zones/pondAndBridge';
 import { buildLibraryAndPergolaZone } from './zones/libraryAndPergola';

@@ -1,16 +1,16 @@
 import * as T from 'three';
 import { buildArchitecture } from './architecture';
-import { ClassroomAudio } from './audio';
+import { ClassroomAudio } from '../worlds/school/sound/audio';
 import { getBuildingInteractionStats } from './buildingInteractions';
-import { loadCharacterPrototypes } from './characterRoster';
-import { buildClassroomPeople } from './classmates';
-import { buildCampusCrowd } from './crowd';
+import { loadCharacterPrototypes } from '../worlds/school/characters/characterRoster';
+import { buildClassroomPeople } from '../worlds/school/characters/classmates';
+import { buildCampusCrowd } from '../worlds/school/characters/crowd';
 import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
 import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
 import { buildDoors } from './doors';
 import { createVehicleSystem, loadVehiclePrototypes } from './vehicles';
 import { lakeSurface } from './campus';
-import { createDynamicSkySystem } from './sky';
+import { createDynamicSkySystem } from '../worlds/school/environment/sky';
 import {
   createSnowWeather,
   createStormWeather,
@@ -18,13 +18,13 @@ import {
   type WeatherId,
   type WeatherSetOptions,
   type WeatherSnapshot,
-} from './weather';
+} from '../worlds/school/environment/weather';
 import { buildExterior } from './exterior';
 import { buildFurniture } from './furniture';
-import { createOpticsPipeline, createSunlitDust } from './optics';
+import { createOpticsPipeline, createSunlitDust } from '../worlds/school/environment/optics';
 import { batchStaticGroup, resetObstacles } from './parts';
-import { injectClassroomRadiance, loadOfflineProbes } from './radiance';
-import { loadClassroomTextures } from './textures';
+import { injectClassroomRadiance, loadOfflineProbes } from '../worlds/school/environment/radiance';
+import { loadClassroomTextures } from '../worlds/school/environment/textures';
 import { createCampusMapUI } from './campusMap';
 import {
   createLandmarkArrivalTracker,
@@ -43,7 +43,7 @@ import {
   nextPresetMinutes,
   WorldClock,
   type WorldTimeSnapshot,
-} from './worldTime';
+} from '../worlds/school/environment/worldTime';
 
 declare global {
   interface Window {

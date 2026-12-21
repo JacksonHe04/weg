@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { DAYTIME_PRESET, DUSK_PRESET } from './constants';
-import { getRealLocalEpochMs, makeCalendarEpochMs, normalizeMinutes } from '../engine/simulation/worldClock.ts';
+import { DAYTIME_PRESET, DUSK_PRESET } from '../../../classroom/constants';
+import { getRealLocalEpochMs, makeCalendarEpochMs, normalizeMinutes } from '../../../engine/simulation/worldClock.ts';
 
 export {
   WORLD_TIME_SCALE,
@@ -17,7 +17,7 @@ export {
   type FastForwardClockSample,
   type TimePhase,
   type WorldTimeSnapshot,
-} from '../engine/simulation/worldClock.ts';
+} from '../../../engine/simulation/worldClock.ts';
 
 export interface WorldLightingState {
   minutes: number;

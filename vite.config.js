@@ -93,7 +93,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       },
       resolveId(id, importer) {
         // Give the standalone entry the same fallback providers without editing its renderer.
-        if (importer === path('src/classroom/main.ts') && ['./radiance', './textures', './characterRoster'].includes(id)) {
+        if (importer === path('src/classroom/main.ts') && ['../worlds/school/environment/radiance', '../worlds/school/environment/textures', '../worlds/school/characters/characterRoster'].includes(id)) {
           return path('src/worlds/school/assets.ts')
         }
       },

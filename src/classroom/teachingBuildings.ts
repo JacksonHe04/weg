@@ -34,8 +34,8 @@ import {
   tread,
   wall,
 } from './site';
-import type { ClassroomTextures } from './textures';
-import { getCampusWeatheredPalette } from './weathering';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import { getCampusWeatheredPalette } from '../worlds/school/environment/weathering';
 
 export { T1_FIRST_FLOOR_ROOMS, type FloorRoomSpec } from '../worlds/school/buildings/layout';
 

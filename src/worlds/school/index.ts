@@ -8,12 +8,12 @@ import type {
   TimelineExitReason,
   TimelineMode,
 } from '../../platform/world'
-import type { WorldPersonaMode } from '../../classroom/characterRoster'
+import type { WorldPersonaMode } from './characters/characterRoster'
 import { schoolMap } from './campus/map'
 import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
-import type { WorldTimeSnapshot } from '../../classroom/worldTime'
-import type { WeatherId, WeatherSetOptions, WeatherSnapshot } from '../../classroom/weather'
+import type { WorldTimeSnapshot } from './environment/worldTime'
+import type { WeatherId, WeatherSetOptions, WeatherSnapshot } from './environment/weather'
 
 export interface SchoolDebugStats {
   fps: number

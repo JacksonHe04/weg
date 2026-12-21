@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { grade } from './site';
+import { grade } from '../../../classroom/site';
 import type { ClassroomTextures, PBRSet } from './textures';
 
 /**

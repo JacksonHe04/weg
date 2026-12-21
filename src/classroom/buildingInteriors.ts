@@ -47,8 +47,8 @@ import {
   type WallSegment,
 } from './site';
 import { ROOM } from './constants';
-import type { ClassroomTextures } from './textures';
-import type { CampusWeatheredPalette } from './weathering';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import type { CampusWeatheredPalette } from '../worlds/school/environment/weathering';
 
 export type BuildingDoorStyle = 'glass' | 'wood' | 'metal' | 'scroll' | 'gate' | 'enamel';
 

@@ -4,11 +4,11 @@ import { buildTeachingBuildings } from './teachingBuildings';
 import { campus } from './campus';
 import type { CampusNightLights } from './campusLandmarks3d';
 import { CAMPUS_PLAN_TREES } from './campusPlan';
-import { buildCampusGrassField } from './grassField';
+import { buildCampusGrassField } from '../worlds/school/environment/grassField';
 import { addObstacle, addCylinder, addRod, seededRandom } from './parts';
-import { createSkyDomeMesh } from './sky';
-import type { ClassroomTextures } from './textures';
-import { getCampusWeatheredPalette, refineCampusZoneMaterials } from './weathering';
+import { createSkyDomeMesh } from '../worlds/school/environment/sky';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import { getCampusWeatheredPalette, refineCampusZoneMaterials } from '../worlds/school/environment/weathering';
 import type { AtmosphereMomentsController } from './zones/atmosphereMoments';
 
 export interface ExteriorBuild {

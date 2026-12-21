@@ -29,7 +29,7 @@ import {
   tread,
   stepLevel,
 } from './site';
-import type { ClassroomTextures } from './textures';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
 
 const storey = 3.78,
   height = storey * 5,

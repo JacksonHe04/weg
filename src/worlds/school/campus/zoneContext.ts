@@ -1,7 +1,7 @@
 import type * as T from 'three';
 import type { Outline, SitePoint } from '../../../classroom/site';
-import type { ClassroomTextures } from '../../../classroom/textures';
-import type { CampusWeatheredPalette } from '../../../classroom/weathering';
+import type { ClassroomTextures } from '../environment/textures';
+import type { CampusWeatheredPalette } from '../environment/weathering';
 
 export interface CampusZoneContext {
   group: T.Group;

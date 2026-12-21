@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { getActiveClassroomAudio } from './audio';
+import { getActiveClassroomAudio } from '../worlds/school/sound/audio';
 import { triggerBuildingInteraction } from './buildingInteractions';
 import { getLatestTrackedPlayerPose } from './landmarks';
 import { grade, locate, queryCampus3DObstacles } from './site';

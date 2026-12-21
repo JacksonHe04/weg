@@ -2,7 +2,7 @@ import {
   GUGA_PRESETS,
   type GugaAccessoryId,
   type GugaPresetId,
-} from '../../../classroom/gugaAppearance';
+} from '../characters/gugaAppearance';
 
 export type AvatarSpecies = 'guga' | 'frog' | 'dafeiyu';
 

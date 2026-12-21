@@ -3,10 +3,10 @@ import { createParseQueue } from '../../engine/assets/parseQueue'
 import { decodeTexture as decode } from '../../engine/assets/textureDecode'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { PROBE_GRID } from '../../classroom/constants'
-import { loadClassroomTextures as build } from '../../classroom/textures'
+import { loadClassroomTextures as build } from './environment/textures'
 import { resource, type ResourceKey } from '../../platform/storage'
 import { textures, characters, shared, dusk, daylight } from './keys'
-export { injectClassroomRadiance } from '../../classroom/radiance'
+export { injectClassroomRadiance } from './environment/radiance'
 
 const isMobileLike =
   typeof navigator !== 'undefined' &&

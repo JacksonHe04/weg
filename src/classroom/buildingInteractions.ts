@@ -7,7 +7,7 @@ import {
 } from './buildingInteriors';
 import { makePaint } from './parts';
 import { updateTrackedPlayerPose } from './site';
-import type { ClassroomTextures } from './textures';
+import type { ClassroomTextures } from '../worlds/school/environment/textures';
 
 export type BuildingInteractionKind = 'curtain' | 'terrace-window' | 'floor5-lock' | 'building-door';
 

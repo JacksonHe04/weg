@@ -4,7 +4,7 @@ import { resolveCylinderContacts } from '../../src/engine/simulation/cylinderCon
 import {
   clearCharacterColliders, getCharacterColliders, registerCharacterCollider,
   removeCharacterCollider, resolveCharacterCollision, setCharacterColliderActive, upsertCharacterCollider,
-} from '../../src/classroom/characterCollision.ts'
+} from '../../src/worlds/school/characters/characterCollision.ts'
 
 const seat = { kind: 'seated', id: 'a', x: 0, z: 0, radius: 0.245, minY: 0, maxY: 1.5 }
 const radius = 0.196

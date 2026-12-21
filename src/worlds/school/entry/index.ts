@@ -1,6 +1,6 @@
 import { avatarCredits } from '../avatarAssets';
 import css from './entry.css?inline';
-import type { GugaAccessoryId, GugaPresetId } from '../../../classroom/gugaAppearance';
+import type { GugaAccessoryId, GugaPresetId } from '../characters/gugaAppearance';
 import {
   ACCESSORY_OPTIONS,
   AVATAR_SPECIES_OPTIONS,

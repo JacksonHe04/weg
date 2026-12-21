@@ -3,7 +3,7 @@ import {
   type CylinderCollider,
   type CylinderContactProfile,
   type CylinderContactResult,
-} from '../engine/simulation/cylinderContacts.ts';
+} from '../../../engine/simulation/cylinderContacts.ts';
 
 /**
  * Campus character collision registry and camera clearance profiles.

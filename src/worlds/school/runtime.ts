@@ -1,18 +1,18 @@
 import * as T from 'three'
-import { applyRadiance } from '../../classroom/radiance'
+import { applyRadiance } from './environment/radiance'
 import { buildArchitecture } from '../../classroom/architecture'
-import { buildClassroomPeople } from '../../classroom/classmates'
-import { buildCampusCrowd } from '../../classroom/crowd'
+import { buildClassroomPeople } from './characters/classmates'
+import { buildCampusCrowd } from './characters/crowd'
 import { buildFurniture } from '../../classroom/furniture'
 import { buildDoors } from '../../classroom/doors'
 import { buildExterior } from '../../classroom/exterior'
 import { lakeSurface } from '../../classroom/campus'
-import { createDynamicSkySystem } from '../../classroom/sky'
-import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from '../../classroom/weather'
-import { ClassroomAudio } from '../../classroom/audio'
+import { createDynamicSkySystem } from './environment/sky'
+import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from './environment/weather'
+import { ClassroomAudio } from './sound/audio'
 import { createClassroomControls } from '../../classroom/controls'
 import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
-import { createOpticsPipeline, createSunlitDust } from '../../classroom/optics'
+import { createOpticsPipeline, createSunlitDust } from './environment/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
 import {
   createLandmarkArrivalTracker,
@@ -22,8 +22,8 @@ import {
   worldToPlan,
   worldYawToPlanHeading,
 } from '../../classroom/landmarks'
-import type { WorldPersonaMode } from '../../classroom/characterRoster'
-import { getDefaultPlayerAvatar } from '../../classroom/playerAvatar'
+import type { WorldPersonaMode } from './characters/characterRoster'
+import { getDefaultPlayerAvatar } from './characters/playerAvatar'
 import { createVehicleSystem, loadVehiclePrototypes } from '../../classroom/vehicles'
 import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from '../../classroom/site'
 import {
@@ -35,7 +35,7 @@ import {
   nextPresetMinutes,
   WORLD_TIME_SCALE,
   WorldClock,
-} from '../../classroom/worldTime'
+} from './environment/worldTime'
 import { type StartupAssets, injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
 import { blackout, characters, daylight, dusk as duskKey, textures } from './keys'
 import type { MomentProgressSnapshot, School } from './index'

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { resource, worldKey } from '../platform/storage';
+import { resource, worldKey } from '../../../platform/storage';
 
 export type GugaAccessoryId = 'glasses' | 'headphones' | 'tie' | 'backpack';
 

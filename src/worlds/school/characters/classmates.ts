@@ -5,7 +5,7 @@ import {
   setCharacterColliderActive,
   type CharacterCollider,
 } from './characterCollision';
-import { DESK_LAYOUT, ROOM } from './constants';
+import { DESK_LAYOUT, ROOM } from '../../../classroom/constants';
 import { rosterByRole, type WorldPersonaMode } from './characterRoster';
 import {
   bakeSeatedGugaVariant,
@@ -18,7 +18,7 @@ import {
   type GugaRiggedVisual,
   type SeatedGugaPoseSpec,
 } from './gugaRiggedCharacter';
-import { addBall, addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
+import { addBall, addBox, addCylinder, addRod, makePaint, seededRandom } from '../../../classroom/parts';
 
 export interface SeatAnchor {
   matrix: T.Matrix4;

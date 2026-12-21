@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { ClassroomAudio } from './audio';
+import type { ClassroomAudio } from '../worlds/school/sound/audio';
 import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
 import type { DoorController } from './doors';
 import { staticObstacles, type StaticObstacle } from './parts';
@@ -10,13 +10,13 @@ import {
   updateBuildingInteractions,
   type BuildingInteractionHit,
 } from './buildingInteractions';
-import { resolveCharacterCollision } from './characterCollision';
+import { resolveCharacterCollision } from '../worlds/school/characters/characterCollision';
 import {
   getDefaultPlayerAvatar,
   type CameraMode,
   type PlayerAvatarBuild,
   type PlayerAvatarPosture,
-} from './playerAvatar';
+} from '../worlds/school/characters/playerAvatar';
 import {
   clampToOuterRoadBoundary,
   getPondWaterSample,

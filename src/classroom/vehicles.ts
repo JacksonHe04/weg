@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { staticObstacles, type StaticObstacle } from './parts';
-import { resolveCharacterCollision } from './characterCollision';
+import { resolveCharacterCollision } from '../worlds/school/characters/characterCollision';
 import {
   clampToOuterRoadBoundary,
   grade,
