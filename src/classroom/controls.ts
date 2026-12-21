@@ -1360,6 +1360,10 @@ export function createClassroomControls(
     if (e.code === 'Space') {
       e.preventDefault();
       markInteracted();
+      if (vehicleSystem?.isMounted()) {
+        keys.add(e.code);
+        return;
+      }
       if (activeArc) {
         activeArc = null;
         if (flyMode) {

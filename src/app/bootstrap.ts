@@ -16,7 +16,7 @@ import {
   renderIcon,
 } from '../platform/icons'
 import { navigation, type Move } from '../platform/input'
-import { mountMobileControls, type MobileControlsController } from '../platform/mobileControls'
+import { mountMobileControls, type MobileControlsController } from '../features/controls'
 import type { SettingsPanelController } from '../features/settings'
 import { createTelemetry, type HeartbeatSample } from '../platform/telemetry'
 import { select } from '../platform/session/snapshot'

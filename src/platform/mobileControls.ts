@@ -1,5 +1,5 @@
-import { combineSignals } from './signals'
-import { ArrowDown, ArrowUp, Bike, Hand, renderIcon } from './icons'
+import { combineSignals } from './signals.ts'
+import { createChannel, sameFields } from './session/snapshot.ts'
 import type { MovementModes } from './world'
 
 export interface MobileInteractionTarget {
@@ -25,13 +25,11 @@ export interface MobileControlsController {
 }
 
 const HINT_STORAGE_KEY = 'weg.mobile.hint.v1'
-const JOY_DEADZONE = 0.2
 const JOY_SPRINT_ON = 0.82
 const JOY_SPRINT_OFF = 0.72
 
 function isSwimmingActive(modes: MovementModes, iframeWin: Window | null | undefined): boolean {
-  const withSwim = modes as MovementModes & { swimming?: boolean }
-  if (withSwim.swimming) return true
+  if (modes.swimming !== undefined) return modes.swimming
   try {
     return Boolean(iframeWin?.document?.body?.classList.contains('swim-mode'))
   } catch {
@@ -51,7 +49,10 @@ function detectTouchCapable(): boolean {
   return 'ontouchstart' in window && navigator.maxTouchPoints > 0 && Math.min(window.innerWidth, window.innerHeight) <= 1024
 }
 
-export function mountMobileControls(opts: MobileControlsOptions): MobileControlsController {
+export type TouchPad = 'joystick' | 'jump' | 'descend' | 'interact' | 'vehicle'
+type Mode = 'jump' | 'fly' | 'swim' | 'drive'
+
+export function createMobileControls(opts: MobileControlsOptions) {
   const ac = new AbortController()
   const { signal } = ac
   const params = new URLSearchParams(window.location.search)
@@ -68,68 +69,29 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
     hintDismissed = false
   }
 
-  const root = document.createElement('div')
-  root.id = 'weg-mobile-controls'
-  root.className = 'weg-mobile-controls'
-  root.hidden = true
-  root.setAttribute('aria-label', '移动端虚拟操控')
-  root.innerHTML = `
-    <div class="weg-mobile-hint" data-el="hint" hidden>左手摇杆移动 · 右屏滑动环顾 · 右下跳跃 / 交互</div>
-    <div class="weg-joy-zone" data-el="joy-zone" aria-label="移动摇杆">
-      <div class="weg-joy-ring" data-el="joy-ring">
-        <div class="weg-joy-sprint-tag" aria-hidden="true">冲刺</div>
-        <div class="weg-joy-knob" data-el="joy-knob"></div>
-      </div>
-    </div>
-    <div class="weg-mobile-actions" data-el="actions">
-      <button type="button" class="weg-touch-btn weg-touch-btn-sub" data-el="btn-descend" data-touch-action="descend" hidden aria-label="下降">
-        <span class="weg-touch-icon"></span>
-        <span class="weg-touch-label" data-el="descend-label">下降</span>
-      </button>
-      <button type="button" class="weg-touch-btn weg-touch-btn-veh" data-el="btn-vehicle" data-touch-action="vehicle" aria-label="载具或坐下 F">
-        <span class="weg-touch-key">F</span>
-        <span class="weg-touch-icon"></span>
-        <span class="weg-touch-label" data-el="vehicle-label">载具</span>
-      </button>
-      <button type="button" class="weg-touch-btn weg-touch-btn-int" data-el="btn-interact" data-touch-action="interact" aria-label="情景交互 E">
-        <span class="weg-touch-key">E</span>
-        <span class="weg-touch-icon"></span>
-        <span class="weg-touch-label" data-el="interact-label">交互</span>
-      </button>
-      <button type="button" class="weg-touch-btn weg-touch-btn-jump" data-el="btn-jump" data-touch-action="jump" aria-label="跳跃">
-        <span class="weg-touch-icon"></span>
-        <span class="weg-touch-label" data-el="jump-label">跳跃</span>
-      </button>
-    </div>
-  `
-  document.body.append(root)
-
-  const q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!
-  const hintEl = q('[data-el="hint"]')
-  const joyZone = q('[data-el="joy-zone"]')
-  const joyRing = q('[data-el="joy-ring"]')
-  const joyKnob = q('[data-el="joy-knob"]')
-  const descendBtn = q<HTMLButtonElement>('[data-el="btn-descend"]')
-  const descendLabel = q('[data-el="descend-label"]')
-  const vehicleBtn = q<HTMLButtonElement>('[data-el="btn-vehicle"]')
-  const vehicleLabel = q('[data-el="vehicle-label"]')
-  const interactBtn = q<HTMLButtonElement>('[data-el="btn-interact"]')
-  const interactLabel = q('[data-el="interact-label"]')
-  const jumpBtn = q<HTMLButtonElement>('[data-el="btn-jump"]')
-  const jumpLabel = q('[data-el="jump-label"]')
-
-  renderIcon(descendBtn.querySelector('.weg-touch-icon')!, ArrowDown, 19, 2.2)
-  renderIcon(vehicleBtn.querySelector('.weg-touch-icon')!, Bike, 19, 2.0)
-  renderIcon(interactBtn.querySelector('.weg-touch-icon')!, Hand, 20, 2.0)
-  renderIcon(jumpBtn.querySelector('.weg-touch-icon')!, ArrowUp, 24, 2.3)
-
-  const heldKeys = new Set<string>()
-  const releaseTimers = new Set<number>()
-  let joyPointerId: number | null = null
+  let cancelPointers: ((verticalOnly?: boolean) => void) | undefined
+  let scene: AbortController | undefined
+  let sceneWindow: Window | undefined
+  let releasing = false
+  let mode = readMode()
+  const heldKeys = new Map<string, Window>()
+  const actions = new Map<TouchPad, string>()
   let joySprint = false
   let jumpHeld = false
   let descendHeld = false
   let hintTimer = 0
+  const state = createChannel(snapshot())
+
+  function readMode(): Mode {
+    if (modes.fly) return 'fly'
+    if (isSwimmingActive(modes, opts.getIframeWindow())) return 'swim'
+    return modes.driving ? 'drive' : 'jump'
+  }
+
+  function snapshot() {
+    const visible = touchActive && sceneReady && !opts.isBlocked()
+    return { visible, touchActive, hint: visible && !hintDismissed, mode, seated: modes.seated, ...targetState }
+  }
 
   function keyNameForCode(code: string): string {
     if (code === 'Space') return ' '
@@ -139,8 +101,13 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
   }
 
   function dispatchKey(type: 'keydown' | 'keyup', code: string) {
-    const win = opts.getIframeWindow()
+    const down = type === 'keydown'
+    if (heldKeys.has(code) === down || (down && releasing)) return
+    const win = down ? sceneWindow ?? opts.getIframeWindow() : heldKeys.get(code)
     if (!win) return
+    // Send keyup to the original recipient, even during iframe replacement.
+    if (down) heldKeys.set(code, win)
+    else heldKeys.delete(code)
     try {
       const Ev = (win as Window & { KeyboardEvent: typeof KeyboardEvent }).KeyboardEvent || KeyboardEvent
       win.dispatchEvent(
@@ -157,32 +124,16 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
   }
 
   function setVirtualKey(code: string, down: boolean) {
-    if (down) {
-      if (heldKeys.has(code)) return
-      heldKeys.add(code)
-      dispatchKey('keydown', code)
-    } else {
-      if (!heldKeys.has(code)) return
-      heldKeys.delete(code)
-      dispatchKey('keyup', code)
-    }
+    dispatchKey(down ? 'keydown' : 'keyup', code)
   }
 
   function releaseAllVirtualKeys() {
-    for (const timer of releaseTimers) {
-      clearTimeout(timer)
-    }
-    releaseTimers.clear()
-    for (const code of [...heldKeys]) {
-      heldKeys.delete(code)
-      dispatchKey('keyup', code)
-    }
-    jumpHeld = false
-    descendHeld = false
-    joySprint = false
-    joyRing.classList.remove('is-sprinting', 'is-active')
-    joyKnob.style.transform = 'translate3d(0px, 0px, 0)'
-    joyPointerId = null
+    releasing = true
+    cancelPointers?.()
+    for (const code of [...heldKeys.keys()]) dispatchKey('keyup', code)
+    jumpHeld = descendHeld = joySprint = false
+    actions.clear()
+    releasing = false
   }
 
   function emitTouchAction(action: string, phase: 'start' | 'end' | 'tap' = 'tap', targetLabel?: string) {
@@ -192,7 +143,7 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
     } catch {
       /* ignore */
     }
-    const win = opts.getIframeWindow()
+    const win = sceneWindow ?? opts.getIframeWindow()
     if (win) {
       try {
         const CustomEv = (win as Window & { CustomEvent: typeof CustomEvent }).CustomEvent || CustomEvent
@@ -210,7 +161,7 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
     if (hintDismissed) return
     hintDismissed = true
     clearTimeout(hintTimer)
-    hintEl.hidden = true
+    refresh()
     try {
       localStorage.setItem(HINT_STORAGE_KEY, '1')
     } catch {
@@ -218,388 +169,163 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
     }
   }
 
-  function syncIframeTouchFlag() {
-    const win = opts.getIframeWindow()
-    if (!win?.document?.body) return
-    win.document.body.dataset.wegMobileHost = touchActive ? '1' : '0'
-  }
-
-  let lastVisible: boolean | null = null
-  function refreshVisibility() {
-    document.body.classList.toggle('weg-touch-active', touchActive)
-    syncIframeTouchFlag()
-    const visible = touchActive && sceneReady && !opts.isBlocked()
-    if (lastVisible === visible) return
-    lastVisible = visible
-    root.hidden = !visible
-    if (!visible) {
-      releaseAllVirtualKeys()
-      return
-    }
-    if (!hintDismissed) {
-      hintEl.hidden = false
-      if (!hintTimer) {
-        hintTimer = window.setTimeout(dismissHint, 9000)
-      }
-    } else {
-      hintEl.hidden = true
-    }
-  }
-
-  function syncShiftKey() {
-    if (descendHeld) {
-      setVirtualKey('ShiftLeft', true)
-      return
-    }
-    if (jumpHeld && (modes.fly || isSwimmingActive(modes, opts.getIframeWindow()))) {
-      setVirtualKey('ShiftLeft', false)
-      return
-    }
-    setVirtualKey('ShiftLeft', joySprint)
-  }
-
-  function refreshButtons() {
-    const swimming = isSwimmingActive(modes, opts.getIframeWindow())
-    const flying = Boolean(modes.fly)
-    const driving = Boolean(modes.driving)
-
-    if (flying) {
-      jumpBtn.dataset.mode = 'fly'
-      jumpLabel.textContent = '上升'
-      jumpBtn.setAttribute('aria-label', '上升')
-      descendBtn.hidden = false
-      descendLabel.textContent = '下降'
-      descendBtn.setAttribute('aria-label', '下降')
-    } else if (swimming) {
-      jumpBtn.dataset.mode = 'swim'
-      jumpLabel.textContent = '上浮'
-      jumpBtn.setAttribute('aria-label', '上浮')
-      descendBtn.hidden = false
-      descendLabel.textContent = '下潜'
-      descendBtn.setAttribute('aria-label', '下潜')
-    } else if (driving) {
-      jumpBtn.dataset.mode = 'drive'
-      jumpLabel.textContent = '刹车'
-      jumpBtn.setAttribute('aria-label', '刹车')
-      descendBtn.hidden = true
-    } else {
-      jumpBtn.dataset.mode = 'jump'
-      jumpLabel.textContent = '跳跃'
-      jumpBtn.setAttribute('aria-label', '跳跃')
-      descendBtn.hidden = true
-    }
-
-    const eActive = Boolean(targetState.hasTarget && targetState.key === 'E' && targetState.label)
-    interactBtn.classList.toggle('is-highlighted', eActive)
-    interactLabel.textContent = eActive ? targetState.label.slice(0, 6) : '交互'
-
-    const fActive = Boolean((targetState.hasTarget && targetState.key === 'F') || driving)
-    vehicleBtn.classList.toggle('is-highlighted', fActive)
-    if (driving) {
-      vehicleLabel.textContent = '下车'
-    } else if (targetState.hasTarget && targetState.key === 'F' && targetState.label) {
-      vehicleLabel.textContent = targetState.label.slice(0, 6)
-    } else if (modes.seated) {
-      vehicleLabel.textContent = '起身'
-    } else {
-      vehicleLabel.textContent = '载具'
-    }
-  }
-
-  function updateJoystick(clientX: number, clientY: number) {
-    const rect = joyRing.getBoundingClientRect()
-    const cx = rect.left + rect.width * 0.5
-    const cy = rect.top + rect.height * 0.5
-    const maxR = Math.max(24, rect.width * 0.39)
-    let dx = clientX - cx
-    let dy = clientY - cy
-    const dist = Math.hypot(dx, dy)
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR
-      dy = (dy / dist) * maxR
-    }
-    const norm = Math.min(1, dist / maxR)
-    const nx = dx / maxR
-    const ny = dy / maxR
-
-    joyKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`
-
-    if (norm < JOY_DEADZONE) {
-      setVirtualKey('KeyW', false)
-      setVirtualKey('KeyS', false)
-      setVirtualKey('KeyA', false)
-      setVirtualKey('KeyD', false)
-      joySprint = false
-    } else {
-      setVirtualKey('KeyW', ny < -0.24)
-      setVirtualKey('KeyS', ny > 0.24)
-      setVirtualKey('KeyA', nx < -0.24)
-      setVirtualKey('KeyD', nx > 0.24)
-      joySprint = joySprint ? norm >= JOY_SPRINT_OFF : norm >= JOY_SPRINT_ON
-    }
-    joyRing.classList.toggle('is-sprinting', joySprint)
-    syncShiftKey()
-  }
-
-  function resetJoystick() {
-    joyPointerId = null
-    joySprint = false
-    joyRing.classList.remove('is-active', 'is-sprinting')
-    joyKnob.style.transform = 'translate3d(0px, 0px, 0)'
-    setVirtualKey('KeyW', false)
-    setVirtualKey('KeyS', false)
-    setVirtualKey('KeyA', false)
-    setVirtualKey('KeyD', false)
-    syncShiftKey()
-  }
-
-  // Prevent browser scroll/zoom/callout on touch controls
-  root.addEventListener(
-    'touchstart',
-    e => {
-      e.preventDefault()
-      e.stopPropagation()
-      dismissHint()
-    },
-    { passive: false, signal },
-  )
-
-  joyZone.addEventListener(
-    'pointerdown',
-    e => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      if (joyPointerId !== null) return
-      e.preventDefault()
-      e.stopPropagation()
-      dismissHint()
-      joyPointerId = e.pointerId
-      joyRing.classList.add('is-active')
-      try {
-        joyZone.setPointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
-      }
-      updateJoystick(e.clientX, e.clientY)
-    },
-    { signal },
-  )
-
-  joyZone.addEventListener(
-    'pointermove',
-    e => {
-      if (e.pointerId !== joyPointerId) return
-      e.preventDefault()
-      e.stopPropagation()
-      updateJoystick(e.clientX, e.clientY)
-    },
-    { signal },
-  )
-
-  const handleJoyEnd = (e: PointerEvent) => {
-    if (e.pointerId !== joyPointerId) return
-    e.preventDefault()
-    e.stopPropagation()
+  function syncIframeTouchFlag(win = sceneWindow ?? opts.getIframeWindow()) {
     try {
-      joyZone.releasePointerCapture(e.pointerId)
-    } catch {
-      /* ignore */
+      const body = win?.document?.body
+      if (body) body.dataset.wegMobileHost = cancelPointers && touchActive ? '1' : '0'
+    } catch { /* The outgoing frame may have navigated away. */ }
+  }
+
+  function refresh() {
+    const nextMode = readMode()
+    if (mode !== nextMode) {
+      // A held jump must not become brake, lift or dive when the mode changes.
+      cancelPointers?.(true)
+      mode = nextMode
+      syncVertical()
     }
-    resetJoystick()
-  }
-  joyZone.addEventListener('pointerup', handleJoyEnd, { signal })
-  joyZone.addEventListener('pointercancel', handleJoyEnd, { signal })
-
-  // Jump / Fly-up / Swim-up / Brake button
-  let jumpPointerId: number | null = null
-  const currentJumpAction = () => {
-    if (modes.fly) return 'fly-up'
-    if (isSwimmingActive(modes, opts.getIframeWindow())) return 'swim-up'
-    if (modes.driving) return 'brake'
-    return 'jump'
+    const next = snapshot()
+    if (sameFields(state.read.getSnapshot(), next)) return
+    if (!next.visible) releaseAllVirtualKeys()
+    if (next.hint && !hintTimer) hintTimer = window.setTimeout(dismissHint, 9000)
+    state.publish(next)
   }
 
-  jumpBtn.addEventListener(
-    'pointerdown',
-    e => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      e.preventDefault()
-      e.stopPropagation()
-      dismissHint()
-      jumpPointerId = e.pointerId
-      jumpHeld = true
-      jumpBtn.classList.add('is-pressed')
-      try {
-        jumpBtn.setPointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
-      }
-      syncShiftKey()
-      setVirtualKey('Space', true)
-      emitTouchAction(currentJumpAction(), 'start')
-    },
-    { signal },
-  )
-
-  const handleJumpEnd = (e: PointerEvent) => {
-    if (e.pointerId !== jumpPointerId) return
-    e.preventDefault()
-    e.stopPropagation()
-    jumpPointerId = null
-    jumpHeld = false
-    jumpBtn.classList.remove('is-pressed')
-    try {
-      jumpBtn.releasePointerCapture(e.pointerId)
-    } catch {
-      /* ignore */
-    }
-    setVirtualKey('Space', false)
-    syncShiftKey()
-    emitTouchAction(currentJumpAction(), 'end')
+  function syncVertical() {
+    // Flight uses Shift+Space to descend. Swimming uses Shift alone, Space wins.
+    const shift = descendHeld || (joySprint && mode !== 'swim' && !(jumpHeld && mode === 'fly'))
+    const space = descendHeld ? mode === 'fly' : jumpHeld
+    setVirtualKey('ShiftLeft', shift)
+    setVirtualKey('Space', space)
   }
-  jumpBtn.addEventListener('pointerup', handleJumpEnd, { signal })
-  jumpBtn.addEventListener('pointercancel', handleJumpEnd, { signal })
 
-  // Descend / Dive button (Fly or Swim)
-  let descendPointerId: number | null = null
-  const currentDescendAction = () => (isSwimmingActive(modes, opts.getIframeWindow()) ? 'swim-down' : 'fly-down')
-
-  descendBtn.addEventListener(
-    'pointerdown',
-    e => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      e.preventDefault()
-      e.stopPropagation()
-      dismissHint()
-      descendPointerId = e.pointerId
-      descendHeld = true
-      descendBtn.classList.add('is-pressed')
-      try {
-        descendBtn.setPointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
-      }
-      setVirtualKey('ShiftLeft', true)
-      setVirtualKey('Space', true)
-      emitTouchAction(currentDescendAction(), 'start')
-    },
-    { signal },
-  )
-
-  const handleDescendEnd = (e: PointerEvent) => {
-    if (e.pointerId !== descendPointerId) return
-    e.preventDefault()
-    e.stopPropagation()
-    descendPointerId = null
-    descendHeld = false
-    descendBtn.classList.remove('is-pressed')
-    try {
-      descendBtn.releasePointerCapture(e.pointerId)
-    } catch {
-      /* ignore */
-    }
-    setVirtualKey('Space', false)
-    syncShiftKey()
-    emitTouchAction(currentDescendAction(), 'end')
+  function joystick(nx: number, ny: number) {
+    const norm = Math.hypot(nx, ny)
+    setVirtualKey('KeyW', ny < -0.24)
+    setVirtualKey('KeyS', ny > 0.24)
+    setVirtualKey('KeyA', nx < -0.24)
+    setVirtualKey('KeyD', nx > 0.24)
+    joySprint = norm >= (joySprint ? JOY_SPRINT_OFF : JOY_SPRINT_ON)
+    syncVertical()
+    return joySprint && mode !== 'swim'
   }
-  descendBtn.addEventListener('pointerup', handleDescendEnd, { signal })
-  descendBtn.addEventListener('pointercancel', handleDescendEnd, { signal })
 
-  function triggerTapKey(code: 'KeyE' | 'KeyF', btn: HTMLButtonElement, action: string) {
+  function press(pad: TouchPad) {
     dismissHint()
-    btn.classList.add('is-pressed')
-    dispatchKey('keydown', code)
-    emitTouchAction(action, 'tap', targetState.hasTarget ? targetState.label : undefined)
-    const t = window.setTimeout(() => {
-      releaseTimers.delete(t)
-      btn.classList.remove('is-pressed')
-      dispatchKey('keyup', code)
-    }, 80)
-    releaseTimers.add(t)
+    if (pad === 'joystick') return
+    if (pad === 'interact' || pad === 'vehicle') {
+      const code = pad === 'vehicle' ? 'KeyF' : 'KeyE'
+      // A tap is one edge-triggered command, with no delayed keyup to lose on blur.
+      const label = targetState.hasTarget ? targetState.label : undefined
+      setVirtualKey(code, true)
+      setVirtualKey(code, false)
+      emitTouchAction(pad, 'tap', label)
+      return
+    }
+    const action = pad === 'descend'
+      ? (mode === 'swim' ? 'swim-down' : 'fly-down')
+      : ({ jump: 'jump', fly: 'fly-up', swim: 'swim-up', drive: 'brake' } as const)[mode]
+    actions.set(pad, action)
+    if (pad === 'jump') jumpHeld = true
+    else descendHeld = true
+    // Legacy scene listeners clear Space on a phase-only notification.
+    // Send it before the keyboard command, never replay a second pressed action.
+    emitTouchAction(action, 'start')
+    syncVertical()
   }
 
-  interactBtn.addEventListener(
-    'pointerdown',
-    e => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      e.preventDefault()
-      e.stopPropagation()
-      triggerTapKey('KeyE', interactBtn, 'interact')
-    },
-    { signal },
-  )
-
-  vehicleBtn.addEventListener(
-    'pointerdown',
-    e => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return
-      e.preventDefault()
-      e.stopPropagation()
-      triggerTapKey('KeyF', vehicleBtn, 'vehicle')
-    },
-    { signal },
-  )
+  function release(pad: TouchPad) {
+    if (pad === 'joystick') {
+      joystick(0, 0)
+      return
+    }
+    const action = actions.get(pad)
+    if (!action) return
+    actions.delete(pad)
+    if (pad === 'jump') jumpHeld = false
+    else descendHeld = false
+    emitTouchAction(action, 'end')
+    syncVertical()
+  }
 
   function activateFromTouch() {
     if (forceOff || touchActive) return
     touchActive = true
-    refreshVisibility()
-    refreshButtons()
+    refresh()
   }
 
   window.addEventListener('touchstart', activateFromTouch, { passive: true, capture: true, signal })
   window.addEventListener('resize', () => {
-    if (!forceOff && !touchActive && detectTouchCapable()) {
-      touchActive = true
-    }
-    refreshVisibility()
-    refreshButtons()
+    releaseAllVirtualKeys()
+    if (!touchActive && detectTouchCapable()) activateFromTouch()
   }, { signal })
+  window.addEventListener('orientationchange', releaseAllVirtualKeys, { signal })
   window.addEventListener('blur', releaseAllVirtualKeys, { signal })
+  window.addEventListener('pagehide', releaseAllVirtualKeys, { signal })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) releaseAllVirtualKeys()
   }, { signal })
 
-  // Listen for iframe target updates (from runtime.ts)
-  window.addEventListener(
-    'weg:interaction-target',
-    e => {
-      const detail = (e as CustomEvent<MobileInteractionTarget | null>).detail
-      targetState = detail ?? { hasTarget: false, key: null, label: '' }
-      refreshButtons()
-    },
-    { signal },
-  )
+  function setInteractionTarget(target: MobileInteractionTarget | null) {
+    targetState = target ?? { hasTarget: false, key: null, label: '' }
+    refresh()
+  }
 
-  refreshButtons()
-  refreshVisibility()
+  window.addEventListener('weg:interaction-target', e => {
+    setInteractionTarget((e as CustomEvent<MobileInteractionTarget | null>).detail)
+  }, { signal })
 
   return {
-    syncModes(next) {
-      modes = next
-      refreshButtons()
-      refreshVisibility()
-    },
-    setInteractionTarget(target) {
-      targetState = target ?? { hasTarget: false, key: null, label: '' }
-      refreshButtons()
-    },
-    setSceneReady(ready) {
-      sceneReady = ready
-      refreshVisibility()
-      refreshButtons()
-    },
-    bindSceneWindow(target, sceneSignal) {
-      const bindSignal = sceneSignal ? combineSignals(signal, sceneSignal) : signal
-      target.addEventListener('touchstart', activateFromTouch, { passive: true, capture: true, signal: bindSignal })
+    state: state.read,
+    press, release, joystick,
+    canPress: () => !signal.aborted && touchActive && sceneReady && !opts.isBlocked(),
+    connect(cancel: NonNullable<typeof cancelPointers>) {
+      cancelPointers = cancel
+      document.body.classList.add('weg-touch-active')
       syncIframeTouchFlag()
+      return () => {
+        releaseAllVirtualKeys()
+        cancelPointers = undefined
+        document.body.classList.remove('weg-touch-active')
+        syncIframeTouchFlag()
+      }
+    },
+    syncModes(next: MovementModes) {
+      modes = next
+      refresh()
+    },
+    setInteractionTarget,
+    setSceneReady(ready: boolean) {
+      const visible = touchActive && ready && !opts.isBlocked()
+      if (sceneReady === ready && state.read.getSnapshot().visible === visible) return
+      sceneReady = ready
+      refresh()
+    },
+    bindSceneWindow(target: Window, sceneSignal?: AbortSignal) {
+      scene?.abort()
+      scene = new AbortController()
+      const life = combineSignals(scene.signal, signal)
+      const bindSignal = sceneSignal ? combineSignals(life, sceneSignal) : life
+      if (bindSignal.aborted) return
+      sceneWindow = target
+      target.addEventListener('touchstart', activateFromTouch, { passive: true, capture: true, signal: bindSignal })
+      target.addEventListener('blur', releaseAllVirtualKeys, { signal: bindSignal })
+      target.addEventListener('pagehide', releaseAllVirtualKeys, { signal: bindSignal })
+      bindSignal.addEventListener('abort', () => {
+        releaseAllVirtualKeys()
+        sceneWindow = undefined
+        sceneReady = false
+        setInteractionTarget(null)
+      }, { once: true })
+      syncIframeTouchFlag(target)
     },
     isTouchActive: () => touchActive,
     destroy() {
       clearTimeout(hintTimer)
       releaseAllVirtualKeys()
       ac.abort()
-      root.remove()
-      document.body.classList.remove('weg-touch-active')
     },
   }
 }
+
+export type MobileInput = ReturnType<typeof createMobileControls>
