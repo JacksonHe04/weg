@@ -1,0 +1,10 @@
+#preview {
+  height: 100dvh;
+  padding: max(150px, 25vh) var(--gap) 32px;
+  background: radial-gradient(ellipse at 88% 115%, #986345 0, transparent 60%),
+              linear-gradient(150deg, #182e38, #344d50 60%, #82573e);
+}
+#preview h1 { font: 500 28px/1.4 system-ui, sans-serif }
+#preview p { font-size: 15px; max-width: 32em; line-height: 1.8; color: #e3e9e7 }
+#preview .status { color: #ffe3ab; font-variant-numeric: tabular-nums }
+#preview button:disabled { cursor: wait; opacity: .5 }

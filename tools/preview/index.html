@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WEG · 界面预览</title>
+    <link rel="stylesheet" href="/shell.css">
+    <script type="module" src="/shell.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1>WEG <span>界面预览</span></h1>
+      <label>屏幕
+        <select id="size">
+          <option value="desktop">桌面</option>
+          <option value="narrow">窄屏 · 390 px</option>
+        </select>
+      </label>
+      <label>模拟状态
+        <select id="state">
+          <option value="ready">已就绪</option>
+          <option value="pending">未就绪</option>
+          <option value="unsupported">无可用操作</option>
+          <option value="failed">加载失败</option>
+          <option value="returning">正在返回</option>
+        </select>
+      </label>
+      <button type="button" id="reset">重置</button>
+    </header>
+    <main>
+      <iframe title="模拟世界工具栏"></iframe>
+    </main>
+    <footer>点击预览区后可按 M 切换静音。这里仅模拟世界状态，不会播放声音。</footer>
+  </body>
+</html>

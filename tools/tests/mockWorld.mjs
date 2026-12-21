@@ -1,6 +1,7 @@
 // No import of the production world registry. Tests control loading and engine events explicitly.
 export function mockWorld({ id = 'mock', pending, mute = true, legacy = false, failInMount = false } = {}) {
   let host, listener, timelineListener, disposed = 0, toggles = 0
+  /** @type {import('../../src/platform/world.ts').MovementModes} */
   let movement = { fly: false, boost: false, seated: true, muted: false, airborne: false, cameraMode: 'first' }
   const entries = []
   const world = {

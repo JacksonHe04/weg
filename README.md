@@ -41,6 +41,9 @@ pnpm install --frozen-lockfile
 # 开发模式（默认不加载本机媒体，使用程序材质与光照）
 pnpm dev
 
+# 单独预览桌面和窄屏 HUD，模拟五种状态，无需加载校园
+pnpm preview:ui
+
 # 回环地址开发模式（允许 127.0.0.1 读取白名单内 69 项 CC0 成品）
 pnpm dev:local
 
@@ -82,6 +85,7 @@ pnpm test:e2e --grep @scene
 长期技术、空间与资产规范统一维护在 `docs/` 目录：
 
 - [docs/README.md](docs/README.md) — 文档中心与阅读路线
+- [界面预览与新增能力示例](tools/preview/README.md) — 在本机调试静音、视角、返回与错误恢复
 - [WEG 工程架构与 React 迁移路线图](docs/react-migration.md) — 目标目录、分阶段 TODO、验收与回退
 - [docs/architecture.md](docs/architecture.md) — 系统架构、双时间模型、运镜与 Vercel 部署
 - [docs/campus-layout.md](docs/campus-layout.md) — 青阳中学米制坐标系、19 地标与 T1–T5 教学楼布局

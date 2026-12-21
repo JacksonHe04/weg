@@ -1,0 +1,14 @@
+:root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; color: #faf7ef; background: #11171a }
+* { box-sizing: border-box }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto }
+header, label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+header { padding: 14px 24px; gap: 20px }
+h1 { margin: 0 auto 0 0; color: #f8d69a; font-size: 18px; letter-spacing: .08em }
+h1 span { font-weight: 500; color: #faf7ef }
+label, footer { color: #b8c4c6 }
+select, button { color: #faf7ef; font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #526269; background: #192328 }
+:focus-visible { outline: 2px solid #f8d69a; outline-offset: 2px }
+main { min-height: 0; overflow: auto; padding: 16px; background: #0a0e10 }
+iframe { display: block; width: 100%; min-width: 1024px; height: 100%; min-height: 500px; margin: 0 auto; border: 1px solid #435159; border-radius: 12px; box-sizing: content-box }
+iframe.narrow { width: 390px; min-width: 390px; height: 844px }
+footer { padding: 10px 24px; font-size: 13px }
