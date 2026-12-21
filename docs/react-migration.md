@@ -4,7 +4,7 @@
 
 **保留根目录下的 src/ 与 public/。** 日常开发从 src/ 进入，世界模型导览与独立阅读版共用一个 [About 模块](#about)。主站保留原生 Three.js，先用静音按钮跑通 React 与世界的交互，再逐步迁移其余界面。
 
-**从 [M0 基线](#m0) 开始。** 本文是实施清单，空框表示尚未验收。目录树和版本目标均为设计，现状见[系统架构](architecture.md)。本文只跟踪技术迁移，产品功能另行排期。
+**先看未勾选项。** 已完成的任务附提交和验收结果，空框同时包含尚未开发和待补验证的任务。目录树描述目标，当前实现见[系统架构](architecture.md)。
 
 [推进顺序](#plan) · [版本选择](#stack) · [目录分工](#layout) · [About](#about) · [主站源码](#web-src) · [接口与状态](#contract) · [搬迁清单](#m0r) · [验收与性能](#verify) · [发布与回退](#release) · [接手模板](#handoff)
 
@@ -60,7 +60,7 @@
 
 ### 3.1 主站源码放在根目录下的 src/
 
-**按谁使用、何时运行划分目录。** WEG 的主要开发对象是一个浏览器互动世界。把前端代码和发布资产留在原位，合并散落的页面入口、云端配置和工具后，Git 跟踪的普通顶层目录从 12 个收至 5 个。
+**按谁使用、何时运行划分目录。** WEG 的主要开发对象是一个浏览器互动世界。把前端代码和发布资产留在原位，合并散落的页面入口、云端配置和工具后，Git 跟踪的普通顶层目录从 13 个收至 5 个。
 
 ~~~text
 weg/
@@ -237,7 +237,7 @@ features/settings/
 | 地图箭头、玩家姿态、相机、摇杆向量 | 帧循环与输入控制器 | 命令式绘制或 ref | 每帧或输入事件 |
 | 此刻收藏、已存位置 | 对应持久化模块 | 校验后的记录 | 明确操作或既有存档时机 |
 
-当前 [学校适配器](../src/worlds/school/index.ts) 同时调用 HostHud 的运动回调和 Stage 订阅者，[平台入口](../src/app/bootstrap.ts) 两处都通向 applyMovementModes。时间线也有两条通知路径。**先消除重复通知，再迁移按钮。** 只做组件记忆化仍会留下重复的副作用。
+[学校适配器](../src/worlds/school/index.ts) 通过 Stage 订阅通知运动与时间线变化。[会话](../src/platform/session/worldSession.ts) 只为不支持订阅的世界启用 HostHud 回调，确认变化后再通知 [UI](../src/app/bootstrap.ts)。
 
 目标数据流以静音为例：
 
@@ -281,12 +281,14 @@ function useMuted(control: MuteControl) {
 
 ### M0　先建立可复现的对照组
 
-- [ ] M0.1 记录迁移前提交、锁文件、Node、浏览器、设备、分辨率、DPR、画质、天气和入口参数。将未提交的场景实验与基准构建隔离
-- [ ] M0.2 按[验收表](#verify)保存根页、五个内置此刻、独立教室和导览的预期行为，标注现有缺陷，区分原有问题与新增回归
+基线 8232f87 在 Apple M2、Chromium 158 的普通构建上走完冷启、落座、移动、收藏、五个此刻和返回现在。迁移至 35046a5 后复走同一路线，全程保持一个 iframe。相同 1066 × 874、DPR 1 条件下，揭幕前父页与 iframe 请求的 JS 去重后按 gzip 计从 479,220 增至 550,850 字节，增加约 70 KiB。各一次取样。并行 GPU 负载触发自动降档，完整的十冷十暖和三轮稳态验收尚未完成，暂不判断帧率与启动速度。
+
+- [x] M0.1 记录迁移前提交、锁文件、Node、浏览器、设备、分辨率、DPR、画质、天气和入口参数。将未提交的场景实验与基准构建隔离 · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 锁定 0.0.161 与原锁文件，隔离场景实验
+- [x] M0.2 按[验收表](#verify)保存根页、五个内置此刻、独立教室和导览的预期行为，标注现有缺陷，区分原有问题与新增回归 · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 五个此刻共用一个 iframe，独立教室可直达
 - [ ] M0.3 保存两种构建的入口依赖图、压缩体积和资源瀑布，标明首帧前实际请求的文件，记录设备上的启动与稳态开销
-- [ ] M0.4 用虚构数据准备旧存档、收藏、本机此刻、损坏 JSON 和无存储权限样本，检查当前读取、回退与写入行为
-- [ ] M0.5 记录现有导航、输入、加载、地图和弹窗的 DOM 所有权，列出读写同一节点的 CSS、脚本和自动检查
-- [ ] M0.6 在原版本演练恢复入口、还原存档样本、运行五项检查和 About 独立阅读版构建，记录通过的回退提交
+- [x] M0.4 用虚构数据准备旧存档、收藏、本机此刻、损坏 JSON 和无存储权限样本，检查当前读取、回退与写入行为 · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 虚构位姿、收藏和异常存储已复核
+- [x] M0.5 记录现有导航、输入、加载、地图和弹窗的 DOM 所有权，列出读写同一节点的 CSS、脚本和自动检查 · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 已逐项核对舞台、导航、工具栏和弹层写入方
+- [x] M0.6 在原版本演练恢复入口、还原存档样本、运行五项检查和 About 独立阅读版构建，记录通过的回退提交 · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 复原旧入口并验证连续失败只重载一次
 
 **过关条件**　另一位开发者能在相同条件下复现一次从冷启动到落座、移动、切换此刻和返回现在的完整过程。缺少真机数据的设备明确标为待测。
 
@@ -296,14 +298,14 @@ function useMuted(control: MuteControl) {
 
 **保留 src、public 与根级工程配置。** 先在原路径盘点依赖，外围目录逐组整理。页面入口切换与 React 接入分开提交，每一批都能单独构建、回退。
 
-- [ ] M0R.1 盘点根脚本、CI、版本钩子、托管路径与五个 HTML 的模块引用。记录 [Vite 主配置](../vite.config.js) 的输入、资产路径和输出约束，在现有布局跑通[构建检查](#release)
-- [ ] M0R.2 将 db 移至 infra/catalog，将 cloudflare/weg-proxy 移至 infra/legacy/weg-proxy。更新迁移说明中的相对路径，保留已合入 SQL 原文，确认默认构建不会部署旧代理
-- [ ] M0R.3 将 cloudflare/telemetry-worker 整体移至 infra/telemetry，保留专用表、独立配置和命令。用本地样本检查统计脚本的读取路径，确认遥测库与导览库分离
-- [ ] M0R.4 将 supabase/manifest.mjs 移至 tools/assets，构建和审计引用同一份清单。将 storage 与剩余的 supabase 配置收进 infra/asset-storage，保留其中的 supabase 子目录和访问策略
-- [ ] M0R.5 将 src/main.ts、src/styles.css、src/platform/about.ts 归入 src/about，将 notes 下的模板和视差实验收进 standalone。修正[构建脚本](../tools/build-notes.mjs)及脚本引用，先从原 About 页面提取正文，确认两版各有 8 节且均只出现一次
-- [ ] M0R.6 将五个 HTML 按原 URL 层级移进 src，更新独立版读取正文的路径。主站 Vite root 指向 src，逐项修正 HTML 模块地址、开发允许列表、缓存、环境与输出目录。验证开发、回环资产和预览模式，禁止主站暴露独立版模板或测试夹具
-- [ ] M0R.7 保持 public/classroom、署名和 69 项成品原位。复核[索引审计](../tools/audit.mjs)、开发读取路径、分包与教室入口重写。用隔离索引验证少一项、篡改一项或增加未核准文件均会失败
-- [ ] M0R.8 核对旧版 vite.config.ts的调用方，迁完引用后移除旧配置。更新工程指引和链接。干净检出后确认普通顶层目录只有 src、public、infra、tools、docs，复跑两种主站构建与独立阅读版构建
+- [x] M0R.1 盘点根脚本、CI、版本钩子、托管路径与五个 HTML 的模块引用。记录 [Vite 主配置](../vite.config.js) 的输入、资产路径和输出约束，在现有布局跑通[构建检查](#release) · [8232f87](https://github.com/JacksonHe04/weg/commit/8232f873005f6819001516031d392cd91f9399c5) 核对五个页面与两种构建
+- [x] M0R.2 将 db 移至 infra/catalog，将 cloudflare/weg-proxy 移至 infra/legacy/weg-proxy。更新迁移说明中的相对路径，保留已合入 SQL 原文，确认默认构建不会部署旧代理 · [ddd1a88](https://github.com/JacksonHe04/weg/commit/ddd1a88167b062bbd38c702eb6b4fc7121b6cc23) 空库执行通过，旧代理未接入发布
+- [x] M0R.3 将 cloudflare/telemetry-worker 整体移至 infra/telemetry，保留专用表、独立配置和命令。用本地样本检查统计脚本的读取路径，确认遥测库与导览库分离 · [ddd1a88](https://github.com/JacksonHe04/weg/commit/ddd1a88167b062bbd38c702eb6b4fc7121b6cc23) 两个工作目录请求本地样本均通过
+- [x] M0R.4 将 supabase/manifest.mjs 移至 tools/assets，构建和审计引用同一份清单。将 storage 与剩余的 supabase 配置收进 infra/asset-storage，保留其中的 supabase 子目录和访问策略 · [ddd1a88](https://github.com/JacksonHe04/weg/commit/ddd1a88167b062bbd38c702eb6b4fc7121b6cc23) 白名单与可选服务已分离
+- [x] M0R.5 将 src/main.ts、src/styles.css、src/platform/about.ts 归入 src/about，将 notes 下的模板和视差实验收进 standalone。修正[构建脚本](../tools/build-notes.mjs)及脚本引用，先从原 About 页面提取正文，确认两版各有 8 节且均只出现一次 · [03c6882](https://github.com/JacksonHe04/weg/commit/03c688279a6411250db404908153e2a93539421d) 八节正文无重复，视差入口独立
+- [x] M0R.6 将五个 HTML 按原 URL 层级移进 src，更新独立版读取正文的路径。主站 Vite root 指向 src，逐项修正 HTML 模块地址、开发允许列表、缓存、环境与输出目录。验证开发、回环资产和预览模式，禁止主站暴露独立版模板或测试夹具 · [e7ba36f](https://github.com/JacksonHe04/weg/commit/e7ba36ffaeff32dc12cab63f1430521452424514) 开发、本地资产与预览分别验证 93、93、28 项请求
+- [x] M0R.7 保持 public/classroom、署名和 69 项成品原位。复核[索引审计](../tools/audit.mjs)、开发读取路径、分包与教室入口重写。用隔离索引验证少一项、篡改一项或增加未核准文件均会失败 · [ddd1a88](https://github.com/JacksonHe04/weg/commit/ddd1a88167b062bbd38c702eb6b4fc7121b6cc23) 三种异常索引均被拒绝
+- [x] M0R.8 核对旧版 vite.config.ts 的调用方，迁完引用后移除旧配置。更新工程指引和链接。干净检出后确认普通顶层目录只有 src、public、infra、tools、docs，复跑两种主站构建与独立阅读版构建 · [e7ba36f](https://github.com/JacksonHe04/weg/commit/e7ba36ffaeff32dc12cab63f1430521452424514) 五个普通目录，独立副本构建通过
 
 **过关条件**　根目录命令、五个公共地址、查询参数与资产地址保持兼容。修改一处 About 正文后，两种输出均能看到同一变化，独立版视差实验和主站返回入口互不混入。若某组失败，回退该组文件及路径配置。
 
@@ -311,9 +313,9 @@ function useMuted(control: MuteControl) {
 
 ### M1　让 React 进入现有 Vite 工程
 
-- [ ] M1.1 核对 [Vite 主配置](../vite.config.js) 的脚本引用，保留多页和隐私插件。在 React 接入前后分别记录依赖变化，确认没有第二份 React
-- [ ] M1.2 加入 React、React DOM、类型包和官方插件，配置 TypeScript 的 react-jsx。保持严格检查，先在独立 UI 容器渲染无副作用的示例
-- [ ] M1.3 精确放行开发用 TSX、模块样式和实际需要的 React Refresh 请求。验证合法模块返回正确内容，未授权路径、环境文件与非白名单媒体仍被拒绝
+- [x] M1.1 核对 [Vite 主配置](../vite.config.js) 的脚本引用，保留多页和隐私插件。在 React 接入前后分别记录依赖变化，确认没有第二份 React · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) React 和 React DOM 各一份
+- [x] M1.2 加入 React、React DOM、类型包和官方插件，配置 TypeScript 的 react-jsx。保持严格检查，先在独立 UI 容器渲染无副作用的示例 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 严格 TSX，独立挂载静音按钮
+- [x] M1.3 精确放行开发用 TSX、模块样式和实际需要的 React Refresh 请求。验证合法模块返回正确内容，未授权路径、环境文件与非白名单媒体仍被拒绝 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 开发与本地资产模式请求通过，私有路径继续拒绝
 - [ ] M1.4 验证普通开发模式可热更新 UI，场景和存档保持不变。本地资产模式继续遵守现有 HMR 关闭策略，手工刷新可以启动
 - [ ] M1.5 为 app、features、platform、engine、worlds、shared 同步配置编辑器、构建和测试的路径解析，检查构建工具直接导入的模块无需浏览器别名
 - [ ] M1.6 将 ESLint、Hooks 规则、Prettier 和类型检查接入新增文件。分离浏览器、工具和测试的类型环境，避免测试全局类型泄漏
@@ -326,13 +328,13 @@ function useMuted(control: MuteControl) {
 
 ### M2　先把世界变成可独立测试的接口
 
-- [ ] M2.1 从 [world.ts](../src/platform/world.ts) 整理必需生命周期与可选能力。为时间、天气、地图、移动、静音和截图列出可用、未就绪、不支持三种结果
-- [ ] M2.2 把 start、leave、重试、超时和切场从平台入口移入 session。会话拥有输入绑定、取消信号、订阅和释放顺序
-- [ ] M2.3 收敛运动与时间线通知。Stage 订阅作为首选路径，旧 HostHud 仅在缺少订阅时回退。验证初值、一次变化、重复值与销毁后的晚到通知
-- [ ] M2.4 分开时钟、运动、加载与地图可见性快照。保持显示值不变时引用稳定，禁止逐帧分配整份 UI 对象
-- [ ] M2.5 封装设置所需能力，移除设置对具体学校类型的依赖。先保留时间同步适配器，确保滑动期间引擎回读不会抢走输入
-- [ ] M2.6 建立测试专用模拟世界，可切换正常、无静音、延迟就绪、加载失败与销毁后回调。禁止写入生产注册表
-- [ ] M2.7 用测试验证 A→B→A 快速切换、挂载中重试、重复销毁、回退导航与首次进入。断言旧会话不能修改新世界状态
+- [x] M2.1 从 [world.ts](../src/platform/world.ts) 整理必需生命周期与可选能力。为时间、天气、地图、移动、静音和截图列出可用、未就绪、不支持三种结果 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 能力按三种可用状态暴露
+- [x] M2.2 把 start、leave、重试、超时和切场从平台入口移入 session。会话拥有输入绑定、取消信号、订阅和释放顺序 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 会话独立持有加载、取消与释放
+- [x] M2.3 收敛运动与时间线通知。Stage 订阅作为首选路径，旧 HostHud 仅在缺少订阅时回退。验证初值、一次变化、重复值与销毁后的晚到通知 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 订阅和兼容回调互斥
+- [x] M2.4 分开时钟、运动、加载与地图可见性快照。保持显示值不变时引用稳定，禁止逐帧分配整份 UI 对象 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 相同快照不重复通知
+- [x] M2.5 封装设置所需能力，移除设置对具体学校类型的依赖。先保留时间同步适配器，确保滑动期间引擎回读不会抢走输入 · [9b7c595](https://github.com/JacksonHe04/weg/commit/9b7c5957ce94144f97ebc749c38cd759985f3a6f) 设置按能力读取，拖动与引擎回读测试通过
+- [x] M2.6 建立测试专用模拟世界，可切换正常、无静音、延迟就绪、加载失败与销毁后回调。禁止写入生产注册表 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 模拟世界未加入正式注册表
+- [x] M2.7 用测试验证 A→B→A 快速切换、挂载中重试、重复销毁、回退导航与首次进入。断言旧会话不能修改新世界状态 · [887de0b](https://github.com/JacksonHe04/weg/commit/887de0bfacdf1fa8454d9864505ae7428815171f) 七组会话测试通过
 
 **过关条件**　原界面仍可操作。模拟世界能独立驱动 UI，连续两次相同通知只产生一次可观察变化。必要时将旧入口切回原适配器。
 
@@ -340,12 +342,12 @@ function useMuted(control: MuteControl) {
 
 ### M3　用一个静音按钮验证架构
 
-- [ ] M3.1 为静音控件分配唯一挂载点，记录现有尺寸、焦点、触摸热区、快捷键和 aria-pressed。移交时同步撤下原 DOM 写入与点击监听
-- [ ] M3.2 实现共享 IconButton、静音能力选择器和 MuteButton。点击只发一次命令，状态、图标、提示与可访问名称由确认值派生
+- [x] M3.1 为静音控件分配唯一挂载点，记录现有尺寸、焦点、触摸热区、快捷键和 aria-pressed。移交时同步撤下原 DOM 写入与点击监听 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 单一挂载点，桌面 40 px、窄屏 32 px
+- [x] M3.2 实现共享 IconButton、静音能力选择器和 MuteButton。点击只发一次命令，状态、图标、提示与可访问名称由确认值派生 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 点击、M 键和触摸后的值与引擎一致
 - [ ] M3.3 让键盘 M、鼠标和触控共用命令入口，验证首次交互解锁音频、iframe 焦点、场景切换和静音失败提示
 - [ ] M3.4 建立颜色、间距、圆角、层级、安全区与减少动态效果变量。只在新 UI 试用 Tailwind，检查默认按钮、SVG、表单和旧样式没有变化
 - [ ] M3.5 比较迁移前后截图、React 提交次数、首次交互和包体。连续移动 30 秒且静音值不变时，静音状态订阅产生的额外提交数为 0
-- [ ] M3.6 删除临时示例。保留短期单一入口开关，验证新旧路径互斥，记录默认路径、撤回方法和删除开关的阶段
+- [x] M3.6 删除临时示例。保留短期单一入口开关，验证新旧路径互斥，记录默认路径、撤回方法和删除开关的阶段 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 默认 React，legacyHud=1 只启用旧控件，M8 删除
 
 **过关条件**　一次操作只切一次音频，失败时显示与引擎一致。切换实现无需重新创建校园。未满足[性能条件](#verify)时先调整加载和订阅，暂停扩大范围。
 
@@ -364,24 +366,24 @@ function useMuted(control: MuteControl) {
 
 #### M4B　设置、更新记录与装扮
 
-- [ ] M4B.1 从 [设置面板](../src/features/settings/SettingsPanel.tsx) 抽出时间格式、预设匹配与天气选项。使用同一个时间模型处理预设、拖动和恢复实时
-- [ ] M4B.2 以世界能力生成可选项，覆盖晴、多云、阴、雨、风暴与雪，保持自然天气概率和手动选择逻辑分离
-- [ ] M4B.3 面板可见时才订阅。替换原 260 ms 轮询前，验证拖动、跨午夜、切换时间线、关闭重开和快速点击
-- [ ] M4B.4 统一弹层栈、焦点归还和 Escape 行为。父页与 iframe 任一窗口操作最多关闭最上层一次，输入框编辑时禁止触发游戏操作
-- [ ] M4B.5 分离更新记录数据与渲染，保留版本显示、本地调试权限和生产隔离。重用已有记录来源，避免复制内容
+- [x] M4B.1 从 [设置面板](../src/features/settings/SettingsPanel.tsx) 抽出时间格式、预设匹配与天气选项。使用同一个时间模型处理预设、拖动和恢复实时 · [9b7c595](https://github.com/JacksonHe04/weg/commit/9b7c5957ce94144f97ebc749c38cd759985f3a6f) 时间格式、预设和天气组合已分离
+- [x] M4B.2 以世界能力生成可选项，覆盖晴、多云、阴、雨、风暴与雪，保持自然天气概率和手动选择逻辑分离 · [9b7c595](https://github.com/JacksonHe04/weg/commit/9b7c5957ce94144f97ebc749c38cd759985f3a6f) 六个常规天气选项与罕见天象分离，真场景切雪、转晴通过
+- [x] M4B.3 面板可见时才订阅。替换原 260 ms 轮询前，验证拖动、跨午夜、切换时间线、关闭重开和快速点击 · [9b7c595](https://github.com/JacksonHe04/weg/commit/9b7c5957ce94144f97ebc749c38cd759985f3a6f) 面板关闭时退订，手动重置和拖动已验证
+- [x] M4B.4 统一弹层栈、焦点归还和 Escape 行为。父页与 iframe 任一窗口操作最多关闭最上层一次，输入框编辑时禁止触发游戏操作 · [9b7c595](https://github.com/JacksonHe04/weg/commit/9b7c5957ce94144f97ebc749c38cd759985f3a6f) 关闭弹窗后焦点回到 iframe
+- [x] M4B.5 分离更新记录数据与渲染，保留版本显示、本地调试权限和生产隔离。重用已有记录来源，避免复制内容 · [efcd10e](https://github.com/JacksonHe04/weg/commit/efcd10ec8c0e6101ba990e512503ad16b0715e65) 更新记录与本地调试分离，生产模式隐藏调试区
 - [ ] M4B.6 将装扮选择与骨骼挂载分开。验证配饰切换、模型未就绪、重新进场和资源失败时的处理，保持原有功能可见范围
 
 #### M4C　此刻、收藏与 URL
 
-- [ ] M4C.1 将 [此刻模块](../src/moments/index.ts) 拆成平台校验与持久化、学校内置内容、React 导航界面。保留 ID、日期、顺序、边界、天气和叙事
-- [ ] M4C.2 统一四边、方向键、滚轮、滑动与浏览器前进后退的导航意图。一次操作只写一次历史记录，返回时恢复原 URL、标题与选中态
+- [x] M4C.1 将 [此刻模块](../src/moments/index.ts) 拆成平台校验与持久化、学校内置内容、React 导航界面。保留 ID、日期、顺序、边界、天气和叙事 · [3e8e9af](https://github.com/JacksonHe04/weg/commit/3e8e9af21ca36d7af9d2381281c4e182974ac1a3) 目录、校验、学校内容和界面分离
+- [x] M4C.2 统一四边、方向键、滚轮、滑动与浏览器前进后退的导航意图。一次操作只写一次历史记录，返回时恢复原 URL、标题与选中态 · [3e8e9af](https://github.com/JacksonHe04/weg/commit/3e8e9af21ca36d7af9d2381281c4e182974ac1a3) 模拟世界验证 16 次进入只挂载一次
 - [ ] M4C.3 验证 evening-wake、noon-field、lights-out、national-day、gaokao-eve 五条深链，覆盖无参数、非法 ID、已保存现实位姿与打开导览再返回
 - [ ] M4C.4 保留 weg.school.present.v1、weg.moments.1 和 weg.heart. 前缀。验证收藏取消、刷新、配额耗尽、存储被禁与坏数据降级
-- [ ] M4C.5 保留本机声明式创作校验，拒绝脚本与外部资源地址。按当前实际入口验证可达功能，未开放的入口保持原状
+- [x] M4C.5 保留本机声明式创作校验，拒绝脚本与外部资源地址。按当前实际入口验证可达功能，未开放的入口保持原状 · [95b8b36](https://github.com/JacksonHe04/weg/commit/95b8b36ce09c7df5faca952d64af9bee9c3e0d5b) 五组此刻和存储测试通过，未开放发布入口
 
 #### M4D　键鼠和移动端
 
-- [ ] M4D.1 将 [输入路由](../src/platform/input.ts) 与 [触控控制器](../src/platform/mobileControls.ts) 的事件处理从视图中分离，明确弹窗、编辑、游戏、导航的优先级
+- [x] M4D.1 将 [输入路由](../src/platform/input.ts) 与 [触控控制器](../src/platform/mobileControls.ts) 的事件处理从视图中分离，明确弹窗、编辑、游戏、导航的优先级 · [d828e2c](https://github.com/JacksonHe04/weg/commit/d828e2c8635c89f83bf0a74aaf09978de6c7698a) 触控视图与输入状态分离，按键及指针释放通过模拟检查
 - [ ] M4D.2 触控摇杆直接写入输入控制器，React 只显示模式变化。验证双指移动与转向、按住加速、上升下降、跳跃和游泳
 - [ ] M4D.3 覆盖指针取消、拖出区域、浏览器失焦、锁屏恢复、转屏和切换 iframe。所有持续按键和触摸向量能归零
 - [ ] M4D.4 桌面检查指针锁、输入法组合、滚轮惯性与方向键长按。手机横竖屏检查安全区、系统手势与控制区重叠
@@ -403,11 +405,11 @@ function useMuted(control: MuteControl) {
 
 ### M5　切换平台启动，保持四个公共入口
 
-- [ ] M5.1 保留 [根页 HTML](../src/index.html) 的初始加载文案、入口加载错误、单次自动恢复、超时和手动重试。模拟模块无法下载，确保 React 未启动时仍可恢复
+- [x] M5.1 保留 [根页 HTML](../src/index.html) 的初始加载文案、入口加载错误、单次自动恢复、超时和手动重试。模拟模块无法下载，确保 React 未启动时仍可恢复 · [e7ba36f](https://github.com/JacksonHe04/weg/commit/e7ba36ffaeff32dc12cab63f1430521452424514) 模块失效和超时保留 HTML 恢复按钮
 - [ ] M5.2 把会话、导航、音频手势和遥测装配迁到 app。明确启动层向 React 的一次性交接点，禁止两个控制器同时控制 loading 或 stage
 - [ ] M5.3 保留学校 iframe 的预加载复用、有效首帧确认和降级提示。验证跳过开场、切场中重试、资源超时、遮罩消失和首次移动
 - [ ] M5.4 在 React 入口切换后回归 [About 的两种输出](#about)。禁用脚本检查正文和章节锚点，启用脚本检查推演、返回原此刻及独立版的视差实验
-- [ ] M5.5 清理旧平台主入口，保留薄兼容导出直至所有调用方迁完。确认五个 HTML 的脚本、样式、深链和开发服务器允许列表同步生效
+- [x] M5.5 清理旧平台主入口，保留薄兼容导出直至所有调用方迁完。确认五个 HTML 的脚本、样式、深链和开发服务器允许列表同步生效 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 主入口已迁入 app，五个地址保留
 - [ ] M5.6 平台切换后复查开发、预览、CI 和托管均使用仓库根的同一份五入口配置。验证从仓库根执行命令时不会回退到默认单页构建
 
 **过关条件**　根页可以正常进入校园和恢复故障，独立教室无需根页，About 两种输出均可独立阅读。回退时同时恢复 HTML 和对应模块版本。
@@ -561,7 +563,7 @@ node tools/build-notes.mjs
 
 ## 8. 每次接手一个 TODO
 
-优先从 M0.1 开始。基线完成后按 M0R 分批整理根目录。入口路径稳定后，工具链和会话接口可并行推进。涉及锁文件、Vite、HTML 入口和世界协议的改动指定一位集成人，其他开发者通过已约定的模块接口工作。首个静音按钮过关后，再分开推进各组功能。
+按阶段依赖查找未勾选的编号。入口路径稳定后，工具链和会话接口可并行推进。涉及锁文件、Vite、HTML 入口和世界协议的改动指定一位集成人，其他开发者通过已约定的模块接口工作。首个静音按钮过关后，再分开推进各组功能。
 
 将以下内容填入变更说明，检查完成后在原 TODO 行尾追加链接与结论。只公开可复现步骤和脱敏结果。
 
