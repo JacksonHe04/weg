@@ -19,21 +19,22 @@
 | 按键 / 控件 | 功能 |
 | --- | --- |
 | `W` `A` `S` `D` / 左下角摇杆 | 前后左右移动（飞行模式下沿纯水平面推进；坐姿按键自动起身） |
-| 拖动画面 | 环顾视角 |
+| 拖动画面 | 环顾视角。触屏可用左手推摇杆，右手同时转向 |
 | `Space` | 接地时单次物理跳跃；飞行模式下上升 |
 | `Shift` / `Shift + Space` | 地面奔跑加速；飞行模式下 `Shift + Space` 下降 |
 | `V` | 切换飞行模式与真实重力自由落体 |
 | `E` | 情景交互（掀开/放下厕所门帘、2F 翻窗进出露台、4F→5F 铁门开锁、开关教室门） |
-| `F` | 602 教室课桌旁坐下 / 起身 |
+| `F` | 602 教室课桌旁坐下或起身，在载具旁上车或下车 |
 | `←` `→` / `↑` `↓` / 屏幕边缘切换 | 切换此刻 / 切换世界 |
 | `M` | 静音 / 取消静音 |
 | 点击右上角时钟 / `T` | 切换时段预设 |
 | 左上角小地图 | 打开全校地图弹窗，点击 19 个地标瞬移 |
-| 右上角纯图标栏 | 俯瞰校园 / 回到地面、飞行、加速、静音、更多菜单（作品列表 / 本机发布 / About） |
+| 右上角纯图标栏 | 俯瞰与落地、飞行、加速、视角、静音、截图与设置 |
+| 设置 | 调整时间、天空、天气，重新选择形象或查看更新日志 |
 
 ## 本地开发与构建
 
-环境要求：Node `24.x`（见 `.nvmrc`，最低 `>=22.12`）与 `pnpm 12.6`。
+使用 Node `24.x`（见 `.nvmrc`）和 `pnpm 12.6.0`。首次修改控件可以从 [HUD 预览](tools/preview/README.md)开始，接入新世界前先看[注册与生命周期](docs/architecture.md#world-registration)。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -71,6 +72,7 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 ~~~sh
 pnpm typecheck && pnpm lint && pnpm format:check
 pnpm check:boundaries && pnpm test
+node --test tools/tests/infra.mjs
 pnpm build && pnpm build:demo && node tools/build-notes.mjs
 pnpm check:bundle
 # 首次使用时安装所需的 Playwright 浏览器
