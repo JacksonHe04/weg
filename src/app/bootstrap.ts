@@ -1,4 +1,5 @@
 import { prepareWelcome } from './welcome'
+import { bindOpeningAudio } from './boot/openingAudio'
 import css from '../platform/style.css?inline'
 import { createMapHost, mapCss } from '../features/minimap'
 import clockCss from '../shared/ui/worldClock.css?inline'
@@ -37,7 +38,7 @@ const loadingLabel = el('#loading-label')
 const loadingMoment = el('#loading-moment')
 const sceneProgress = el<HTMLProgressElement>('#loading-scene')
 const pictureProgress = el<HTMLProgressElement>('#loading-picture')
-const loadingAudio = el<HTMLButtonElement>('#loading-audio')
+const openingAudio = bindOpeningAudio(el<HTMLButtonElement>('#loading-audio'))
 const retry = el<HTMLButtonElement>('#retry')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const selection = createChannel<ReturnType<typeof momentView> | undefined>(undefined)
@@ -62,7 +63,6 @@ let world: World = worlds[0]
 let mountedOnce = false
 const sessions = createWorldSession()
 let fade: Animation | undefined
-let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
@@ -313,26 +313,6 @@ const hud: HostHud = {
   },
 }
 
-function releaseLoadingAudio() {
-  void pendingAudio?.close().catch(() => {})
-  pendingAudio = undefined
-}
-
-loadingAudio.onclick = () => {
-  if (pendingAudio) {
-    releaseLoadingAudio()
-    loadingAudio.setAttribute('aria-pressed', 'false')
-    loadingAudio.textContent = '开启入场声音'
-    return
-  }
-  try {
-    pendingAudio = new AudioContext()
-    void pendingAudio.resume().catch(() => {})
-    loadingAudio.setAttribute('aria-pressed', 'true')
-    loadingAudio.textContent = '入场声音已开启'
-  } catch { loadingAudio.hidden = true }
-}
-
 const style = document.createElement('style')
 style.textContent = clockCss + '\n' + mapCss + '\n' + css
 document.head.append(style)
@@ -405,7 +385,7 @@ function leave(preservePreload = false) {
   sessions.leave()
   fade?.cancel()
   fade = undefined
-  releaseLoadingAudio()
+  openingAudio.release()
   arrival.clear()
   customReturnPresent = undefined
   hud.clearClock()
@@ -444,9 +424,7 @@ async function start() {
   loadingLabel.textContent = target.id === 'school' ? '正在进入青阳中学' : '正在进入' + target.name
   sceneProgress.removeAttribute('value')
   pictureProgress.value = 0
-  loadingAudio.hidden = !opening || !window.AudioContext
-  loadingAudio.textContent = '开启入场声音'
-  loadingAudio.setAttribute('aria-pressed', 'false')
+  openingAudio.prepare(opening)
   retry.hidden = true
   function fail(message: string) {
     telemetry.trackAssetsLoaded({
@@ -464,11 +442,7 @@ async function start() {
   }
   return sessions.start(target, active, timeline, {
     root, notice, opening, fail, hud,
-    takeOpeningAudio() {
-      const context = pendingAudio
-      pendingAudio = undefined
-      return context
-    },
+    takeOpeningAudio: openingAudio.take,
     progress({ scene, picture }) {
       if (loading.hidden) return
       sceneProgress.value = scene
@@ -519,7 +493,7 @@ async function start() {
       fade = undefined
       root.inert = false
       revealed?.()
-      releaseLoadingAudio()
+      openingAudio.release()
       mobileControls?.setSceneReady(true)
       if (!firstFrameRecorded) {
         firstFrameRecorded = true
