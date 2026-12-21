@@ -66,7 +66,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
             groups: [
               { name: 'three-addons', test: /three[\\/]examples[\\/]/, priority: 30 },
               { name: 'three-core', test: /three[\\/]build[\\/]/, priority: 20 },
-              { name: 'ui-icons', test: /lucide[\\/]/, priority: 15 },
             ],
           },
         },

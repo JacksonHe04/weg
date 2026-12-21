@@ -166,9 +166,6 @@ importers:
 
   .:
     dependencies:
-      lucide:
-        specifier: ^1.91.0
-        version: 1.91.0
       lucide-react:
         specifier: 1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -1010,9 +1007,6 @@ packages:
     peerDependenciesMeta:
       '@types/react':
         optional: true
-
-  lucide@1.91.0:
-    resolution: {integrity: sha512-vcZX8qHr3ppmi33Nq7ut+YGtsaFhq2fjMldrOkgpfyt5UAU8v/oqcnCWe4z92y9epDa66DiIHwtt/bJ6OfBNxQ==}
 
   magic-string@1.5.1:
     resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
@@ -2052,8 +2046,6 @@ snapshots:
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.4
-
-  lucide@1.91.0: {}
 
   magic-string@1.5.1:
     dependencies:

@@ -1,6 +1,6 @@
 {
   "name": "weg",
-  "version": "0.0.209",
+  "version": "0.0.210",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
@@ -47,7 +47,6 @@
   },
   "packageManager": "pnpm@12.6.0",
   "dependencies": {
-    "lucide": "^1.91.0",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

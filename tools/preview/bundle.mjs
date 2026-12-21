@@ -13,7 +13,7 @@ const allowed = new Set([
   'src/features/hud/MuteButton.tsx', 'src/features/hud/mute.ts',
   'src/features/hud/WorldClock.tsx', 'src/features/hud/Notifications.tsx',
   'src/shared/ui/IconButton.tsx', 'src/shared/ui/worldClock.css',
-  'src/platform/style.css', 'src/platform/input.ts',
+  'src/app/styles/index.css', 'src/platform/input.ts',
   'src/platform/session/snapshot.ts', 'src/platform/session/worldSession.ts',
   'src/platform/world/capabilities.ts',
 ])

@@ -9,7 +9,7 @@ WEG（无限月读）采用纯静态多页 Web 架构（Vite 8 + TypeScript 5.9 
 Vite 以仓库根下的 src 为页面根，配置、命令、资源白名单和构建输出保留仓库根路径。About 两种发布版本共用正文和交互。独立版由 tools/build-notes.mjs 构建至 dist/notes，不进入主站。
 
 - **多页入口**：根页 `/`（沉浸式世界入口）、`/privacy/`（浏览器统计偏好）、`/about/`（项目介绍与世界模型导览）、`/school/`（校园兼容入口）、`/classroom/`（独立教室调试入口）。
-- **平台外壳 (`src/app/`、`src/platform/`、`src/features/`)**：负责路由参数解析、全屏舞台生命周期、四边/方向键/滚轮切换、右上角纯图标工具栏（`icons.ts` 基于 `lucide`）、右上角日期时钟条、加载封面、收藏与本机发布弹窗。
+- **平台外壳 (`src/app/`、`src/platform/`、`src/features/`)**：负责路由参数解析、全屏舞台生命周期、四边/方向键/滚轮切换、右上角纯图标工具栏（React 与 Lucide React）、右上角日期时钟条、加载封面、收藏与本机发布弹窗。
 - **世界注册与作品目录 (`src/worlds/`、`src/platform/moments/`)**：`src/worlds/index.ts` 注册世界适配器；`src/app/bootstrap.ts` 组合学校的五个内置此刻与平台的本机声明式创作校验，不允许本机创作注入自定义脚本或外部资源 URL。
 - **校园运行时 (`src/worlds/school/`、`src/worlds/school/runtime/standalone.ts`)**：`src/worlds/school/runtime.ts` 将底层的青阳校园 3D 场景、时间与天气引擎、小地图、碰撞与运镜装配为符合平台 `Stage` 契约的可切换世界。
 

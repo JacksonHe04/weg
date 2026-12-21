@@ -7,7 +7,7 @@ import { createWorldSession } from '../../src/platform/session/worldSession'
 import type { Moment, World } from '../../src/platform/world'
 import { mockWorld } from '../tests/mockWorld.mjs'
 import '../../src/shared/ui/worldClock.css'
-import '../../src/platform/style.css'
+import '../../src/app/styles/index.css'
 import './frame.css'
 
 const root = document.getElementById('preview')!

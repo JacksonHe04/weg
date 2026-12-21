@@ -1,6 +1,6 @@
 import { prepareWelcome } from './welcome'
 import { bindOpeningAudio } from './boot/openingAudio'
-import css from '../platform/style.css?inline'
+import css from './styles/index.css?inline'
 import { createMapHost, mapCss } from '../features/minimap'
 import clockCss from '../shared/ui/worldClock.css?inline'
 import { worlds } from '../worlds'
