@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { PLAYER_SEAT as seat } from './campus/constants'
-import { computeOverviewPose, createSweepingArcTrajectory } from '../../classroom/cameraRig'
+import { computeOverviewPose, createSweepingArcTrajectory } from './runtime/cameraRig'
 import { sampleCameraArc, type CameraArcPose } from '../../engine/camera/arc.ts'
 
 export { computeOverviewPose, createSweepingArcTrajectory, sampleCameraArc, type CameraArcPose }

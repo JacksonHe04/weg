@@ -422,7 +422,7 @@ function useMuted(control: MuteControl) {
 
 先拆没有场景依赖的函数。凡是带有校园坐标、师生名单、教学楼参数或叙事的逻辑都留在学校。每移动一个模块，同步检查动态导入、CSS、着色器、构建重写、分包匹配和文档链接。
 
-| 当前源码，默认位于 src/classroom | 目标归属 | 验证重点 |
+| 迁移前的模块 | 目标归属 | 验证重点 |
 | --- | --- | --- |
 | worldTime、storyArc | 通用时钟到 simulation，日期与剧情到 school/moments | 现实、过去、返回三态与边界 |
 | controls、worlds/school/opening | 输入解算到 simulation，曲线到 camera，机位到学校 | 602 穿窗、跳过、着陆、视角 |
@@ -444,7 +444,7 @@ function useMuted(control: MuteControl) {
 - [ ] M6.5 拆分音效、音乐、资源解码与缓存。明确纹理、几何、材质、渲染目标和音频节点的所有者，检查多次进出后的资源计数
 - [ ] M6.6 按校区、建筑、角色、交互逐组搬迁。每组先保持导出签名，再调整调用方，最后移除兼容路径
 - [ ] M6.7 合并独立教室和 iframe 真正共用的初始化与销毁逻辑。保留各自输入、HUD、启动参数与资产来源差异
-- [ ] M6.8 同步更新 Vite 对 classroom/main.ts 的导入重写与 classroom/zones 的分包匹配。验证普通构建无外部成品依赖，演示构建没有重复 Three.js
+- [ ] M6.8 验证 Vite 对 worlds/school/runtime/standalone.ts 的导入重写与校园分区的分包结果。验证普通构建无外部成品依赖，演示构建没有重复 Three.js
 - [ ] M6.9 用一个只存在于测试中的最小世界检验注册、进入、无能力降级、离场和返回校园。记录仍要求改学校或平台内部的地方并消除耦合
 
 **过关条件**　引擎没有学校与 React 的反向依赖。模拟世界无需修改现有功能组件即可接入。原 src/classroom 只保留 index.html。删除其他旧模块前，用导入图和运行时网络请求双重确认无残留引用。

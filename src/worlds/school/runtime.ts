@@ -10,7 +10,7 @@ import { lakeSurface } from './campus/campus'
 import { createDynamicSkySystem } from './environment/sky'
 import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from './environment/weather'
 import { ClassroomAudio } from './sound/audio'
-import { createClassroomControls } from '../../classroom/controls'
+import { createClassroomControls } from './interactions/controls'
 import { batchStaticGroup, resetObstacles } from './campus/parts'
 import { createOpticsPipeline, createSunlitDust } from './environment/optics'
 import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from './campus/constants'
@@ -24,7 +24,7 @@ import {
 } from './campus/landmarks'
 import type { WorldPersonaMode } from './characters/characterRoster'
 import { getDefaultPlayerAvatar } from './characters/playerAvatar'
-import { createVehicleSystem, loadVehiclePrototypes } from '../../classroom/vehicles'
+import { createVehicleSystem, loadVehiclePrototypes } from './interactions/vehicles'
 import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from './campus/site'
 import {
   createWorldLightingState,

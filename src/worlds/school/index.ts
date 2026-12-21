@@ -10,7 +10,7 @@ import type {
 } from '../../platform/world'
 import type { WorldPersonaMode } from './characters/characterRoster'
 import { schoolMap } from './campus/map'
-import type { CameraStateSnapshot } from '../../classroom/controls'
+import type { CameraStateSnapshot } from './interactions/controls'
 import { CAMPUS_LANDMARKS } from './campus/landmarks'
 import type { WorldTimeSnapshot } from './environment/worldTime'
 import type { WeatherId, WeatherSetOptions, WeatherSnapshot } from './environment/weather'

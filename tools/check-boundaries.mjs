@@ -14,17 +14,15 @@ const violations = []
 // Each exception covers exactly one old edge. Remove it when completing the named migration task.
 const legacy = new Map([
   ['app/bootstrap.ts -> moments/index.ts', 'M4C.1'],
-  ['classroom/main.ts -> moments/index.ts', 'M6.7'],
-  ['classroom/storyArc.ts -> moments/index.ts', 'M6.6'],
+  ['worlds/school/runtime/standalone.ts -> moments/index.ts', 'M6.7'],
   ['worlds/school/runtime.ts -> moments/index.ts', 'M6.7'],
   ['moments/index.ts -> worlds/index.ts', 'M4C.1'],
   ['moments/index.ts -> worlds/school/moments/index.ts', 'M4C.1'],
 ])
 
-// Files still in classroom belong to the school world until M6.6 moves them.
 function allowed(from, to) {
-  const [layer, scope] = from.replace(/^classroom\//, 'worlds/school/').split('/')
-  const [target, other] = to.replace(/^classroom\//, 'worlds/school/').split('/')
+  const [layer, scope] = from.split('/')
+  const [target, other] = to.split('/')
   if (to.startsWith('shared/lib/')) return true
   if (layer === 'shared') {
     if (scope === 'lib') return false
@@ -64,7 +62,7 @@ function checkImport(file, location, specifier, typeOnly) {
     const framework = /^(?:react(?:-dom)?|lucide-react|@radix-ui\/[^/]+)(?:\/|$)/.test(target)
     const renderer = /^(?:three|three-mesh-bvh)(?:\/|$)/.test(target)
     if (framework && !/^(?:app|features|shared\/(?:ui|hooks))\//.test(from)
-      || renderer && !/^(?:worlds|classroom|engine)\//.test(from)
+      || renderer && !/^(?:worlds|engine)\//.test(from)
       || target.startsWith('node:')) {
       violations.push(location + ' forbidden package ' + target)
     }

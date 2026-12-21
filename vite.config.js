@@ -93,7 +93,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       },
       resolveId(id, importer) {
         // Give the standalone entry the same fallback providers without editing its renderer.
-        if (importer === path('src/classroom/main.ts') && ['../worlds/school/environment/radiance', '../worlds/school/environment/textures', '../worlds/school/characters/characterRoster'].includes(id)) {
+        if (importer === path('src/worlds/school/runtime/standalone.ts') && ['../environment/radiance', '../environment/textures', '../characters/characterRoster'].includes(id)) {
           return path('src/worlds/school/assets.ts')
         }
       },
@@ -132,7 +132,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
           if (url === viteEnv || url === '/@react-refresh' || pageUrls.has(url)) return next()
           if (/^\/(?:@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) return next()
           if (/\.(?:test|spec)\./.test(url)) return deny()
-          if (/^\/(?:about\/(?:main|guide|styles)|(?:app|features|shared|engine|classroom|platform|worlds|moments)\/[\w/-]+)\.(?:tsx?|(?:module\.)?css)$/.test(url)) return next()
+          if (/^\/(?:about\/(?:main|guide|styles)|(?:app|features|shared|engine|platform|worlds|moments)\/[\w/-]+)\.(?:tsx?|(?:module\.)?css)$/.test(url)) return next()
           deny()
         })
       },

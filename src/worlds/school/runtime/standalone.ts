@@ -1,16 +1,16 @@
 import * as T from 'three';
-import { buildArchitecture } from '../worlds/school/buildings/architecture';
-import { ClassroomAudio } from '../worlds/school/sound/audio';
-import { getBuildingInteractionStats } from '../worlds/school/interactions/buildingInteractions';
-import { loadCharacterPrototypes } from '../worlds/school/characters/characterRoster';
-import { buildClassroomPeople } from '../worlds/school/characters/classmates';
-import { buildCampusCrowd } from '../worlds/school/characters/crowd';
-import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from '../worlds/school/campus/constants';
-import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
-import { buildDoors } from '../worlds/school/buildings/doors';
-import { createVehicleSystem, loadVehiclePrototypes } from './vehicles';
-import { lakeSurface } from '../worlds/school/campus/campus';
-import { createDynamicSkySystem } from '../worlds/school/environment/sky';
+import { buildArchitecture } from '../buildings/architecture';
+import { ClassroomAudio } from '../sound/audio';
+import { getBuildingInteractionStats } from '../interactions/buildingInteractions';
+import { loadCharacterPrototypes } from '../characters/characterRoster';
+import { buildClassroomPeople } from '../characters/classmates';
+import { buildCampusCrowd } from '../characters/crowd';
+import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from '../campus/constants';
+import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from '../interactions/controls';
+import { buildDoors } from '../buildings/doors';
+import { createVehicleSystem, loadVehiclePrototypes } from '../interactions/vehicles';
+import { lakeSurface } from '../campus/campus';
+import { createDynamicSkySystem } from '../environment/sky';
 import {
   createSnowWeather,
   createStormWeather,
@@ -18,24 +18,24 @@ import {
   type WeatherId,
   type WeatherSetOptions,
   type WeatherSnapshot,
-} from '../worlds/school/environment/weather';
-import { buildExterior } from '../worlds/school/campus/exterior';
-import { buildFurniture } from '../worlds/school/buildings/furniture';
-import { createOpticsPipeline, createSunlitDust } from '../worlds/school/environment/optics';
-import { batchStaticGroup, resetObstacles } from '../worlds/school/campus/parts';
-import { injectClassroomRadiance, loadOfflineProbes } from '../worlds/school/environment/radiance';
-import { loadClassroomTextures } from '../worlds/school/environment/textures';
-import { createCampusMapUI } from './campusMap';
+} from '../environment/weather';
+import { buildExterior } from '../campus/exterior';
+import { buildFurniture } from '../buildings/furniture';
+import { createOpticsPipeline, createSunlitDust } from '../environment/optics';
+import { batchStaticGroup, resetObstacles } from '../campus/parts';
+import { injectClassroomRadiance, loadOfflineProbes } from '../environment/radiance';
+import { loadClassroomTextures } from '../environment/textures';
+import { createCampusMapUI } from '../campus/campusMap';
 import {
   createLandmarkArrivalTracker,
   LANDMARK_BY_ID,
   resolveLandmarkSpawn,
   worldToPlan,
   worldYawToPlanHeading,
-} from '../worlds/school/campus/landmarks';
-import { grade } from '../worlds/school/campus/site';
-import { find as findMoment } from '../moments';
-import type { StoryHudState } from './storyArc';
+} from '../campus/landmarks';
+import { grade } from '../campus/site';
+import { find as findMoment } from '../../../moments';
+import type { StoryHudState } from '../moments/storyArc';
 import {
   createWorldLightingState,
   evaluateWorldLighting,
@@ -43,7 +43,7 @@ import {
   nextPresetMinutes,
   WorldClock,
   type WorldTimeSnapshot,
-} from '../worlds/school/environment/worldTime';
+} from '../environment/worldTime';
 
 declare global {
   interface Window {

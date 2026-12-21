@@ -1,10 +1,10 @@
 import * as T from 'three';
-import { getActiveClassroomAudio } from '../worlds/school/sound/audio';
-import { triggerBuildingInteraction } from '../worlds/school/interactions/buildingInteractions';
-import { getLatestTrackedPlayerPose } from '../worlds/school/campus/landmarks';
-import { grade, locate, queryCampus3DObstacles } from '../worlds/school/campus/site';
-import { getMomentNarrative } from '../moments';
-import type { CampusElectricGateState, CampusGateSystem } from '../worlds/school/campus/zones/gatesAndPerimeter';
+import { getActiveClassroomAudio } from '../sound/audio';
+import { triggerBuildingInteraction } from '../interactions/buildingInteractions';
+import { getLatestTrackedPlayerPose } from '../campus/landmarks';
+import { grade, locate, queryCampus3DObstacles } from '../campus/site';
+import { getMomentNarrative } from './index';
+import type { CampusElectricGateState, CampusGateSystem } from '../campus/zones/gatesAndPerimeter';
 
 export interface CornerMemorySpec {
   id: string;

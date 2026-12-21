@@ -1,22 +1,22 @@
 import * as T from 'three';
-import type { ClassroomAudio } from '../worlds/school/sound/audio';
-import { PLAYER_SEAT, REAR_VIEW, ROOM } from '../worlds/school/campus/constants';
-import type { DoorController } from '../worlds/school/buildings/doors';
-import { staticObstacles, type StaticObstacle } from '../worlds/school/campus/parts';
+import type { ClassroomAudio } from '../sound/audio';
+import { PLAYER_SEAT, REAR_VIEW, ROOM } from '../campus/constants';
+import type { DoorController } from '../buildings/doors';
+import { staticObstacles, type StaticObstacle } from '../campus/parts';
 import {
   getBuildingInteractionsSceneRoot,
   queryBuildingInteraction,
   triggerBuildingInteraction,
   updateBuildingInteractions,
   type BuildingInteractionHit,
-} from '../worlds/school/interactions/buildingInteractions';
-import { resolveCharacterCollision } from '../worlds/school/characters/characterCollision';
+} from './buildingInteractions';
+import { resolveCharacterCollision } from '../characters/characterCollision';
 import {
   getDefaultPlayerAvatar,
   type CameraMode,
   type PlayerAvatarBuild,
   type PlayerAvatarPosture,
-} from '../worlds/school/characters/playerAvatar';
+} from '../characters/playerAvatar';
 import {
   clampToOuterRoadBoundary,
   getPondWaterSample,
@@ -30,7 +30,7 @@ import {
   siteLevel,
   unlocate,
   updateTrackedPlayerPose,
-} from '../worlds/school/campus/site';
+} from '../campus/site';
 import type { VehicleCollisionChecker, VehicleInstance, VehicleSystem } from './vehicles';
 import {
   BUILDING_FLOORS,
@@ -38,10 +38,10 @@ import {
   SKYWALK_LAYOUT,
   getBuildingObstacles,
   sampleBuildingFloorY,
-} from '../worlds/school/buildings/teachingBuildings';
-import { updatePondSwimEffects } from '../worlds/school/campus/zones/pondAndBridge';
-import { computeOverviewPose, createSweepingArcTrajectory } from './cameraRig';
-import { sampleCameraArc, type CameraArcPose, type CameraArcTrajectory } from '../engine/camera/arc.ts';
+} from '../buildings/teachingBuildings';
+import { updatePondSwimEffects } from '../campus/zones/pondAndBridge';
+import { computeOverviewPose, createSweepingArcTrajectory } from '../runtime/cameraRig';
+import { sampleCameraArc, type CameraArcPose, type CameraArcTrajectory } from '../../../engine/camera/arc.ts';
 
 const { clamp, damp } = T.MathUtils;
 

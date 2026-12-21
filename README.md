@@ -104,7 +104,7 @@ pnpm test:e2e --grep @scene
 │   ├── about/             # 世界模型导览与独立阅读版
 │   ├── privacy/           # 本机统计偏好
 │   ├── school/            # iframe 入口
-│   └── classroom/         # 独立教室入口
+│   └── classroom/         # 仅保留独立教室 HTML 入口
 ├── public/classroom/      # 69 项核准成品与署名
 ├── infra/                 # 遥测服务、导览数据库与可选私有存储
 ├── docs/                  # 架构、空间规范与迁移进度

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { staticObstacles, type StaticObstacle } from '../worlds/school/campus/parts';
-import { resolveCharacterCollision } from '../worlds/school/characters/characterCollision';
+import { staticObstacles, type StaticObstacle } from '../campus/parts';
+import { resolveCharacterCollision } from '../characters/characterCollision';
 import {
   clampToOuterRoadBoundary,
   grade,
@@ -11,10 +11,10 @@ import {
   sampleGarageFloorY,
   shoreLimit,
   siteLevel,
-} from '../worlds/school/campus/site';
-import { getBuildingObstacles, sampleBuildingFloorY } from '../worlds/school/buildings/teachingBuildings';
-import { UNDERGROUND_GARAGE } from '../worlds/school/campus/campusPlan';
-import { resource, worldKey } from '../platform/storage';
+} from '../campus/site';
+import { getBuildingObstacles, sampleBuildingFloorY } from '../buildings/teachingBuildings';
+import { UNDERGROUND_GARAGE } from '../campus/campusPlan';
+import { resource, worldKey } from '../../../platform/storage';
 
 const { clamp, damp } = T.MathUtils;
 

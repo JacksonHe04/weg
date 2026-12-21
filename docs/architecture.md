@@ -11,7 +11,7 @@ Vite 以仓库根下的 src 为页面根，配置、命令、资源白名单和�
 - **多页入口**：根页 `/`（沉浸式世界入口）、`/privacy/`（浏览器统计偏好）、`/about/`（项目介绍与世界模型导览）、`/school/`（校园兼容入口）、`/classroom/`（独立教室调试入口）。
 - **平台外壳 (`src/app/`、`src/platform/`、`src/features/`)**：负责路由参数解析、全屏舞台生命周期、四边/方向键/滚轮切换、右上角纯图标工具栏（`icons.ts` 基于 `lucide`）、右上角日期时钟条、加载封面、收藏与本机发布弹窗。
 - **世界注册与作品目录 (`src/worlds/`、`src/moments/`)**：`src/worlds/index.ts` 注册世界适配器；`src/moments/index.ts` 组合学校的五个内置此刻与平台的本机声明式创作校验，不允许本机创作注入自定义脚本或外部资源 URL。
-- **校园运行时 (`src/worlds/school/`、`src/classroom/`)**：`src/worlds/school/runtime.ts` 将底层的青阳校园 3D 场景、时间与天气引擎、小地图、碰撞与运镜装配为符合平台 `Stage` 契约的可切换世界。
+- **校园运行时 (`src/worlds/school/`、`src/worlds/school/runtime/standalone.ts`)**：`src/worlds/school/runtime.ts` 将底层的青阳校园 3D 场景、时间与天气引擎、小地图、碰撞与运镜装配为符合平台 `Stage` 契约的可切换世界。
 
 主站通过 src/app/bootstrap.ts 启动世界会话。工具栏、导航、时钟和提示使用同一个 React 根，静音按钮只订阅引擎确认的静音和可用状态。地图在 React 容器内按帧更新 SVG，设置只在打开时同步世界时间。独立教室、学校 iframe 和导览仍各自启动。
 
@@ -36,7 +36,7 @@ WEG 严格区分两种时间态，**不使用「主线 / 副本」等游戏化�
 
 ## 3. 移动、物理与统一弧线运镜
 
-### 3.1 地面移动与飞行模式 (`src/classroom/controls.ts`)
+### 3.1 地面移动与飞行模式 (`src/worlds/school/interactions/controls.ts`)
 
 - **单次物理跳跃**：接地状态按 `Space` 触发单次抛物线跳跃，严格禁止空中二段跳；坐姿按 `Space` 或 `WASD` 先起身。
 - **水平飞行与自由落体**：按 `V` 或点击飞行图标开启飞行模式；飞行时 `WASD` 沿纯水平面推进，`Space` 上升，`Shift + Space` 下降；再次按 `V` 关闭飞行后立即切回真实重力落体，落至脚下地面或当前楼层地板。
@@ -49,7 +49,7 @@ WEG 严格区分两种时间态，**不使用「主线 / 副本」等游戏化�
 - `computeOverviewPose(fromPos)` 沿「校园几何中心 → 当前玩家位置」的射线向外延伸并抬升至建筑顶上方（`y >= 44m`），自动钳位在外围空气墙内，视线对准校园几何中心。
 - 起止点采用五次/三次混合缓动（`cinemaEase`）与渐进视线锁定，保证 `u = 0` 与 `u = 1` 零跳变；在俯瞰锚点附近点击「回到地面」会沿对称弧线原路返回起飞前位姿，离开锚点则直接降落至脚下地面或楼层。
 
-## 4. 1:1 矢量小地图与全图传送 (`src/classroom/campusMap.ts`)
+## 4. 1:1 矢量小地图与全图传送 (`src/worlds/school/campus/campusMap.ts`)
 
 - **零二进制矢量渲染**：小地图与全图弹窗全部由 `campusPlan.ts` 单一事实源生成纯 SVG，不引入任何静态位图。
 - **左上角 1:1 局部雷达**：固定 `138m × 138m` 视野窗口（桌面端 `128×128 px`、移动端 `86×86 px`），以玩家为中心实时旋转视角锥并高亮最近地标。
