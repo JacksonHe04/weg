@@ -318,8 +318,8 @@ function useMuted(control: MuteControl) {
 - [x] M1.3 精确放行开发用 TSX、模块样式和实际需要的 React Refresh 请求。验证合法模块返回正确内容，未授权路径、环境文件与非白名单媒体仍被拒绝 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 开发与本地资产模式请求通过，私有路径继续拒绝
 - [ ] M1.4 验证普通开发模式可热更新 UI，场景和存档保持不变。本地资产模式继续遵守现有 HMR 关闭策略，手工刷新可以启动
 - [ ] M1.5 为 app、features、platform、engine、worlds、shared 同步配置编辑器、构建和测试的路径解析，检查构建工具直接导入的模块无需浏览器别名
-- [ ] M1.6 将 ESLint、Hooks 规则、Prettier 和类型检查接入新增文件。分离浏览器、工具和测试的类型环境，避免测试全局类型泄漏
-- [ ] M1.7 配置最小 Vitest 与 Playwright 用例。让测试启动使用独立配置，测试夹具及报告不进入五入口和发布清单
+- [x] M1.6 将 ESLint、Hooks 规则、Prettier 和类型检查接入新增文件。分离浏览器、工具和测试的类型环境，避免测试全局类型泄漏 · [a8867b2](https://github.com/JacksonHe04/weg/commit/a8867b25afa2643250a9dcc512faebb9dab0cce5) 浏览器和测试类型分离，新增模块的 ESLint、Hooks 与格式检查通过
+- [x] M1.7 配置最小 Vitest 与 Playwright 用例。让测试启动使用独立配置，测试夹具及报告不进入五入口和发布清单 · [0df34fd](https://github.com/JacksonHe04/weg/commit/0df34fd6c09c315b18430f0c6ddf856220c8711f) Vitest 与 Playwright 隔离配置通过，三浏览器九个基础用例通过
 - [ ] M1.8 单独试升 Vite，比较两种构建的输出、插件顺序、热更新和首帧。记录采用或暂缓的理由，保留原锁文件回退点
 
 **过关条件**　示例在开发、普通构建和演示构建均可见。学校 iframe、独立教室和导览不因根页使用 React 就加载 React。撤回插件和示例即可恢复原入口。
@@ -342,12 +342,14 @@ function useMuted(control: MuteControl) {
 
 ### M3　用一个静音按钮验证架构
 
+初次迁移保留了静音单控件回退。切换完整工具栏后，[统一挂载入口](../src/app/main.tsx) 负责工具栏、导航、时钟和通知。分包出错时保留原生刷新按钮。需要排查旧实现时，可用 35046a5 构建并指定 legacyHud=1。
+
 - [x] M3.1 为静音控件分配唯一挂载点，记录现有尺寸、焦点、触摸热区、快捷键和 aria-pressed。移交时同步撤下原 DOM 写入与点击监听 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 单一挂载点，桌面 40 px、窄屏 32 px
 - [x] M3.2 实现共享 IconButton、静音能力选择器和 MuteButton。点击只发一次命令，状态、图标、提示与可访问名称由确认值派生 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 点击、M 键和触摸后的值与引擎一致
 - [ ] M3.3 让键盘 M、鼠标和触控共用命令入口，验证首次交互解锁音频、iframe 焦点、场景切换和静音失败提示
 - [ ] M3.4 建立颜色、间距、圆角、层级、安全区与减少动态效果变量。只在新 UI 试用 Tailwind，检查默认按钮、SVG、表单和旧样式没有变化
 - [ ] M3.5 比较迁移前后截图、React 提交次数、首次交互和包体。连续移动 30 秒且静音值不变时，静音状态订阅产生的额外提交数为 0
-- [x] M3.6 删除临时示例。保留短期单一入口开关，验证新旧路径互斥，记录默认路径、撤回方法和删除开关的阶段 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 默认 React，legacyHud=1 只启用旧控件，M8 删除
+- [x] M3.6 删除临时示例。保留短期单一入口开关，验证新旧路径互斥，记录默认路径、撤回方法和删除开关的阶段 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 过渡开关已实测，后续工具栏统一后移除
 
 **过关条件**　一次操作只切一次音频，失败时显示与引擎一致。切换实现无需重新创建校园。未满足[性能条件](#verify)时先调整加载和订阅，暂停扩大范围。
 
@@ -359,9 +361,9 @@ function useMuted(control: MuteControl) {
 
 #### M4A　工具栏与时钟
 
-- [ ] M4A.1 依次迁移俯瞰与落地、飞行、加速、视角和截图，保留桌面快捷键、移动端提示、禁用态和无能力时的隐藏规则
-- [ ] M4A.2 迁移实时时钟、过去此刻日期、快进状态与回到现在按钮，确认秒值变化只刷新时钟区域
-- [ ] M4A.3 迁移到达提示、轻提示和错误提示。清理旧定时器，验证快速到达两个地标不会被上一条提示提前关闭
+- [x] M4A.1 依次迁移俯瞰与落地、飞行、加速、视角和截图，保留桌面快捷键、移动端提示、禁用态和无能力时的隐藏规则 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 工具栏与独立命令接线，含无能力隐藏和截图效果
+- [x] M4A.2 迁移实时时钟、过去此刻日期、快进状态与回到现在按钮，确认秒值变化只刷新时钟区域 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 六次时钟更新只刷新时钟订阅者
+- [x] M4A.3 迁移到达提示、轻提示和错误提示。清理旧定时器，验证快速到达两个地标不会被上一条提示提前关闭 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 连发到达通知取消旧计时器，加载异常保留原生重试
 - [ ] M4A.4 在飞行、游泳、乘车、落座和恢复存档后核对图标与实际运动状态，检查窄屏无遮挡
 
 #### M4B　设置、更新记录与装扮
@@ -390,10 +392,10 @@ function useMuted(control: MuteControl) {
 
 #### M4E　地图与传送
 
-- [ ] M4E.1 以 campusPlan 和 landmarks 为坐标与地标来源，学校提供地图投影和传送能力，平台只持有面板状态
-- [ ] M4E.2 地图底图和玩家方向标保留命令式更新。React 持有容器，地图控制器拥有其子树，卸载时移除监听和绘制循环
-- [ ] M4E.3 逐个检查 14 个地标的标记、列表与落点，确认小地图方向随镜头变化，打开全图时输入被正确拦截
-- [ ] M4E.4 验证传送到边界外、打开地图时切换此刻、地图不可用的模拟世界和关闭后焦点恢复
+- [x] M4E.1 以 campusPlan 和 landmarks 为坐标与地标来源，学校提供地图投影和传送能力，平台只持有面板状态 · [c35aea4](https://github.com/JacksonHe04/weg/commit/c35aea47810000c0f2303e5d8792f2e8fec718b0) 地图语义由学校提供，平台经接口传送
+- [x] M4E.2 地图底图和玩家方向标保留命令式更新。React 持有容器，地图控制器拥有其子树，卸载时移除监听和绘制循环 · [c35aea4](https://github.com/JacksonHe04/weg/commit/c35aea47810000c0f2303e5d8792f2e8fec718b0) React 挂载容器，SVG 按帧更新，撤销订阅测试通过
+- [ ] M4E.3 逐个检查 19 个地标的标记、列表与落点，确认小地图方向随镜头变化，打开全图时输入被正确拦截
+- [x] M4E.4 验证传送到边界外、打开地图时切换此刻、地图不可用的模拟世界和关闭后焦点恢复 · [60ea3c5](https://github.com/JacksonHe04/weg/commit/60ea3c5b7d66d04d2cd7997cf1f925d789d053b3) 模拟了切场、无地图世界、卸载和恢复焦点
 
 #### M4F　统一视觉与复用
 
@@ -406,9 +408,9 @@ function useMuted(control: MuteControl) {
 ### M5　切换平台启动，保持四个公共入口
 
 - [x] M5.1 保留 [根页 HTML](../src/index.html) 的初始加载文案、入口加载错误、单次自动恢复、超时和手动重试。模拟模块无法下载，确保 React 未启动时仍可恢复 · [e7ba36f](https://github.com/JacksonHe04/weg/commit/e7ba36ffaeff32dc12cab63f1430521452424514) 模块失效和超时保留 HTML 恢复按钮
-- [ ] M5.2 把会话、导航、音频手势和遥测装配迁到 app。明确启动层向 React 的一次性交接点，禁止两个控制器同时控制 loading 或 stage
+- [x] M5.2 把会话、导航、音频手势和遥测装配迁到 app。明确启动层向 React 的一次性交接点，禁止两个控制器同时控制 loading 或 stage · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) React 只拥有界面和插槽，会话与舞台由平台管理
 - [ ] M5.3 保留学校 iframe 的预加载复用、有效首帧确认和降级提示。验证跳过开场、切场中重试、资源超时、遮罩消失和首次移动
-- [ ] M5.4 在 React 入口切换后回归 [About 的两种输出](#about)。禁用脚本检查正文和章节锚点，启用脚本检查推演、返回原此刻及独立版的视差实验
+- [x] M5.4 在 React 入口切换后回归 [About 的两种输出](#about)。禁用脚本检查正文和章节锚点，启用脚本检查推演、返回原此刻及独立版的视差实验 · [0df34fd](https://github.com/JacksonHe04/weg/commit/0df34fd6c09c315b18430f0c6ddf856220c8711f) 两种输出的八节正文和视差交互在三个浏览器通过
 - [x] M5.5 清理旧平台主入口，保留薄兼容导出直至所有调用方迁完。确认五个 HTML 的脚本、样式、深链和开发服务器允许列表同步生效 · [35046a5](https://github.com/JacksonHe04/weg/commit/35046a5a4f09087ca720e27e74b3e1f51f0c71c6) 主入口已迁入 app，五个地址保留
 - [ ] M5.6 平台切换后复查开发、预览、CI 和托管均使用仓库根的同一份五入口配置。验证从仓库根执行命令时不会回退到默认单页构建
 
@@ -436,7 +438,7 @@ function useMuted(control: MuteControl) {
 | main、worlds/school/runtime、assets、keys | school/runtime、school/assets 与公共装配函数 | 双入口、回退资源、按需加载 |
 
 - [ ] M6.1 生成当前导入图和文件归属表，覆盖上表以外的 constants、parts、类型声明和样式。列出循环依赖，按消费者拆分通用常量与校园数据
-- [ ] M6.2 先迁时钟计算和相机曲线，用固定时间输入与机位采样对照。解开 controls 对学校开场模块的直接依赖
+- [x] M6.2 先迁时钟计算和相机曲线，用固定时间输入与机位采样对照。解开 controls 对学校开场模块的直接依赖 · [3663890](https://github.com/JacksonHe04/weg/commit/36638905f14bb3d0827b335f4a15e802f087a8b2) 四个时区的时钟、弧线和相机姿态逐值对照一致
 - [ ] M6.3 抽出运动与碰撞计算，保留学校的碰撞注册。实走教室前后门、课桌通道、五层楼梯、连廊、天台、泳池和车辆路线
 - [ ] M6.4 分开渲染器、天气算法与学校参数。比对固定机位的晴昼、黄昏、雨夜和雪景，确认昼夜与天气独立，光照和湿面没有回退
 - [ ] M6.5 拆分音效、音乐、资源解码与缓存。明确纹理、几何、材质、渲染目标和音频节点的所有者，检查多次进出后的资源计数
@@ -460,13 +462,13 @@ function useMuted(control: MuteControl) {
 | 调整渲染算法 | engine 对应子系统 | 固定输入、指定画质和机位 | 多设备画面、帧时间和释放 |
 | 改导览正文 | src/about/index.html | 章节完整、锚点可达 | 验证主站和独立阅读版 |
 
-- [ ] M7.1 给新增文件启用 [ESLint 导入限制](https://eslint.org/docs/latest/rules/no-restricted-imports)，同时检查相对路径和别名。用依赖图补查动态导入、循环与跨层类型引用，给遗留例外标明移除编号
+- [x] M7.1 给新增文件启用 [ESLint 导入限制](https://eslint.org/docs/latest/rules/no-restricted-imports)，同时检查相对路径和别名。用依赖图补查动态导入、循环与跨层类型引用，给遗留例外标明移除编号 · [a8867b2](https://github.com/JacksonHe04/weg/commit/a8867b25afa2643250a9dcc512faebb9dab0cce5) 新引入的跨层依赖和循环检测反例均被拒绝
 - [ ] M7.2 增加测试专用 UI 预览入口，复用模拟世界切换桌面、窄屏、无能力、错误、返回中等状态。确认预览代码、测试数据和测试路由不会进入生产包
 - [ ] M7.3 提供一个可运行的新增能力示例，从协议、模拟状态到控件、键盘和验收。第二次出现同类需求时再抽模板，避免生成空目录
-- [ ] M7.4 统一拟新增的 pnpm typecheck、lint、test、test:e2e、check:boundaries、check:bundle 命令。先实现脚本再写入快速开始，保持现有脚本兼容
+- [x] M7.4 统一拟新增的 pnpm typecheck、lint、test、test:e2e、check:boundaries、check:bundle 命令。先实现脚本再写入快速开始，保持现有脚本兼容 · [a8867b2](https://github.com/JacksonHe04/weg/commit/a8867b25afa2643250a9dcc512faebb9dab0cce5) 工程脚本已接入本地与持续集成
 - [ ] M7.5 CI 从干净检出和冻结锁文件安装开始。并行跑静态检查与纯逻辑测试，分别构建并审计两个输出，再对产物执行关键交互与分包检查
 - [ ] M7.6 给 About 两种输出加独立构建检查。前端、Worker 与数据迁移的任务按路径划分，公共契约改动触发双方检查。外部贡献的检查不需要生产凭据
-- [ ] M7.7 引入按入口统计的包体差异报告。对新增首屏依赖、重复 React 或 Three.js、意外加载校园的导览页、丢失动态分包给出具体导入路径
+- [x] M7.7 引入按入口统计的包体差异报告。对新增首屏依赖、重复 React 或 Three.js、意外加载校园的导览页、丢失动态分包给出具体导入路径 · [b84b3f4](https://github.com/JacksonHe04/weg/commit/b84b3f40cee6306ce57e5d22e4e83deecb62e067) 读取真实模块依赖区分首屏和异步脚本，保留五入口与独立版报告
 - [ ] M7.8 独立验证 TypeScript、Three.js、pnpm 与 React Compiler 的候选升级。每次只改变一组相互依赖的工具，记录版本、兼容性、性能结果与回退点
 - [ ] M7.9 用同一项小功能比较首次启动、改动到可见、最小验证和完整 CI 用时，以及改动跨越的目录数。记录实际改善与剩余瓶颈
 
