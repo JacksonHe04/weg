@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createWorldSession } from '../../src/platform/session/worldSession.ts'
+import { getCapabilities } from '../../src/platform/world/capabilities.ts'
 import { mockWorld } from './mockWorld.mjs'
 
 const moment = { id: 'one', world: 'mock', title: '', creator: '', entry: '', behavior: '' }
@@ -52,6 +53,21 @@ test('commands act once and unrelated movement cannot invalidate mute', async t 
   assert.equal(session.mute.toggle(), undefined)
   assert.equal(getSnapshot(), false)
   assert.equal(events.at(-1), 'notice')
+})
+
+test('movement reporting and individual toolbar commands are independent', async () => {
+  const stage = (await mockWorld().world.load()).mount({})
+  const reported = getCapabilities(stage, true, false)
+  assert.equal(reported.movement, 'ready')
+  const commands = {
+    overview: 'enterOverview', land: 'landToGround', fly: 'setFlyMode', boost: 'setBoostMode', camera: 'toggleCameraMode',
+  }
+  for (const [action, method] of Object.entries(commands)) {
+    assert.equal(reported[action], 'unsupported')
+    const partial = { ...stage, [method]() {} }
+    assert.equal(getCapabilities(partial, false, false)[action], 'pending')
+    assert.deepEqual(getCapabilities(partial, true, false), { ...reported, [action]: 'ready' })
+  }
 })
 
 test('deduplicates display updates and does not reallocate a snapshot per frame', async t => {

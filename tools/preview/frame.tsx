@@ -48,8 +48,19 @@ async function open(mode: string) {
       return {
         mount(host) {
           const stage = adapter.mount(host)
-          // A minimal world can omit all optional actions.
-          return unsupported ? { enter: stage.enter, dispose: stage.dispose } : stage
+          if (unsupported) return { enter: stage.enter, dispose: stage.dispose }
+          return {
+            ...stage,
+            enterOverview() { mock.move({ airborne: true, fly: true }) },
+            landToGround() { mock.move({ airborne: false, fly: false }) },
+            setFlyMode(fly) { mock.move({ fly, airborne: fly }) },
+            setBoostMode(boost) { mock.move({ boost }) },
+            toggleCameraMode() {
+              const cameraMode = stage.getMovementModes().cameraMode === 'third' ? 'first' : 'third'
+              mock.move({ cameraMode })
+              return cameraMode
+            },
+          }
         },
       }
     },
@@ -94,7 +105,7 @@ const mute = {
 
 const toolbar: ToolbarProps = {
   timeline: session.timeline,
-  movement: select(session.capabilities, caps => caps.movement),
+  capabilities: session.capabilities,
   airborne: select(session.movement, value => value.airborne),
   flying: select(session.movement, value => value.fly),
   boost: select(session.movement, value => value.boost),
@@ -107,15 +118,12 @@ const toolbar: ToolbarProps = {
   reducedMotion: () => true,
   returnToPresent: () => changeTimeline(true),
   toggleElevation() {
-    const airborne = !toolbar.airborne.getSnapshot()
-    mock.move({ airborne, fly: airborne })
+    if (toolbar.airborne.getSnapshot()) session.stage?.landToGround?.()
+    else session.stage?.enterOverview?.()
   },
-  toggleFly() {
-    const fly = !toolbar.flying.getSnapshot()
-    mock.move({ fly, airborne: fly })
-  },
-  toggleBoost: () => mock.move({ boost: !toolbar.boost.getSnapshot() }),
-  toggleCameraMode: () => mock.move({ cameraMode: toolbar.thirdPerson.getSnapshot() ? 'first' : 'third' }),
+  toggleFly: () => session.stage?.setFlyMode?.(!toolbar.flying.getSnapshot()),
+  toggleBoost: () => session.stage?.setBoostMode?.(!toolbar.boost.getSnapshot()),
+  toggleCameraMode: () => session.stage?.toggleCameraMode?.(),
   triggerScreenshot() {},
 }
 

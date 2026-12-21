@@ -1,16 +1,16 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDownToLine, Bird, Camera, CornerUpRight, Eye, ScanEye, Video, Zap } from 'lucide-react'
 import { IconButton } from '../../shared/ui/IconButton'
 import type { Snapshot } from '../../platform/session/snapshot'
 import type { TimelineMode } from '../../platform/world'
-import type { Availability } from '../../platform/world/capabilities'
+import type { Availability, WorldCapabilities } from '../../platform/world/capabilities'
 import { MuteButton } from './MuteButton'
 import type { MuteControl } from './mute'
 
 export interface ToolbarProps {
   timeline: Snapshot<TimelineMode>
-  movement: Snapshot<Availability>
+  capabilities: Snapshot<WorldCapabilities>
   airborne: Snapshot<boolean>
   flying: Snapshot<boolean>
   boost: Snapshot<boolean>
@@ -53,19 +53,25 @@ function ReturnButton({ timeline, returnToPresent }: ToolbarProps) {
   )
 }
 
+function MovementButton({
+  availability,
+  ...props
+}: ComponentProps<typeof IconButton> & { availability: Availability }) {
+  if (availability === 'unsupported') return null
+  return <IconButton {...props} className="hud-icon-btn" disabled={availability !== 'ready'} />
+}
+
 function MovementButtons(props: ToolbarProps) {
-  const availability = useValue(props.movement)
+  const capabilities = useValue(props.capabilities)
   const airborne = useValue(props.airborne)
   const flying = useValue(props.flying)
   const boost = useValue(props.boost)
   const third = useValue(props.thirdPerson)
-  if (availability === 'unsupported') return null
   const touch = props.isTouch()
-  const common = { className: 'hud-icon-btn', disabled: availability !== 'ready' }
   return (
     <>
-      <IconButton
-        {...common}
+      <MovementButton
+        availability={airborne ? capabilities.land : capabilities.overview}
         id="btn-elevation"
         icon={airborne ? ArrowDownToLine : ScanEye}
         data-mode={airborne ? 'land' : 'overview'}
@@ -73,8 +79,8 @@ function MovementButtons(props: ToolbarProps) {
         label={airborne ? '回到地面' : '俯瞰视角'}
         title={airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'}
       />
-      <IconButton
-        {...common}
+      <MovementButton
+        availability={capabilities.fly}
         id="btn-fly"
         icon={Bird}
         aria-pressed={flying}
@@ -91,8 +97,8 @@ function MovementButtons(props: ToolbarProps) {
               : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）'
         }
       />
-      <IconButton
-        {...common}
+      <MovementButton
+        availability={capabilities.boost}
         id="btn-boost"
         icon={Zap}
         aria-pressed={boost}
@@ -100,8 +106,8 @@ function MovementButtons(props: ToolbarProps) {
         title={boost ? '关闭加速模式' : '加速模式（高速移动）'}
         label="加速模式"
       />
-      <IconButton
-        {...common}
+      <MovementButton
+        availability={capabilities.camera}
         id="btn-camera-mode"
         icon={third ? Video : Eye}
         aria-pressed={third}

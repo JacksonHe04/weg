@@ -185,12 +185,13 @@ function cycleClock() {
 
 function toggleElevation() {
   const stage = sessions.stage
-  if (!stage) return
-  if (modes.airborne) {
-    stage.landToGround?.()
+  if (modes.airborne ?? modes.fly) {
+    if (!stage?.landToGround) return
+    stage.landToGround()
     notice('正在降落至地面')
   } else {
-    stage.enterOverview?.()
+    if (!stage?.enterOverview) return
+    stage.enterOverview()
     notice(world.id === 'school' ? '俯瞰校园视角' : '俯瞰视角')
   }
   sessions.refreshMovement()
@@ -274,7 +275,7 @@ const muteControl = {
   toggle: toggleMute,
 }
 function syncTouchReadiness() {
-  mobileControls?.setSceneReady(sessions.capabilities.getSnapshot().movement === 'ready' && Boolean(loading.hidden))
+  mobileControls?.setSceneReady(!!sceneInput && sessions.capabilities.getSnapshot().movement === 'ready' && Boolean(loading.hidden))
 }
 
 const hud: HostHud = {
@@ -365,7 +366,7 @@ async function prepareHud() {
   mountHud(hudToolbar, {
     toolbar: {
       timeline: sessions.timeline,
-      movement: select(sessions.capabilities, value => value.movement),
+      capabilities: sessions.capabilities,
       airborne: select(sessions.movement, value => value.airborne ?? value.fly),
       flying: select(sessions.movement, value => value.fly),
       boost: select(sessions.movement, value => value.boost),
