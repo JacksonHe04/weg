@@ -14,6 +14,7 @@ export function MuteButton({ control }: { control: MuteControl }) {
       className="hud-icon-btn"
       icon={muted ? VolumeX : Volume2}
       aria-pressed={muted}
+      aria-keyshortcuts="M"
       disabled={availability !== 'ready'}
       onClick={control.toggle}
       {...muteLabels(muted, control.isTouch())}

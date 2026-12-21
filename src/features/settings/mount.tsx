@@ -48,6 +48,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   let scene: AbortController | undefined
   let unsubscribe: (() => void) | undefined
   let timer: number | undefined
+  let openedByKeyboard = false
 
   const isOpen = () => overlay.read.getSnapshot() !== 'closed'
   function refresh() {
@@ -65,8 +66,11 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
     settingsBtn.setAttribute('aria-pressed', String(open))
     settingsBtn.setAttribute('aria-expanded', String(open))
     if (next === 'closed') {
-      if (opts.onClose) opts.onClose()
-      else settingsBtn.focus({ preventScroll: true })
+      opts.onClose?.()
+      if ((openedByKeyboard || !opts.onClose) && !settingsBtn.hidden) {
+        settingsBtn.focus({ preventScroll: true })
+      }
+      openedByKeyboard = false
       return
     }
     getControls()?.releasePointerLock?.()
@@ -106,6 +110,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
   settingsBtn.setAttribute('aria-pressed', 'false')
   settingsBtn.setAttribute('aria-expanded', 'false')
   settingsBtn.setAttribute('aria-controls', 'settings-panel')
+  settingsBtn.setAttribute('aria-haspopup', 'dialog')
   if (local) settingsBtn.dataset.local = 'true'
   else delete settingsBtn.dataset.local
 
@@ -122,7 +127,10 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       isPanelOpen: () => overlay.read.getSnapshot() === 'settings',
     })
   }
-  settingsBtn.addEventListener('click', () => change(isOpen() ? 'closed' : 'settings'), { signal })
+  settingsBtn.addEventListener('click', event => {
+    if (!isOpen()) openedByKeyboard = event.detail === 0
+    change(isOpen() ? 'closed' : 'settings')
+  }, { signal })
   window.addEventListener('keydown', dismiss, { capture: true, signal })
   document.addEventListener('pointerdown', event => {
     if (overlay.read.getSnapshot() !== 'settings') return
@@ -148,6 +156,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       debug?.destroy()
       root.unmount()
       settingsBtn.removeAttribute('aria-controls')
+      settingsBtn.removeAttribute('aria-haspopup')
     },
   }
 }

@@ -69,7 +69,6 @@ function MovementButtons(props: ToolbarProps) {
         id="btn-elevation"
         icon={airborne ? ArrowDownToLine : ScanEye}
         data-mode={airborne ? 'land' : 'overview'}
-        aria-pressed={airborne}
         onClick={props.toggleElevation}
         label={airborne ? '回到地面' : '俯瞰视角'}
         title={airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'}
@@ -80,7 +79,8 @@ function MovementButtons(props: ToolbarProps) {
         icon={Bird}
         aria-pressed={flying}
         onClick={props.toggleFly}
-        label={flying ? '飞行模式已开启，点击关闭' : '开启飞行模式'}
+        label="飞行模式"
+        aria-keyshortcuts="V"
         title={
           flying
             ? touch
@@ -98,7 +98,7 @@ function MovementButtons(props: ToolbarProps) {
         aria-pressed={boost}
         onClick={props.toggleBoost}
         title={boost ? '关闭加速模式' : '加速模式（高速移动）'}
-        label={boost ? '加速模式已开启，点击关闭' : '开启加速模式'}
+        label="加速模式"
       />
       <IconButton
         {...common}
@@ -106,7 +106,8 @@ function MovementButtons(props: ToolbarProps) {
         icon={third ? Video : Eye}
         aria-pressed={third}
         onClick={props.toggleCameraMode}
-        label={third ? '第三视角，点击切回第一视角' : '第一视角，点击切换至第三视角'}
+        label="第三视角"
+        aria-keyshortcuts="P"
         title={
           third
             ? touch

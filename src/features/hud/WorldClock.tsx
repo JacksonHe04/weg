@@ -30,7 +30,7 @@ export function WorldClock({ clock, timeline, fallbackDate, cycle }: WorldClockP
       data-phase={time.phase}
       data-fast-forward={mode === 'returning' || !!time.fastForwarding}
       title={labels[mode]}
-      aria-label="校园日期与 24 小时时间"
+      aria-label={`${date} ${time.formatted} ${time.phase} · ${labels[mode]}`}
       onClick={cycle}
     >
       <span className="weg-clock-dot" aria-hidden />

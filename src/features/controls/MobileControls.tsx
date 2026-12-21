@@ -13,11 +13,12 @@ function MobileControls({ input }: { input: MobileInput }) {
   const driving = ui.mode === 'drive'
   const interact = ui.hasTarget && ui.key === 'E' && ui.label
   const vehicle = ui.hasTarget && ui.key === 'F'
-  const short = ui.label.slice(0, 6)
+  const vehicleLabel = driving ? '下车' : vehicle && ui.label ? ui.label : ui.seated ? '起身' : '载具'
+  const actionLabel = interact || '交互'
   return (
-    <div ref={root} id="weg-mobile-controls" className="weg-mobile-controls" hidden={!ui.visible} aria-label="移动端虚拟操控">
+    <div ref={root} id="weg-mobile-controls" className="weg-mobile-controls" hidden={!ui.visible} role="group" aria-label="移动端虚拟操控">
       <div className="weg-mobile-hint" data-el="hint" hidden={!ui.hint}>左手摇杆移动 · 右屏滑动环顾 · 右下跳跃 / 交互</div>
-      <div className="weg-joy-zone" data-el="joy-zone" aria-label="移动摇杆">
+      <div className="weg-joy-zone" data-el="joy-zone" role="group" aria-label="移动摇杆">
         <div className="weg-joy-ring" data-el="joy-ring">
           <div className="weg-joy-sprint-tag" aria-hidden="true">冲刺</div>
           <div className="weg-joy-knob" data-el="joy-knob" />
@@ -30,16 +31,16 @@ function MobileControls({ input }: { input: MobileInput }) {
           <span className="weg-touch-label" data-el="descend-label">{descend}</span>
         </button>
         <button type="button" className={'weg-touch-btn weg-touch-btn-veh' + (vehicle || driving ? ' is-highlighted' : '')}
-          data-el="btn-vehicle" data-touch-action="vehicle" aria-label="载具或坐下 F">
+          data-el="btn-vehicle" data-touch-action="vehicle" aria-label={vehicleLabel} aria-keyshortcuts="F">
           <span className="weg-touch-key">F</span>
           <span className="weg-touch-icon"><Bike size={19} /></span>
-          <span className="weg-touch-label" data-el="vehicle-label">{driving ? '下车' : vehicle && short ? short : ui.seated ? '起身' : '载具'}</span>
+          <span className="weg-touch-label" data-el="vehicle-label">{vehicleLabel.slice(0, 6)}</span>
         </button>
         <button type="button" className={'weg-touch-btn weg-touch-btn-int' + (interact ? ' is-highlighted' : '')}
-          data-el="btn-interact" data-touch-action="interact" aria-label="情景交互 E">
+          data-el="btn-interact" data-touch-action="interact" aria-label={actionLabel} aria-keyshortcuts="E">
           <span className="weg-touch-key">E</span>
           <span className="weg-touch-icon"><Hand size={20} /></span>
-          <span className="weg-touch-label" data-el="interact-label">{interact ? short : '交互'}</span>
+          <span className="weg-touch-label" data-el="interact-label">{actionLabel.slice(0, 6)}</span>
         </button>
         <button type="button" className="weg-touch-btn weg-touch-btn-jump" data-el="btn-jump"
           data-touch-action="jump" data-mode={ui.mode} aria-label={jump}>

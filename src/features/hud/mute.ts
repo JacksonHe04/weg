@@ -11,6 +11,6 @@ export interface MuteControl {
 export function muteLabels(muted: boolean, touch: boolean) {
   return {
     title: (muted ? '取消静音' : '静音') + (touch ? '' : '（M）'),
-    label: muted ? '已静音，点击开启声音' : '声音已开启，点击静音',
+    label: '静音',
   }
 }
