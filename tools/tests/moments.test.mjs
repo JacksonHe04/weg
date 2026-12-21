@@ -3,12 +3,12 @@ import { test } from 'node:test'
 import { createMomentCatalog } from '../../src/platform/moments/catalog.ts'
 import { createMomentStorage } from '../../src/platform/moments/storage.ts'
 import { worlds } from '../../src/worlds/index.ts'
-import { getMomentNarrative, schoolMoments } from '../../src/worlds/school/moments/index.ts'
+import { getMomentNarrative } from '../../src/worlds/school/moments/index.ts'
 
 const key = 'weg.moments.1'
 const present = 'weg.school.present.v1'
 const heart = 'weg.heart.evening-wake'
-const school = { ...worlds.find(w => w.id === 'school'), ...schoolMoments }
+const school = worlds.find(w => w.id === 'school')
 const draft = { world: 'school', title: '回到教室', creator: '同学', entry: 'desk', behavior: 'wake' }
 
 function fixture(data = {}) {

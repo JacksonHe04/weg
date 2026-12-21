@@ -30,7 +30,8 @@ import {
   worldYawToPlanHeading,
 } from '../campus/landmarks';
 import { grade } from '../campus/site';
-import { find as findMoment } from '../../../moments';
+import { createMomentCatalog } from '../../../platform/moments/catalog';
+import { schoolDefinition } from '../definition';
 import type { StoryHudState } from '../moments/storyArc';
 import {
   createWorldLightingState,
@@ -40,6 +41,8 @@ import {
   WorldClock,
   type WorldTimeSnapshot,
 } from '../environment/worldTime';
+
+const { find: findMoment } = createMomentCatalog([schoolDefinition]);
 
 declare global {
   interface Window {

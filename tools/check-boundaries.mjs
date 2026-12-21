@@ -11,15 +11,6 @@ const files = ts.sys.readDirectory(src, ['.ts', '.tsx', '.js', '.jsx', '.mjs', '
 const graph = new Map()
 const violations = []
 
-// Each exception covers exactly one old edge. Remove it when completing the named migration task.
-const legacy = new Map([
-  ['app/bootstrap.ts -> moments/index.ts', 'M4C.1'],
-  ['worlds/school/runtime/standalone.ts -> moments/index.ts', 'M6.7'],
-  ['worlds/school/runtime.ts -> moments/index.ts', 'M6.7'],
-  ['moments/index.ts -> worlds/index.ts', 'M4C.1'],
-  ['moments/index.ts -> worlds/school/moments/index.ts', 'M4C.1'],
-])
-
 function allowed(from, to) {
   const [layer, scope] = from.split('/')
   const [target, other] = to.split('/')
@@ -39,7 +30,6 @@ function allowed(from, to) {
     if (target === 'worlds') return from === 'worlds/index.ts' || scope === other
     return ['platform', 'engine'].includes(target)
   }
-  if (layer === 'moments') return target === 'platform'
   if (layer === 'about' && other === 'standalone' && scope !== 'standalone') return false
   return layer === target && ['engine', 'platform', 'about'].includes(layer)
 }
@@ -69,7 +59,7 @@ function checkImport(file, location, specifier, typeOnly) {
     return
   }
   const edge = from + ' -> ' + (typeOnly ? 'type ' : '') + to
-  if (!allowed(from, to) && !legacy.has(edge)) violations.push(location + ' forbidden ' + edge)
+  if (!allowed(from, to)) violations.push(location + ' forbidden ' + edge)
   graph.get(from).add(to)
 }
 

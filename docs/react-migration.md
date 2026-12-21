@@ -377,7 +377,7 @@ function useMuted(control: MuteControl) {
 
 #### M4C　此刻、收藏与 URL
 
-- [x] M4C.1 将 [此刻模块](../src/moments/index.ts) 拆成平台校验与持久化、学校内置内容、React 导航界面。保留 ID、日期、顺序、边界、天气和叙事 · [3e8e9af](https://github.com/JacksonHe04/weg/commit/3e8e9af21ca36d7af9d2381281c4e182974ac1a3) 目录、校验、学校内容和界面分离
+- [x] M4C.1 将 [此刻模块](../src/platform/moments/catalog.ts) 拆成平台校验与持久化、学校内置内容、React 导航界面。保留 ID、日期、顺序、边界、天气和叙事 · [3e8e9af](https://github.com/JacksonHe04/weg/commit/3e8e9af21ca36d7af9d2381281c4e182974ac1a3) 目录、校验、学校内容和界面分离
 - [x] M4C.2 统一四边、方向键、滚轮、滑动与浏览器前进后退的导航意图。一次操作只写一次历史记录，返回时恢复原 URL、标题与选中态 · [3e8e9af](https://github.com/JacksonHe04/weg/commit/3e8e9af21ca36d7af9d2381281c4e182974ac1a3) 模拟世界验证 16 次进入只挂载一次
 - [ ] M4C.3 验证 evening-wake、noon-field、lights-out、national-day、gaokao-eve 五条深链，覆盖无参数、非法 ID、已保存现实位姿与打开导览再返回
 - [ ] M4C.4 保留 weg.school.present.v1、weg.moments.1 和 weg.heart. 前缀。验证收藏取消、刷新、配额耗尽、存储被禁与坏数据降级

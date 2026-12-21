@@ -128,11 +128,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
             } catch { deny() }
             return
           }
+          if (url === viteEnv) return next()
           if (blocked(url) || url.includes('..') || /[%\\]/.test(url)) return deny()
-          if (url === viteEnv || url === '/@react-refresh' || pageUrls.has(url)) return next()
+          if (url === '/@react-refresh' || pageUrls.has(url)) return next()
           if (/^\/(?:@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) return next()
           if (/\.(?:test|spec)\./.test(url)) return deny()
-          if (/^\/(?:about\/(?:main|guide|styles)|(?:app|features|shared|engine|platform|worlds|moments)\/[\w/-]+)\.(?:tsx?|(?:module\.)?css)$/.test(url)) return next()
+          if (/^\/(?:about\/(?:main|guide|styles)|(?:app|features|shared|engine|platform|worlds)\/[\w/-]+)\.(?:tsx?|(?:module\.)?css)$/.test(url)) return next()
           deny()
         })
       },

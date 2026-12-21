@@ -6,7 +6,7 @@ import clockCss from '../shared/ui/worldClock.css?inline'
 import { worlds } from '../worlds'
 import { adjacent, momentView } from './navigation/moments'
 import { momentUrl, writeHistory, type HistoryChange } from './navigation/history'
-import { find, first, inWorld, liked, toggle } from '../moments'
+import { createMomentCatalog } from '../platform/moments/catalog'
 import { navigation, type Move } from '../platform/input'
 import { mountMobileControls, type MobileControlsController } from '../features/controls'
 import type { SettingsPanelController } from '../features/settings'
@@ -23,6 +23,7 @@ import type {
   World,
 } from '../platform/world'
 
+const { find, first, inWorld, liked, toggle } = createMomentCatalog(worlds)
 const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!

@@ -37,7 +37,7 @@ import { blackout, characters, daylight, dusk as duskKey, textures } from './key
 import type { MomentProgressSnapshot, School } from './index'
 import { combineSignals, timeoutSignal } from '../../platform/signals'
 import { remoteEnabled } from '../../platform/storage'
-import { first } from '../../moments'
+import { schoolMoments } from './moments'
 import {
   createOpeningTrajectory,
   defaultOpeningTarget,
@@ -452,7 +452,7 @@ async function create(): Promise<School> {
     lightState, skySystem, sun, fog, optics, fill, indoorDistance: 29, outdoorDistance: 92,
   })
 
-  let current = first
+  let current = schoolMoments.originals[0]
   let currentTimeline: TimelineMode = 'present'
   let personaMode: WorldPersonaMode = 'present'
   let presentManualOffsetMs = 0
