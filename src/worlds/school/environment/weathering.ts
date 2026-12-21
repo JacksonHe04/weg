@@ -590,7 +590,7 @@ export function createWeatheredSportMaterial(
   const bumpScale = kind === 'line-white' || kind === 'line-yellow' ? 0.004 : kind === 'table-blue' ? 0.004 : 0.006;
   const mat = new T.MeshStandardMaterial({
     color: colorMap[kind],
-    map: modeNum === 3 ? undefined : pbr.map,
+    map: modeNum === 3 ? null : pbr.map,
     normalMap: pbr.normalMap,
     normalScale: new T.Vector2(modeNum === 3 ? 0.22 : 0.36, modeNum === 3 ? 0.22 : 0.36),
     roughnessMap: pbr.roughnessMap,

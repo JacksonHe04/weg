@@ -68,6 +68,7 @@ let mapModalOpen = false
 let clockCycle: (() => void) | undefined
 let customReturnPresent: (() => void) | undefined
 let settingsPanel: SettingsPanelController | undefined
+let settingsPending = false
 let sceneInput: { target: Window; signal: AbortSignal } | undefined
 let mobileControls: MobileControlsController | undefined
 let modes: MovementModes = initialMovement
@@ -489,6 +490,16 @@ async function start() {
       }
       if (signal.aborted) return
       loading.hidden = true
+      // Start fetching the panel only after the first visible frame. The session,
+      // not the panel chunk, controls when the scene becomes interactive.
+      if (!settingsPanel && !settingsPending && !hudHidden) {
+        settingsPending = true
+        requestAnimationFrame(() => {
+          void prepareSettings()
+            .catch(() => notice('设置加载失败，请刷新后重试'))
+            .finally(() => { settingsPending = false })
+        })
+      }
       welcome.finish()
       fade?.cancel()
       fade = undefined
@@ -701,8 +712,6 @@ async function prepareSettings() {
   if (sceneInput) settingsPanel.bindSceneWindow(sceneInput.target, sceneInput.signal)
   settingsBtn.hidden = !sessions.controlsReady.getSnapshot()
 }
-
-void prepareSettings().catch(() => notice('设置加载失败，请刷新后重试'))
 
 route()
 document.body.dataset.mounted = ''
