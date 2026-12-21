@@ -5,4 +5,6 @@ export function blocked(id) {
   const file = id.split(/[?#]/)[0].replaceAll('\\', '/')
   return restricted.test(file) || extension.test(file)
 }
-export const distributable = file => !blocked(file) && /^(?:(?:about\/|privacy\/|school\/|classroom\/)?index\.html|assets\/[\w.-]+\.(js|css))$/.test(file)
+// These are the only HTML routes published by both main-site builds.
+export const pages = ['index.html', 'about/index.html', 'privacy/index.html', 'school/index.html', 'classroom/index.html']
+export const distributable = file => !blocked(file) && (pages.includes(file) || /^assets\/[\w.-]+\.(js|css)$/.test(file))

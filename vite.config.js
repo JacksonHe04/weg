@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_BY_KEY } from './tools/assets/manifest.mjs'
-import { resolve, relative } from 'node:path'
+import { resolve, relative, dirname } from 'node:path'
+import { createRequire } from 'node:module'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'
-import { blocked, distributable } from './tools/privacy.mjs'
+import { blocked, distributable, pages } from './tools/privacy.mjs'
 import { textures, characters, vehicles, daylight, dusk, shared } from './src/worlds/school/keys.ts'
 import { endpoint } from './src/platform/storage.ts'
 
 const root = import.meta.dirname
 const path = file => resolve(root, file)
+const source = file => resolve(root, 'src', file)
+// Vite's client imports this one module outside the src root.
+const viteDir = dirname(createRequire(import.meta.url).resolve('vite/package.json'))
+const viteEnv = '/@fs' + resolve(viteDir, 'dist/client/env.mjs').replaceAll('\\', '/')
+const pageUrls = new Set(pages.flatMap(page => ['/' + page, '/' + page.slice(0, -'index.html'.length)]))
 const localFiles = new Map([
   ...textures.map(name => [shared(name), name]),
   ...characters.map(name => [shared(name), name]),
@@ -24,6 +30,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const cdn = demo ? (process.env.VITE_ASSET_BASE_URL ?? 'https://weg-cdn.inon.space/api/weg-assets').trim().replace(/\/+$/, '') : ''
   const provider = demo ? 'demo' : local ? 'local' : process.env.WEG_ASSETS === 'supabase' ? 'supabase' : 'off'
   return {
+    root: source('.'),
+    envDir: root,
     publicDir: false,
     appType: 'mpa',
     cacheDir: 'node_modules/.vite-platform',
@@ -44,11 +52,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
     },
     preview: { host: '127.0.0.1', cors: false },
     build: {
-      outDir: demo ? 'dist-demo' : 'dist-platform',
+      outDir: path(demo ? 'dist-demo' : 'dist-platform'),
+      emptyOutDir: true,
       copyPublicDir: false,
       assetsInlineLimit: 0,
       rolldownOptions: {
-        input: ['index.html', 'about/index.html', 'privacy/index.html', 'school/index.html', 'classroom/index.html'].map(path),
+        input: pages.map(source),
         output: {
           codeSplitting: {
             groups: [
@@ -117,12 +126,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
             } catch { deny() }
             return
           }
-          if (/^\/node_modules\/(?:\.pnpm\/vite@[\w.+-]+\/node_modules\/)?vite\/dist\/client\/env\.mjs$/.test(url)) return next()
           if (blocked(url) || url.includes('..') || /[%\\]/.test(url)) return deny()
-          if (/^\/(?:(?:school|classroom|about|privacy)\/)?(?:index\.html)?$/.test(url) ||
-              /^\/(?:src\/[\w/-]+\.(ts|css)|@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) {
-            return next()
-          }
+          if (url === viteEnv || pageUrls.has(url)) return next()
+          if (/^\/(?:@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) return next()
+          if (/\.(?:test|spec)\./.test(url)) return deny()
+          if (/^\/(?:about\/(?:main|guide|styles)|(?:classroom|platform|worlds|moments)\/[\w/-]+)\.(?:ts|css)$/.test(url)) return next()
           deny()
         })
       },

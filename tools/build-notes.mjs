@@ -5,7 +5,7 @@ import { distributable } from './privacy.mjs'
 
 // Use the published guide as the single source for the chapters and experiments.
 const repo = resolve(import.meta.dirname, '..')
-const guide = readFileSync(resolve(repo, 'about/index.html'), 'utf8')
+const guide = readFileSync(resolve(repo, 'src/about/index.html'), 'utf8')
 const chapters = guide.match(/<!-- guide:start -->([\s\S]*?)<!-- guide:end -->/)?.[1]
 if (!chapters) throw Error('Missing guide chapter markers')
 

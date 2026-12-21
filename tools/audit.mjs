@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
 import { ASSETS } from './assets/manifest.mjs'
-import { blocked, distributable } from './privacy.mjs'
+import { blocked, distributable, pages } from './privacy.mjs'
 
 const output = process.argv[2]
 const demo = process.argv.includes('--demo')
@@ -32,7 +32,7 @@ if (output) {
       throw Error('Unexpected output ' + file)
     }
   }
-  for (const entry of ['index.html', 'classroom/index.html', 'school/index.html', 'about/index.html', 'privacy/index.html',
+  for (const entry of [...pages,
     ...(demo ? approved.keys() : [])]) {
     if (!files.includes(entry)) throw Error('Missing ' + entry)
   }

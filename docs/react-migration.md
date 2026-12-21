@@ -22,7 +22,7 @@
 | [M2 世界接口](#m2) | M0R 入口路径稳定，可与 M1 并行 | 单一通知路径、会话管理、模拟世界 | 不加载校园也能验证 UI |
 | [M3 首个按钮](#m3) | M1、M2 | 静音按钮与基础样式 | 验证重渲染、输入和包体成本 |
 | [M4 平台界面](#m4) | M3 | HUD、设置、弹窗、此刻、触控和地图 | 旧平台 DOM 代码可逐块退出 |
-| [M5 启动与入口](#m5) | M4 | 完成平台装配、保留四入口与独立阅读版 | 删除旧平台入口 |
+| [M5 启动与入口](#m5) | M4 | 完成平台装配、保留五入口与独立阅读版 | 删除旧平台入口 |
 | [M6 引擎与校园](#m6) | M2 后可梳理，M5 后切换 | 通用引擎、青阳模块、共用装配 | 新场景可以复用引擎 |
 | [M7 工程治理](#m7) | M1 起渐进启用，M6 后收口 | 依赖规则、CI、开发示例和清理 | 新功能默认遵守目录边界 |
 | [M8 收尾](#m8) | M0–M7 | 回归证据、回退演练和最终架构 | 结束双轨维护 |
@@ -52,7 +52,7 @@
 
 **React Compiler 单独评估。** 先记录工具栏和设置面板的提交次数、交互耗时与构建时长，再按[官方安装说明](https://react.dev/learn/react-compiler/installation)对少量组件试用。只有实际收益足以抵消构建成本时才扩大范围。不得依赖编译优化修复错误的订阅模型。
 
-**先保持一个前端包。** 现有四个 HTML 入口共用静态构建，暂不增加服务端渲染、全局路由器或新的 3D 渲染层。等引擎出现第二个独立构建的使用方，或 Worker 与前端需要共用独立发布的协议，再按 [pnpm workspace](https://pnpm.io/workspaces) 拆包。拆包前先验证部署根目录、缓存命中、类型检查和单例依赖。
+**先保持一个前端包。** 现有五个 HTML 入口共用静态构建，暂不增加服务端渲染、全局路由器或新的 3D 渲染层。等引擎出现第二个独立构建的使用方，或 Worker 与前端需要共用独立发布的协议，再按 [pnpm workspace](https://pnpm.io/workspaces) 拆包。拆包前先验证部署根目录、缓存命中、类型检查和单例依赖。
 
 <a id="layout"></a>
 
@@ -113,7 +113,7 @@ tools/
 
 #### About 一份正文，两种发布方式
 
-当前[构建脚本](../tools/build-notes.mjs)从 [About](../about/index.html) 提取世界模型定义至参考文献的 **8 个章节**，插入[独立阅读版模板](../src/about/standalone/index.html)。两版共用同一份导览交互和基础样式。正文只在 About 修改。
+当前[构建脚本](../tools/build-notes.mjs)从 [About](../src/about/index.html) 提取世界模型定义至参考文献的 **8 个章节**，插入[独立阅读版模板](../src/about/standalone/index.html)。两版共用同一份导览交互和基础样式。正文只在 About 修改。
 
 | 出口 | 两版共用 | 该版本独有 |
 | --- | --- | --- |
@@ -122,9 +122,9 @@ tools/
 
 独立版模板和视差实验放在 src/about/standalone/，只由独立构建读取。它不增加游戏入口，也不加载游戏资源和遥测。保留现有发布命令，修改一处正文后同时检查两版。
 
-#### 四个网址与源码路径
+#### 五个网址与源码路径
 
-主站的 [Vite root](https://vite.dev/config/shared-options.html#root) 指向仓库根下的 src/。[多页构建按 HTML 实际路径输出](https://vite.dev/guide/build.html#multi-page-app)，所以 src/index.html 对应 /，src/about/index.html 对应 /about/。src/school/index.html 和 src/classroom/index.html 分别保留 /school/ 与 /classroom/ 两个兼容入口，只负责启动页面。所有校园实现归 src/worlds/school，新增世界默认只加世界模块与注册项。
+主站的 [Vite root](https://vite.dev/config/shared-options.html#root) 指向仓库根下的 src/。[多页构建按 HTML 实际路径输出](https://vite.dev/guide/build.html#multi-page-app)，所以 src/index.html 对应 /，src/about/index.html 对应 /about/，src/privacy/index.html 对应 /privacy/。src/school/index.html 和 src/classroom/index.html 分别保留 /school/ 与 /classroom/ 两个兼容入口，只负责启动页面。所有校园实现归 src/worlds/school，新增世界默认只加世界模块与注册项。
 
 仓库根仍负责版本、环境文件、public/classroom 及 dist-platform、dist-demo、dist/notes。明确指定每项路径，保留关闭 public 整目录复制的策略，只清理本次构建的[目标输出目录](https://vite.dev/config/build-options.html#build-emptyoutdir)。
 
@@ -137,6 +137,7 @@ tools/
 ~~~text
 src/
 ├── index.html                  主站入口
+├── privacy/index.html          统计偏好入口
 ├── school/index.html           仅保留学校 iframe 入口
 ├── classroom/index.html        仅保留独立教室入口
 ├── app/
@@ -295,16 +296,16 @@ function useMuted(control: MuteControl) {
 
 **保留 src、public 与根级工程配置。** 先在原路径盘点依赖，外围目录逐组整理。页面入口切换与 React 接入分开提交，每一批都能单独构建、回退。
 
-- [ ] M0R.1 盘点根脚本、CI、版本钩子、托管路径与四个 HTML 的模块引用。记录 [Vite 主配置](../vite.config.js) 的输入、资产路径和输出约束，在现有布局跑通[构建检查](#release)
+- [ ] M0R.1 盘点根脚本、CI、版本钩子、托管路径与五个 HTML 的模块引用。记录 [Vite 主配置](../vite.config.js) 的输入、资产路径和输出约束，在现有布局跑通[构建检查](#release)
 - [ ] M0R.2 将 db 移至 infra/catalog，将 cloudflare/weg-proxy 移至 infra/legacy/weg-proxy。更新迁移说明中的相对路径，保留已合入 SQL 原文，确认默认构建不会部署旧代理
 - [ ] M0R.3 将 cloudflare/telemetry-worker 整体移至 infra/telemetry，保留专用表、独立配置和命令。用本地样本检查统计脚本的读取路径，确认遥测库与导览库分离
 - [ ] M0R.4 将 supabase/manifest.mjs 移至 tools/assets，构建和审计引用同一份清单。将 storage 与剩余的 supabase 配置收进 infra/asset-storage，保留其中的 supabase 子目录和访问策略
 - [ ] M0R.5 将 src/main.ts、src/styles.css、src/platform/about.ts 归入 src/about，将 notes 下的模板和视差实验收进 standalone。修正[构建脚本](../tools/build-notes.mjs)及脚本引用，先从原 About 页面提取正文，确认两版各有 8 节且均只出现一次
-- [ ] M0R.6 将四个 HTML 按原 URL 层级移进 src，更新独立版读取正文的路径。主站 Vite root 指向 src，逐项修正 HTML 模块地址、开发允许列表、缓存、环境与输出目录。验证开发、回环资产和预览模式，禁止主站暴露独立版模板或测试夹具
+- [ ] M0R.6 将五个 HTML 按原 URL 层级移进 src，更新独立版读取正文的路径。主站 Vite root 指向 src，逐项修正 HTML 模块地址、开发允许列表、缓存、环境与输出目录。验证开发、回环资产和预览模式，禁止主站暴露独立版模板或测试夹具
 - [ ] M0R.7 保持 public/classroom、署名和 69 项成品原位。复核[索引审计](../tools/audit.mjs)、开发读取路径、分包与教室入口重写。用隔离索引验证少一项、篡改一项或增加未核准文件均会失败
-- [ ] M0R.8 核对[旧 Vite 配置](../vite.config.ts)的调用方，迁完引用后移除旧配置。更新工程指引和链接。干净检出后确认普通顶层目录只有 src、public、infra、tools、docs，复跑两种主站构建与独立阅读版构建
+- [ ] M0R.8 核对旧版 vite.config.ts的调用方，迁完引用后移除旧配置。更新工程指引和链接。干净检出后确认普通顶层目录只有 src、public、infra、tools、docs，复跑两种主站构建与独立阅读版构建
 
-**过关条件**　根目录命令、四个公共地址、查询参数与资产地址保持兼容。修改一处 About 正文后，两种输出均能看到同一变化，独立版视差实验和主站返回入口互不混入。若某组失败，回退该组文件及路径配置。
+**过关条件**　根目录命令、五个公共地址、查询参数与资产地址保持兼容。修改一处 About 正文后，两种输出均能看到同一变化，独立版视差实验和主站返回入口互不混入。若某组失败，回退该组文件及路径配置。
 
 <a id="m1"></a>
 
@@ -316,7 +317,7 @@ function useMuted(control: MuteControl) {
 - [ ] M1.4 验证普通开发模式可热更新 UI，场景和存档保持不变。本地资产模式继续遵守现有 HMR 关闭策略，手工刷新可以启动
 - [ ] M1.5 为 app、features、platform、engine、worlds、shared 同步配置编辑器、构建和测试的路径解析，检查构建工具直接导入的模块无需浏览器别名
 - [ ] M1.6 将 ESLint、Hooks 规则、Prettier 和类型检查接入新增文件。分离浏览器、工具和测试的类型环境，避免测试全局类型泄漏
-- [ ] M1.7 配置最小 Vitest 与 Playwright 用例。让测试启动使用独立配置，测试夹具及报告不进入四入口和发布清单
+- [ ] M1.7 配置最小 Vitest 与 Playwright 用例。让测试启动使用独立配置，测试夹具及报告不进入五入口和发布清单
 - [ ] M1.8 单独试升 Vite，比较两种构建的输出、插件顺序、热更新和首帧。记录采用或暂缓的理由，保留原锁文件回退点
 
 **过关条件**　示例在开发、普通构建和演示构建均可见。学校 iframe、独立教室和导览不因根页使用 React 就加载 React。撤回插件和示例即可恢复原入口。
@@ -402,12 +403,12 @@ function useMuted(control: MuteControl) {
 
 ### M5　切换平台启动，保持四个公共入口
 
-- [ ] M5.1 保留 [根页 HTML](../index.html) 的初始加载文案、入口加载错误、单次自动恢复、超时和手动重试。模拟模块无法下载，确保 React 未启动时仍可恢复
+- [ ] M5.1 保留 [根页 HTML](../src/index.html) 的初始加载文案、入口加载错误、单次自动恢复、超时和手动重试。模拟模块无法下载，确保 React 未启动时仍可恢复
 - [ ] M5.2 把会话、导航、音频手势和遥测装配迁到 app。明确启动层向 React 的一次性交接点，禁止两个控制器同时控制 loading 或 stage
 - [ ] M5.3 保留学校 iframe 的预加载复用、有效首帧确认和降级提示。验证跳过开场、切场中重试、资源超时、遮罩消失和首次移动
 - [ ] M5.4 在 React 入口切换后回归 [About 的两种输出](#about)。禁用脚本检查正文和章节锚点，启用脚本检查推演、返回原此刻及独立版的视差实验
-- [ ] M5.5 清理旧平台主入口，保留薄兼容导出直至所有调用方迁完。确认四个 HTML 的脚本、样式、深链和开发服务器允许列表同步生效
-- [ ] M5.6 平台切换后复查开发、预览、CI 和托管均使用仓库根的同一份四入口配置。验证从仓库根执行命令时不会回退到默认单页构建
+- [ ] M5.5 清理旧平台主入口，保留薄兼容导出直至所有调用方迁完。确认五个 HTML 的脚本、样式、深链和开发服务器允许列表同步生效
+- [ ] M5.6 平台切换后复查开发、预览、CI 和托管均使用仓库根的同一份五入口配置。验证从仓库根执行命令时不会回退到默认单页构建
 
 **过关条件**　根页可以正常进入校园和恢复故障，独立教室无需根页，About 两种输出均可独立阅读。回退时同时恢复 HTML 和对应模块版本。
 
@@ -483,7 +484,7 @@ function useMuted(control: MuteControl) {
 
 ## 6. 如何证明行为与性能没有回退
 
-### 6.1 四入口和交互验收
+### 6.1 五入口和交互验收
 
 每项记录提交、设备、步骤、预期、实际与证据。桌面覆盖 Chromium、Firefox 与 WebKit，移动端至少实测一台 iOS Safari 和一台 Android Chrome。浏览器模拟用于布局排查，无法替代真机 GPU、内存、触摸和音频验证。
 
@@ -538,8 +539,8 @@ node tools/build-notes.mjs
 | 检查对象 | 必须保持的约束 |
 | --- | --- |
 | 源码与资产 | [清单](../tools/assets/manifest.mjs) 与 [审计](../tools/audit.mjs) 一致，现有 69 项为 41 张 WebP、26 个 GLB 和 2 份探针。核对路径、数量、字节数、SHA-256 和[署名](../public/classroom/CREDITS.md) |
-| dist-platform | 四个 HTML 入口齐全，程序材质和光照回退可用，无校园二进制成品 |
-| dist-demo | 四入口和全部核准成品齐全，资源前缀、版本键、同源回退和缓存策略可用 |
+| dist-platform | 五个 HTML 入口齐全，程序材质和光照回退可用，无校园二进制成品 |
+| dist-demo | 五入口和全部核准成品齐全，资源前缀、版本键、同源回退和缓存策略可用 |
 | dist/notes | 独立输出，仅含笔记所需章节和实验，无游戏资源、遥测或私有路径 |
 | 生产发布 | 主分支推送会触发部署。提交钩子只递增第三位版本。用户可感知的变化同步到两份既有更新记录 |
 

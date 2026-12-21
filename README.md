@@ -80,15 +80,16 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 .
 ├── docs/                  # 公开长期技术与空间参考文档
 ├── src/
-│   ├── platform/          # 平台外壳、输入导航、Lucide HUD 图标、本地存储与 About
+│   ├── platform/          # 平台外壳、输入导航、Lucide HUD 图标、本地存储
 │   ├── moments/           # 内置此刻目录与本机声明式创作校验
 │   ├── worlds/school/     # 青阳中学世界适配器、统一弧线运镜与运行时装配
 │   └── classroom/         # 校园平面、教学楼、交互机关、天空/天气、脏旧 PBR、小地图与人群碰撞
 ├── public/classroom/      # 69 项经 SHA-256 审核的 CC0 1.0 贴图、角色与载具等 GLB 和探针（附 CREDITS.md）
 ├── infra/                 # 遥测服务、导览数据库与可选私有存储
 ├── tools/                 # 源码与构建产物隐私/白名单审计脚本
-├── about/                 # /about/ 世界模型导览入口
-├── school/ & classroom/   # 独立校园与教室兼容入口
+├── src/about/             # 世界模型导览与独立阅读版
+├── src/privacy/           # 浏览器统计偏好
+├── src/school/            # 学校 iframe 入口
 └── vite.config.js         # 主构建与隐私边界插件配置
 ```
 
