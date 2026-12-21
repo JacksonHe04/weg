@@ -13,7 +13,7 @@ interface ClockDisplay extends ClockMeta {
 
 interface Presentation extends Omit<Host, 'signal' | 'bindInput' | 'ready'> {
   bindInput(target: Window, signal: AbortSignal): void
-  ready(revealed: (() => void) | undefined, signal: AbortSignal): void
+  ready(revealed: (() => void) | undefined, signal: AbortSignal): void | Promise<void>
 }
 
 interface Session {
@@ -207,7 +207,14 @@ export function createWorldSession(timeoutMs = 30_000) {
           clearTimeout(deadline)
           // Older adapters have no explicit controls-ready signal.
           if (!announcedControls) hud.setControlsReady?.(true)
-          view.ready(revealed, signal)
+          // A pending form is allowed to outlive the scene timeout. A rejected
+          // handoff, however, must restore the native retry control.
+          const failed = () => fail('无法显示场景，请重试')
+          try {
+            void Promise.resolve(view.ready(revealed, signal)).catch(failed)
+          } catch {
+            failed()
+          }
         },
       })
       // A preloaded iframe can fail synchronously inside mount().

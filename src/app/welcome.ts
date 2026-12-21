@@ -1,6 +1,7 @@
 import { thumbHashToRGBA } from 'thumbhash'
 import type { TelemetryController } from '../platform/telemetry'
 import { readEntryProfile } from '../platform/entry/profile'
+import { loadEntry } from './boot/loadEntry'
 import { loadSchoolEntry } from '../worlds'
 import './welcome.css'
 
@@ -37,7 +38,7 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
     if (skip || (!preview && readEntryProfile())) return
     documentRoot.dataset.welcome = 'loading'
     try {
-      const { mountEntry } = await loadSchoolEntry()
+      const { mountEntry } = await loadEntry(loadSchoolEntry)
       shownAt = performance.now()
       widget = mountEntry(panel, profile => {
         if (submittedAt) return

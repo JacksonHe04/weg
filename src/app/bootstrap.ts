@@ -272,6 +272,10 @@ const muteControl = {
   isTouch: isTouchHintMode,
   toggle: toggleMute,
 }
+function syncTouchReadiness() {
+  mobileControls?.setSceneReady(sessions.controlsReady.getSnapshot() && Boolean(loading.hidden))
+}
+
 const hud: HostHud = {
   mountMap: mapHost.mountMap,
   setClock(_formatted, _phase, onCycle) {
@@ -287,7 +291,7 @@ const hud: HostHud = {
     hudToolbar.hidden = !ready
     settingsBtn.hidden = !ready || !settingsPanel
     if (!ready) settingsPanel?.close()
-    mobileControls?.setSceneReady(ready && Boolean(loading.hidden))
+    syncTouchReadiness()
   },
   setMovementModes(state) {
     applyMovementModes(state)
@@ -298,7 +302,7 @@ const hud: HostHud = {
   },
   setMapModalOpen(open) {
     mapModalOpen = open
-    mobileControls?.setSceneReady(Boolean(loading.hidden))
+    syncTouchReadiness()
   },
   showLandmarkArrival(name, subtitle) {
     const sample = collectSample()
@@ -494,11 +498,11 @@ async function start() {
       // not the panel chunk, controls when the scene becomes interactive.
       if (!settingsPanel && !settingsPending && !hudHidden) {
         settingsPending = true
-        requestAnimationFrame(() => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
           void prepareSettings()
             .catch(() => notice('设置加载失败，请刷新后重试'))
             .finally(() => { settingsPending = false })
-        })
+        }))
       }
       welcome.finish()
       fade?.cancel()
@@ -506,7 +510,7 @@ async function start() {
       root.inert = false
       revealed?.()
       openingAudio.release()
-      mobileControls?.setSceneReady(true)
+      syncTouchReadiness()
       if (!firstFrameRecorded) {
         firstFrameRecorded = true
         const iframeWin = root.querySelector('iframe')?.contentWindow as (Window & { __wegGpuRenderer?: string }) | null
@@ -543,7 +547,13 @@ async function start() {
     },
   })
 }
-retry.onclick = () => void start()
+// A transition only exists while its original renderer is alive. Rebuilding
+// it from a transient state would leave the new scene without a completion event.
+function resumeWorld() {
+  if (timeline === 'returning') showPresent(world, 'replace')
+  else void start()
+}
+retry.onclick = resumeWorld
 
 function updateNavigation() {
   selection.publish(momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)))
@@ -641,7 +651,7 @@ window.addEventListener('pagehide', () => {
   telemetry.flushPageHide(collectSample())
   leave()
 })
-window.addEventListener('pageshow', e => { if (e.persisted) void start() })
+window.addEventListener('pageshow', e => { if (e.persisted) resumeWorld() })
 
 window.addEventListener('weg:school-action', ev => {
   const detail = (ev as CustomEvent<{ action?: string; label?: string; fly?: boolean }>).detail
@@ -702,7 +712,7 @@ async function prepareSettings() {
       telemetry.trackAction('changelog_open', undefined, collectSample())
     },
     onClose: () => {
-      mobileControls?.setSceneReady(Boolean(loading.hidden))
+      syncTouchReadiness()
       if (!root.inert && !mapModalOpen) {
         root.querySelector('iframe')?.contentWindow?.focus()
       }

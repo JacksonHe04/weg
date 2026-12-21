@@ -9,7 +9,7 @@ function setup(t, timeout) {
   t.after(session.leave)
   const events = []
   const log = name => () => events.push(name)
-  const start = mock => session.start(mock.world, moment, 'moment', {
+  const start = (mock, ready = log('ready')) => session.start(mock.world, moment, 'moment', {
     root: {}, opening: false,
     hud: {
       mountMap() { throw new Error('This mock world has no map') },
@@ -19,7 +19,7 @@ function setup(t, timeout) {
       setControlsReady: log('controls'), showLandmarkArrival: log('arrival'),
     },
     takeOpeningAudio: log('audio'), notice: log('notice'), bindInput: log('input'),
-    progress: log('progress'), ready: log('ready'), fail: log('fail'),
+    progress: log('progress'), ready, fail: log('fail'),
   })
   return { session, events, start }
 }
@@ -177,4 +177,26 @@ test('a hidden minimap cannot hide active controls, and ready respects explicit 
   await start(legacy)
   legacy.host.ready()
   assert.equal(session.capabilities.getSnapshot().mute, 'ready')
+})
+
+test('a failed handoff restores retry without tearing down a newer scene', async t => {
+  const { start, session, events } = setup(t)
+  const failed = mockWorld()
+  await start(failed, async () => { throw Error('handoff') })
+  failed.ready()
+  await Promise.resolve()
+  assert.equal(failed.disposed, 1)
+  assert.equal(session.active, false)
+  const late = mockWorld()
+  const deferred = Promise.withResolvers()
+  await start(late, () => deferred.promise)
+  late.ready()
+  const replacement = mockWorld()
+  await start(replacement)
+  replacement.ready()
+  deferred.reject(Error('stale handoff'))
+  await Promise.resolve()
+  assert.equal(events.filter(e => e === 'fail').length, 1)
+  assert.equal(session.active, true)
+  assert.equal(replacement.disposed, 0)
 })
