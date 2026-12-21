@@ -1359,6 +1359,8 @@ async function create(): Promise<School> {
         fps: Math.round(fpsAvg * 10) / 10,
         drawCalls: info.calls,
         triangles: info.triangles,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
         personaMode,
         timeScale: timeScaleOverride,
         noclip: controls.isAllowNoclip(),
@@ -1423,6 +1425,10 @@ async function create(): Promise<School> {
       precipitation.dispose()
       campus.atmosphereMoments.dispose()
       optics.dispose()
+      // The reflector owns its target and material, but not its geometry.
+      lake.dispose()
+      lake.geometry.dispose()
+      sun.shadow.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
     },

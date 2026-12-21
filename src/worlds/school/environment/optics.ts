@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createQualitySampler } from '../../../engine/rendering/adaptiveQuality';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { DAYTIME_PRESET, ROOM } from '../campus/constants';
 import { seededRandom } from '../campus/parts';
@@ -556,67 +557,17 @@ export function createOpticsPipeline(
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-  // 500ms sliding-window adaptive quality guard (with warmup grace & hysteresis recovery)
-  const createdAt = performance.now();
-  let lastTickMs = 0;
-  let winStartMs = 0;
-  let winFrames = 0;
-  let lowFpsStreak = 0;
-  let highFpsStreak = 0;
-  let lastDowngradeAt = -Infinity;
-
-  const sampleAdaptiveFrame = () => {
-    if (document.hidden) {
-      winStartMs = 0;
-      winFrames = 0;
-      lastTickMs = 0;
-      return;
-    }
-    const now = performance.now();
-    if (!lastTickMs) {
-      lastTickMs = now;
-      winStartMs = now;
-      winFrames = 1;
-      return;
-    }
-    const gap = now - lastTickMs;
-    lastTickMs = now;
-    if (gap > 450) {
-      winStartMs = now;
-      winFrames = 1;
-      return;
-    }
-    winFrames++;
-    const winElapsed = now - winStartMs;
-    if (winElapsed < 500) return;
-
-    const fps = (winFrames * 1000) / winElapsed;
-    winStartMs = now;
-    winFrames = 0;
-
-    if (now - createdAt < 1200) return;
-
-    const targetLowFps = isMobile ? 28 : 32;
-    if (fps < targetLowFps) {
-      lowFpsStreak++;
-      highFpsStreak = 0;
-      if (lowFpsStreak >= 2 || fps < 18) {
-        lowFpsStreak = 0;
-        lastDowngradeAt = now;
-        applyQualityTier(tierIndex + 1);
-      }
-    } else if (fps >= 52 && tierIndex > minTierIndex && now - lastDowngradeAt >= 12_000) {
-      highFpsStreak++;
-      lowFpsStreak = 0;
-      if (highFpsStreak >= 8) {
-        highFpsStreak = 0;
-        applyQualityTier(tierIndex - 1);
-      }
-    } else {
-      lowFpsStreak = 0;
-      highFpsStreak = 0;
-    }
-  };
+  const sampleQuality = createQualitySampler(performance.now(), {
+    windowMs: 500,
+    warmupMs: 1200,
+    maxGapMs: 450,
+    lowFps: isMobile ? 28 : 32,
+    criticalFps: 18,
+    highFps: 52,
+    slowWindows: 2,
+    fastWindows: 8,
+    recoveryDelayMs: 12_000,
+  });
 
   return {
     light(moment: OpticsLightInput) {
@@ -652,7 +603,8 @@ export function createOpticsPipeline(
       if (contextLost || renderer.getContext().isContextLost()) return;
       if (document.hidden && lastSceneCalls > 0) return;
 
-      sampleAdaptiveFrame();
+      const step = sampleQuality(document.hidden ? undefined : performance.now(), tierIndex > minTierIndex);
+      if (step) applyQualityTier(tierIndex + step);
       const tier = QUALITY_TIERS[tierIndex];
       updateGrass(camera.position);
       updateBatches(camera.position, tier.name);
@@ -716,9 +668,10 @@ export function createOpticsPipeline(
       hdrTarget.dispose();
       beamsTarget.dispose();
       blurTargets.forEach((rt) => rt.dispose());
-      shaftsQuad.dispose();
-      downQuad.dispose();
-      filmQuad.dispose();
+      for (const quad of [shaftsQuad, downQuad, filmQuad]) {
+        quad.material.dispose();
+        quad.dispose();
+      }
     },
   };
 }
