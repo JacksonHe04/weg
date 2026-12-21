@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { collectRoomLights, createLightingPass, createStreetLights } from './lighting';
 import {
   batchStaticGeometry, bindSchoolControls, buildCampus, buildLake, buildRoom, createPrecipitation, createSchoolOptics,
 } from './assembly';
@@ -221,18 +222,7 @@ async function boot(): Promise<void> {
   windowLight.position.set(-5, 3.6, -1.5);
   scene.add(windowLight);
   const ambient = new T.HemisphereLight(0xe6effa, 0x6f7784, 0.22);
-  const streetLights = [
-    new T.PointLight(0xffb454, 0, 38, 1.45),
-    new T.PointLight(0xffb454, 0, 38, 1.45),
-    new T.PointLight(0xffb454, 0, 38, 1.45),
-    new T.PointLight(0xffb454, 0, 38, 1.45),
-  ];
-  const nearestLampPositions = [
-    new T.Vector3(0, -100, 0),
-    new T.Vector3(0, -100, 0),
-    new T.Vector3(0, -100, 0),
-    new T.Vector3(0, -100, 0),
-  ];
+  const { streetLights, nearestLampPositions, updateStreetLights } = createStreetLights(grade);
   scene.add(ambient, ...streetLights);
 
   // 5. Dynamic Sky-PMREM reflection probe synced automatically in applyContinuousTime
@@ -340,66 +330,15 @@ async function boot(): Promise<void> {
   weatherEngine.setWeather(bootWeather, { rare: bootRare, immediate: true });
   ext.atmosphereMoments.setActiveMoment(activeMomentId);
   let weatherState = weatherEngine.snapshot();
-  const tmpTintColor = new T.Color();
   const fog = scene.fog as T.FogExp2;
+  const lightingPass = createLightingPass({
+    lightState, skySystem, sun, fog, optics, fill: ambient, indoorDistance: 28, outdoorDistance: 88,
+  });
 
   let duskField: T.Data3DTexture | undefined;
   let lightChange = 0;
 
-  const indoorEmissive = new Map<T.MeshStandardMaterial, number>();
-  const emergencyLights: T.MeshStandardMaterial[] = [];
-  scene.traverse((obj) => {
-    if (!(obj instanceof T.Mesh)) return;
-    for (const mat of [obj.material].flat()) {
-      if (mat instanceof T.MeshStandardMaterial && mat.emissiveIntensity && mat.emissive.getHex()) {
-        if (mat === ext.nightLights.windows || mat === ext.nightLights.lamps) continue;
-        if (mat.userData.finish === 'emergency') {
-          emergencyLights.push(mat);
-          continue;
-        }
-        indoorEmissive.set(mat, mat.emissiveIntensity);
-      }
-    }
-  });
-
-  const updateStreetLights = (px: number, pz: number, strength: number) => {
-    const pts = ext.nightLights.lampPositions;
-    const bestIdx = [-1, -1, -1, -1];
-    const bestD = [Infinity, Infinity, Infinity, Infinity];
-    for (let i = 0; i < pts.length; i++) {
-      const [lx, lz] = pts[i];
-      const d = (lx - px) * (lx - px) + (lz - pz) * (lz - pz);
-      for (let slot = 0; slot < 4; slot++) {
-        if (d < bestD[slot]) {
-          for (let j = 3; j > slot; j--) {
-            bestD[j] = bestD[j - 1];
-            bestIdx[j] = bestIdx[j - 1];
-          }
-          bestD[slot] = d;
-          bestIdx[slot] = i;
-          break;
-        }
-      }
-    }
-    const inside602 = Math.abs(px) < 4.1 && Math.abs(pz) < 5.0;
-    const pointScale = inside602 ? 0.08 : 1.0;
-    for (let k = 0; k < 4; k++) {
-      const idx = bestIdx[k];
-      if (idx < 0 || strength <= 0.02) {
-        streetLights[k].intensity = 0;
-        nearestLampPositions[k].set(0, -100, 0);
-        radianceUniforms.uLampPos.value[k].set(0, -100, 0);
-        continue;
-      }
-      const [lx, lz] = pts[idx];
-      const ly = grade + 5.35;
-      streetLights[k].position.set(lx, ly, lz);
-      streetLights[k].intensity = strength * pointScale * (k < 2 ? 26.0 : 18.0);
-      nearestLampPositions[k].set(lx, ly, lz);
-      radianceUniforms.uLampPos.value[k].set(lx, ly, lz);
-    }
-    radianceUniforms.uLampStrength.value = strength;
-  };
+  const { indoorEmissive, emergencyLights } = collectRoomLights(scene, ext.nightLights);
 
   const applyContinuousTime = (forceShadow = false) => {
     evaluateWorldLighting(worldClock.minutes, lightState);
@@ -410,7 +349,7 @@ async function boot(): Promise<void> {
     const wetnessNow = weatherState.wetness;
     const sunAtten = weatherState.sunAttenuation;
     const fogDensityNow = Math.max(0.0014, lightState.fogDensity + weatherState.fogBoost);
-    skySystem.update({
+    const skyFrame = {
       sunDir: lightState.sunDir,
       sunColor: lightState.sunColor,
       skyTop: lightState.skyTop,
@@ -432,7 +371,8 @@ async function boot(): Promise<void> {
       elapsed,
       forceProbe: forceShadow,
       insideRoom: !outdoor,
-    });
+    };
+    skySystem.update(skyFrame);
     const useDusk = lightState.duskWeight > 0.42;
     radianceUniforms.uSky.value = textures.sky[Number(useDusk)];
     radianceUniforms.uIndoorLight.value = lightState.indoorLight;
@@ -454,63 +394,11 @@ async function boot(): Promise<void> {
     for (const em of emergencyLights) {
       em.emissiveIntensity = lightState.nightWeight > 0.65 ? 2.1 : 0.25;
     }
-    fog.color.copy(lightState.fogColor);
-    if (overcastNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x0b1120 : 0xa5b1bd);
-      fog.color.lerp(tmpTintColor, overcastNow * 0.72);
-    }
-    if (stormNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x091122 : 0x5c6876);
-      fog.color.lerp(tmpTintColor, stormNow * 0.65);
-    }
-    if (snowNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x101828 : 0xd0d8e2);
-      fog.color.lerp(tmpTintColor, snowNow * 0.78);
-    }
-    fog.density = fogDensityNow;
-    const lightningLift = skySystem.uniforms.uLightning.value * stormNow;
-    sun.color.copy(lightState.sunColor);
-    if (overcastNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x708cb8 : 0xdbe3ec);
-      sun.color.lerp(tmpTintColor, overcastNow * 0.45);
-    }
-    sun.intensity = lightState.sunIntensity * sunAtten + lightningLift * 1.15;
-    sun.position
-      .copy(lightState.sunDir)
-      .multiplyScalar(outdoor ? 88 : 28)
-      .add(sun.target.position);
-    ambient.color.copy(lightState.fillColor);
-    ambient.groundColor.copy(lightState.fillGround);
-    if (overcastNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x263550 : 0xb4c0cd);
-      ambient.color.lerp(tmpTintColor, overcastNow * 0.65);
-    }
-    if (snowNow > 0.01) {
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x263650 : 0xd6dfe8);
-      ambient.color.lerp(tmpTintColor, snowNow * 0.75);
-      tmpTintColor.setHex(lightState.nightWeight > 0.5 ? 0x162234 : 0xbac4d2);
-      ambient.groundColor.lerp(tmpTintColor, snowNow * 0.85);
-    }
-    const overcastFillLift = overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.7) * 0.24;
-    const snowFillLift = snowNow * (1 - lightState.nightWeight) * 0.26;
-    ambient.intensity = lightState.fillIntensity + overcastFillLift + snowFillLift + lightningLift * 0.22;
+    lightingPass.tint(skyFrame, sunAtten);
     windowLight.intensity = 0.14 * (1 - 0.9 * lightState.nightWeight) * (1 - 0.5 * lightState.duskWeight);
     ext.nightLights.setNightWeight(lightState.campusLights);
-    updateStreetLights(camera.position.x, camera.position.z, lightState.campusLights);
-    const weatherExposureScale = T.MathUtils.lerp(
-      T.MathUtils.lerp(1.0, 1.1, overcastNow * (1 - lightState.nightWeight) * (1 - stormNow * 0.65)),
-      0.98,
-      snowNow * (1 - lightState.nightWeight),
-    );
-    optics.light({
-      sunDir: lightState.sunDir,
-      exposure: lightState.exposure * weatherExposureScale,
-      shaftStrength: overcastNow > 0.35 || stormNow > 0.25 || snowNow > 0.2 ? 0 : lightState.shaftStrength * sunAtten,
-      duskWeight: lightState.duskWeight,
-      nightWeight: lightState.nightWeight,
-      overcastWeight: overcastNow,
-      stormWeight: stormNow,
-    });
+    updateStreetLights(ext.nightLights.lampPositions, radianceUniforms, camera.position, lightState.campusLights);
+    lightingPass.expose(skyFrame, sunAtten);
     const snap = worldClock.snapshot();
     if (clockDigits && clockDigits.textContent !== snap.formatted) clockDigits.textContent = snap.formatted;
     if (clockPhase && clockPhase.textContent !== snap.phase) clockPhase.textContent = snap.phase;
