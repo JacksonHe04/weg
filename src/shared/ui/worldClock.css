@@ -1,0 +1,69 @@
+/* Top-right 24h world clock pill */
+.weg-clock {
+  position: fixed;
+  top: var(--top, max(18px, env(safe-area-inset-top)));
+  right: calc(max(var(--gap, 24px), env(safe-area-inset-right)) + 52px);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 250, 240, 0.24);
+  background: rgba(18, 22, 27, 0.54);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #fffdf5;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+.weg-clock:hover {
+  background: rgba(24, 30, 38, 0.76);
+  border-color: rgba(255, 226, 154, 0.5);
+}
+.weg-clock[hidden] { display: none !important; }
+.weg-clock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5ce7c;
+  box-shadow: 0 0 8px rgba(245, 206, 124, 0.72);
+  flex-shrink: 0;
+}
+.weg-clock[data-phase="夜晚"] .weg-clock-dot,
+.weg-clock[data-phase="深夜"] .weg-clock-dot {
+  background: #8ab7ff;
+  box-shadow: 0 0 8px rgba(138, 183, 255, 0.78);
+}
+.weg-clock[data-phase="黄昏"] .weg-clock-dot,
+.weg-clock[data-phase="拂晓"] .weg-clock-dot {
+  background: #f79256;
+  box-shadow: 0 0 8px rgba(247, 146, 86, 0.78);
+}
+.weg-clock-digits {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+}
+.weg-clock-phase {
+  font-size: 11px;
+  color: rgba(255, 250, 238, 0.68);
+  line-height: 1;
+}
+
+body.standalone-classroom .weg-clock { right: max(18px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); height: 34px; }
+@media (max-width: 760px) {
+  .weg-clock {
+    height: 36px;
+    padding: 0 10px;
+    right: calc(max(var(--gap, 14px), env(safe-area-inset-right)) + 48px);
+    font-size: 12px;
+  }
+  .weg-clock-phase { display: none; }
+}

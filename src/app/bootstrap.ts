@@ -1,5 +1,6 @@
 import css from '../platform/style.css?inline'
-import mapCss from '../classroom/campusMap.css?inline'
+import { mapCss } from '../features/minimap'
+import clockCss from '../shared/ui/worldClock.css?inline'
 import { worlds } from '../worlds'
 import { adjacent, momentView } from './navigation/moments'
 import { momentUrl, writeHistory, type HistoryChange } from './navigation/history'
@@ -333,7 +334,7 @@ loadingAudio.onclick = () => {
 }
 
 const style = document.createElement('style')
-style.textContent = mapCss + '\n' + css
+style.textContent = clockCss + '\n' + mapCss + '\n' + css
 document.head.append(style)
 
 function pastRail(worldId: string): Moment[] {

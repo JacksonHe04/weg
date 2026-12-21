@@ -13,7 +13,6 @@ const violations = []
 
 // Each exception covers exactly one old edge. Remove it when completing the named migration task.
 const legacy = new Map([
-  ['app/bootstrap.ts -> classroom/campusMap.css', 'M4E.2'],
   ['app/bootstrap.ts -> moments/index.ts', 'M4C.1'],
   ['classroom/main.ts -> moments/index.ts', 'M6.7'],
   ['classroom/storyArc.ts -> moments/index.ts', 'M6.6'],
