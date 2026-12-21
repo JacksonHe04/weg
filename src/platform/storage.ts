@@ -192,7 +192,8 @@ async function fetchOnce(key: ResourceKey, url: string, timeoutMs: number, signa
 
 async function fetchWithRetry(key: ResourceKey, signal?: AbortSignal): Promise<Blob | undefined> {
   const urls = candidateUrls(key)
-  const baseTimeoutMs = key.endsWith('/fatguga.glb') ? 12_000 : 8_000
+  // The 1.9 MB avatar can share a 4 Mbps connection with five other downloads.
+  const baseTimeoutMs = key.endsWith('/fatguga.glb') ? 24_000 : 8_000
 
   for (const url of urls) {
     const edge = url === urls[0] && urls.length > 1

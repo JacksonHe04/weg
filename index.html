@@ -162,8 +162,24 @@
         retry.hidden = false;
         document.querySelector('#stage iframe[data-preload]')?.remove();
       };
+      const entry = document.querySelector('script[type="module"][src]');
+      const recoveryKey = 'weg.boot.retry';
+      entry?.addEventListener('load', () => {
+        try { sessionStorage.removeItem(recoveryKey); } catch {}
+      });
       window.addEventListener('error', event => {
-        if (event.target instanceof HTMLScriptElement && event.target.type === 'module') fail();
+        if (event.target !== entry || loading.dataset.state !== 'boot') return;
+        // An old document can outlive its hashed entry file during a release.
+        // Retry once per tab until a module loads, even if the next URL changes.
+        try {
+          if (navigator.onLine && !sessionStorage.getItem(recoveryKey)) {
+            sessionStorage.setItem(recoveryKey, '1');
+            label.textContent = '正在重新获取页面…';
+            setTimeout(() => location.reload(), 900);
+            return;
+          }
+        } catch {}
+        fail();
       }, true);
       setTimeout(fail, 30000);
       retry.addEventListener('click', () => {

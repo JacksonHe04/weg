@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.155',
+    date: '2026-12-22',
+    title: '开场加载恢复',
+    items: [
+      '版本切换时遇到入口脚本加载失败，页面会自动重试一次。',
+      '慢速网络下减少肥咕嘎模型的重复下载。',
+    ],
+  },
+  {
     version: '0.0.154',
     date: '2026-12-22',
     title: '弱网加载优化',
