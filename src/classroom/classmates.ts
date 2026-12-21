@@ -29,6 +29,7 @@ export interface SeatAnchor {
 export interface ClassroomPeopleBuild {
   group: T.Group;
   teacher: T.Group;
+  refreshModels: () => void;
   update: (t: number, nightWeight: number, outage: boolean) => void;
   studentDrawCalls: number;
   setWorldPersonaMode: (mode: WorldPersonaMode) => void;
@@ -497,7 +498,7 @@ function buildFallbackSeatedClassmates(seats: SeatAnchor[], group: T.Group): num
   const legsGeo = new T.BoxGeometry(0.32, 0.38, 0.38);
 
   const torsoMesh = new T.InstancedMesh(torsoGeo, new T.MeshStandardMaterial({ roughness: 0.88 }), count);
-  const headMesh = new T.InstancedMesh(headGeo, makePaint(0x282325, 0.78, 0.01), count);
+  const headMesh = new T.InstancedMesh(headGeo, makePaint(0x282325, 0.78, 0.01).clone(), count);
   const legsMesh = new T.InstancedMesh(legsGeo, new T.MeshStandardMaterial({ roughness: 0.9 }), count);
 
   const basePos = new T.Vector3();
@@ -542,35 +543,10 @@ const SEATED_GUGA_POSES: readonly SeatedGugaPoseSpec[] = [
   { leanYaw: 0.02, headPitch: 0.16, headYaw: 0.05, armForward: 0.34 },
 ];
 
-/**
- * Builds both the past-Moment realistic East Asian classmates/lecturer layer
- * and the Present-world 37-bone FatGuga replacement layer, switching cleanly
- * via setWorldPersonaMode('present' | 'moment') with synced collision bounds.
- */
-export function buildClassroomPeople(
-  seats: SeatAnchor[],
-  prototypes: Map<string, T.Group>,
-  initialMode: WorldPersonaMode = 'present',
-): ClassroomPeopleBuild {
-  const group = new T.Group();
-  group.name = 'classroom-people';
-
+function buildMomentClass(occupiedSeats: SeatAnchor[], prototypes: Map<string, T.Group>) {
   const momentGroup = new T.Group();
   momentGroup.name = 'classroom-people-moment';
-  const presentGroup = new T.Group();
-  presentGroup.name = 'classroom-people-present';
-  group.add(momentGroup, presentGroup);
-
-  clearCharacterColliders('seated');
-  clearCharacterColliders('teacher');
-
   const momentColliders: CharacterCollider[] = [];
-  const presentColliders: CharacterCollider[] = [];
-
-  const playerSeatRow = DESK_LAYOUT.playerRowIdx;
-  const playerSeatCol = DESK_LAYOUT.playerPairIdx * 2 + DESK_LAYOUT.playerSideInPair;
-  const occupiedSeats = seats.filter((s) => !(s.row === playerSeatRow && s.col === playerSeatCol));
-
   // --- 1. Past Moment Layer (54 realistic East Asian classmates + standing human lecturer) ---
   const seatedRoster = rosterByRole('student-seated');
   const loadedPrototypes: PreparedPrototype[] = [];
@@ -725,6 +701,13 @@ export function buildClassroomPeople(
     active: true,
   });
 
+  return { momentGroup, momentColliders, teacherBuild, momentDrawCalls };
+}
+
+function buildPresentClass(occupiedSeats: SeatAnchor[], prototypes: Map<string, T.Group>, momentColliders: CharacterCollider[]) {
+  const presentGroup = new T.Group();
+  presentGroup.name = 'classroom-people-present';
+  const presentColliders: CharacterCollider[] = [];
   // --- 2. Present World Layer (54 instanced seated FatGugas + 1 animated FatGuga lecturer) ---
   const gugaProto = prototypes.get(FATGUGA_PROTOTYPE_ID);
   let gugaTeacherVis: GugaRiggedVisual | null = null;
@@ -859,6 +842,41 @@ export function buildClassroomPeople(
     for (const c of momentColliders) presentColliders.push({ ...c });
   }
 
+  return { presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls };
+}
+
+/**
+ * Builds both the past-Moment realistic East Asian classmates/lecturer layer
+ * and the Present-world 37-bone FatGuga replacement layer, switching cleanly
+ * via setWorldPersonaMode('present' | 'moment') with synced collision bounds.
+ */
+export function buildClassroomPeople(
+  seats: SeatAnchor[],
+  prototypes: Map<string, T.Group>,
+  initialMode: WorldPersonaMode = 'present',
+): ClassroomPeopleBuild {
+  const group = new T.Group();
+  group.name = 'classroom-people';
+
+  const playerSeatRow = DESK_LAYOUT.playerRowIdx;
+  const playerSeatCol = DESK_LAYOUT.playerPairIdx * 2 + DESK_LAYOUT.playerSideInPair;
+  const occupiedSeats = seats.filter((s) => !(s.row === playerSeatRow && s.col === playerSeatCol));
+
+  let { momentGroup, momentColliders, teacherBuild, momentDrawCalls } = buildMomentClass(occupiedSeats, prototypes);
+  let { presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls } = buildPresentClass(occupiedSeats, prototypes, momentColliders);
+  group.add(momentGroup, presentGroup);
+  let hadStudents = rosterByRole('student-seated').some(entry => prototypes.has(entry.id));
+  // The fallback teacher shares unit geometry with the campus. Release only owned seat buffers.
+  function retire(layer: T.Group) {
+    group.remove(layer);
+    layer.traverse(obj => {
+      if (!(obj instanceof T.InstancedMesh)) return;
+      obj.dispose();
+      obj.geometry.dispose();
+      (obj.material as T.Material).dispose();
+    });
+  }
+
   let personaMode: WorldPersonaMode = initialMode;
   let lastTeacherPresent = true;
 
@@ -880,8 +898,24 @@ export function buildClassroomPeople(
 
   return {
     group,
-    teacher: teacherBuild.group,
-    studentDrawCalls: initialMode === 'present' ? presentDrawCalls : momentDrawCalls,
+    get teacher() { return teacherBuild.group; },
+    refreshModels() {
+      if (!hadStudents && rosterByRole('student-seated').some(entry => prototypes.has(entry.id))) {
+        const next = buildMomentClass(occupiedSeats, prototypes);
+        retire(momentGroup);
+        ({ momentGroup, momentColliders, teacherBuild, momentDrawCalls } = next);
+        hadStudents = true;
+        group.add(momentGroup);
+      }
+      if (!gugaTeacherVis && isRiggedGugaPrototype(prototypes.get(FATGUGA_PROTOTYPE_ID))) {
+        const next = buildPresentClass(occupiedSeats, prototypes, momentColliders);
+        retire(presentGroup);
+        ({ presentGroup, presentColliders, gugaTeacherVis, presentDrawCalls } = next);
+        group.add(presentGroup);
+      }
+      setWorldPersonaMode(personaMode);
+    },
+    get studentDrawCalls() { return personaMode === 'present' ? presentDrawCalls : momentDrawCalls; },
     setWorldPersonaMode,
     getWorldPersonaMode: () => personaMode,
     update(t: number, nightWeight: number, outage: boolean) {

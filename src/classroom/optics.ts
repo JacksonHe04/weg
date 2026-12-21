@@ -355,7 +355,8 @@ export function createOpticsPipeline(
   const lowMem = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
   const lowTierDevice = isMobile || lowMem || maxTexSize <= 4096;
   const minTierIndex = lowTierDevice ? 1 : 0;
-  let tierIndex = lowTierDevice ? 2 : minTierIndex;
+  // Avoid allocating multisampled HDR buffers before measuring the device.
+  let tierIndex = lowTierDevice ? 3 : 2;
 
   const makeHdrTarget = (samples: number) => {
     const rt = new T.WebGLRenderTarget(1, 1, {
@@ -552,7 +553,7 @@ export function createOpticsPipeline(
   let winFrames = 0;
   let lowFpsStreak = 0;
   let highFpsStreak = 0;
-  let lastDowngradeAt = 0;
+  let lastDowngradeAt = -Infinity;
 
   const sampleAdaptiveFrame = () => {
     if (document.hidden) {

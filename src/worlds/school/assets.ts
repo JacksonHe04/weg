@@ -95,6 +95,7 @@ async function decode(data: Blob, maxEdge: number) {
 
 export interface StartupAssets {
   network: AbortSignal
+  classroom: boolean
   afterPaint: Array<() => Promise<void>>
 }
 
@@ -116,7 +117,11 @@ export async function loadClassroomTextures(signal?: AbortSignal, settled?: () =
       if (texture) document.body.dataset.loadedTextures = String(++distributed)
       return texture
     }
-    const detail = /_(nor|rough)\.webp$/.test(file)
+    // Keep the sky, patina and the surfaces nearest the destination in the first batch.
+    const focus = startup?.classroom
+      ? /\/(plywood|painted_plaster_wall|wood_table_worn|blue_metal_plate|silver_iron_podium)_diff\.webp$/
+      : /\/(white_plaster_rough_02|dirty_concrete)_diff\.webp$/
+    const detail = !isSky && !file.endsWith('/weathering.webp') && !focus.test(file)
     const texture = startup && detail ? undefined : await read(startup?.network ?? signal)
     settled?.()
     if (texture) return texture
@@ -161,8 +166,9 @@ export async function loadCharacterPrototypes(
   signal?: AbortSignal,
   settled?: () => void,
   network = signal,
+  files = characters,
+  result = new Map<string, T.Group>(),
 ): Promise<Map<string, T.Group>> {
-  const result = new Map<string, T.Group>()
   const gltfLoader = new GLTFLoader()
   let activeParses = 0
   const parseWaiters: Array<() => void> = []
@@ -188,7 +194,7 @@ export async function loadCharacterPrototypes(
   }
 
   await Promise.all(
-    characters.map(async file => {
+    files.map(async file => {
       const id = file.slice('characters/'.length, -'.glb'.length)
       try {
         const blob = await resource(shared(file), network)

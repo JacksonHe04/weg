@@ -21,6 +21,7 @@ const localFiles = new Map([
 export default defineConfig(({ command, mode, isPreview }) => {
   const local = command === 'serve' && !isPreview && mode === 'local-assets'
   const demo = command === 'build' && mode === 'demo'
+  const cdn = demo ? (process.env.VITE_ASSET_BASE_URL ?? 'https://weg-cdn.inon.space/api/weg-assets').trim().replace(/\/+$/, '') : ''
   const provider = demo ? 'demo' : local ? 'local' : process.env.WEG_ASSETS === 'supabase' ? 'supabase' : 'off'
   return {
     publicDir: false,
@@ -28,9 +29,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
     cacheDir: 'node_modules/.vite-platform',
     define: {
       __WEG_ASSETS__: JSON.stringify(provider),
+      __WEG_CDN__: JSON.stringify(cdn),
       __WEG_VERSION__: JSON.stringify(JSON.parse(readFileSync(path('package.json'), 'utf8')).version),
       __WEG_REVISIONS__: JSON.stringify(demo
-        ? Object.fromEntries([...ASSET_BY_KEY].map(([key, asset]) => [key, asset.sha256.slice(0, 16)]))
+        ? Object.fromEntries([...ASSET_BY_KEY].map(([key, asset]) => [key, asset.sha256]))
         : {}),
     },
     server: {
@@ -62,6 +64,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
     plugins: [{
       name: 'weg-boundary',
       enforce: 'pre',
+      transformIndexHtml(_, context) {
+        if (!cdn || context.path !== '/index.html') return
+        return [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(cdn).origin, crossorigin: 'anonymous' }, injectTo: 'head-prepend' }]
+      },
       async buildStart() {
         if (!demo) return
         for (const [key, file] of localFiles) {

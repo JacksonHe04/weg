@@ -5,6 +5,7 @@ export type ResourceKey = `worlds/${string}/${string}` | `moments/${string}/${st
 export const worldKey = (id: string, file: string): ResourceKey => `worlds/${id}/${file}`
 export const momentKey = (id: string, file: string): ResourceKey => `moments/${id}/${file}`
 
+declare const __WEG_CDN__: string
 declare const __WEG_REVISIONS__: Record<string, string>
 declare const __WEG_ASSETS__: 'local' | 'demo' | 'supabase' | 'off'
 
@@ -76,10 +77,19 @@ function enqueue<T>(priority: number, signal: AbortSignal | undefined, fn: () =>
   })
 }
 
+let cdnFailures = 0
 function getAssetBaseUrl(): string {
+  if (cdnFailures >= 2) return ''
   try {
+    // Query strings can turn off acceleration for diagnosis, never specify a host.
+    if (new URLSearchParams(window.location.search).get('cdn') === '0' ||
+        new URLSearchParams(window.parent.location.search).get('cdn') === '0') return ''
+    if (__WEG_ASSETS__ === 'demo') {
+      if (__WEG_CDN__.startsWith('https://weg-cdn.inon.space/') && location.hostname !== 'weg.inon.space') return ''
+      return __WEG_CDN__
+    }
     const raw = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_ASSET_BASE_URL
-    return raw ? raw.trim().replace(/\/+$/, '') : ''
+    return raw?.trim().replace(/\/+$/, '') ?? ''
   } catch {
     return ''
   }
@@ -136,12 +146,12 @@ async function fetchOnce(key: ResourceKey, url: string, timeoutMs: number, signa
   const sameOrigin = isSameOriginUrl(url)
   // Only reviewed, versioned demo assets can bypass revalidation on repeat visits.
   const revision = __WEG_ASSETS__ === 'demo' && __WEG_REVISIONS__[key]
-  const response = await fetch(revision ? url + '?v=' + revision : url, {
+  const response = await fetch(revision ? url + '?v=' + revision.slice(0, 16) : url, {
     signal: combined,
     mode: sameOrigin ? 'same-origin' : 'cors',
     credentials: sameOrigin ? 'same-origin' : 'omit',
     cache: revision ? 'force-cache' : 'no-store',
-    redirect: sameOrigin ? 'error' : 'follow',
+    redirect: sameOrigin || revision ? 'error' : 'follow',
   })
   if (!response.ok) {
     return { permanent: response.status === 404 || response.status === 403 || response.status === 410 }
@@ -156,6 +166,12 @@ async function fetchOnce(key: ResourceKey, url: string, timeoutMs: number, signa
   }
   const data = await response.blob()
   if (data.size > 0 && data.size <= MAX_BYTES) {
+    if (!sameOrigin && revision) {
+      // A stale edge, bad redirect or captive portal must not enter the model decoder.
+      const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
+      const actual = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
+      if (actual !== revision) return { permanent: true }
+    }
     return { blob: data }
   }
   return {}
@@ -166,11 +182,12 @@ async function fetchWithRetry(key: ResourceKey, signal?: AbortSignal): Promise<B
   const baseTimeoutMs = key.endsWith('/fatguga.glb') ? 12_000 : 8_000
 
   for (const url of urls) {
-    const attempts = url === urls[0] && urls.length > 1 ? 1 : MAX_ATTEMPTS
+    const edge = url === urls[0] && urls.length > 1
+    const attempts = edge ? 1 : MAX_ATTEMPTS
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (signal?.aborted) return undefined
       try {
-        const res = await fetchOnce(key, url, attempts === 1 ? 4_000 : baseTimeoutMs + attempt * 2_000, signal)
+        const res = await fetchOnce(key, url, edge ? (key.endsWith('/fatguga.glb') ? 5_000 : 3_000) : baseTimeoutMs + attempt * 2_000, signal)
         if (res.blob) return res.blob
         if (res.permanent) break
       } catch (err) {
@@ -186,6 +203,7 @@ async function fetchWithRetry(key: ResourceKey, signal?: AbortSignal): Promise<B
         }
       }
     }
+    if (edge && !signal?.aborted) cdnFailures++
   }
   return undefined
 }

@@ -43,6 +43,7 @@ export interface CampusCrowdBuild {
   teacherCount: number;
   gugaCount: number;
   appearanceSummary?: CampusGugaAppearanceSummary;
+  refreshModels: () => void;
   setWorldPersonaMode: (mode: WorldPersonaMode) => void;
   getWorldPersonaMode: () => WorldPersonaMode;
   update: (
@@ -476,31 +477,6 @@ export function buildCampusCrowd(
   // Reset walker colliders cleanly on rebuild (preserving classroom seated/teacher colliders)
   clearCharacterColliders('walker');
 
-  const walkStudentProtos = rosterByRole('student-walking')
-    .map((e) => prototypes?.get(e.id))
-    .filter((g): g is T.Group => Boolean(g));
-  const teacherProtos = rosterByRole('teacher')
-    .map((e) => prototypes?.get(e.id))
-    .filter((g): g is T.Group => Boolean(g));
-  const gugaProto = rosterByRole('guga-walking')
-    .map((e) => prototypes?.get(e.id))
-    .find((g): g is T.Group => isRiggedGugaPrototype(g));
-  const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
-
-  if (gugaProto) {
-    const existingDefault = getDefaultPlayerAvatar();
-    if (existingDefault) {
-      existingDefault.setPrototype(gugaProto);
-      if (existingDefault.group.parent !== group) {
-        group.add(existingDefault.group);
-      }
-    } else {
-      const defaultAvatar = createPlayerAvatar(gugaProto);
-      group.add(defaultAvatar.group);
-      registerDefaultPlayerAvatar(defaultAvatar);
-    }
-  }
-
   const rng = seededRandom(20261214);
   const routes = buildCampusRoutes();
   const agents: WalkerAgent[] = [];
@@ -578,90 +554,125 @@ export function buildCampusCrowd(
   let armMesh!: T.InstancedMesh;
   let bagMesh!: T.InstancedMesh;
 
-  if (gugaProto) {
-    const scultaAccessories = extractGugaAccessories(prototypes);
-    const cachedMask = getCachedGugaSuitMask();
-    const sharedTexCache = getSharedGugaTextureCache();
-    const presetMaterialPool = new Map<string, T.MeshStandardMaterial>();
-    const pendingBindings: GugaPresetMaterialBinding[] = [];
+  // Install models onto the existing walkers without resetting routes or collision IDs.
+  function installModels() {
+    const walkStudentProtos = rosterByRole('student-walking')
+      .map((e) => prototypes?.get(e.id))
+      .filter((g): g is T.Group => Boolean(g));
+    const teacherProtos = rosterByRole('teacher')
+      .map((e) => prototypes?.get(e.id))
+      .filter((g): g is T.Group => Boolean(g));
+    const gugaProto = rosterByRole('guga-walking')
+      .map((e) => prototypes?.get(e.id))
+      .find((g): g is T.Group => isRiggedGugaPrototype(g));
+    const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
 
-    const byPreset: Record<GugaPresetId, number> = {
-      'helper-black': 0,
-      'researcher-blue': 0,
-      'engineer-green': 0,
-      'agent-pink': 0,
-      'student-butter': 0,
-      'student-lavender': 0,
-    };
-    let blackWithBackpack = 0;
-
-    presentGugaVisuals = agents.map((a, idx) => {
-      const gugaHeight =
-        a.role === 'teacher'
-          ? 1.24 + rng() * 0.08
-          : a.role === 'guga'
-            ? a.heightScale
-            : FATGUGA_BASE_HEIGHT_M - 0.06 + rng() * 0.14;
-      const look = resolveCampusGugaLook(idx);
-      byPreset[look.preset]++;
-      if (look.preset === 'helper-black' && look.extraAccessories?.includes('backpack')) {
-        blackWithBackpack++;
+    if (gugaProto && !presentGugaVisuals) {
+      const existingDefault = getDefaultPlayerAvatar();
+      if (existingDefault) {
+        existingDefault.setPrototype(gugaProto);
+        if (existingDefault.group.parent !== group) {
+          group.add(existingDefault.group);
+        }
+      } else {
+        const defaultAvatar = createPlayerAvatar(gugaProto);
+        group.add(defaultAvatar.group);
+        registerDefaultPlayerAvatar(defaultAvatar);
       }
-      const gugaVis = createRiggedGugaVisual(gugaProto, gugaHeight, idx * 1.37, {
-        appearancePreset: look.preset,
-        extraAccessories: look.extraAccessories,
-        scultaAccessories,
-        maskImage: cachedMask,
-        textureCache: sharedTexCache,
-        materialPool: presetMaterialPool,
-        pendingBindings,
-      });
-      gugaVis.root.userData.gugaPreset = look.preset;
-      gugaVis.root.userData.gugaAccessories = gugaVis.accessoriesApplied ?? [];
-      presentGroup.add(gugaVis.root);
-      return gugaVis;
-    });
+      const scultaAccessories = extractGugaAccessories(prototypes);
+      const cachedMask = getCachedGugaSuitMask();
+      const sharedTexCache = getSharedGugaTextureCache();
+      const presetMaterialPool = new Map<string, T.MeshStandardMaterial>();
+      const pendingBindings: GugaPresetMaterialBinding[] = [];
 
-    const blackCount = byPreset['helper-black'];
-    appearanceSummary = {
-      total: N,
-      blackCount,
-      blackRatio: N > 0 ? blackCount / N : 0,
-      byPreset,
-      blackWithBackpack,
-    };
-    presentGroup.userData.gugaAppearanceSummary = appearanceSummary;
-    if (typeof document !== 'undefined') {
-      document.body.dataset.gugaAppearanceSummary = JSON.stringify(appearanceSummary);
+      const byPreset: Record<GugaPresetId, number> = {
+        'helper-black': 0,
+        'researcher-blue': 0,
+        'engineer-green': 0,
+        'agent-pink': 0,
+        'student-butter': 0,
+        'student-lavender': 0,
+      };
+      let blackWithBackpack = 0;
+
+      presentGugaVisuals = agents.map((a, idx) => {
+        const gugaHeight =
+          a.role === 'teacher'
+            ? 1.24 + rng() * 0.08
+            : a.role === 'guga'
+              ? a.heightScale
+              : FATGUGA_BASE_HEIGHT_M - 0.06 + rng() * 0.14;
+        const look = resolveCampusGugaLook(idx);
+        byPreset[look.preset]++;
+        if (look.preset === 'helper-black' && look.extraAccessories?.includes('backpack')) {
+          blackWithBackpack++;
+        }
+        const gugaVis = createRiggedGugaVisual(gugaProto, gugaHeight, idx * 1.37, {
+          appearancePreset: look.preset,
+          extraAccessories: look.extraAccessories,
+          scultaAccessories,
+          maskImage: cachedMask,
+          textureCache: sharedTexCache,
+          materialPool: presetMaterialPool,
+          pendingBindings,
+        });
+        gugaVis.root.userData.gugaPreset = look.preset;
+        gugaVis.root.userData.gugaAccessories = gugaVis.accessoriesApplied ?? [];
+        presentGroup.add(gugaVis.root);
+        return gugaVis;
+      });
+
+      const blackCount = byPreset['helper-black'];
+      appearanceSummary = {
+        total: N,
+        blackCount,
+        blackRatio: N > 0 ? blackCount / N : 0,
+        byPreset,
+        blackWithBackpack,
+      };
+      presentGroup.userData.gugaAppearanceSummary = appearanceSummary;
+      if (typeof document !== 'undefined') {
+        document.body.dataset.gugaAppearanceSummary = JSON.stringify(appearanceSummary);
+      }
+
+      if (pendingBindings.length > 0 && !cachedMask) {
+        void loadGugaSuitMask().then((maskImg) => {
+          if (!maskImg) return;
+          for (const binding of pendingBindings) {
+            binding.material.map = createTintedGugaTexture(
+              binding.baseMap,
+              maskImg,
+              binding.suitHex,
+              sharedTexCache,
+            );
+            binding.material.needsUpdate = true;
+          }
+        });
+      }
     }
 
-    if (pendingBindings.length > 0 && !cachedMask) {
-      void loadGugaSuitMask().then((maskImg) => {
-        if (!maskImg) return;
-        for (const binding of pendingBindings) {
-          binding.material.map = createTintedGugaTexture(
-            binding.baseMap,
-            maskImg,
-            binding.suitHex,
-            sharedTexCache,
-          );
-          binding.material.needsUpdate = true;
-        }
+    if (useGlbCrowd && !glbVisuals) {
+      for (const mesh of allMeshes) {
+        momentGroup.remove(mesh);
+        mesh.dispose();
+        mesh.geometry.dispose();
+        const material = mesh.material as T.Material;
+        material.dispose();
+      }
+      allMeshes = [];
+      glbVisuals = agents.map((a, idx) => {
+        if (a.role === 'guga') return null;
+        const pool = a.role === 'teacher' ? teacherProtos : walkStudentProtos;
+        const proto = pool[idx % pool.length];
+        const vis = buildGlbWalkerVisual(proto, a.shirtHex, a.role);
+        vis.root.scale.setScalar(a.heightScale);
+        momentGroup.add(vis.root);
+        return vis;
       });
     }
   }
-
-  if (useGlbCrowd) {
-    glbVisuals = agents.map((a, idx) => {
-      if (a.role === 'guga') return null;
-      const pool = a.role === 'teacher' ? teacherProtos : walkStudentProtos;
-      const proto = pool[idx % pool.length];
-      const vis = buildGlbWalkerVisual(proto, a.shirtHex, a.role);
-      vis.root.scale.setScalar(a.heightScale);
-      momentGroup.add(vis.root);
-      return vis;
-    });
-  } else {
+  installModels();
+  if (!glbVisuals) {
     const headGeo = new T.SphereGeometry(0.09, 12, 10);
     const hairGeo = new T.SphereGeometry(0.097, 12, 10);
     const torsoGeo = new T.CapsuleGeometry(0.138, 0.26, 6, 12);
@@ -924,7 +935,12 @@ export function buildCampusCrowd(
     studentCount,
     teacherCount,
     gugaCount,
-    appearanceSummary,
+    get appearanceSummary() { return appearanceSummary; },
+    refreshModels() {
+      installModels();
+      syncColliders(lastNightWeight, lastStormWeight);
+      syncMatrices(lastElapsed, lastNightWeight, lastStormWeight, lastCameraPos);
+    },
     setWorldPersonaMode,
     getWorldPersonaMode: () => personaMode,
     update(dt, elapsed, nightWeight, stormWeight, cameraPos, playerPos) {

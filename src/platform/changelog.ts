@@ -11,10 +11,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.153',
+    date: '2026-12-22',
+    title: '国内校园资源加速',
+    highlight: true,
+    items: [
+      '校园资源接入国内加速节点，无法连接时会自动从原站加载。',
+      '优先加载当前时空的人物和眼前的材质，其余细节在进入后补齐。',
+      '手机和电脑从较轻的画质起步，再按实测帧率调整。',
+    ],
+  },
+  {
     version: '0.0.152',
     date: '2026-12-22',
     title: '弱网进校与校园漫游优化',
-    highlight: true,
     items: [
       '网络较慢时先用基础材质和简化模型进入校园，部分贴图会在首帧后补齐。',
       '加载页会显示搭建校园、准备光影和绘制第一帧的进度。',

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { applyRadiance } from '../../classroom/radiance'
 import { buildArchitecture } from '../../classroom/architecture'
 import { buildClassroomPeople } from '../../classroom/classmates'
 import { buildCampusCrowd } from '../../classroom/crowd'
@@ -143,6 +144,10 @@ window.addEventListener('pagehide', () => {
 
 async function create(): Promise<School> {
   const { signal } = lifetime
+  async function nextFrame() {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    signal.throwIfAborted()
+  }
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
   const context = renderer.getContext()
@@ -168,32 +173,48 @@ async function create(): Promise<School> {
   }, { signal })
   // Reserve time inside the host deadline for building the scene and the GPU fence.
   // Network expiry should select fallbacks, whereas page disposal must cancel the boot.
+  // The preloaded frame starts before the platform adapter mounts. This hint only
+  // orders downloads. enter() remains authoritative for the actual timeline.
+  const params = new URLSearchParams(window.parent.location.search)
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const flyIn = params.get('opening') !== '0' && !motion.matches
+  const moment = params.get('moment')
+  const past = Boolean(moment) || !loadPresentState()
+  const classroom = past && !['noon-field', 'national-day', 'gaokao-eve'].includes(moment ?? '')
+  const primary = characters.filter(file => past
+    ? file.endsWith('/teacher_male_senior.glb') || (classroom ? file.startsWith('characters/student_') : file.includes('/walk_'))
+    : file.endsWith('/fatguga.glb') || file.includes('/accessories/'))
   const startup: StartupAssets = {
-    network: combineSignals(signal, timeoutSignal(9_000)),
+    classroom,
+    network: combineSignals(signal, timeoutSignal(flyIn ? 4_000 : 6_000)),
     afterPaint: [],
   }
   let assetsReady = 0
-  const assetCount = textures.length + characters.length + 1 // suit mask loads separately, vehicles count as one group
+  const assetCount = textures.length + (flyIn ? 0 : primary.length) + 1 // suit mask loads separately, vehicles count as one group
   const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
   reportProgress(0, 'waiting')
-  const [materials, characterPrototypes, vehiclePrototypes, sunField, moonField] = await Promise.all([
+  const environment = Promise.all([
     loadClassroomTextures(signal, assetReady, startup),
-    loadCharacterPrototypes(signal, assetReady, startup.network),
-    loadVehiclePrototypes(signal, startup.network).then(models => { assetReady(); return models }),
     probes(daylight, false, startup.network).then(field => { assetReady(); return field }),
     probes(undefined, true),
   ])
+  // During the aerial approach, stream the cast in parallel. Slow models must
+  // neither delay the first view nor get cancelled and re-downloaded on landing.
+  const vehicles = loadVehiclePrototypes(signal, startup.network).then(models => { assetReady(); return models })
+  let available: Map<string, T.Group> | undefined
+  const cast = loadCharacterPrototypes(signal, flyIn ? undefined : assetReady, flyIn ? signal : startup.network, primary)
+    .then(models => (available = models))
+  // If navigation cancels the environment first, these promises still have handlers.
+  void Promise.allSettled([cast, vehicles])
+  const [materials, sunField, moonField] = await environment
+  performance.mark('school-materials')
   signal.throwIfAborted()
   let duskField: T.Data3DTexture | undefined
   void probes(duskKey, false, signal).then(field => {
     if (!signal.aborted) duskField = field
   }).catch(() => {})
 
-  document.body.dataset.networkExpired = String(startup.network.aborted)
-  document.body.dataset.deferredTextures = String(startup.afterPaint.length)
-  reportProgress(1, 'drawing')
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  signal.throwIfAborted()
+  await nextFrame()
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFShadowMap
@@ -231,13 +252,24 @@ async function create(): Promise<School> {
   resetObstacles()
   const room = buildArchitecture(materials, 0, true)
   const desks = buildFurniture(materials)
-  const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes)
-  desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  signal.throwIfAborted()
+  await nextFrame()
+  performance.mark('school-room')
   const campus = buildExterior(materials)
   const skySystem = createDynamicSkySystem(renderer, scene, campus.skyMesh, materials.sky[0])
+  performance.mark('school-exterior')
+  const vehiclePrototypes = await vehicles
+  const initialCast = flyIn ? available : await cast
+  const characterPrototypes = initialCast ?? new Map<string, T.Group>()
+  document.body.dataset.loadedCharacters = String(characterPrototypes.size)
+  document.body.dataset.deferredCharacters = String(characters.length - characterPrototypes.size)
+  performance.mark('school-models')
+  signal.throwIfAborted()
+  document.body.dataset.networkExpired = String(startup.network.aborted)
+  document.body.dataset.deferredTextures = String(startup.afterPaint.length)
+  reportProgress(1, 'drawing')
+  const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes)
+  desks.dynamicGroup.add(people.group)
   const campusCrowd = buildCampusCrowd(characterPrototypes)
   const vehicleSystem = createVehicleSystem({ prototypes: vehiclePrototypes })
   const rainUniform = { value: 0 }
@@ -248,8 +280,7 @@ async function create(): Promise<School> {
     rainUniform,
     skySystem.uniforms,
   )
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  signal.throwIfAborted()
+  await nextFrame()
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
     interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.grass.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
@@ -265,6 +296,29 @@ async function create(): Promise<School> {
     materials.sky[0],
     skySystem.uniforms,
   )
+  // Keep the first cast live while the remaining models arrive. Do not reset
+  // pedestrians, seats, player pose or lighting when switching timelines.
+  async function attachCast() {
+    await nextFrame()
+    people.refreshModels()
+    applyRadiance(people.group, lighting)
+    await nextFrame()
+    campusCrowd.refreshModels()
+    applyRadiance(campusCrowd.group, lighting)
+    renderer.shadowMap.needsUpdate = true
+  }
+  startup.afterPaint.unshift(async () => {
+    if (!initialCast) {
+      for (const [id, model] of await cast) characterPrototypes.set(id, model)
+      if (characterPrototypes.size) await attachCast()
+    }
+    const remaining = characters.filter(file => !characterPrototypes.has(file.slice('characters/'.length, -'.glb'.length)))
+    const count = characterPrototypes.size
+    await loadCharacterPrototypes(signal, undefined, signal, remaining, characterPrototypes)
+    if (signal.aborted) return
+    if (characterPrototypes.size !== count) await attachCast()
+    document.body.dataset.castReady = 'true'
+  })
   const stormWeather = createStormWeather(scene)
   const snowWeather = createSnowWeather(scene)
   const lesson = document.createElement('canvas')
@@ -398,7 +452,6 @@ async function create(): Promise<School> {
   const line = document.querySelector<HTMLElement>('#line')!
   const skip = document.querySelector<HTMLButtonElement>('#skip-opening')!
   const sound = document.querySelector<HTMLButtonElement>('#opening-audio')!
-  const motion = matchMedia('(prefers-reduced-motion: reduce)')
   document.getElementById('door')?.remove()
 
   const worldClock = new WorldClock(14 * 60, getLivePresentEpochMs())

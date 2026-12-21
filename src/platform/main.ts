@@ -231,7 +231,7 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
     const wasReturning = timeline === 'returning'
     const wasMoment = timeline === 'moment'
     timeline = 'present'
-    history.replaceState(null, '', '/?world=' + world.id)
+    history.replaceState(null, '', linkForCurrent())
     document.title = world.name + ' · 无限月读'
     applyTimelineUI('present', false)
     updateCaption()
@@ -598,6 +598,7 @@ async function start() {
       loadedCharacters: Number.isFinite(chars) ? chars : undefined,
       networkExpired: body?.dataset.networkExpired === 'true',
       deferredTextures: Number(body?.dataset.deferredTextures) || 0,
+      deferredCharacters: Number(body?.dataset.deferredCharacters) || 0,
     }
   }
   root.inert = true
@@ -731,6 +732,8 @@ function linkForCurrent() {
     : '/?world=' + world.id
   const extras: string[] = []
   if (hudHidden) extras.push('hud=0')
+  if (openingSuppressed) extras.push('opening=0')
+  if (initialParams.get('cdn') === '0') extras.push('cdn=0')
   const weather = initialParams.get('weather')
   if (weather) extras.push('weather=' + encodeURIComponent(weather))
   return extras.length ? base + '&' + extras.join('&') : base

@@ -516,14 +516,20 @@ export function injectClassroomRadiance(
     uRareSunset: skyAtmosphere ? skyAtmosphere.uRareSunset : { value: 0 },
   };
 
-  const seen = new Set<T.Material>();
+  applyRadiance(root, uniforms);
+  return uniforms;
+}
+
+const bindings = new WeakMap<T.Material, RadianceUniforms>();
+
+export function applyRadiance(root: T.Object3D, uniforms: RadianceUniforms) {
 
   root.traverse((obj) => {
     if (!(obj instanceof T.Mesh)) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
-      if (!(mat instanceof T.MeshStandardMaterial) || seen.has(mat)) continue;
-      seen.add(mat);
+      if (!(mat instanceof T.MeshStandardMaterial) || bindings.get(mat) === uniforms) continue;
+      bindings.set(mat, uniforms);
 
       const finish = (mat.userData.finish as string | undefined) ?? '';
       const prevCompile = mat.onBeforeCompile;
@@ -752,6 +758,4 @@ export function injectClassroomRadiance(
       mat.needsUpdate = true;
     }
   });
-
-  return uniforms;
 }
