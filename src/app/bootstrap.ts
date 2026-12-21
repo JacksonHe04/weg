@@ -136,6 +136,7 @@ function applyMovementModes(next: MovementModes) {
 function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExitReason) {
   if (nextTimeline === 'returning') {
     if (timeline === 'returning') return
+    mobileControls?.releaseInput()
     timeline = 'returning'
     document.body.dataset.timeline = timeline
     updateNavigation()
@@ -622,6 +623,8 @@ function renderView(nextWorld: RegisteredWorld, nextTimeline: TimelineMode, next
   if (!sessions.active || previousWorld !== world || (changed && loading.dataset.state === 'revealing' && !loading.hidden)) {
     void start()
   } else if (changed) {
+    // Reusing the same iframe still resets the scene's pose and held keys.
+    mobileControls?.releaseInput()
     sessions.enter(active, timeline)
   }
 }

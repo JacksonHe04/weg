@@ -1200,6 +1200,11 @@ export function createClassroomControls(
     if (isLocked()) {
       applyLookDelta(e.movementX, e.movementY);
     } else if (dragging) {
+      // The mouse can be released outside the scene iframe.
+      if (!(e.buttons & 1)) {
+        dragging = false;
+        return;
+      }
       const dx = e.clientX - lastPointerX;
       const dy = e.clientY - lastPointerY;
       lastPointerX = e.clientX;
@@ -1234,7 +1239,11 @@ export function createClassroomControls(
   function endLook(event: PointerEvent) {
     if (event.pointerId === lookPointerId) lookPointerId = undefined;
   }
-  function resetPointers() {
+  function resetInput() {
+    keys.clear();
+    virtualSwimUp = virtualSwimDown = false;
+    velocity.set(0, 0);
+    flyVelocity.set(0, 0, 0);
     const id = lookPointerId;
     lookPointerId = undefined;
     if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -1250,9 +1259,12 @@ export function createClassroomControls(
     endLook(event);
     if (event.pointerType !== 'touch') dragging = false;
   }, { signal });
-  window.addEventListener('orientationchange', resetPointers, { signal });
+  // Hiding a page and rotating a phone don't always produce blur or keyup.
+  window.addEventListener('orientationchange', resetInput, { signal });
+  window.addEventListener('resize', resetInput, { signal });
+  window.addEventListener('pagehide', resetInput, { signal });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) resetPointers();
+    if (document.hidden) resetInput();
   }, { signal });
 
   if (touchPad && touchKnob) {
@@ -1399,20 +1411,17 @@ export function createClassroomControls(
   }, { signal });
 
   window.addEventListener('blur', () => {
-    keys.clear();
-    virtualSwimUp = false;
-    virtualSwimDown = false;
-    resetPointers();
-    velocity.set(0, 0);
-    flyVelocity.set(0, 0, 0);
+    resetInput();
     audio.pause();
   }, { signal });
 
   // Decoupled touch-action bridge for S4 mobile HUD (jump / interact / fly / vehicle / swim-up / swim-down)
   window.addEventListener('weg:touch-action', (evt: Event) => {
     const detail = (evt as CustomEvent<{ action?: string; pressed?: boolean }>).detail;
-    if (!detail || typeof detail.action !== 'string') return;
-    const pressed = Boolean(detail.pressed);
+    // The platform emits phase notifications alongside virtual keyboard events.
+    // Only standalone callers using the explicit pressed flag need this bridge.
+    if (paused || typeof detail?.pressed !== 'boolean') return;
+    const pressed = detail.pressed;
     markInteracted();
     switch (detail.action) {
       case 'jump':
@@ -1839,9 +1848,8 @@ export function createClassroomControls(
 
   return {
     dispose() {
-      resetPointers();
+      resetInput();
       inputLifetime.abort();
-      keys.clear();
       modeListeners.clear();
       explicitAvatar = null;
       vehicleSystem = null;
@@ -1849,10 +1857,6 @@ export function createClassroomControls(
     update(dt: number, time: number) {
       updateBuildingInteractions(dt);
       if (paused) {
-        keys.clear();
-        dragging = false;
-        velocity.set(0, 0);
-        flyVelocity.set(0, 0, 0);
         vehicleSystem?.update(dt, { throttle: 0, steer: 0, brake: true }, vehicleCollisionCheck, envNightWeight);
         return;
       }
@@ -2609,8 +2613,7 @@ export function createClassroomControls(
         flyMode = false;
         document.body.classList.remove('fly-mode');
       }
-      keys.clear();
-      dragging = false;
+      resetInput();
       seatTransition = isSeat ? 0 : 1;
       pos.set(x, z);
       if (!globalAllowNoclip) {
@@ -2645,8 +2648,6 @@ export function createClassroomControls(
       visualFootY = footY;
       grounded = !flyMode;
       verticalVel = 0;
-      velocity.set(0, 0);
-      flyVelocity.set(0, 0, 0);
       yaw = targetYaw = newYaw;
       const maxPitch = flyMode ? 1.48 : 1.25;
       const minPitch = flyMode ? -1.48 : -1.28;
@@ -2692,10 +2693,7 @@ export function createClassroomControls(
     setPaused(nextPaused: boolean) {
       paused = nextPaused;
       if (paused) {
-        keys.clear();
-        resetPointers();
-        velocity.set(0, 0);
-        flyVelocity.set(0, 0, 0);
+        resetInput();
         if (document.pointerLockElement === canvas) {
           document.exitPointerLock?.();
         }

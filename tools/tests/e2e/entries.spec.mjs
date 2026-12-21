@@ -152,3 +152,49 @@ test('registration holds the opening, preserves the graduation edit and supports
   await expect(start).toHaveValue('2019')
   await expect(graduation).toHaveValue('2023')
 })
+
+test('interrupted movement stops and a reused scene releases its joystick @scene', async ({ page, builds }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto(builds.site + '/?world=school&opening=0&touch=1&telemetry=0&cdn=0&prod=1')
+  await expect(page.locator('#loading')).toBeHidden({ timeout: 60_000 })
+  const stick = page.locator('.weg-joy-ring')
+  await expect(stick).toBeVisible()
+  const frame = page.frames().find(item => item.url() === builds.site + '/school/')
+  expect(frame).toBeDefined()
+
+  // An interrupted flight may never receive keyup or blur. Above the field
+  // there are no collisions or gravity to mask an unwanted movement.
+  const travel = await frame.evaluate(async () => {
+    const scene = globalThis.school
+    const tick = () => new Promise(resolve => globalThis.requestAnimationFrame(resolve))
+    const position = () => scene.getCameraState().worldPos
+    const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
+    scene.setPose(-255, -20, 0, 0, false, 11, true)
+    await tick()
+    const start = position()
+    for (const code of ['KeyW', 'Space']) {
+      globalThis.dispatchEvent(new globalThis.KeyboardEvent('keydown', { code }))
+    }
+    for (let n = 0; n < 10; n++) await tick()
+    const moving = position()
+    globalThis.dispatchEvent(new globalThis.Event('orientationchange'))
+    for (let n = 0; n < 10; n++) await tick()
+    return { moved: distance(start, moving), drift: distance(moving, position()) }
+  })
+  expect(travel.moved).toBeGreaterThan(0.1)
+  expect(travel.drift).toBeLessThan(0.01)
+
+  const box = await stick.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 6)
+  await page.mouse.down()
+  try {
+    await expect(stick).toHaveClass(/is-sprinting/)
+    await page.keyboard.press('ArrowLeft')
+    await expect(page).toHaveURL(url => url.searchParams.get('moment') === 'gaokao-eve')
+    await expect(stick).not.toHaveClass(/is-active|is-sprinting/)
+    expect(frame.isDetached()).toBe(false)
+  } finally {
+    await page.mouse.up()
+  }
+})

@@ -16,6 +16,7 @@ export interface MobileControlsOptions {
 }
 
 export interface MobileControlsController {
+  releaseInput(): void
   syncModes: (modes: MovementModes) => void
   setInteractionTarget: (target: MobileInteractionTarget | null) => void
   setSceneReady: (ready: boolean) => void
@@ -228,8 +229,6 @@ export function createMobileControls(opts: MobileControlsOptions) {
     actions.set(pad, action)
     if (pad === 'jump') jumpHeld = true
     else descendHeld = true
-    // Legacy scene listeners clear Space on a phase-only notification.
-    // Send it before the keyboard command, never replay a second pressed action.
     emitTouchAction(action, 'start')
     syncVertical()
   }
@@ -280,6 +279,7 @@ export function createMobileControls(opts: MobileControlsOptions) {
 
   return {
     state: state.read,
+    releaseInput: releaseAllVirtualKeys,
     press, release, joystick,
     canPress: () => !signal.aborted && touchActive && sceneReady && !opts.isBlocked(),
     connect(cancel: NonNullable<typeof cancelPointers>) {
@@ -314,6 +314,8 @@ export function createMobileControls(opts: MobileControlsOptions) {
       target.addEventListener('touchstart', activateFromTouch, { passive: true, capture: true, signal: bindSignal })
       target.addEventListener('blur', releaseAllVirtualKeys, { signal: bindSignal })
       target.addEventListener('pagehide', releaseAllVirtualKeys, { signal: bindSignal })
+      target.addEventListener('orientationchange', releaseAllVirtualKeys, { signal: bindSignal })
+      target.addEventListener('resize', releaseAllVirtualKeys, { signal: bindSignal })
       bindSignal.addEventListener('abort', () => {
         releaseAllVirtualKeys()
         sceneWindow = undefined
