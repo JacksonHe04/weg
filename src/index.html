@@ -71,28 +71,10 @@
     无限月读 <i></i> <span id="world"></span>
   </header>
   <div id="hud-topbar" class="hud-topbar">
-    <div id="hud-toolbar" class="hud-toolbar" hidden>
-      <button id="btn-return-present" class="hud-pill hud-return-btn" type="button" hidden title="回到最新的现实世界" aria-label="回到现在">
-        <span class="hud-btn-icon" aria-hidden="true"></span>
-        <span>回到现在</span>
-      </button>
-      <button id="btn-elevation" class="hud-icon-btn" type="button" data-mode="overview" title="俯瞰校园视角（最高点朝向校园中心）" aria-label="俯瞰视角" aria-pressed="false"></button>
-      <button id="btn-fly" class="hud-icon-btn" type="button" title="飞行模式（V 切换 · Space 上升 · Shift+Space 下降）" aria-label="飞行模式" aria-pressed="false"></button>
-      <button id="btn-boost" class="hud-icon-btn" type="button" title="加速模式（高速移动）" aria-label="加速模式" aria-pressed="false"></button>
-      <button id="btn-camera-mode" class="hud-icon-btn" type="button" title="切换第一/第三视角（P）" aria-label="切换第一/第三视角" aria-pressed="false"></button>
-      <button id="btn-screenshot" class="hud-icon-btn" type="button" title="截取当前画面" aria-label="截图"></button>
-      <span id="hud-mute"></span>
-    </div>
+    <div id="hud-toolbar" class="hud-toolbar" hidden></div>
+    <button id="hud-retry" type="button" class="hud-pill hud-return-btn" hidden>工具栏加载失败，刷新重试</button>
     <div class="hud-topbar-primary">
-      <button id="world-clock" class="weg-clock" type="button" hidden data-timeline="present" title="现实世界的实时日期与时间 · 点击或按 T 切换时段" aria-label="校园日期与 24 小时时间">
-        <span class="weg-clock-dot" aria-hidden="true"></span>
-        <span class="weg-clock-date">
-          <span class="weg-clock-date-full"></span>
-          <span class="weg-clock-date-short"></span>
-        </span>
-        <span class="weg-clock-digits">--:--:--</span>
-        <span class="weg-clock-phase"></span>
-      </button>
+      <span id="hud-clock" style="display: contents"></span>
       <button id="btn-settings" class="hud-icon-btn" type="button" hidden title="设置" aria-label="设置" aria-pressed="false" aria-expanded="false"></button>
     </div>
   </div>
@@ -175,12 +157,7 @@
       });
     }
   </script>
-  <div id="landmark-arrival" class="landmark-arrival" aria-live="polite" hidden>
-    <span class="landmark-arrival-eyebrow"></span>
-    <strong class="landmark-arrival-title"></strong>
-  </div>
-  <div id="shutter-flash" class="shutter-flash" aria-hidden="true"></div>
-  <output aria-live="polite"></output>
+  <div id="hud-feedback" style="display: contents"></div>
   <div id="hud-modal"></div>
 </body>
 </html>

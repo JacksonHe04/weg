@@ -4,26 +4,14 @@ import { worlds } from '../worlds'
 import { adjacent, momentView } from './navigation/moments'
 import { momentUrl, writeHistory, type HistoryChange } from './navigation/history'
 import { find, first, inWorld, liked, toggle } from '../moments'
-import {
-  ArrowDownToLine,
-  Bird,
-  Camera,
-  CornerUpRight,
-  Eye,
-  ScanEye,
-  Video,
-  Zap,
-  renderIcon,
-} from '../platform/icons'
 import { navigation, type Move } from '../platform/input'
 import { mountMobileControls, type MobileControlsController } from '../features/controls'
 import type { SettingsPanelController } from '../features/settings'
 import { createTelemetry, type HeartbeatSample } from '../platform/telemetry'
-import { select } from '../platform/session/snapshot'
-import { mountLegacyMute } from '../features/hud/legacyMute'
+import { createChannel, select } from '../platform/session/snapshot'
+import { createFeedback, type Arrival } from '../platform/session/feedback'
 import { createWorldSession, initialMovement } from '../platform/session/worldSession'
 import type {
-  ClockMeta,
   HostHud,
   Moment,
   MovementModes,
@@ -41,21 +29,8 @@ const caption = el('#caption')
 const minimapMount = el('#hud-minimap')
 const modalMount = el('#hud-modal')
 const hudToolbar = el('#hud-toolbar')
-const returnPresentBtn = el<HTMLButtonElement>('#btn-return-present')
-const returnPresentIcon = returnPresentBtn.querySelector<HTMLElement>('.hud-btn-icon')!
-const elevationBtn = el<HTMLButtonElement>('#btn-elevation')
-const flyBtn = el<HTMLButtonElement>('#btn-fly')
-const boostBtn = el<HTMLButtonElement>('#btn-boost')
-const cameraModeBtn = el<HTMLButtonElement>('#btn-camera-mode')
-const screenshotBtn = el<HTMLButtonElement>('#btn-screenshot')
+const hudRetry = el<HTMLButtonElement>('#hud-retry')
 const settingsBtn = el<HTMLButtonElement>('#btn-settings')
-const shutterFlash = el('#shutter-flash')
-const worldClock = el<HTMLButtonElement>('#world-clock')
-const clockDateFull = worldClock.querySelector<HTMLElement>('.weg-clock-date-full')!
-const clockDateShort = worldClock.querySelector<HTMLElement>('.weg-clock-date-short')!
-const clockDigits = worldClock.querySelector<HTMLElement>('.weg-clock-digits')!
-const clockPhase = worldClock.querySelector<HTMLElement>('.weg-clock-phase')!
-const toast = el<HTMLOutputElement>('output')
 const loading = el('#loading')
 const loadingLabel = el('#loading-label')
 const loadingMoment = el('#loading-moment')
@@ -63,11 +38,12 @@ const sceneProgress = el<HTMLProgressElement>('#loading-scene')
 const pictureProgress = el<HTMLProgressElement>('#loading-picture')
 const loadingAudio = el<HTMLButtonElement>('#loading-audio')
 const retry = el<HTMLButtonElement>('#retry')
-const landmarkArrival = el('#landmark-arrival')
-const landmarkArrivalEyebrow = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-eyebrow')!
-const landmarkArrivalTitle = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-title')!
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-let drawNavigation: ((view: ReturnType<typeof momentView>) => void) | undefined
+const selection = createChannel<ReturnType<typeof momentView> | undefined>(undefined)
+const arrival = createFeedback<Arrival>(2800, 520)
+const toast = createFeedback<string>(2100, 240)
+const notice = toast.show
+const shutter = createChannel(0)
 let manualReturn = false
 
 const initialParams = new URLSearchParams(location.search)
@@ -85,12 +61,6 @@ let world: World = worlds[0]
 let mountedOnce = false
 const sessions = createWorldSession()
 let fade: Animation | undefined
-let toastTimer = 0
-let toastHideTimer = 0
-let arrivalTimer = 0
-let arrivalHideTimer = 0
-let lastToastMessage = ''
-let lastToastAt = 0
 let pendingAudio: AudioContext | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
@@ -130,13 +100,6 @@ function collectSample(): HeartbeatSample {
   }
 }
 
-renderIcon(returnPresentIcon, CornerUpRight, 14, 2)
-renderIcon(elevationBtn, ScanEye, 18, 1.85)
-renderIcon(flyBtn, Bird, 18, 1.85)
-renderIcon(boostBtn, Zap, 18, 1.85)
-renderIcon(cameraModeBtn, Eye, 18, 1.85)
-renderIcon(screenshotBtn, Camera, 18, 1.85)
-
 function hasSavedPresent(): boolean {
   try {
     return Boolean(localStorage.getItem(PRESENT_STORAGE_KEY))
@@ -150,62 +113,16 @@ function formatTodayDate() {
   return `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`
 }
 
-function applyTimelineUI(nextTimeline: TimelineMode, fastForwarding = nextTimeline === 'returning') {
-  document.body.dataset.timeline = nextTimeline
-  worldClock.dataset.timeline = nextTimeline
-  worldClock.dataset.fastForward = String(fastForwarding)
-  returnPresentBtn.hidden = nextTimeline !== 'moment'
-  worldClock.title = nextTimeline === 'returning'
-    ? '时光流逝，正在回到现实世界'
-    : nextTimeline === 'moment'
-      ? '过去此刻的日期与时间（60× 流速）· 点击或按 T 切换时段'
-      : '现实世界的实时日期与时间 · 点击或按 T 切换时段'
-}
-
 function isTouchHintMode(): boolean {
   return Boolean(mobileControls?.isTouchActive()) || window.matchMedia('(pointer: coarse)').matches
 }
 
 function applyMovementModes(next: MovementModes) {
-  const prevAirborne = modes.airborne
   const prevSwimming = Boolean(modes.swimming)
-  const prevCameraMode = modes.cameraMode ?? 'first'
-  const airborne = Boolean(next.airborne ?? next.fly)
   const swimming = Boolean(next.swimming)
-  const nextCameraMode = next.cameraMode ?? 'first'
-  const touchHint = isTouchHintMode()
-  modes = { ...next, airborne, swimming, cameraMode: nextCameraMode }
-
-  elevationBtn.dataset.mode = airborne ? 'land' : 'overview'
-  elevationBtn.title = airborne ? '回到地面（下落至脚下地面/楼层）' : '俯瞰校园视角（最高点朝向校园中心）'
-  elevationBtn.setAttribute('aria-label', airborne ? '回到地面' : '俯瞰视角')
-  elevationBtn.setAttribute('aria-pressed', String(airborne))
-  if (prevAirborne !== airborne) {
-    renderIcon(elevationBtn, airborne ? ArrowDownToLine : ScanEye, 18, 1.85)
-  }
-
-  flyBtn.setAttribute('aria-pressed', String(modes.fly))
-  flyBtn.title = modes.fly
-    ? (touchHint ? '关闭飞行模式' : '关闭飞行模式（V）')
-    : (touchHint ? '飞行模式（右下角上升 / 下降）' : '飞行模式（V 切换 · Space 上升 · Shift+Space 下降）')
-  flyBtn.setAttribute('aria-label', modes.fly ? '飞行模式已开启，点击关闭' : '开启飞行模式')
-
-  boostBtn.setAttribute('aria-pressed', String(modes.boost))
-  boostBtn.title = modes.boost ? '关闭加速模式' : '加速模式（高速移动）'
-  boostBtn.setAttribute('aria-label', modes.boost ? '加速模式已开启，点击关闭' : '开启加速模式')
-
-  const isThird = nextCameraMode === 'third'
-  cameraModeBtn.setAttribute('aria-pressed', String(isThird))
-  cameraModeBtn.title = isThird
-    ? (touchHint ? '第三视角跟随中' : '第三视角跟随中（P 切回第一视角）')
-    : (touchHint ? '第一视角，点击切换至第三视角' : '第一视角（P 切换至第三视角）')
-  cameraModeBtn.setAttribute('aria-label', isThird ? '第三视角，点击切回第一视角' : '第一视角，点击切换至第三视角')
-  if (prevCameraMode !== nextCameraMode) {
-    renderIcon(cameraModeBtn, isThird ? Video : Eye, 18, 1.85)
-  }
-
+  modes = next
   if (!prevSwimming && swimming && loading.hidden && timeline !== 'returning') {
-    notice(touchHint ? '游泳模式（右下角上浮 / 下潜）' : '游泳模式（Space 上浮 · Shift 下潜）')
+    notice(isTouchHintMode() ? '游泳模式（右下角上浮 / 下潜）' : '游泳模式（Space 上浮 · Shift 下潜）')
   }
   mobileControls?.syncModes(modes)
 }
@@ -214,7 +131,7 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
   if (nextTimeline === 'returning') {
     if (timeline === 'returning') return
     timeline = 'returning'
-    applyTimelineUI('returning', true)
+    document.body.dataset.timeline = timeline
     updateNavigation()
     return
   }
@@ -225,7 +142,7 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
     writeHistory(manualReturn ? 'push' : 'replace', momentUrl(initialParams, world.id))
     manualReturn = false
     document.title = world.name + ' · 无限月读'
-    applyTimelineUI('present', false)
+    document.body.dataset.timeline = timeline
     updateNavigation()
     if ((wasReturning || wasMoment) && !reducedMotion.matches) {
       caption.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], {
@@ -236,7 +153,7 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
     return
   }
   timeline = 'moment'
-  applyTimelineUI('moment', false)
+  document.body.dataset.timeline = timeline
   updateNavigation()
 }
 
@@ -256,14 +173,11 @@ function requestReturnToPresent() {
   showPresent(world)
 }
 
-worldClock.onclick = () => {
-  if (timeline === 'returning') return
-  clockCycle?.()
+function cycleClock() {
+  if (timeline !== 'returning') clockCycle?.()
 }
 
-returnPresentBtn.onclick = () => requestReturnToPresent()
-
-elevationBtn.onclick = () => {
+function toggleElevation() {
   const stage = sessions.stage
   if (!stage) return
   if (modes.airborne) {
@@ -320,10 +234,6 @@ function toggleMute() {
   telemetry.trackAction('mute_toggle', { muted }, collectSample())
 }
 
-flyBtn.onclick = toggleFly
-boostBtn.onclick = toggleBoost
-cameraModeBtn.onclick = toggleCameraMode
-
 function triggerScreenshot() {
   const stage = sessions.stage
   const dataUrl =
@@ -346,57 +256,24 @@ function triggerScreenshot() {
   link.click()
   link.remove()
 
-  if (!reducedMotion.matches) {
-    shutterFlash.classList.remove('active')
-    void shutterFlash.offsetWidth
-    shutterFlash.classList.add('active')
-  }
-  screenshotBtn.classList.remove('flash')
-  void screenshotBtn.offsetWidth
-  screenshotBtn.classList.add('flash')
+  shutter.publish(shutter.read.getSnapshot() + 1)
   telemetry.trackAction('screenshot', { filename }, collectSample())
   notice(`已保存截图 · ${filename}`)
 }
 
-screenshotBtn.onclick = () => triggerScreenshot()
-
-const muteSlot = el('#hud-mute')
 const muteControl = {
   muted: sessions.mute,
   availability: select(sessions.capabilities, value => value.mute),
   isTouch: isTouchHintMode,
   toggle: toggleMute,
 }
-if (initialParams.get('legacyHud') === '1') {
-  mountLegacyMute(muteSlot, muteControl)
-} else {
-  void import('./main').then(
-    ({ mountHud }) => mountHud(muteSlot, muteControl),
-    () => mountLegacyMute(muteSlot, muteControl),
-  )
-}
-
 const hud: HostHud = {
   minimapMount,
   modalMount,
-  setClock(formatted, phase, onCycle, meta?: ClockMeta) {
-    worldClock.hidden = false
-    const effectiveTimeline = meta?.timeline ?? timeline
-    const fastForwarding = Boolean(meta?.fastForwarding || effectiveTimeline === 'returning')
-    const dateFull = meta?.date ?? (effectiveTimeline === 'moment' ? active.date ?? formatTodayDate() : formatTodayDate())
-    const dateShort = meta?.shortDate ?? (dateFull.length === 10 ? dateFull.slice(2) : dateFull)
-    if (clockDateFull.textContent !== dateFull) clockDateFull.textContent = dateFull
-    if (clockDateShort.textContent !== dateShort) clockDateShort.textContent = dateShort
-    if (clockDigits.textContent !== formatted) clockDigits.textContent = formatted
-    if (clockPhase.textContent !== phase) clockPhase.textContent = phase
-    if (worldClock.dataset.phase !== phase) worldClock.dataset.phase = phase
-    if (worldClock.dataset.timeline !== effectiveTimeline || worldClock.dataset.fastForward !== String(fastForwarding)) {
-      applyTimelineUI(effectiveTimeline, fastForwarding)
-    }
-    if (onCycle) clockCycle = onCycle
+  setClock(_formatted, _phase, onCycle) {
+    clockCycle = onCycle
   },
   clearClock() {
-    worldClock.hidden = true
     clockCycle = undefined
   },
   setHasMinimap(activeMap) {
@@ -429,40 +306,15 @@ const hud: HostHud = {
       y: sample.y,
       z: sample.z,
     })
-    showLandmarkArrival(name, subtitle)
+    if (!hudHidden && loading.hidden && !mapModalOpen && timeline !== 'returning') {
+      arrival.show({ name, subtitle: subtitle ?? world.name })
+    }
   },
 }
 
 function releaseLoadingAudio() {
   void pendingAudio?.close().catch(() => {})
   pendingAudio = undefined
-}
-
-function clearLandmarkArrival() {
-  clearTimeout(arrivalTimer)
-  clearTimeout(arrivalHideTimer)
-  landmarkArrival.classList.remove('visible')
-  landmarkArrival.hidden = true
-  landmarkArrivalTitle.textContent = ''
-  landmarkArrivalEyebrow.textContent = ''
-}
-
-function showLandmarkArrival(name: string, subtitle?: string) {
-  if (hudHidden || !loading.hidden || mapModalOpen || timeline === 'returning') return
-  clearTimeout(arrivalTimer)
-  clearTimeout(arrivalHideTimer)
-  landmarkArrivalEyebrow.textContent = subtitle ?? '青阳中学'
-  landmarkArrivalTitle.textContent = name
-  landmarkArrival.hidden = false
-  // Trigger layout before class toggle for smooth fade/rise entrance
-  void landmarkArrival.offsetWidth
-  landmarkArrival.classList.add('visible')
-  arrivalTimer = window.setTimeout(() => {
-    landmarkArrival.classList.remove('visible')
-    arrivalHideTimer = window.setTimeout(() => {
-      if (!landmarkArrival.classList.contains('visible')) landmarkArrival.hidden = true
-    }, 520)
-  }, 2800)
 }
 
 loadingAudio.onclick = () => {
@@ -483,33 +335,6 @@ loadingAudio.onclick = () => {
 const style = document.createElement('style')
 style.textContent = mapCss + '\n' + css
 document.head.append(style)
-
-function notice(message: string) {
-  const now = performance.now()
-  if (message === lastToastMessage && toast.classList.contains('visible') && now - lastToastAt < 650) {
-    clearTimeout(toastTimer)
-    clearTimeout(toastHideTimer)
-    toastTimer = window.setTimeout(hideToast, 2100)
-    return
-  }
-  lastToastMessage = message
-  lastToastAt = now
-  clearTimeout(toastTimer)
-  clearTimeout(toastHideTimer)
-  toast.textContent = message
-  toast.classList.add('visible')
-  toastTimer = window.setTimeout(hideToast, 2100)
-}
-
-function hideToast() {
-  toast.classList.remove('visible')
-  toastHideTimer = window.setTimeout(() => {
-    if (!toast.classList.contains('visible')) {
-      toast.textContent = ''
-      lastToastMessage = ''
-    }
-  }, 240)
-}
 
 function pastRail(worldId: string): Moment[] {
   return [...inWorld(worldId)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
@@ -534,19 +359,52 @@ const bind = navigation(
   () => sessions.capabilities.getSnapshot().mute === 'ready', toggleMute,
 )
 bind(window)
-// Register keyboard, wheel and swipe handling before loading the view.
-// Rendering always reads the current selection, even if the user navigated during import.
-void import('./navigation/mount').then(({ mountNavigation }) => {
-  drawNavigation = mountNavigation(pad, caption, move, toggleLike)
-  updateNavigation()
-}, () => notice('此刻工具加载失败，请刷新重试'))
+
+// Bind input before requesting the UI chunk. Keep the retry button independent
+// of React, the stage loading overlay and the settings panel.
+hudRetry.onclick = () => location.reload()
+function showHudRetry() {
+  hudRetry.hidden = false
+}
+async function prepareHud() {
+  const { mountHud } = await import('./main')
+  mountHud(hudToolbar, {
+    toolbar: {
+      timeline: sessions.timeline,
+      movement: select(sessions.capabilities, value => value.movement),
+      airborne: select(sessions.movement, value => value.airborne ?? value.fly),
+      flying: select(sessions.movement, value => value.fly),
+      boost: select(sessions.movement, value => value.boost),
+      thirdPerson: select(sessions.movement, value => value.cameraMode === 'third'),
+      screenshot: select(sessions.capabilities, value => value.screenshot),
+      shutter: shutter.read,
+      effects: el('#hud-feedback'),
+      mute: muteControl,
+      reducedMotion: () => reducedMotion.matches,
+      isTouch: isTouchHintMode,
+      returnToPresent: requestReturnToPresent,
+      toggleElevation, toggleFly, toggleBoost, toggleCameraMode, triggerScreenshot,
+    },
+    clockSlot: el('#hud-clock'),
+    clock: {
+      clock: sessions.clock,
+      timeline: sessions.timeline,
+      fallbackDate: () => timeline === 'moment' && active.date ? active.date : formatTodayDate(),
+      cycle: cycleClock,
+    },
+    navigation: { pad, caption, selection: selection.read, move, toggleLike },
+    notifications: { toast: toast.read, arrival: arrival.read },
+    onError: showHudRetry,
+  })
+}
+void prepareHud().catch(showHudRetry)
 
 function leave(preservePreload = false) {
   sessions.leave()
   fade?.cancel()
   fade = undefined
   releaseLoadingAudio()
-  clearLandmarkArrival()
+  arrival.clear()
   customReturnPresent = undefined
   hud.clearClock()
   hud.setHasMinimap(false)
@@ -697,7 +555,7 @@ async function start() {
 retry.onclick = () => void start()
 
 function updateNavigation() {
-  drawNavigation?.(momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)))
+  selection.publish(momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)))
 }
 
 function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Moment, change: HistoryChange) {
@@ -724,7 +582,7 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
     ? (active.date ? active.date + ' · ' : world.name + ' · ') + active.title
     : world.name + ' · 现实世界'
 
-  applyTimelineUI(timeline)
+  document.body.dataset.timeline = timeline
   updateNavigation()
 
   if (hadSession && changed) {

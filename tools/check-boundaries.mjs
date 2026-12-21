@@ -15,9 +15,6 @@ const violations = []
 const legacy = new Map([
   ['app/bootstrap.ts -> classroom/campusMap.css', 'M4E.2'],
   ['app/bootstrap.ts -> moments/index.ts', 'M4C.1'],
-  ['app/bootstrap.ts -> features/hud/legacyMute.ts', 'M3.6'],
-  ['app/main.tsx -> features/hud/MuteButton.tsx', 'M4A.1'],
-  ['app/main.tsx -> type features/hud/mute.ts', 'M4A.1'],
   ['classroom/main.ts -> moments/index.ts', 'M6.7'],
   ['classroom/storyArc.ts -> moments/index.ts', 'M6.6'],
   ['worlds/school/runtime.ts -> moments/index.ts', 'M6.7'],

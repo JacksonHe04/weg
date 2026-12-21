@@ -4,7 +4,7 @@ export type HistoryChange = 'push' | 'replace' | 'restore'
 // acquisition tags, identity hints or custom telemetry URLs into shared links.
 const retained = {
   hud: ['0'], opening: ['0'], cdn: ['0'], touch: ['0', '1'], prod: ['1'],
-  localDebug: ['0'], legacyHud: ['1'], telemetry: ['0', 'off'],
+  localDebug: ['0'], telemetry: ['0', 'off'],
   weather: ['sunny', 'partly-cloudy', 'overcast', 'rain', 'storm', 'snow'],
 }
 

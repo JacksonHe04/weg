@@ -1,20 +1,25 @@
-import { StrictMode } from 'react'
+import { useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { createRoot } from 'react-dom/client'
 import { MomentCaption, MomentNavigation, type MomentView } from '../../features/moments'
 import type { Move } from '../../platform/input'
+import type { Snapshot } from '../../platform/session/snapshot'
 
-// Both host nodes survive scene switches. Pointer capture and caption animations
-// belong to their hosts, while React owns only their children.
-export function mountNavigation(pad: HTMLElement, caption: HTMLElement, move: Move, toggleLike: () => void) {
-  const root = createRoot(pad)
-  if (import.meta.hot) import.meta.hot.dispose(() => root.unmount())
-  return (view: MomentView) => {
-    root.render(
-      <StrictMode>
-        {createPortal(<MomentCaption {...view} />, caption)}
-        <MomentNavigation view={view} move={move} toggleLike={toggleLike} />
-      </StrictMode>,
-    )
-  }
+export interface NavigationProps {
+  pad: HTMLElement
+  caption: HTMLElement
+  selection: Snapshot<MomentView | undefined>
+  move: Move
+  toggleLike(): void
+}
+
+// Keep pointer capture on the stable nav element and animate the caption host.
+export function NavigationPortals({ pad, caption, selection, move, toggleLike }: NavigationProps) {
+  const view = useSyncExternalStore(selection.subscribe, selection.getSnapshot)
+  if (!view) return null
+  return (
+    <>
+      {createPortal(<MomentCaption {...view} />, caption)}
+      {createPortal(<MomentNavigation view={view} move={move} toggleLike={toggleLike} />, pad)}
+    </>
+  )
 }
