@@ -286,7 +286,7 @@ const hud: HostHud = {
     hudToolbar.hidden = !ready
     settingsBtn.hidden = !ready || !settingsPanel
     if (!ready) settingsPanel?.close()
-    mobileControls?.setSceneReady(ready && loading.hidden)
+    mobileControls?.setSceneReady(ready && Boolean(loading.hidden))
   },
   setMovementModes(state) {
     applyMovementModes(state)
@@ -297,7 +297,7 @@ const hud: HostHud = {
   },
   setMapModalOpen(open) {
     mapModalOpen = open
-    mobileControls?.setSceneReady(loading.hidden)
+    mobileControls?.setSceneReady(Boolean(loading.hidden))
   },
   showLandmarkArrival(name, subtitle) {
     const sample = collectSample()
@@ -691,7 +691,7 @@ async function prepareSettings() {
       telemetry.trackAction('changelog_open', undefined, collectSample())
     },
     onClose: () => {
-      mobileControls?.setSceneReady(loading.hidden)
+      mobileControls?.setSceneReady(Boolean(loading.hidden))
       if (!root.inert && !mapModalOpen) {
         root.querySelector('iframe')?.contentWindow?.focus()
       }

@@ -1,6 +1,6 @@
 {
   "name": "weg",
-  "version": "0.0.212",
+  "version": "0.0.213",
   "private": true,
   "description": "WEG · 无限月读与世界模型导览",
   "type": "module",
@@ -37,7 +37,7 @@
     "globals": "17.15.0",
     "prettier": "3.10.3",
     "three-mesh-bvh": "^0.10.1",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "typescript-eslint": "8.76.0",
     "vite": "8.4.4",
     "vitest": "5.1.2"
