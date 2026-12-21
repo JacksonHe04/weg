@@ -1,6 +1,6 @@
 import type { MapModel } from '../../../platform/world/map.ts'
-import { CAMPUS_MAP } from '../../../classroom/campusPlan.ts'
-import { CAMPUS_LANDMARKS, nearestLandmark, type LandmarkCategory } from '../../../classroom/landmarks.ts'
+import { CAMPUS_MAP } from './campusPlan.ts'
+import { CAMPUS_LANDMARKS, nearestLandmark, type LandmarkCategory } from './landmarks.ts'
 import { buildCampusMapLayersMarkup } from './mapLayers.ts'
 
 const CATEGORY_COLOR: Record<LandmarkCategory, string> = {

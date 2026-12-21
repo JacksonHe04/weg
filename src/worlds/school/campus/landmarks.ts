@@ -1,4 +1,4 @@
-import { getActiveClassroomAudio } from '../worlds/school/sound/audio';
+import { getActiveClassroomAudio } from '../sound/audio';
 import { REAR_VIEW } from './constants';
 import { locate, planLookYaw, unlocate, worldYawToPlanHeading, type SitePoint } from './site';
 

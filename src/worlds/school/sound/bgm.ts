@@ -1,5 +1,5 @@
 import { buildRoomImpulse, crossfadeGains, duckGain, midiToHz } from '../../../engine/sound/mix';
-import { seededRandom } from '../../../classroom/parts';
+import { seededRandom } from '../campus/parts';
 
 export type BgmTrackId =
   | 'present'

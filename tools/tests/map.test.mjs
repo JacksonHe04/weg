@@ -14,10 +14,10 @@ const resolver = registerHooks({
 })
 const school = await import('../../src/worlds/school/index.ts')
 const { schoolMap } = await import('../../src/worlds/school/campus/map.ts')
-const { CAMPUS_MAP } = await import('../../src/classroom/campusPlan.ts')
+const { CAMPUS_MAP } = await import('../../src/worlds/school/campus/campusPlan.ts')
 const {
   CAMPUS_LANDMARKS, LANDMARK_BY_ID, resolveLandmarkSpawn, planToWorld, worldToPlan, worldYawToPlanHeading,
-} = await import('../../src/classroom/landmarks.ts')
+} = await import('../../src/worlds/school/campus/landmarks.ts')
 resolver.deregister()
 
 test('all campus pins and spawn coordinates project in metres with north-up headings', () => {

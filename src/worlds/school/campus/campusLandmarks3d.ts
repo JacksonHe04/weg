@@ -1,7 +1,7 @@
 import * as T from 'three';
-import type { CampusZoneContext } from '../worlds/school/campus/zoneContext';
+import type { CampusZoneContext } from './zoneContext';
 import { addBox, addCylinder, addObstacle, seededRandom } from './parts';
-import { mountBuildingInteriorVisuals } from './buildingInteriors';
+import { mountBuildingInteriorVisuals } from '../buildings/buildingInteriors';
 import {
   CAMPUS_PLAZAS,
   CANTEEN_BLDG,
@@ -13,8 +13,8 @@ import {
 } from './campusPlan';
 import { edges, grade, locate, type Outline, type SitePoint } from './site';
 import { plan } from './plan';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
-import type { CampusWeatheredPalette } from '../worlds/school/environment/weathering';
+import type { ClassroomTextures } from '../environment/textures';
+import type { CampusWeatheredPalette } from '../environment/weathering';
 import { buildGatesAndPerimeterZone } from './zones/gatesAndPerimeter';
 import { buildPondAndBridgeZone } from './zones/pondAndBridge';
 import { buildLibraryAndPergolaZone } from './zones/libraryAndPergola';

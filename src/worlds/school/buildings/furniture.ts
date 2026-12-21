@@ -1,8 +1,8 @@
 import * as T from 'three';
-import type { SeatAnchor } from '../worlds/school/characters/classmates';
-import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
-import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, batchStaticGroup, makePaint, seededRandom } from './parts';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import type { SeatAnchor } from '../characters/classmates';
+import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from '../campus/constants';
+import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, batchStaticGroup, makePaint, seededRandom } from '../campus/parts';
+import type { ClassroomTextures } from '../environment/textures';
 
 export interface FanInstance {
   id: string;

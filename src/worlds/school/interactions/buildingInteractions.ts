@@ -4,10 +4,10 @@ import {
   getBuildingDoorSpecs,
   setBuildingDoorOpenLookup,
   type BuildingDoorSpec,
-} from './buildingInteriors';
-import { makePaint } from './parts';
-import { updateTrackedPlayerPose } from './site';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
+} from '../buildings/buildingInteriors';
+import { makePaint } from '../campus/parts';
+import { updateTrackedPlayerPose } from '../campus/site';
+import type { ClassroomTextures } from '../environment/textures';
 
 export type BuildingInteractionKind = 'curtain' | 'terrace-window' | 'floor5-lock' | 'building-door';
 

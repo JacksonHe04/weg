@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { SPORTS_COMPLEX } from '../../../classroom/campusPlan';
+import { SPORTS_COMPLEX } from '../campus/campusPlan';
 import {
   clearCharacterColliders,
   computeWalkerColliderGeometry,
@@ -24,10 +24,10 @@ import {
   updateRiggedGugaPose,
   type GugaRiggedVisual,
 } from './gugaRiggedCharacter';
-import { seededRandom } from '../../../classroom/parts';
-import { plan } from '../../../classroom/plan';
+import { seededRandom } from '../campus/parts';
+import { plan } from '../campus/plan';
 import { createPlayerAvatar, getDefaultPlayerAvatar, registerDefaultPlayerAvatar } from './playerAvatar';
-import { links, locate, siteLevel, type SitePoint } from '../../../classroom/site';
+import { links, locate, siteLevel, type SitePoint } from '../campus/site';
 
 export interface CampusGugaAppearanceSummary {
   total: number;

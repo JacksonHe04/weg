@@ -1,10 +1,10 @@
 import * as T from 'three';
-import { buildBuildingInteractionsGroup } from './buildingInteractions';
+import { buildBuildingInteractionsGroup } from '../interactions/buildingInteractions';
 import { ensureCampusInteriorsRegistered } from './buildingInteriors';
-import { DOOR_SPECS, ROOM } from './constants';
-import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from './parts';
-import { T1_FIRST_FLOOR_ROOMS } from '../worlds/school/buildings/layout';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
+import { DOOR_SPECS, ROOM } from '../campus/constants';
+import { addBox, addCylinder, addSlab, batchStaticGroup, makePaint } from '../campus/parts';
+import { T1_FIRST_FLOOR_ROOMS } from './layout';
+import type { ClassroomTextures } from '../environment/textures';
 
 export interface DoorController {
   id: string;

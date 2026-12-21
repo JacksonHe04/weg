@@ -1,19 +1,19 @@
 import * as T from 'three'
 import { applyRadiance } from './environment/radiance'
-import { buildArchitecture } from '../../classroom/architecture'
+import { buildArchitecture } from './buildings/architecture'
 import { buildClassroomPeople } from './characters/classmates'
 import { buildCampusCrowd } from './characters/crowd'
-import { buildFurniture } from '../../classroom/furniture'
-import { buildDoors } from '../../classroom/doors'
-import { buildExterior } from '../../classroom/exterior'
-import { lakeSurface } from '../../classroom/campus'
+import { buildFurniture } from './buildings/furniture'
+import { buildDoors } from './buildings/doors'
+import { buildExterior } from './campus/exterior'
+import { lakeSurface } from './campus/campus'
 import { createDynamicSkySystem } from './environment/sky'
 import { createSnowWeather, createStormWeather, WeatherEngine, type WeatherSetOptions } from './environment/weather'
 import { ClassroomAudio } from './sound/audio'
 import { createClassroomControls } from '../../classroom/controls'
-import { batchStaticGroup, resetObstacles } from '../../classroom/parts'
+import { batchStaticGroup, resetObstacles } from './campus/parts'
 import { createOpticsPipeline, createSunlitDust } from './environment/optics'
-import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from '../../classroom/constants'
+import { CORRIDOR_WINDOW, DAYTIME_PRESET as day, PLAYER_SEAT as seat, REAR_VIEW as rear } from './campus/constants'
 import {
   createLandmarkArrivalTracker,
   LANDMARK_BY_ID,
@@ -21,11 +21,11 @@ import {
   resolveLandmarkSpawn,
   worldToPlan,
   worldYawToPlanHeading,
-} from '../../classroom/landmarks'
+} from './campus/landmarks'
 import type { WorldPersonaMode } from './characters/characterRoster'
 import { getDefaultPlayerAvatar } from './characters/playerAvatar'
 import { createVehicleSystem, loadVehiclePrototypes } from '../../classroom/vehicles'
-import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from '../../classroom/site'
+import { clampToOuterRoadBoundary, grade, locate, planLookYaw, siteLevel } from './campus/site'
 import {
   createWorldLightingState,
   evaluateFastForwardClock,

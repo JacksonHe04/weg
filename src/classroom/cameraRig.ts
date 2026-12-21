@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { overviewPose, sweepingArc, type ArcFrame, type ArcOptions, type CameraArcPose } from '../engine/camera/arc.ts'
-import { CAMPUS_CENTER_WORLD, clampToOuterRoadBoundary, grade, locate } from './site'
+import { CAMPUS_CENTER_WORLD, clampToOuterRoadBoundary, grade, locate } from '../worlds/school/campus/site'
 
 const campus: ArcFrame = {
   center: new Vector3(CAMPUS_CENTER_WORLD[0], grade + 4.5, CAMPUS_CENTER_WORLD[1]),

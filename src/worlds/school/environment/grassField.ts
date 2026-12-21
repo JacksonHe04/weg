@@ -22,10 +22,10 @@ import {
   UNDERGROUND_GARAGE,
   WATER_FEATURES,
   type PlanPoly,
-} from '../../../classroom/campusPlan';
-import { seededRandom } from '../../../classroom/parts';
-import { plan } from '../../../classroom/plan';
-import { bank, grade, locate, OUTER_ROAD_BOUNDARY_PLAN, unlocate, type Outline } from '../../../classroom/site';
+} from '../campus/campusPlan';
+import { seededRandom } from '../campus/parts';
+import { plan } from '../campus/plan';
+import { bank, grade, locate, OUTER_ROAD_BOUNDARY_PLAN, unlocate, type Outline } from '../campus/site';
 import type { ClassroomTextures } from './textures';
 
 export interface GrassFieldBuild {

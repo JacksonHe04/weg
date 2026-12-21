@@ -14,15 +14,15 @@ import {
   SW_CORNER_BLDG,
   TEACHER_DORM,
   UNDERGROUND_GARAGE,
-} from './campusPlan';
+} from '../campus/campusPlan';
 import {
   addBox,
   clearMeshCutouts,
   registerDoorwayCutout,
   registerRoofHatchCutout,
   type SolidCollider3D,
-} from './parts';
-import { plan } from './plan';
+} from '../campus/parts';
+import { plan } from '../campus/plan';
 import {
   annex,
   arts,
@@ -45,10 +45,10 @@ import {
   wall,
   type SitePoint,
   type WallSegment,
-} from './site';
-import { ROOM } from './constants';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
-import type { CampusWeatheredPalette } from '../worlds/school/environment/weathering';
+} from '../campus/site';
+import { ROOM } from '../campus/constants';
+import type { ClassroomTextures } from '../environment/textures';
+import type { CampusWeatheredPalette } from '../environment/weathering';
 
 export type BuildingDoorStyle = 'glass' | 'wood' | 'metal' | 'scroll' | 'gate' | 'enamel';
 

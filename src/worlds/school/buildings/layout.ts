@@ -1,4 +1,4 @@
-import { bay, centre, links, northern, parapet, stairWidth, wall } from '../../../classroom/site';
+import { bay, centre, links, northern, parapet, stairWidth, wall } from '../campus/site';
 
 // One layout drives floor geometry, collision sampling and the interactive ground-floor doors.
 const BUILDING_LENGTH = 90;

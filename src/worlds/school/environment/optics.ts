@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { DAYTIME_PRESET, ROOM } from '../../../classroom/constants';
-import { seededRandom } from '../../../classroom/parts';
+import { DAYTIME_PRESET, ROOM } from '../campus/constants';
+import { seededRandom } from '../campus/parts';
 
 const FULLSCREEN_VERT = /* glsl */ `
   varying vec2 vUv;

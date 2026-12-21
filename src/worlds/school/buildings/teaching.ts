@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { ROOM, DESK_LAYOUT, NORTH_WINDOWS } from './constants';
-import { addBox, addObstacle, addRod, makePaint } from './parts';
+import { ROOM, DESK_LAYOUT, NORTH_WINDOWS } from '../campus/constants';
+import { addBox, addObstacle, addRod, makePaint } from '../campus/parts';
 import { blueEnamel, schoolBlue, jambBlue } from './doors';
 import { buildArchitecture } from './architecture';
 import {
@@ -28,8 +28,8 @@ import {
   galleryY,
   tread,
   stepLevel,
-} from './site';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
+} from '../campus/site';
+import type { ClassroomTextures } from '../environment/textures';
 
 const storey = 3.78,
   height = storey * 5,

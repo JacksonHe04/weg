@@ -1,5 +1,5 @@
 import type * as T from 'three';
-import type { Outline, SitePoint } from '../../../classroom/site';
+import type { Outline, SitePoint } from './site';
 import type { ClassroomTextures } from '../environment/textures';
 import type { CampusWeatheredPalette } from '../environment/weathering';
 

@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { bay, flightRun, grade, landingX, links, northern, parapet, stairCentre, stairFront, stairWidth, wall, wingEast, wingWest } from '../../../classroom/site';
-import { CEILING_FANS, DAYTIME_PRESET, DESK_LAYOUT, PROBE_GRID } from '../../../classroom/constants';
+import { bay, flightRun, grade, landingX, links, northern, parapet, stairCentre, stairFront, stairWidth, wall, wingEast, wingWest } from '../campus/site';
+import { CEILING_FANS, DAYTIME_PRESET, DESK_LAYOUT, PROBE_GRID } from '../campus/constants';
 import { SHARED_ATMOS_GLSL, type SkyAtmosphereUniforms } from './sky';
 
 export interface RadianceUniforms {

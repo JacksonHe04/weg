@@ -7,8 +7,8 @@ import {
   registerFloor5Lock,
   registerTerraceWindow,
   registerTroughWater,
-} from './buildingInteractions';
-import { CORRIDOR_WINDOW, DESK_LAYOUT, DOOR_SPECS, ROOM } from './constants';
+} from '../interactions/buildingInteractions';
+import { CORRIDOR_WINDOW, DESK_LAYOUT, DOOR_SPECS, ROOM } from '../campus/constants';
 import { blueEnamel, jambBlue } from './doors';
 import {
   BUILDING_SPECS,
@@ -17,8 +17,8 @@ import {
   SKYWALK_SPECS,
   STAIR_HALF,
   type TeachingBuildingSpec,
-} from '../worlds/school/buildings/layout';
-import { addBox, addCylinder, addRod, makePaint, seededRandom } from './parts';
+} from './layout';
+import { addBox, addCylinder, addRod, makePaint, seededRandom } from '../campus/parts';
 import {
   approach,
   bay,
@@ -33,11 +33,11 @@ import {
   stepLevel,
   tread,
   wall,
-} from './site';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
-import { getCampusWeatheredPalette } from '../worlds/school/environment/weathering';
+} from '../campus/site';
+import type { ClassroomTextures } from '../environment/textures';
+import { getCampusWeatheredPalette } from '../environment/weathering';
 
-export { T1_FIRST_FLOOR_ROOMS, type FloorRoomSpec } from '../worlds/school/buildings/layout';
+export { T1_FIRST_FLOOR_ROOMS, type FloorRoomSpec } from './layout';
 
 export const BUILDING_STOREY_H = 3.78;
 export const BUILDING_FLOORS = 5;

@@ -1,15 +1,15 @@
 import * as T from 'three';
 import type { ClassroomAudio } from '../worlds/school/sound/audio';
-import { PLAYER_SEAT, REAR_VIEW, ROOM } from './constants';
-import type { DoorController } from './doors';
-import { staticObstacles, type StaticObstacle } from './parts';
+import { PLAYER_SEAT, REAR_VIEW, ROOM } from '../worlds/school/campus/constants';
+import type { DoorController } from '../worlds/school/buildings/doors';
+import { staticObstacles, type StaticObstacle } from '../worlds/school/campus/parts';
 import {
   getBuildingInteractionsSceneRoot,
   queryBuildingInteraction,
   triggerBuildingInteraction,
   updateBuildingInteractions,
   type BuildingInteractionHit,
-} from './buildingInteractions';
+} from '../worlds/school/interactions/buildingInteractions';
 import { resolveCharacterCollision } from '../worlds/school/characters/characterCollision';
 import {
   getDefaultPlayerAvatar,
@@ -30,7 +30,7 @@ import {
   siteLevel,
   unlocate,
   updateTrackedPlayerPose,
-} from './site';
+} from '../worlds/school/campus/site';
 import type { VehicleCollisionChecker, VehicleInstance, VehicleSystem } from './vehicles';
 import {
   BUILDING_FLOORS,
@@ -38,8 +38,8 @@ import {
   SKYWALK_LAYOUT,
   getBuildingObstacles,
   sampleBuildingFloorY,
-} from './teachingBuildings';
-import { updatePondSwimEffects } from './zones/pondAndBridge';
+} from '../worlds/school/buildings/teachingBuildings';
+import { updatePondSwimEffects } from '../worlds/school/campus/zones/pondAndBridge';
 import { computeOverviewPose, createSweepingArcTrajectory } from './cameraRig';
 import { sampleCameraArc, type CameraArcPose, type CameraArcTrajectory } from '../engine/camera/arc.ts';
 

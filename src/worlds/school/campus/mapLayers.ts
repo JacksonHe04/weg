@@ -23,7 +23,7 @@ import {
   UNDERGROUND_GARAGE,
   WATER_FEATURES,
   type PlanPoly,
-} from '../../../classroom/campusPlan.ts';
+} from './campusPlan.ts';
 function ptsStr(poly: PlanPoly): string {
   return poly.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { DAYTIME_PRESET, DUSK_PRESET } from '../../../classroom/constants';
+import { DAYTIME_PRESET, DUSK_PRESET } from '../campus/constants';
 import { getRealLocalEpochMs, makeCalendarEpochMs, normalizeMinutes } from '../../../engine/simulation/worldClock.ts';
 
 export {

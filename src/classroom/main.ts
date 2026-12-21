@@ -1,15 +1,15 @@
 import * as T from 'three';
-import { buildArchitecture } from './architecture';
+import { buildArchitecture } from '../worlds/school/buildings/architecture';
 import { ClassroomAudio } from '../worlds/school/sound/audio';
-import { getBuildingInteractionStats } from './buildingInteractions';
+import { getBuildingInteractionStats } from '../worlds/school/interactions/buildingInteractions';
 import { loadCharacterPrototypes } from '../worlds/school/characters/characterRoster';
 import { buildClassroomPeople } from '../worlds/school/characters/classmates';
 import { buildCampusCrowd } from '../worlds/school/characters/crowd';
-import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from './constants';
+import { DAYTIME_PRESET, DUSK_PRESET, PLAYER_SEAT, REAR_VIEW } from '../worlds/school/campus/constants';
 import { createClassroomControls, type CameraStateSnapshot, type MovementModes } from './controls';
-import { buildDoors } from './doors';
+import { buildDoors } from '../worlds/school/buildings/doors';
 import { createVehicleSystem, loadVehiclePrototypes } from './vehicles';
-import { lakeSurface } from './campus';
+import { lakeSurface } from '../worlds/school/campus/campus';
 import { createDynamicSkySystem } from '../worlds/school/environment/sky';
 import {
   createSnowWeather,
@@ -19,10 +19,10 @@ import {
   type WeatherSetOptions,
   type WeatherSnapshot,
 } from '../worlds/school/environment/weather';
-import { buildExterior } from './exterior';
-import { buildFurniture } from './furniture';
+import { buildExterior } from '../worlds/school/campus/exterior';
+import { buildFurniture } from '../worlds/school/buildings/furniture';
 import { createOpticsPipeline, createSunlitDust } from '../worlds/school/environment/optics';
-import { batchStaticGroup, resetObstacles } from './parts';
+import { batchStaticGroup, resetObstacles } from '../worlds/school/campus/parts';
 import { injectClassroomRadiance, loadOfflineProbes } from '../worlds/school/environment/radiance';
 import { loadClassroomTextures } from '../worlds/school/environment/textures';
 import { createCampusMapUI } from './campusMap';
@@ -32,8 +32,8 @@ import {
   resolveLandmarkSpawn,
   worldToPlan,
   worldYawToPlanHeading,
-} from './landmarks';
-import { grade } from './site';
+} from '../worlds/school/campus/landmarks';
+import { grade } from '../worlds/school/campus/site';
 import { find as findMoment } from '../moments';
 import type { StoryHudState } from './storyArc';
 import {

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { cloudNoiseData } from '../../../engine/atmosphere/cloudNoise';
-import { DAYTIME_PRESET } from '../../../classroom/constants';
-import { seededRandom } from '../../../classroom/parts';
+import { DAYTIME_PRESET } from '../campus/constants';
+import { seededRandom } from '../campus/parts';
 
 /**
  * Shared atmospheric & sky uniforms consumed by the sky dome, Sky-PMREM probe,

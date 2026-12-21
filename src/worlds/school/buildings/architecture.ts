@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { CORRIDOR_WINDOW, DOOR_SPECS, ROOM, NORTH_WINDOWS } from './constants';
-import { addBox, addObstacle as worldObstacle, addSlab, makePaint } from './parts';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
-import { getCampusWeatheredPalette } from '../worlds/school/environment/weathering';
+import { CORRIDOR_WINDOW, DOOR_SPECS, ROOM, NORTH_WINDOWS } from '../campus/constants';
+import { addBox, addObstacle as worldObstacle, addSlab, makePaint } from '../campus/parts';
+import type { ClassroomTextures } from '../environment/textures';
+import { getCampusWeatheredPalette } from '../environment/weathering';
 
 export interface ArchitectureBuild {
   staticGroup: T.Group;

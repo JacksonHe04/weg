@@ -2,8 +2,8 @@ import * as T from 'three';
 import { addBox, addCylinder, addRod, batchStaticGroup, seededRandom } from '../parts';
 import { bay, grade, locate, northern, parapet, planLookYaw, wall, wingWest } from '../site';
 import { plan } from '../plan';
-import type { ClassroomTextures } from '../../worlds/school/environment/textures';
-import { createStoryArcController, type StoryArcController } from '../storyArc';
+import type { ClassroomTextures } from '../../environment/textures';
+import { createStoryArcController, type StoryArcController } from '../../../../classroom/storyArc';
 import type { CampusGateSystem } from './gatesAndPerimeter';
 
 export interface AtmosphereMomentsController {

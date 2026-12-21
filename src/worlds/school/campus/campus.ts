@@ -19,10 +19,10 @@ import {
   type SitePoint,
 } from './site';
 import { plan } from './plan';
-import type { ClassroomTextures } from '../worlds/school/environment/textures';
-import type { SkyAtmosphereUniforms } from '../worlds/school/environment/sky';
+import type { ClassroomTextures } from '../environment/textures';
+import type { SkyAtmosphereUniforms } from '../environment/sky';
 import { buildFullCampusLandmarks, type CampusNightLights } from './campusLandmarks3d';
-import { getCampusWeatheredPalette, type CampusWeatheredPalette } from '../worlds/school/environment/weathering';
+import { getCampusWeatheredPalette, type CampusWeatheredPalette } from '../environment/weathering';
 import { createAtmosphereMoments, type AtmosphereMomentsController } from './zones/atmosphereMoments';
 import { takeLastBuiltGateSystem } from './zones/gatesAndPerimeter';
 
