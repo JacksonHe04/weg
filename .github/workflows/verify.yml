@@ -1,0 +1,53 @@
+name: Verify WEG
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [source, tests, platform, demo, reading]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          node-version-file: .nvmrc
+          require-lockfile: true
+      - name: Check types, dependencies and the committed asset list
+        if: matrix.check == 'source'
+        run: |
+          pnpm typecheck
+          node tools/check-boundaries.mjs
+          pnpm audit:source
+      - name: Exercise the application contracts
+        if: matrix.check == 'tests'
+        run: pnpm test
+      - name: Build the no-assets site
+        if: matrix.check == 'platform'
+        run: |
+          pnpm build
+          pnpm audit:build
+          node tools/check-bundle.mjs dist-platform
+      - name: Build the school demo
+        if: matrix.check == 'demo'
+        run: |
+          pnpm build:demo
+          pnpm audit:demo
+          node tools/check-bundle.mjs dist-demo
+      - name: Build the independent reading edition
+        if: matrix.check == 'reading'
+        run: |
+          node tools/build-notes.mjs
+          node tools/check-bundle.mjs dist/notes

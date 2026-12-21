@@ -1,5 +1,5 @@
 import type { Moment, TimelineMode } from '../../platform/world.ts'
-import type { MomentView } from '../../features/moments/MomentNavigation.tsx'
+import type { MomentView } from '../../features/moments/index.ts'
 
 type Stop = { timeline: 'present' } | { timeline: 'moment'; moment: Moment }
 

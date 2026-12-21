@@ -5,6 +5,7 @@ import { resolve, relative, dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'
+import { bundleReport } from './tools/check-bundle.mjs'
 import react from '@vitejs/plugin-react'
 import { blocked, distributable, pages } from './tools/privacy.mjs'
 import { textures, characters, vehicles, daylight, dusk, shared } from './src/worlds/school/keys.ts'
@@ -66,13 +67,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
               { name: 'three-addons', test: /three[\\/]examples[\\/]/, priority: 30 },
               { name: 'three-core', test: /three[\\/]build[\\/]/, priority: 20 },
               { name: 'ui-icons', test: /lucide[\\/]/, priority: 15 },
-              { name: 'classroom-zones', test: /src[\\/]classroom[\\/]zones[\\/]/, priority: 5 },
             ],
           },
         },
       },
     },
-    plugins: [react(), {
+    plugins: [bundleReport(), react(), {
       name: 'weg-boundary',
       enforce: 'pre',
       transformIndexHtml(_, context) {

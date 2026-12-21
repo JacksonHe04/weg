@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'vite'
+import { bundleReport } from './check-bundle.mjs'
 import { distributable } from './privacy.mjs'
 
 // Use the published guide as the single source for the chapters and experiments.
@@ -29,7 +30,7 @@ const result = await build({
   configFile: false,
   publicDir: false,
   envDir: false,
-  plugins: [{
+  plugins: [bundleReport(), {
     name: 'notes-entry',
     transformIndexHtml: { order: 'pre', handler: insertGuide },
   }],

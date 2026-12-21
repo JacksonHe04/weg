@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { MomentCaption, MomentNavigation, type MomentView } from '../../features/moments/MomentNavigation'
+import { MomentCaption, MomentNavigation, type MomentView } from '../../features/moments'
 import type { Move } from '../../platform/input'
 
 // Both host nodes survive scene switches. Pointer capture and caption animations

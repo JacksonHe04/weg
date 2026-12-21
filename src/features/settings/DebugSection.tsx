@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Copy, RotateCcw } from 'lucide-react'
-import type { LocalDebugSectionOptions } from './localDebug'
+import type { LocalDebugSectionOptions } from './debugTypes'
 import type { Moment, TimelineMode } from '../../platform/world'
 
 type DebugWorld = NonNullable<ReturnType<LocalDebugSectionOptions['getSchool']>>
