@@ -133,7 +133,11 @@ export function createWorldSession(timeoutMs = 30_000) {
       mountMap(options) {
         if (signal.aborted) throw new Error('Cannot mount a map after leaving its world')
         const map = view.hud.mountMap(options)
-        signal.addEventListener('abort', () => map.dispose(), { once: true })
+        signal.addEventListener('abort', () => {
+          // Aborting suppresses adapter callbacks, so reset a visible panel here.
+          if (map.isModalOpen()) view.hud.setMapModalOpen(false)
+          map.dispose()
+        }, { once: true })
         return map
       },
       setMovementModes(state) {

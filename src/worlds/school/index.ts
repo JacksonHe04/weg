@@ -228,12 +228,11 @@ export function mount(host: Host): Stage {
         const pose = school.getPlayerMapPose()
         mapUI.updatePlayer(pose.e, pose.v, pose.heading)
       }
-      refocus()
     },
     onToggleModal(open) {
       host.hud.setMapModalOpen(open)
       school?.setPaused(open)
-      if (!open) refocus()
+      if (!open && !host.signal.aborted) refocus()
     },
   })
   mapUI.setVisible(false)
@@ -339,7 +338,7 @@ export function mount(host: Host): Stage {
     cycleWorldTime: () => school?.cycleWorldTime(),
     getWeather: () => school?.getWeather(),
     setWeather: (id, options) => school?.setWeather(id, options),
-    teleportTo: id => (school ? school.teleportTo(id) : false),
+    teleportTo: id => !host.signal.aborted && !!school?.teleportTo(id),
     getPlayerMapPose: () => school?.getPlayerMapPose(),
     getCameraState: () => school?.getCameraState(),
     setPose: (x, z, yaw, pitch, seated, explicitEyeY, explicitFly, explicitFov) =>

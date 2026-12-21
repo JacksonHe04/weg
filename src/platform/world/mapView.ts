@@ -31,6 +31,13 @@ function createPlayerMarkerSvg(prefix: string, coneLen: number, dotR: number): S
   return g;
 }
 
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
 export interface MapMounts {
   minimapMount: HTMLElement
   modalMount: HTMLElement
@@ -39,6 +46,8 @@ export interface MapMounts {
 export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
   const { minimapMount, modalMount } = mounts;
   const { model, onTeleport, onToggleModal } = options;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
   // --- 1. Top-left 1:1 PUBG Minimap ---
   const miniBtn = document.createElement('button');
   miniBtn.type = 'button';
@@ -78,23 +87,17 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
   const panel = document.createElement('div');
   panel.className = 'weg-map-panel';
 
-  const topbar = document.createElement('div');
-  topbar.className = 'weg-map-topbar';
-  topbar.innerHTML = `
-    <div class="weg-map-title-group">
-      <strong></strong>
-      <span class="weg-map-sub">点击任意地标即可瞬移前往 · ${model.width}m × ${model.height}m</span>
-    </div>
-    <div class="weg-map-meta">
-      <span class="weg-map-time">--:--</span>
-      <button type="button" class="weg-map-close" aria-label="关闭地图">×</button>
-    </div>
-  `;
-  topbar.querySelector('strong')!.textContent = model.title;
-  const modalTimeEl = topbar.querySelector<HTMLElement>('.weg-map-time')!;
-  const closeBtn = topbar.querySelector<HTMLButtonElement>('.weg-map-close')!;
-
+  const topbar = element('div', 'weg-map-topbar');
+  const title = element('div', 'weg-map-title-group');
+  const subtitle = `点击任意地标即可瞬移前往 · ${model.width}m × ${model.height}m`;
+  title.append(element('strong', '', model.title), element('span', 'weg-map-sub', subtitle));
+  const meta = element('div', 'weg-map-meta');
+  const modalTimeEl = element('span', 'weg-map-time', '--:--');
+  const closeBtn = element('button', 'weg-map-close', '×');
+  closeBtn.type = 'button';
   closeBtn.setAttribute('aria-label', model.closeLabel);
+  meta.append(modalTimeEl, closeBtn);
+  topbar.append(title, meta);
 
   const body = document.createElement('div');
   body.className = 'weg-map-body';
@@ -131,6 +134,7 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
   };
 
   const selectLandmark = (lm: MapLandmark) => {
+    if (!modalOpen || signal.aborted) return;
     closeModal();
     onTeleport(lm);
   };
@@ -189,18 +193,18 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
     txt.textContent = lm.shortName;
     pin.append(txt);
 
-    pin.addEventListener('pointerenter', () => setHovered(lm.id));
-    pin.addEventListener('pointerleave', () => setHovered(null));
+    pin.addEventListener('pointerenter', () => setHovered(lm.id), { signal });
+    pin.addEventListener('pointerleave', () => setHovered(null), { signal });
     pin.addEventListener('click', (e) => {
       e.stopPropagation();
       selectLandmark(lm);
-    });
+    }, { signal });
     pin.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        selectLandmark(lm);
+        if (!e.repeat) selectLandmark(lm);
       }
-    });
+    }, { signal });
 
     pinsLayer.append(pin);
     pinMap.set(lm.id, pin);
@@ -222,20 +226,14 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
     btn.type = 'button';
     btn.className = 'weg-map-item';
     btn.dataset.landmark = lm.id;
-    const dot = document.createElement('span');
-    dot.className = 'weg-map-item-dot';
+    const dot = element('span', 'weg-map-item-dot');
     dot.style.background = lm.color;
-    const copy = document.createElement('span');
-    copy.className = 'weg-map-item-copy';
-    const name = document.createElement('strong');
-    name.textContent = lm.shortName;
-    const category = document.createElement('small');
-    category.textContent = lm.categoryLabel;
-    copy.append(name, category);
+    const copy = element('span', 'weg-map-item-copy');
+    copy.append(element('strong', '', lm.shortName), element('small', '', lm.categoryLabel));
     btn.append(dot, copy);
-    btn.addEventListener('pointerenter', () => setHovered(lm.id));
-    btn.addEventListener('pointerleave', () => setHovered(null));
-    btn.addEventListener('click', () => selectLandmark(lm));
+    btn.addEventListener('pointerenter', () => setHovered(lm.id), { signal });
+    btn.addEventListener('pointerleave', () => setHovered(null), { signal });
+    btn.addEventListener('click', () => selectLandmark(lm), { signal });
     list.append(btn);
     listBtnMap.set(lm.id, btn);
   }
@@ -257,14 +255,15 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
       'viewBox',
       `${(lastE - half).toFixed(1)} ${(lastV - half).toFixed(1)} ${model.span} ${model.span}`,
     );
-    miniMarker.setAttribute('transform', `translate(${lastE.toFixed(1)},${lastV.toFixed(1)}) rotate(${deg.toFixed(1)})`);
-    fullMarker.setAttribute('transform', `translate(${lastE.toFixed(1)},${lastV.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+    const transform = `translate(${lastE.toFixed(1)},${lastV.toFixed(1)}) rotate(${deg.toFixed(1)})`;
+    miniMarker.setAttribute('transform', transform);
+    if (modalOpen) fullMarker.setAttribute('transform', transform);
     const near = model.nearestLabel(lastE, lastV);
     if (locBadge.textContent !== near) locBadge.textContent = near;
   };
 
   const openModal = () => {
-    if (modalOpen) return;
+    if (modalOpen || miniBtn.hidden || signal.aborted) return;
     modalOpen = true;
     backdrop.hidden = false;
     syncMarkers();
@@ -277,31 +276,42 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
     if (!modalOpen) return;
     modalOpen = false;
     backdrop.hidden = true;
+    if (!signal.aborted && !miniBtn.hidden) miniBtn.focus({ preventScroll: true });
     onToggleModal?.(false);
   };
 
   miniBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     openModal();
-  });
-  closeBtn.addEventListener('click', () => closeModal());
+  }, { signal });
+  closeBtn.addEventListener('click', closeModal, { signal });
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) closeModal();
-  });
+  }, { signal });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (modalOpen && e.key === 'Escape') {
+    if (!modalOpen) return;
+    if (e.key === 'Tab') {
+      const last = list.lastElementChild as HTMLButtonElement | null;
+      const target = e.shiftKey ? last : closeBtn;
+      if (target && document.activeElement === (e.shiftKey ? closeBtn : last)) {
+        e.preventDefault();
+        target.focus();
+      }
+    }
+    if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
       closeModal();
     }
   };
-  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keydown', onKeyDown, { capture: true, signal });
 
   syncMarkers();
 
   return {
     updatePlayer(e: number, v: number, headingRad: number) {
+      if (signal.aborted || !Number.isFinite(e + v + headingRad)) return;
       if (Math.abs(e - lastE) < 0.08 && Math.abs(v - lastV) < 0.08 && Math.abs(headingRad - lastHeading) < 0.015) {
         return;
       }
@@ -311,6 +321,7 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
       syncMarkers();
     },
     updateClockText(formatted: string, phase: string) {
+      if (signal.aborted) return;
       const text = `${formatted} · ${phase}`;
       if (modalTimeEl.textContent !== text) modalTimeEl.textContent = text;
     },
@@ -318,13 +329,17 @@ export function createMapView(mounts: MapMounts, options: MapOptions): MapView {
     closeModal,
     isModalOpen: () => modalOpen,
     setVisible(visible: boolean) {
+      if (signal.aborted || miniBtn.hidden === !visible) return;
       miniBtn.hidden = !visible;
       if (!visible) closeModal();
     },
     dispose() {
-      window.removeEventListener('keydown', onKeyDown, true);
-      minimapMount.replaceChildren();
-      modalMount.replaceChildren();
+      if (signal.aborted) return;
+      lifetime.abort();
+      closeModal();
+      // A stale owner must not clear the next world's children.
+      miniBtn.remove();
+      backdrop.remove();
     },
   };
 }
