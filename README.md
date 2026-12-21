@@ -69,6 +69,8 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 
 在仓库根执行。独立阅读版与两种主站构建都准备好后，包体检查会分别报告各页面初始与异步依赖。浏览器用例使用本地预览、独立上下文和虚构数据。
 
+`pnpm check:bundle` 还会估算桌面端进入「傍晚醒来」时揭幕前的脚本量。首页、校园 iframe、工具栏和世界适配器的静态依赖按 URL 去重，另计 HTML 内联脚本的增长。相对 8232f87 的增量上限为 80 KiB。选角、触屏和延后加载的设置需按各自入口另测，浏览器实测方法见[性能记录](docs/react-migration.md#measured)。
+
 ~~~sh
 pnpm typecheck && pnpm lint && pnpm format:check
 pnpm check:boundaries && pnpm test

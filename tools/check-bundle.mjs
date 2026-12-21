@@ -13,6 +13,12 @@ const baseline = {
   'dist-demo': { 'index.html': 319597, 'about/index.html': 3822, 'privacy/index.html': 1421, 'school/index.html': 443547, 'classroom/index.html': 445327 },
   'dist/notes': { 'index.html': 3792 },
 }
+// 8232f87, desktop evening-wake, opening=0, telemetry=0, cdn=0.
+// Resource timing measures external JS. Track inline growth separately so
+// moving a script into HTML cannot silently consume the remaining budget.
+const revealBaseline = { 'dist-platform': 479220, 'dist-demo': 484339 }
+const inlineBaseline = 1115
+const growthBudget = 80 * 1024
 const targets = Object.keys(baseline)
 const report = dir => resolve(cache, dir.replaceAll('/', '-') + '.json')
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -53,7 +59,7 @@ export function bundleReport() {
   }
 }
 
-function reachable(files, page, roots, includeLazy) {
+function reachable(files, page, roots, includeLazy, separator = ' -> ') {
   const paths = new Map()
   function walk(name, route) {
     if (paths.has(name)) return
@@ -64,8 +70,50 @@ function reachable(files, page, roots, includeLazy) {
     for (const next of file.imports) walk(next, path + ' -> ')
     if (includeLazy) for (const next of file.lazy) walk(next, path + ' ~> ')
   }
-  for (const root of roots) walk(root, page + ' -> ')
+  for (const root of roots) walk(root, page + separator)
   return paths
+}
+
+function inlineBytes(html) {
+  let bytes = 0
+  for (const [, attrs, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+    if (!body.trim() || /\bsrc\s*=/i.test(attrs)) continue
+    bytes += gzipSync(body).length
+  }
+  return bytes
+}
+
+// The host starts the HUD and school adapter before reveal. Follow their
+// static imports, but not later requests (e.g. settings) or optional avatars.
+function checkReveal(dir, files, entries, sizes, failures) {
+  const host = entries.get('index.html')
+  const scene = entries.get('school/index.html')
+  const startup = new Map([...host.initial, ...scene.initial])
+  const branches = []
+  for (const [name, path] of host.initial) {
+    for (const target of files[name].lazy) branches.push(reachable(files, path, [target], false, ' ~> '))
+  }
+  for (const id of ['src/app/main.tsx', 'src/worlds/school/index.ts']) {
+    // A build may fold a startup module into the host or share its chunk
+    // with the other branch. Count each emitted URL exactly once.
+    const branch = [host.initial, ...branches].find(paths => [...paths.keys()].some(name => files[name].modules.includes(id)))
+    if (!branch) {
+      failures.push('Missing startup dependency: index.html -> ' + id)
+      continue
+    }
+    for (const [name, path] of branch) if (!startup.has(name)) startup.set(name, path)
+  }
+  const scripts = [...startup.keys()].filter(name => name.endsWith('.js'))
+  const external = scripts.reduce((sum, name) => sum + sizes.get(name), 0)
+  const delta = external - revealBaseline[dir]
+  const inline = host.inline + scene.inline
+  const remaining = growthBudget - delta - Math.max(0, inline - inlineBaseline)
+  console.log('Estimated desktop evening-wake reveal: external JS', external, 'delta', delta, 'inline JS', inline, 'remaining', remaining)
+  if (remaining < 0) {
+    const details = scripts.map(name => sizes.get(name) + ' B ' + startup.get(name))
+    details.push(host.inline + ' B index.html inline', scene.inline + ' B school/index.html inline')
+    failures.push('Reveal JS growth over 80 KiB by ' + -remaining + ' B:\n' + details.join('\n'))
+  }
 }
 
 function check(dir) {
@@ -96,12 +144,14 @@ function check(dir) {
     }
   }
 
+  const entries = new Map()
   console.log(dir + ' gzip bytes (-> static, ~> lazy)')
   for (const page of expected) {
     const html = readFileSync(resolve(folder, page), 'utf8')
     const roots = [...html.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=["']\/(assets\/[^"']+\.(?:js|css))["']/g)].map(m => m[1])
     if (!roots.some(file => file.endsWith('.js'))) throw Error('Missing JS entry ' + page)
     const initial = reachable(files, page, roots, false)
+    entries.set(page, { initial, inline: inlineBytes(html) })
     const all = reachable(files, page, roots, true)
     const main = page === 'index.html' && dir !== 'dist/notes'
     const scene = page === 'school/index.html' || page === 'classroom/index.html'
@@ -110,7 +160,7 @@ function check(dir) {
     if (!Object.hasOwn(baseline[dir], page)) throw Error('Record a baseline for ' + dir + '/' + page)
     const delta = js - baseline[dir][page]
     console.log(page, 'JS', js, 'delta', delta, 'CSS', total(initial, '.css'), 'lazy JS', total(all, '.js') - js)
-    if (main && delta > 80 * 1024) {
+    if (main && delta > growthBudget) {
       failures.push('Root JS growth over 80 KiB: ' + [...initial.values()].join('\n'))
     }
     for (const [name, path] of all) {
@@ -125,6 +175,7 @@ function check(dir) {
       if (react || modules.some(id => id.startsWith('three@'))) console.log('  initial framework:', initial.get(name))
     }
   }
+  if (Object.hasOwn(revealBaseline, dir)) checkReveal(dir, files, entries, sizes, failures)
   if (failures.length) throw Error(failures.join('\n'))
 }
 
