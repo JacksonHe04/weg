@@ -690,7 +690,7 @@ export function createClassroomControls(
   let joyId = -1;
   let joyX = 0;
   let joyY = 0;
-  let lookTouchId = -1;
+  let lookPointerId: number | undefined;
 
   // UI DOM handles
   const promptBtn = document.getElementById('action-prompt') as HTMLButtonElement | null;
@@ -1171,9 +1171,16 @@ export function createClassroomControls(
   }, { signal });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return;
     if (paused || e.button !== 0 || !document.body.classList.contains('ready')) return;
     markInteracted();
+    if (e.pointerType === 'touch') {
+      if (lookPointerId !== undefined) return;
+      lookPointerId = e.pointerId;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      if (canvas.isConnected) canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     dragging = true;
     dragDistance = 0;
     lastPointerX = e.clientX;
@@ -1182,7 +1189,14 @@ export function createClassroomControls(
   }, { signal });
 
   window.addEventListener('pointermove', (e) => {
-    if (paused || e.pointerType === 'touch') return;
+    if (paused) return;
+    if (e.pointerType === 'touch') {
+      if (e.pointerId !== lookPointerId) return;
+      applyLookDelta((e.clientX - lastPointerX) * 1.4, (e.clientY - lastPointerY) * 1.4);
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      return;
+    }
     if (isLocked()) {
       applyLookDelta(e.movementX, e.movementY);
     } else if (dragging) {
@@ -1215,49 +1229,31 @@ export function createClassroomControls(
     dragging = false;
   }, { signal });
 
-  // --- Touch Look + Virtual Joystick ---
-  canvas.addEventListener(
-    'touchstart',
-    (e) => {
-      markInteracted();
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        if (lookTouchId === -1 && t.identifier !== joyId) {
-          lookTouchId = t.identifier;
-          lastPointerX = t.clientX;
-          lastPointerY = t.clientY;
-        }
-      }
-    },
-    { passive: true, signal },
-  );
-
-  canvas.addEventListener(
-    'touchmove',
-    (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        if (t.identifier === lookTouchId) {
-          const dx = t.clientX - lastPointerX;
-          const dy = t.clientY - lastPointerY;
-          lastPointerX = t.clientX;
-          lastPointerY = t.clientY;
-          applyLookDelta(dx * 1.4, dy * 1.4);
-        }
-      }
-    },
-    { passive: true, signal },
-  );
-
-  canvas.addEventListener(
-    'touchend',
-    (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = -1;
-      }
-    },
-    { passive: true, signal },
-  );
+  // The first finger may own a joystick in the parent document. Touch events
+  // then target the iframe itself, but each pointer still reaches its own canvas.
+  function endLook(event: PointerEvent) {
+    if (event.pointerId === lookPointerId) lookPointerId = undefined;
+  }
+  function resetPointers() {
+    const id = lookPointerId;
+    lookPointerId = undefined;
+    if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    dragging = false;
+    joyActive = false;
+    joyId = -1;
+    joyX = joyY = 0;
+    if (touchKnob) touchKnob.style.transform = 'translate(0px, 0px)';
+  }
+  canvas.addEventListener('pointerup', endLook, { signal });
+  canvas.addEventListener('lostpointercapture', endLook, { signal });
+  window.addEventListener('pointercancel', event => {
+    endLook(event);
+    if (event.pointerType !== 'touch') dragging = false;
+  }, { signal });
+  window.addEventListener('orientationchange', resetPointers, { signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetPointers();
+  }, { signal });
 
   if (touchPad && touchKnob) {
     const updateJoy = (clientX: number, clientY: number) => {
@@ -1407,7 +1403,7 @@ export function createClassroomControls(
     keys.clear();
     virtualSwimUp = false;
     virtualSwimDown = false;
-    dragging = false;
+    resetPointers();
     velocity.set(0, 0);
     flyVelocity.set(0, 0, 0);
     audio.pause();
@@ -1844,6 +1840,7 @@ export function createClassroomControls(
 
   return {
     dispose() {
+      resetPointers();
       inputLifetime.abort();
       keys.clear();
       modeListeners.clear();
@@ -2697,7 +2694,7 @@ export function createClassroomControls(
       paused = nextPaused;
       if (paused) {
         keys.clear();
-        dragging = false;
+        resetPointers();
         velocity.set(0, 0);
         flyVelocity.set(0, 0, 0);
         if (document.pointerLockElement === canvas) {
