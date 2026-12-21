@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, lstatSync } from 'node:fs'
 import { join } from 'node:path'
-import { ASSETS } from '../supabase/manifest.mjs'
+import { ASSETS } from './assets/manifest.mjs'
 import { blocked, distributable } from './privacy.mjs'
 
 const output = process.argv[2]
@@ -13,7 +13,7 @@ for (const asset of ASSETS) {
   if (!match) throw Error('Unrecognized asset key')
   approved.set(output ? 'api/weg-assets/' + asset.key : 'public/classroom/' + match[1], asset)
 }
-if (approved.size !== 69) throw Error('Expected 69 approved school assets')
+if (ASSETS.length !== 69 || approved.size !== ASSETS.length) throw Error('Expected 69 approved school assets')
 
 function verified(file, bytes) {
   const entry = approved.get(file)
@@ -32,7 +32,7 @@ if (output) {
       throw Error('Unexpected output ' + file)
     }
   }
-  for (const entry of ['index.html', 'classroom/index.html', 'school/index.html', 'about/index.html',
+  for (const entry of ['index.html', 'classroom/index.html', 'school/index.html', 'about/index.html', 'privacy/index.html',
     ...(demo ? approved.keys() : [])]) {
     if (!files.includes(entry)) throw Error('Missing ' + entry)
   }
@@ -55,5 +55,5 @@ if (output) {
     const names = paths('log', ref, '--format=', '--name-only', '-z').filter(check)
     console.log('Historical paths including media', ref, new Set(names).size)
   }
-  if (tracked.length) process.exitCode = 1
+  if (tracked.length || count !== approved.size) process.exitCode = 1
 }

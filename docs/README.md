@@ -1,6 +1,6 @@
 # WEG 文档中心
 
-本目录收录 WEG（无限月读 · 青阳中学）可长期维护的公开技术与空间参考文档。系统架构说明当前实现，迁移路线图记录目标架构与待办。资产数量以[分发清单](../supabase/manifest.mjs)为准。
+本目录收录 WEG（无限月读 · 青阳中学）可长期维护的公开技术与空间参考文档。系统架构说明当前实现，迁移路线图记录目标架构与待办。资产数量以[分发清单](../tools/assets/manifest.mjs)为准。
 
 ## 文档索引
 
@@ -15,5 +15,5 @@
 ## 相关入口
 
 - 项目首页与操作速查：[README.md](../README.md)
-- 静态演示与可选远程对象存储契约：[storage/README.md](../storage/README.md)
+- 静态演示与可选远程对象存储契约：[infra/asset-storage/README.md](../infra/asset-storage/README.md)
 - CC0 1.0 贴图与人物资产署名：[public/classroom/CREDITS.md](../public/classroom/CREDITS.md)

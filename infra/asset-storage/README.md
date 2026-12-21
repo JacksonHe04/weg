@@ -2,7 +2,7 @@
 
 ## 静态演示
 
-运行 `pnpm build:demo`，再运行 `python3 -m http.server 4209 --bind 127.0.0.1 --directory dist-demo`。浏览器打开 `http://127.0.0.1:4209/`。构建从 public/classroom/ 读取[资产清单](../supabase/manifest.mjs)登记的 WebP、GLB 和烘焙探针，逐项核对 SHA-256。缺失或变更会阻止打包。运行 pnpm audit:demo 复核产物，勿将产物提交到 Git。静态演示无需启用下方的私有桶。
+运行 `pnpm build:demo`，再运行 `python3 -m http.server 4209 --bind 127.0.0.1 --directory dist-demo`。浏览器打开 `http://127.0.0.1:4209/`。构建从 public/classroom/ 读取[资产清单](../../tools/assets/manifest.mjs)登记的 WebP、GLB 和烘焙探针，逐项核对 SHA-256。缺失或变更会阻止打包。运行 pnpm audit:demo 复核产物，勿将产物提交到 Git。静态演示无需启用下方的私有桶。
 
 ## 可选的远程读取
 

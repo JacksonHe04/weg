@@ -1,8 +1,8 @@
 # 零成本 CC0 资产与 3D 建模管线
 
-WEG 坚持 **0 API 费用、100% CC0 1.0 公开仓合规**原则，所有进入源码与演示包的贴图、模型和探针均在 `supabase/manifest.mjs` 中登记精确字节数与 SHA-256，由 `tools/audit.mjs` 强制校验。
+WEG 坚持 **0 API 费用、100% CC0 1.0 公开仓合规**原则，所有进入源码与演示包的贴图、模型和探针均在 `tools/assets/manifest.mjs` 中登记精确字节数与 SHA-256，由 `tools/audit.mjs` 强制校验。
 
-## 1. 69 项白名单资产总览 (`supabase/manifest.mjs`)
+## 1. 69 项白名单资产总览 (`tools/assets/manifest.mjs`)
 
 | 类别 | 数量 | 格式与规格 | 来源与许可 |
 | --- | --- | --- | --- |

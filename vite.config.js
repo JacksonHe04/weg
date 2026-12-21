@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { ASSET_BY_KEY } from './supabase/manifest.mjs'
+import { ASSET_BY_KEY } from './tools/assets/manifest.mjs'
 import { resolve, relative } from 'node:path'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'

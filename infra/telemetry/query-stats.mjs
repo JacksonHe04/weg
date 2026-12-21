@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 function loadEnvLocal() {
-  const candidates = [resolve(process.cwd(), '.env.local'), resolve(process.cwd(), '../../.env.local')]
+  const candidates = [resolve(process.cwd(), '.env.local'), resolve(import.meta.dirname, '../../.env.local')]
   for (const file of candidates) {
     try {
       const content = readFileSync(file, 'utf8')

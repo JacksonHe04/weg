@@ -11,7 +11,7 @@ Non-anonymous internal beta telemetry collector & query API for WEG (`weg.inon.s
 ## Setup & Deploy
 
 ```bash
-cd cloudflare/telemetry-worker
+cd infra/telemetry
 
 # 1. Initialize D1 schema (local & remote)
 wrangler d1 execute weg-telemetry --local --file=./schema.sql
@@ -30,7 +30,7 @@ wrangler deploy
 Set `WEG_TELEMETRY_URL` and `WEG_TELEMETRY_ADMIN_TOKEN` in environment or `.env.local`, then run:
 
 ```bash
-node cloudflare/telemetry-worker/query-stats.mjs
+node infra/telemetry/query-stats.mjs
 ```
 
 Apply `traffic.sql` after `schema.sql` before deploying the collector and reporting worker. Both report APIs read the shared filtered views. Browser preferences affect historical metrics without removing raw events. Automated browser sessions and explicitly marked QA sessions are filtered separately. The opt-out page uses the WEG origin's stored visitor ID and never accepts a visitor ID from a link.

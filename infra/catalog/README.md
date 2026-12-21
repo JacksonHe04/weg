@@ -1,8 +1,8 @@
-# db/
+# 世界模型导览数据库
 
 WEG 的数据层。SQLite 方言，目标运行时是 **Cloudflare D1**（库名 `weg`）。
 
-设计说明与取舍见 `.agents/docs/261028/database-design.md`（不进仓库）。
+与遥测服务的数据库独立。以下命令从仓库根目录执行。
 
 ## 结构
 
@@ -12,11 +12,11 @@ WEG 的数据层。SQLite 方言，目标运行时是 **Cloudflare D1**（库名
 
 ```bash
 # 本地建库试跑（不碰云端）
-rm -f /tmp/weg.db && sqlite3 /tmp/weg.db < db/migrations/0001_init.sql
+sqlite3 :memory: < infra/catalog/migrations/0001_init.sql
 
 # 应用到远端 D1
-cd cloudflare/weg-proxy
-npx wrangler d1 execute weg --remote --file=../../db/migrations/0001_init.sql
+cd infra/legacy/weg-proxy
+npx wrangler d1 execute weg --remote --file=../../catalog/migrations/0001_init.sql
 
 # 查询
 npx wrangler d1 execute weg --remote --command="select count(*) from entities"

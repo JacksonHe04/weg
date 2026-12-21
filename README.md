@@ -55,7 +55,7 @@ python3 -m http.server 4209 --bind 127.0.0.1 --directory dist-demo
 
 ### 提交前与发布前白名单审计
 
-仓库使用 `tools/audit.mjs` 与 `supabase/manifest.mjs` 强制核验 69 项 CC0 静态资产哈希及隐私边界，提交与发布前应确保 5 项全绿：
+仓库使用 `tools/audit.mjs` 与 `tools/assets/manifest.mjs` 强制核验 69 项 CC0 静态资产哈希及隐私边界，提交与发布前应确保 5 项全绿：
 
 ```bash
 pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm audit:demo
@@ -71,7 +71,7 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 - [docs/campus-layout.md](docs/campus-layout.md) — 青阳中学米制坐标系、14 地标与 T1–T5 教学楼布局
 - [docs/weather-and-visuals.md](docs/weather-and-visuals.md) — 天气解耦引擎、物理大气、动态反射与脏旧 PBR
 - [docs/assets-and-3d-pipeline.md](docs/assets-and-3d-pipeline.md) — 69 项 CC0 资产、Sculta / MPFB2 双轨建模与许可排雷
-- [storage/README.md](storage/README.md) — 静态演示与可选远程对象存储说明
+- [infra/asset-storage/README.md](infra/asset-storage/README.md) — 静态演示与可选远程对象存储说明
 - [public/classroom/CREDITS.md](public/classroom/CREDITS.md) — CC0 1.0 资产逐项署名清单
 
 ## 仓库结构
@@ -85,8 +85,7 @@ pnpm audit:source && pnpm build && pnpm audit:build && pnpm build:demo && pnpm a
 │   ├── worlds/school/     # 青阳中学世界适配器、统一弧线运镜与运行时装配
 │   └── classroom/         # 校园平面、教学楼、交互机关、天空/天气、脏旧 PBR、小地图与人群碰撞
 ├── public/classroom/      # 69 项经 SHA-256 审核的 CC0 1.0 贴图、角色与载具等 GLB 和探针（附 CREDITS.md）
-├── supabase/manifest.mjs  # 69 项可分发资产白名单与校验哈希
-├── storage/               # 可选私有对象存储读取契约示例
+├── infra/                 # 遥测服务、导览数据库与可选私有存储
 ├── tools/                 # 源码与构建产物隐私/白名单审计脚本
 ├── about/                 # /about/ 世界模型导览入口
 ├── school/ & classroom/   # 独立校园与教室兼容入口

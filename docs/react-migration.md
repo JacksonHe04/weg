@@ -537,7 +537,7 @@ node tools/build-notes.mjs
 
 | 检查对象 | 必须保持的约束 |
 | --- | --- |
-| 源码与资产 | [清单](../supabase/manifest.mjs) 与 [审计](../tools/audit.mjs) 一致，现有 69 项为 41 张 WebP、26 个 GLB 和 2 份探针。核对路径、数量、字节数、SHA-256 和[署名](../public/classroom/CREDITS.md) |
+| 源码与资产 | [清单](../tools/assets/manifest.mjs) 与 [审计](../tools/audit.mjs) 一致，现有 69 项为 41 张 WebP、26 个 GLB 和 2 份探针。核对路径、数量、字节数、SHA-256 和[署名](../public/classroom/CREDITS.md) |
 | dist-platform | 四个 HTML 入口齐全，程序材质和光照回退可用，无校园二进制成品 |
 | dist-demo | 四入口和全部核准成品齐全，资源前缀、版本键、同源回退和缓存策略可用 |
 | dist/notes | 独立输出，仅含笔记所需章节和实验，无游戏资源、遥测或私有路径 |

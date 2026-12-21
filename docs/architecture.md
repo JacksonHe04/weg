@@ -64,7 +64,7 @@ WEG 严格区分两种时间态，**不使用「主线 / 副本」等游戏化�
 WEG 在构建期与 Git 索引层实施双保险隐私隔离：
 
 - **禁止入仓与禁止打包**：`tools/privacy.mjs` 拦截 `.agents/`、`_satellites/`、`AGENTS.md`、`.env*` 以及除白名单外的所有媒体/模型/字体二进制。
-- **69 项白名单强校验**：`supabase/manifest.mjs` 登记了全部 **69 项 CC0 1.0 校园资产**（41 张 WebP 贴图 + 26 个 GLB 模型 + 2 份烘焙辐照度探针 `daylight-probes.bin` / `dusk-probes.bin`）的精确字节数与 SHA-256。`tools/audit.mjs` 强制核对数量为 69 且哈希逐字节匹配。
+- **69 项白名单强校验**：`tools/assets/manifest.mjs` 登记了全部 **69 项 CC0 1.0 校园资产**（41 张 WebP 贴图 + 26 个 GLB 模型 + 2 份烘焙辐照度探针 `daylight-probes.bin` / `dusk-probes.bin`）的精确字节数与 SHA-256。`tools/audit.mjs` 强制核对数量为 69 且哈希逐字节匹配。
 - **双构建形态**：
   - `pnpm build` 输出 `dist-platform/`（零外部二进制，回退至程序材质与光照）；
   - `pnpm build:demo` 输出 `dist-demo/`（将通过 SHA-256 校验的 69 项资产打包至 `api/weg-assets/worlds/school/...`，供静态演示与生产托管）。

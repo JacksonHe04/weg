@@ -16,7 +16,7 @@ export interface CharacterRosterEntry {
  * Data-driven character manifest.
  * Currently backed by the 6 CC0 seated East Asian high school student GLBs;
  * dropping characters-v2 (extra seated students, walking students, teachers)
- * only requires appending entries here plus keys.ts & supabase/manifest.mjs.
+ * only requires appending entries here plus keys.ts & tools/assets/manifest.mjs.
  */
 export const CHARACTER_ROSTER: readonly CharacterRosterEntry[] = [
   // 10 seated East Asian high school students (5 female, 5 male)
