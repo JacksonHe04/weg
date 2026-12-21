@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.167',
+    date: '2026-12-22',
+    title: '声音与此刻切换',
+    items: [
+      '静音按钮与键盘 M 同步显示声音状态。切换此刻时，不再重复处理同一次状态变化。',
+      '修正国庆黄昏加载页的年份，保留无法读取的本机此刻记录。',
+    ],
+  },
+  {
     version: '0.0.161',
     date: '2026-12-22',
     title: '访问统计偏好',

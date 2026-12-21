@@ -49,6 +49,7 @@ header span { letter-spacing: .08em; font-weight: 400 }
   align-items: center;
   gap: 8px;
 }
+#hud-mute { display: contents }
 .hud-toolbar[hidden],
 .hud-return-btn[hidden],
 #btn-settings[hidden] { display: none !important }

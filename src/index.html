@@ -60,7 +60,7 @@
     }
     @media (prefers-reduced-motion: reduce) { .loading-window { animation: none } }
   </style>
-  <script type="module" src="/platform/main.ts"></script>
+  <script type="module" src="/app/bootstrap.ts"></script>
 </head>
 <body>
   <main id="stage" inert></main>
@@ -81,7 +81,7 @@
       <button id="btn-boost" class="hud-icon-btn" type="button" title="加速模式（高速移动）" aria-label="加速模式" aria-pressed="false"></button>
       <button id="btn-camera-mode" class="hud-icon-btn" type="button" title="切换第一/第三视角（P）" aria-label="切换第一/第三视角" aria-pressed="false"></button>
       <button id="btn-screenshot" class="hud-icon-btn" type="button" title="截取当前画面" aria-label="截图"></button>
-      <button id="btn-mute" class="hud-icon-btn" type="button" title="静音（M）" aria-label="声音开关" aria-pressed="false"></button>
+      <span id="hud-mute"></span>
     </div>
     <div class="hud-topbar-primary">
       <button id="world-clock" class="weg-clock" type="button" hidden data-timeline="present" title="现实世界的实时日期与时间 · 点击或按 T 切换时段" aria-label="校园日期与 24 小时时间">

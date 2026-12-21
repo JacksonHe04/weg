@@ -5,6 +5,7 @@ import { resolve, relative, dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import { readFile, realpath } from 'node:fs/promises'
 import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
 import { blocked, distributable, pages } from './tools/privacy.mjs'
 import { textures, characters, vehicles, daylight, dusk, shared } from './src/worlds/school/keys.ts'
 import { endpoint } from './src/platform/storage.ts'
@@ -31,6 +32,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const provider = demo ? 'demo' : local ? 'local' : process.env.WEG_ASSETS === 'supabase' ? 'supabase' : 'off'
   return {
     root: source('.'),
+    resolve: { alias: { '@': source('.') } },
     envDir: root,
     publicDir: false,
     appType: 'mpa',
@@ -70,7 +72,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       },
     },
-    plugins: [{
+    plugins: [react(), {
       name: 'weg-boundary',
       enforce: 'pre',
       transformIndexHtml(_, context) {
@@ -127,10 +129,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
             return
           }
           if (blocked(url) || url.includes('..') || /[%\\]/.test(url)) return deny()
-          if (url === viteEnv || pageUrls.has(url)) return next()
+          if (url === viteEnv || url === '/@react-refresh' || pageUrls.has(url)) return next()
           if (/^\/(?:@vite\/(?:client|env)|node_modules\/\.vite-platform\/deps\/[\w.-]+\.js)$/.test(url)) return next()
           if (/\.(?:test|spec)\./.test(url)) return deny()
-          if (/^\/(?:about\/(?:main|guide|styles)|(?:classroom|platform|worlds|moments)\/[\w/-]+)\.(?:ts|css)$/.test(url)) return next()
+          if (/^\/(?:about\/(?:main|guide|styles)|(?:app|features|shared|engine|classroom|platform|worlds|moments)\/[\w/-]+)\.(?:tsx?|(?:module\.)?css)$/.test(url)) return next()
           deny()
         })
       },

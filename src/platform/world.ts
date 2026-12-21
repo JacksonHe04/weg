@@ -1,5 +1,3 @@
-import type { WorldControls } from './world/capabilities'
-
 export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
 export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm' | 'snow'
@@ -44,6 +42,33 @@ export interface ClockMeta {
   shortDate?: string
   timeline?: TimelineMode
   fastForwarding?: boolean
+}
+
+interface TimeReading {
+  minutes: number
+  formatted: string
+  date: string
+  phase: string
+}
+
+export interface WorldControls {
+  time?: {
+    getWorldTime(): TimeReading | undefined
+    setWorldTime(minutes: number): void
+    getTimeScale(): number | null
+    resetWorldTime(): TimeReading | undefined
+  }
+  weather?: {
+    getWeather(): { id: WeatherId; label: string; rare: RarePhenomenonId } | undefined
+    setWeather(id: WeatherId, options?: { rare?: RarePhenomenonId; immediate?: boolean }): void
+  }
+  map?: {
+    openMap(): void
+    closeMap(): void
+    isMapOpen(): boolean
+    teleportTo(landmarkId: string): boolean
+  }
+  releasePointerLock?(): void
 }
 
 export interface Stage extends WorldControls {

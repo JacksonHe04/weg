@@ -237,7 +237,7 @@ features/settings/
 | 地图箭头、玩家姿态、相机、摇杆向量 | 帧循环与输入控制器 | 命令式绘制或 ref | 每帧或输入事件 |
 | 此刻收藏、已存位置 | 对应持久化模块 | 校验后的记录 | 明确操作或既有存档时机 |
 
-当前 [学校适配器](../src/worlds/school/index.ts) 同时调用 HostHud 的运动回调和 Stage 订阅者，[平台入口](../src/platform/main.ts) 两处都通向 applyMovementModes。时间线也有两条通知路径。**先消除重复通知，再迁移按钮。** 只做组件记忆化仍会留下重复的副作用。
+当前 [学校适配器](../src/worlds/school/index.ts) 同时调用 HostHud 的运动回调和 Stage 订阅者，[平台入口](../src/app/bootstrap.ts) 两处都通向 applyMovementModes。时间线也有两条通知路径。**先消除重复通知，再迁移按钮。** 只做组件记忆化仍会留下重复的副作用。
 
 目标数据流以静音为例：
 

@@ -1,4 +1,4 @@
-import css from './style.css?inline'
+import css from '../platform/style.css?inline'
 import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
 import { find, first, inWorld, liked, toggle } from '../moments'
@@ -11,17 +11,17 @@ import {
   Eye,
   ScanEye,
   Video,
-  Volume2,
-  VolumeX,
   Zap,
   renderIcon,
-} from './icons'
-import { navigation, type Move } from './input'
-import { mountMobileControls, type MobileControlsController } from './mobileControls'
-import { mountLocalDebugSection } from './localDebug'
-import { mountSettingsPanel, type SettingsPanelController } from './settings'
-import { createTelemetry, type HeartbeatSample } from './telemetry'
-import { createWorldSession, initialMovement } from './session/worldSession'
+} from '../platform/icons'
+import { navigation, type Move } from '../platform/input'
+import { mountMobileControls, type MobileControlsController } from '../platform/mobileControls'
+import { mountLocalDebugSection } from '../platform/localDebug'
+import { mountSettingsPanel, type SettingsPanelController } from '../platform/settings'
+import { createTelemetry, type HeartbeatSample } from '../platform/telemetry'
+import { select } from '../platform/session/snapshot'
+import { mountLegacyMute } from '../features/hud/legacyMute'
+import { createWorldSession, initialMovement } from '../platform/session/worldSession'
 import type {
   ClockMeta,
   HostHud,
@@ -30,7 +30,7 @@ import type {
   TimelineExitReason,
   TimelineMode,
   World,
-} from './world'
+} from '../platform/world'
 
 const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
@@ -47,7 +47,6 @@ const flyBtn = el<HTMLButtonElement>('#btn-fly')
 const boostBtn = el<HTMLButtonElement>('#btn-boost')
 const cameraModeBtn = el<HTMLButtonElement>('#btn-camera-mode')
 const screenshotBtn = el<HTMLButtonElement>('#btn-screenshot')
-const muteBtn = el<HTMLButtonElement>('#btn-mute')
 const settingsBtn = el<HTMLButtonElement>('#btn-settings')
 const shutterFlash = el('#shutter-flash')
 const worldClock = el<HTMLButtonElement>('#world-clock')
@@ -134,7 +133,6 @@ renderIcon(flyBtn, Bird, 18, 1.85)
 renderIcon(boostBtn, Zap, 18, 1.85)
 renderIcon(cameraModeBtn, Eye, 18, 1.85)
 renderIcon(screenshotBtn, Camera, 18, 1.85)
-renderIcon(muteBtn, Volume2, 18, 1.85)
 
 function hasSavedPresent(): boolean {
   try {
@@ -166,7 +164,6 @@ function isTouchHintMode(): boolean {
 }
 
 function applyMovementModes(next: MovementModes) {
-  const prevMuted = modes.muted
   const prevAirborne = modes.airborne
   const prevSwimming = Boolean(modes.swimming)
   const prevCameraMode = modes.cameraMode ?? 'first'
@@ -204,12 +201,6 @@ function applyMovementModes(next: MovementModes) {
     renderIcon(cameraModeBtn, isThird ? Video : Eye, 18, 1.85)
   }
 
-  muteBtn.setAttribute('aria-pressed', String(modes.muted))
-  muteBtn.title = modes.muted ? (touchHint ? '取消静音' : '取消静音（M）') : (touchHint ? '静音' : '静音（M）')
-  muteBtn.setAttribute('aria-label', modes.muted ? '已静音，点击开启声音' : '声音已开启，点击静音')
-  if (prevMuted !== modes.muted) {
-    renderIcon(muteBtn, modes.muted ? VolumeX : Volume2, 18, 1.85)
-  }
   if (!prevSwimming && swimming && loading.hidden && timeline !== 'returning') {
     notice(touchHint ? '游泳模式（右下角上浮 / 下潜）' : '游泳模式（Space 上浮 · Shift 下潜）')
   }
@@ -368,7 +359,21 @@ function triggerScreenshot() {
 
 screenshotBtn.onclick = () => triggerScreenshot()
 
-muteBtn.onclick = toggleMute
+const muteSlot = el('#hud-mute')
+const muteControl = {
+  muted: sessions.mute,
+  availability: select(sessions.capabilities, value => value.mute),
+  isTouch: isTouchHintMode,
+  toggle: toggleMute,
+}
+if (initialParams.get('legacyHud') === '1') {
+  mountLegacyMute(muteSlot, muteControl)
+} else {
+  void import('./main').then(
+    ({ mountHud }) => mountHud(muteSlot, muteControl),
+    () => mountLegacyMute(muteSlot, muteControl),
+  )
+}
 
 const hud: HostHud = {
   minimapMount,
@@ -541,7 +546,10 @@ const move: Move = (axis, step) => {
   else showMoment(stop.moment)
 }
 
-const bind = navigation(move, el('nav'), () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden)
+const bind = navigation(
+  move, el('nav'), () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden,
+  () => sessions.capabilities.getSnapshot().mute === 'ready', toggleMute,
+)
 bind(window)
 for (const arrow of arrows) {
   const { axis, step } = arrow.dataset

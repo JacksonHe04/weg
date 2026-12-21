@@ -1,6 +1,6 @@
 export type Move = (axis: 'world' | 'moment', step: number) => void
 
-export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, loading: () => boolean) {
+export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, loading: () => boolean, canMute: () => boolean, toggleMute: () => void) {
   const step = (x: number, y: number) => {
     if (Math.abs(x) > Math.abs(y)) move('moment', Math.sign(x))
     else move('world', Math.sign(y))
@@ -37,8 +37,15 @@ export function navigation(move: Move, pad: HTMLElement, paused: () => boolean, 
       return blockedInput(event) || !!target.document.pointerLockElement
     }
     target.addEventListener('keydown', e => {
-      if (blockedInput(e) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ||
-          !/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
+      if (blockedInput(e) || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      // The school opening handles M itself until the player has control.
+      if (e.code === 'KeyM' && !loading() && canMute()) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!e.repeat) toggleMute()
+        return
+      }
+      if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return
       e.preventDefault()
       e.stopImmediatePropagation() // The school controller also binds the arrows.
       if (e.repeat) return
