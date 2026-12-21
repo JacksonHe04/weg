@@ -573,18 +573,17 @@ export function buildCampusCrowd(
       .find((g): g is T.Group => isRiggedGugaPrototype(g));
     const useGlbCrowd = walkStudentProtos.length > 0 && teacherProtos.length > 0;
 
+    // Guest GLBs load independently, including when the campus cast is deferred.
+    const player = getDefaultPlayerAvatar();
+    if (!player) {
+      const avatar = createPlayerAvatar(gugaProto);
+      group.add(avatar.group);
+      registerDefaultPlayerAvatar(avatar);
+    } else if (gugaProto && !presentGugaVisuals) {
+      player.setPrototype(gugaProto);
+      if (player.group.parent !== group) group.add(player.group);
+    }
     if (gugaProto && !presentGugaVisuals) {
-      const existingDefault = getDefaultPlayerAvatar();
-      if (existingDefault) {
-        existingDefault.setPrototype(gugaProto);
-        if (existingDefault.group.parent !== group) {
-          group.add(existingDefault.group);
-        }
-      } else {
-        const defaultAvatar = createPlayerAvatar(gugaProto);
-        group.add(defaultAvatar.group);
-        registerDefaultPlayerAvatar(defaultAvatar);
-      }
       const scultaAccessories = extractGugaAccessories(prototypes);
       const cachedMask = getCachedGugaSuitMask();
       const sharedTexCache = getSharedGugaTextureCache();
