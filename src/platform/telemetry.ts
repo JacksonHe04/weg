@@ -188,6 +188,24 @@ function detectEnvContext() {
   return { deviceType, os, browser, ua: ua.slice(0, 512) }
 }
 
+function acquisitionChannel() {
+  const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCase()
+  if (source && ['qq', 'wechat', 'douyin', 'xiaohongshu', 'bilibili', 'search'].includes(source)) return source
+  if (!document.referrer) return 'direct'
+  try {
+    const ref = new URL(document.referrer)
+    if (ref.origin === location.origin) return 'direct'
+    const host = ref.hostname
+    if (/(^|\.)weixin\.qq\.com$/.test(host)) return 'wechat'
+    if (/(^|\.)(qq\.com|qzone\.com)$/.test(host)) return 'qq'
+    for (const channel of ['douyin', 'xiaohongshu', 'bilibili']) {
+      if (host === channel + '.com' || host.endsWith('.' + channel + '.com')) return channel
+    }
+    if (/(^|\.)(baidu\.com|bing\.com|google\.com|sogou\.com)$/.test(host)) return 'search'
+  } catch { /* ignore unavailable browser referrers */ }
+  return 'other'
+}
+
 function formatError(err: unknown): string {
   if (err instanceof Error) {
     return `${err.name}: ${err.message}${err.stack ? ' | ' + err.stack.slice(0, 320) : ''}`.slice(0, 580)
@@ -350,7 +368,7 @@ export function createTelemetry(): TelemetryController {
             ua: envCtx.ua,
             dpr: window.devicePixelRatio || 1,
             touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
-            url: location.pathname + location.search,
+            channel: acquisitionChannel(),
             ...payload,
           },
         }),

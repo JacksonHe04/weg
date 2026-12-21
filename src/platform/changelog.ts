@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.157',
+    date: '2026-12-22',
+    title: '访问来源统计',
+    items: ['进场时只记录来源分类，不再随启动记录发送完整页面地址。'],
+  },
+  {
     version: '0.0.156',
     date: '2026-12-22',
     title: '进场体验观测',
