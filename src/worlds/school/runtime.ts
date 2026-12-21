@@ -305,6 +305,15 @@ async function create(): Promise<School> {
     materials.sky[0],
     skySystem.uniforms,
   )
+  const playerGroup = getDefaultPlayerAvatar()?.group
+  if (playerGroup) {
+    const lightAvatar = () => {
+      applyRadiance(playerGroup, lighting)
+      renderer.shadowMap.needsUpdate = true
+    }
+    playerGroup.addEventListener('childadded', lightAvatar)
+    signal.addEventListener('abort', () => playerGroup.removeEventListener('childadded', lightAvatar), { once: true })
+  }
   // Keep the first cast live while the remaining models arrive. Do not reset
   // pedestrians, seats, player pose or lighting when switching timelines.
   async function attachCast() {
@@ -385,7 +394,10 @@ async function create(): Promise<School> {
       getQualityTier: () => optics.getQualityTierName(),
     })
   }
+  let holdFrame = false
+  let redraw = true
   const resize = () => {
+    redraw = true
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     optics.resize(innerWidth, innerHeight)
@@ -883,7 +895,10 @@ async function create(): Promise<School> {
       })
       return
     }
-    const step = (now - (previous || now)) / 1000
+    // Only the preview needs continuous rendering while the entry form is open.
+    if (holdFrame && hasDrawn && !redraw && !painted) { previous = 0; return }
+    redraw = false
+    const step = holdFrame ? 0 : (now - (previous || now)) / 1000
     const dt = Math.min(.06, Math.max(0, step))
     previous = now
     if (step > 0 && step < 1) {
@@ -1082,6 +1097,7 @@ async function create(): Promise<School> {
       timeScaleOverride = null
       applyPersonaMode(currentTimeline === 'moment' ? 'moment' : 'present')
       hasEntered = true
+      holdFrame = !!options?.holdFrame
       painted = options?.painted
       age = 0
       line.textContent = ''
@@ -1250,6 +1266,10 @@ async function create(): Promise<School> {
           applyWorldLighting(false)
         })
       }
+    },
+    releaseFrame() {
+      holdFrame = false
+      previous = 0
     },
     playOpening(context) {
       audio.start(context)

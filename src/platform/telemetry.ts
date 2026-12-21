@@ -6,7 +6,10 @@ const USER_TAG_STORAGE_KEY = 'weg.telemetry.user_tag.v1'
 const MAX_QUEUE = 50
 const FLUSH_INTERVAL_MS = 4500
 
+type EntryEvent = 'entry_view' | 'entry_submit' | 'scene_ready' | 'entry_reveal'
+
 export type TelemetryEventType =
+  | EntryEvent
   | 'page_boot'
   | 'assets_loaded'
   | 'first_frame_ready'
@@ -65,6 +68,7 @@ export interface TelemetryController {
   readonly sessionId: string
   readonly userTag: string | undefined
   readonly endpoint: string | null
+  trackEntry: (type: EntryEvent, data?: { durationMs?: number; avatar?: string; source?: string; entryYear?: number; graduationYear?: number }) => void
   trackBoot: (payload?: Record<string, unknown>) => void
   trackAssetsLoaded: (data: {
     durationMs: number
@@ -366,6 +370,9 @@ export function createTelemetry(): TelemetryController {
     sessionId,
     userTag,
     endpoint,
+    trackEntry(type, { durationMs, ...payload } = {}) {
+      enqueue(buildEvent(type, { durationMs, payload }), true)
+    },
     trackBoot(payload) {
       enqueue(
         buildEvent('page_boot', {

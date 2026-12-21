@@ -1,3 +1,4 @@
+import { prepareWelcome } from './welcome'
 import css from '../platform/style.css?inline'
 import { mapCss } from '../features/minimap'
 import clockCss from '../shared/ui/worldClock.css?inline'
@@ -77,6 +78,8 @@ telemetry.trackBoot({
   world: initialParams.get('world') || 'school',
   moment: initialParams.get('moment') || null,
 })
+
+const welcome = prepareWelcome(loading, telemetry)
 
 function collectSample(): HeartbeatSample {
   const s = window.__school
@@ -356,7 +359,7 @@ const move: Move = (axis, step) => {
 }
 
 const bind = navigation(
-  move, pad, () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden,
+  move, pad, () => welcome.busy || mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden,
   () => sessions.capabilities.getSnapshot().mute === 'ready', toggleMute,
 )
 bind(window)
@@ -439,6 +442,7 @@ async function start() {
   }
   root.inert = true
   loading.hidden = false
+  welcome.reset()
   loading.dataset.state = 'loading'
   loading.dataset.picture = 'waiting'
   loadingLabel.textContent = target.id === 'school' ? '正在进入青阳中学' : '正在进入' + target.name
@@ -502,6 +506,9 @@ async function start() {
           ...readAssetCounts(),
         })
       }
+      const sceneMs = performance.now() - loadStartMs
+      await welcome.reveal(signal, sceneMs)
+      if (signal.aborted || loading.dataset.state !== 'loading') return
       opening = false
       loading.dataset.state = 'revealing'
       sceneProgress.value = pictureProgress.value = 1
@@ -511,6 +518,7 @@ async function start() {
       }
       if (signal.aborted) return
       loading.hidden = true
+      welcome.finish()
       fade?.cancel()
       fade = undefined
       root.inert = false
@@ -521,7 +529,7 @@ async function start() {
         firstFrameRecorded = true
         const iframeWin = root.querySelector('iframe')?.contentWindow as (Window & { __wegGpuRenderer?: string }) | null
         const sample = collectSample()
-        telemetry.trackFirstFrame(performance.now() - loadStartMs, {
+        telemetry.trackFirstFrame(sceneMs, {
           gpuRenderer: iframeWin?.__wegGpuRenderer,
           stages,
           timeline,

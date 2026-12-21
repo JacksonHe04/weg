@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, History, Settings, X } from 'lucide-react'
+import { ChevronRight, History, Settings, Shirt, X } from 'lucide-react'
 import { APP_VERSION } from '../../platform/changelog'
 import type { Snapshot } from '../../platform/session/snapshot'
 import { ChangelogDialog } from './ChangelogDialog'
@@ -63,6 +63,17 @@ export function SettingsPanel({ overlay, local, panel, debugSlot, change, ...pic
             {local && <div ref={debugSlot} data-el="local-slot" />}
           </div>
           <div className="sd-footer">
+            <button type="button" className="sd-version-btn" onClick={() => {
+              const url = new URL(location.href)
+              url.searchParams.set('entry', '1')
+              location.assign(url)
+            }}>
+              <span className="sd-version-left">
+                <span className="sd-version-icon"><Shirt size={13} aria-hidden /></span>
+                <span className="sd-version-text">重新选择形象</span>
+              </span>
+              <span className="sd-version-arrow"><ChevronRight size={13} aria-hidden /></span>
+            </button>
             <button type="button" className="sd-version-btn" data-act="open-changelog"
               title="查看版本与更新日志" aria-label="查看版本与更新日志" onClick={() => change('changelog')}>
               <span className="sd-version-left">

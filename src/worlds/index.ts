@@ -8,3 +8,6 @@ export const worlds: World[] = [
     load: () => import('./school'),
   },
 ]
+
+// Keep the WebGL wardrobe and its assets out of the platform's initial chunk.
+export const loadSchoolEntry = () => import('./school/entry')

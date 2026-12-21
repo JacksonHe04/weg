@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.185',
+    date: '2026-12-22',
+    title: '选择形象，进入校园',
+    items: [
+      '第一次进入校园时可以填写名字和高中年份，旋转查看形象。准备好后，黄昏的校园会从背景中渐渐清晰。',
+      '可以选择肥咕嘎、奶蛙或大肥鱼。肥咕嘎可换配色和配饰，进入后也能在设置里重新选择形象。',
+    ],
+  },
+  {
     version: '0.0.174',
     date: '2026-12-22',
     title: '3D 场景初始化与渲染提速',

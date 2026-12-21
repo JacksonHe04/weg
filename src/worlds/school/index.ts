@@ -47,8 +47,9 @@ export interface MomentProgressSnapshot {
 export interface School extends Stage {
   enter(
     moment: Moment,
-    options?: { timeline?: TimelineMode; opening?: boolean; painted?: () => void },
+    options?: { timeline?: TimelineMode; opening?: boolean; holdFrame?: boolean; painted?: () => void },
   ): void
+  releaseFrame(): void
   playOpening(context?: AudioContext): void
   returnToPresent(): void
   onTimelineChange(cb: (timeline: TimelineMode, reason?: TimelineExitReason) => void): () => void
@@ -385,9 +386,11 @@ export function mount(host: Host): Stage {
     school.enter(item, {
       timeline,
       opening: introduce,
+      holdFrame: !!document.documentElement.dataset.welcome,
       painted() {
         if (host.signal.aborted) return
         host.ready(() => {
+          school?.releaseFrame()
           if (introduce) school?.playOpening(host.takeOpeningAudio())
           refocus()
         })
