@@ -217,16 +217,17 @@ export function buildDoors(tex: ClassroomTextures): DoorsBuild {
     addSlab(pivot, handleSteelMat, leafThick * 0.5 + 0.006, handleY, handleZ, 0.01, 0.18, 0.046, 0.004);
     addSlab(pivot, handleSteelMat, -leafThick * 0.5 - 0.006, handleY, handleZ, 0.01, 0.18, 0.046, 0.004);
 
-    const handleGroup = new T.Group();
+    const rawHandle = new T.Group();
+    // Spindle + two lever handles pointing toward hinge (batched into 1 draw call per door instead of 3)
+    addCylinder(rawHandle, handleSteelMat, 0, 0, 0, 0.01, 0.01, leafThick + 0.11, 10, 0, 0, Math.PI * 0.5);
+    addSlab(rawHandle, handleSteelMat, leafThick * 0.5 + 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
+    addSlab(rawHandle, handleSteelMat, -leafThick * 0.5 - 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
+    const handleGroup = batchStaticGroup(rawHandle);
     handleGroup.position.set(0, handleY + 0.025, handleZ);
-    // Spindle + two lever handles pointing toward hinge
-    addCylinder(handleGroup, handleSteelMat, 0, 0, 0, 0.01, 0.01, leafThick + 0.11, 10, 0, 0, Math.PI * 0.5);
-    addSlab(handleGroup, handleSteelMat, leafThick * 0.5 + 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
-    addSlab(handleGroup, handleSteelMat, -leafThick * 0.5 - 0.052, 0, -leafDirZ * 0.052, 0.018, 0.02, 0.125, 0.006);
     // Each door swings independently. Batch the panels in hinge space,
     // keeping only the spring-loaded handle on a separate transform.
     const panels = batchStaticGroup(pivot);
-    pivot.clear();
+    pivot.children.length = 0;
     pivot.add(panels, handleGroup);
     pivot.position.set(hingeX, 0.012, hingeZ);
     interactMeshes.push(...panels.children, ...handleGroup.children);

@@ -511,9 +511,10 @@ function applyMeshCutouts(obj: T.Mesh): T.Mesh[] {
  * to keep draw calls low while preserving exact shadows and world-space shaders.
  */
 export function batchStaticGroup(root: T.Group): T.Group {
-  type Batch = { meshes: T.Mesh[]; material: T.Material; isPaint: boolean };
+  type Batch = { meshes: T.Mesh[]; material: T.Material; isPaint: boolean; bakeColor: boolean };
   const batches = new Map<string, Batch>();
   const world = new T.Group();
+  const defaultCompile = T.Material.prototype.onBeforeCompile;
   root.updateMatrixWorld(true);
 
   root.traverseVisible((obj) => {
@@ -535,8 +536,12 @@ export function batchStaticGroup(root: T.Group): T.Group {
         continue;
       }
       const mat: T.Material = effective.material;
+      const sh = effective.castShadow ? 1 : 0;
+      const hasCustomShader = mat.onBeforeCompile !== defaultCompile;
       const isPaint =
         mat instanceof T.MeshStandardMaterial &&
+        !(mat instanceof T.MeshPhysicalMaterial) &&
+        !hasCustomShader &&
         !mat.map &&
         !mat.normalMap &&
         !mat.roughnessMap &&
@@ -546,14 +551,77 @@ export function batchStaticGroup(root: T.Group): T.Group {
         mat.emissiveIntensity === 0 &&
         !mat.userData.finish;
 
-      const key = isPaint ? `paint/${mat.side}/${effective.castShadow ? 1 : 0}` : `${mat.uuid}/${effective.castShadow ? 1 : 0}`;
+      const isBasicMergeable =
+        !isPaint &&
+        mat instanceof T.MeshBasicMaterial &&
+        !hasCustomShader &&
+        !mat.map &&
+        !mat.alphaMap &&
+        !mat.vertexColors;
+
+      const isTexturedStdMergeable =
+        !isPaint &&
+        !isBasicMergeable &&
+        mat instanceof T.MeshStandardMaterial &&
+        !(mat instanceof T.MeshPhysicalMaterial) &&
+        !hasCustomShader &&
+        !mat.vertexColors &&
+        !mat.emissiveMap &&
+        !mat.envMap &&
+        mat.emissiveIntensity === 0 &&
+        !mat.userData.finish;
+
+      let key: string;
+      let bakeColor = isPaint;
+      if (isPaint) {
+        key = `paint/${mat.side}/${sh}`;
+      } else if (isBasicMergeable) {
+        bakeColor = true;
+        key = `basic/${mat.side}/${mat.transparent ? mat.opacity.toFixed(2) : 'op'}/${mat.depthWrite ? 1 : 0}/${sh}`;
+      } else if (isTexturedStdMergeable) {
+        bakeColor = true;
+        const m = mat as T.MeshStandardMaterial;
+        key = [
+          'std',
+          m.map?.uuid ?? '',
+          m.normalMap?.uuid ?? '',
+          m.roughnessMap?.uuid ?? '',
+          m.alphaMap?.uuid ?? '',
+          m.side,
+          m.transparent ? m.opacity.toFixed(2) : 'op',
+          m.alphaTest.toFixed(2),
+          (Math.round(m.roughness * 20) / 20).toFixed(2),
+          (Math.round(m.metalness * 20) / 20).toFixed(2),
+          sh,
+        ].join('/');
+      } else {
+        key = `${mat.uuid}/${sh}`;
+      }
+
       let b = batches.get(key);
       if (!b) {
-        const targetMat = isPaint
-          ? new T.MeshStandardMaterial({ side: mat.side, vertexColors: true, roughness: 0.65, metalness: 0.1 })
-          : mat;
-        if (isPaint) targetMat.userData.finish = 'paint';
-        b = { meshes: [], material: targetMat, isPaint };
+        let targetMat: T.Material = mat;
+        if (isPaint) {
+          const pm = new T.MeshStandardMaterial({ side: mat.side, vertexColors: true, roughness: 0.65, metalness: 0.1 });
+          pm.userData.finish = 'paint';
+          targetMat = pm;
+        } else if (isBasicMergeable) {
+          const bm = mat as T.MeshBasicMaterial;
+          targetMat = new T.MeshBasicMaterial({
+            color: 0xffffff,
+            vertexColors: true,
+            side: bm.side,
+            transparent: bm.transparent,
+            opacity: bm.opacity,
+            depthWrite: bm.depthWrite,
+          });
+        } else if (isTexturedStdMergeable) {
+          const sm = (mat as T.MeshStandardMaterial).clone();
+          sm.color.setHex(0xffffff);
+          sm.vertexColors = true;
+          targetMat = sm;
+        }
+        b = { meshes: [], material: targetMat, isPaint, bakeColor };
         batches.set(key, b);
       }
       b.meshes.push(effective);
@@ -576,7 +644,7 @@ export function batchStaticGroup(root: T.Group): T.Group {
     const positions = new Float32Array(vertCount * 3);
     const normals = new Float32Array(vertCount * 3);
     const uvs = new Float32Array(vertCount * 2);
-    const colors = batch.isPaint ? new Float32Array(vertCount * 3) : null;
+    const colors = batch.bakeColor ? new Float32Array(vertCount * 3) : null;
     const indices = vertCount > 65535 ? new Uint32Array(idxCount) : new Uint16Array(idxCount);
 
     let vBase = 0;
@@ -610,12 +678,14 @@ export function batchStaticGroup(root: T.Group): T.Group {
         if (batch.isPaint) {
           uvs[o2] = mat.roughness;
           uvs[o2 + 1] = mat.metalness;
-          colors![o3] = mat.color.r * (tint?.getX(i) ?? 1);
-          colors![o3 + 1] = mat.color.g * (tint?.getY(i) ?? 1);
-          colors![o3 + 2] = mat.color.b * (tint?.getZ(i) ?? 1);
         } else if (uv) {
           uvs[o2] = uv.getX(i);
           uvs[o2 + 1] = uv.getY(i);
+        }
+        if (colors) {
+          colors[o3] = mat.color.r * (tint?.getX(i) ?? 1);
+          colors[o3 + 1] = mat.color.g * (tint?.getY(i) ?? 1);
+          colors[o3 + 2] = mat.color.b * (tint?.getZ(i) ?? 1);
         }
       }
 

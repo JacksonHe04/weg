@@ -1245,75 +1245,37 @@ function createCanonicalClassroomGeos(northWinCount: 2 | 3 = 2): CanonicalClassr
           { x, y: deskH + 0.09, z: rz, w: 0.29, h: 0.18, d: 0.22, color: 0xefeadd },
           { x, y: 0.69, z: rz + 0.55, w: 0.38, h: 0.18, d: 0.04, color: 0x385574 },
         );
-        // Grey steel open-front bookbox + lower wire rack + grey steel H-legs
+        // Streamlined GaoSan book stacks & desk clutter for non-602 rooms (~4x fewer tris while preserving dense silhouette)
         frameDeskBoxes.push({ x, y: deskH - 0.104, z: rz - 0.025, w: deskW - 0.044, h: 0.136, d: deskD - 0.06, color: 0x8d9399, roughness: 0.56, metalness: 0.32 });
-        frameDeskBoxes.push({ x, y: 0.22, z: rz - 0.02, w: deskW - 0.08, h: 0.016, d: deskD - 0.1, color: 0x7b8187, roughness: 0.46, metalness: 0.48 });
-        // Layered overflowing textbooks & test-paper stacks inside the bookbox (#003!)
-        frameDeskBoxes.push({ x: x - 0.02, y: deskH - 0.142, z: rz + 0.035, w: deskW * 0.84, h: 0.028, d: deskD * 0.76, color: 0xefeadd, roughness: 0.9, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.02, y: deskH - 0.124, z: rz + 0.055, w: deskW * 0.78, h: 0.005, d: deskD * 0.72, ry: 0.05, color: spineColors[seatIdx % spineColors.length], roughness: 0.76, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x - 0.01, y: deskH - 0.104, z: rz + 0.048, w: deskW * 0.82, h: 0.030, d: deskD * 0.74, ry: -0.04, color: 0xf4f0e5, roughness: 0.9, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.01, y: deskH - 0.085, z: rz + 0.058, w: deskW * 0.76, h: 0.005, d: deskD * 0.70, ry: 0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.76, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x - 0.015, y: deskH - 0.065, z: rz + 0.052, w: deskW * 0.80, h: 0.026, d: deskD * 0.72, ry: 0.02, color: 0xf7f3e8, roughness: 0.9, metalness: 0.0 });
-        frameDeskBoxes.push({ x: x + 0.012, y: deskH - 0.049, z: rz + 0.060, w: deskW * 0.72, h: 0.005, d: deskD * 0.66, ry: -0.05, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.76, metalness: 0.0 });
-        // Lower shelf overflowing tall Gaokao textbook mountains on nearly all desks (#003!)
-        if (seatIdx % 8 !== 0) {
-          const sh = 0.09 + (seatIdx % 3) * 0.038;
-          frameDeskBoxes.push({ x: x - 0.02, y: 0.228 + sh * 0.5, z: rz + 0.03, w: deskW * 0.78, h: sh, d: deskD * 0.72, color: 0xe9e4d7, roughness: 0.9, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.016, z: rz + 0.05, w: deskW * 0.70, h: 0.028, d: deskD * 0.66, ry: ((seatIdx % 3) - 1) * 0.08, color: 0xf3efe4, roughness: 0.9, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x + 0.02, y: 0.232 + sh + 0.032, z: rz + 0.05, w: deskW * 0.71, h: 0.005, d: deskD * 0.67, ry: ((seatIdx % 3) - 1) * 0.08, color: spineColors[(seatIdx + 2) % spineColors.length], roughness: 0.72, metalness: 0.02 });
-          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.046, z: rz + 0.04, w: deskW * 0.68, h: 0.022, d: deskD * 0.64, ry: -0.06, color: 0xf6f2e8, roughness: 0.9, metalness: 0.0 });
-          frameDeskBoxes.push({ x: x - 0.01, y: 0.232 + sh + 0.059, z: rz + 0.04, w: deskW * 0.69, h: 0.005, d: deskD * 0.65, ry: -0.06, color: spineColors[(seatIdx + 5) % spineColors.length], roughness: 0.72, metalness: 0.02 });
+        frameDeskBoxes.push({ x, y: deskH - 0.102, z: rz + 0.045, w: deskW * 0.82, h: 0.095, d: deskD * 0.72, color: 0xf1ece0, roughness: 0.9, metalness: 0.0 });
+        if (seatIdx % 6 !== 0) {
+          const sh = 0.11 + (seatIdx % 3) * 0.036;
+          frameDeskBoxes.push({ x, y: 0.22 + sh * 0.5, z: rz + 0.02, w: deskW * 0.78, h: sh, d: deskD * 0.70, color: 0xece7da, roughness: 0.9, metalness: 0.0 });
         }
-        // High-density Gaokao textbook mountains, open test papers & vertical binders across every student desk (#003!)
         {
           const ox = seatIdx % 2 === 0 ? -0.07 : 0.07;
           const oz = seatIdx % 3 === 0 ? -0.025 : 0.02;
           const baseTilt = (((seatIdx * 37) % 17) - 8) * 0.042;
-          const layers = 6 + (seatIdx % 4);
-          let curY = deskH;
-          for (let li = 0; li < layers; li++) {
-            const pageH = 0.015 + ((seatIdx + li) % 3) * 0.005;
-            const bw = 0.30 - li * 0.012 + (((seatIdx + li) % 3) - 1) * 0.018;
-            const bd = 0.23 - li * 0.008;
-            const jx = (((seatIdx * 13 + li * 7) % 11) - 5) * 0.004;
-            const jz = (((seatIdx * 19 + li * 5) % 11) - 5) * 0.004;
-            const rot = baseTilt + (((seatIdx + li * 3) % 9) - 4) * 0.045;
-            // White paper page block + thin colored textbook cover on top so book stacks read like real layered textbooks!
-            frameDeskBoxes.push({ x: x + ox + jx, y: curY + pageH * 0.5, z: rz + oz + jz, w: bw, h: pageH, d: bd, ry: rot, color: 0xf3efe4, roughness: 0.92, metalness: 0.0 });
-            const coverCol = li === layers - 1 && seatIdx % 2 === 0 ? 0xf8f6ef : spineColors[(seatIdx + li * 2) % spineColors.length];
-            frameDeskBoxes.push({ x: x + ox + jx, y: curY + pageH + 0.002, z: rz + oz + jz, w: bw + 0.006, h: 0.004, d: bd + 0.006, ry: rot, color: coverCol, roughness: 0.72, metalness: 0.02 });
-            curY += pageH + 0.004;
-          }
-          // Second side stack or splayed mock-exam paper sheets on the opposite side of the desk
+          const stackH = 0.12 + (seatIdx % 4) * 0.028;
+          frameDeskBoxes.push({ x: x + ox, y: deskH + stackH * 0.5, z: rz + oz, w: 0.28, h: stackH, d: 0.22, ry: baseTilt, color: 0xf3efe4, roughness: 0.92, metalness: 0.0 });
+          frameDeskBoxes.push({ x: x + ox, y: deskH + stackH + 0.004, z: rz + oz, w: 0.286, h: 0.008, d: 0.226, ry: baseTilt, color: spineColors[seatIdx % spineColors.length], roughness: 0.72, metalness: 0.02 });
           const sideX = x - ox * 1.45;
-          frameDeskBoxes.push({ x: sideX, y: deskH + 0.010, z: rz + 0.035, w: 0.25, h: 0.018, d: 0.21, ry: -baseTilt, color: 0xf4f0e6, roughness: 0.92, metalness: 0.0 });
-          frameDeskBoxes.push({ x: sideX, y: deskH + 0.021, z: rz + 0.035, w: 0.254, h: 0.004, d: 0.214, ry: -baseTilt, color: spineColors[(seatIdx + 3) % spineColors.length], roughness: 0.72, metalness: 0.0 });
-          frameDeskBoxes.push({ x: sideX + 0.01, y: deskH + 0.031, z: rz + 0.025, w: 0.26, h: 0.014, d: 0.20, ry: -baseTilt + 0.16, color: 0xf7f4ec, roughness: 0.92, metalness: 0.0 });
+          frameDeskBoxes.push({ x: sideX, y: deskH + 0.018, z: rz + 0.03, w: 0.25, h: 0.034, d: 0.21, ry: -baseTilt, color: 0xf6f2e8, roughness: 0.92, metalness: 0.0 });
           if (seatIdx % 2 === 1) {
-            // Upright bookend & vertical binders/textbooks at back-corner of desk (#003!)
-            const bx = x + ox * 1.55;
-            frameDeskBoxes.push({ x: bx, y: deskH + 0.135, z: rz - 0.10, w: 0.026, h: 0.27, d: 0.20, ry: 0.08, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.74, metalness: 0.0 });
-            frameDeskBoxes.push({ x: bx - ox * 0.24, y: deskH + 0.125, z: rz - 0.10, w: 0.022, h: 0.25, d: 0.19, ry: 0.04, color: 0xf2eee2, roughness: 0.9, metalness: 0.0 });
-            frameDeskBoxes.push({ x: bx - ox * 0.44, y: deskH + 0.130, z: rz - 0.10, w: 0.024, h: 0.26, d: 0.195, ry: -0.03, color: spineColors[(seatIdx + 4) % spineColors.length], roughness: 0.74, metalness: 0.0 });
-          }
-          if (seatIdx % 4 === 2) {
-            frameDeskBoxes.push({ x: x - ox * 1.55, y: deskH + 0.08, z: rz - 0.12, w: 0.056, h: 0.16, d: 0.056, color: 0xebeff2, roughness: 0.42, metalness: 0.12 });
+            const bx = x + ox * 1.5;
+            frameDeskBoxes.push({ x: bx, y: deskH + 0.13, z: rz - 0.10, w: 0.072, h: 0.26, d: 0.20, ry: 0.06, color: spineColors[(seatIdx + 1) % spineColors.length], roughness: 0.74, metalness: 0.0 });
           }
         }
         // Draped red school uniform jacket OR navy student backpack hanging on chair backs (#003!)
         if (seatIdx % 5 === 2) {
-          frameDeskBoxes.push({ x, y: 0.69, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.045, color: 0x941b23, roughness: 0.88, metalness: 0.0 });
-          frameDeskBoxes.push({ x, y: 0.785, z: rz + 0.545, w: 0.36, h: 0.045, d: 0.068, color: 0xa2242c, roughness: 0.86, metalness: 0.0 });
+          frameDeskBoxes.push({ x, y: 0.70, z: rz + 0.562, w: 0.39, h: 0.24, d: 0.052, color: 0x941b23, roughness: 0.88, metalness: 0.0 });
         } else if (seatIdx % 3 === 1) {
           const bagCol = seatIdx % 2 === 0 ? 0x1d293d : 0x2a3342;
           frameDeskBoxes.push({ x: x + 0.02, y: 0.52, z: rz + 0.59, w: 0.30, h: 0.38, d: 0.14, ry: 0.08, color: bagCol, roughness: 0.86, metalness: 0.04 });
-          frameDeskBoxes.push({ x: x + 0.02, y: 0.48, z: rz + 0.665, w: 0.24, h: 0.22, d: 0.04, ry: 0.08, color: 0x364458, roughness: 0.86, metalness: 0.04 });
         }
         for (const k of [-1, 1]) {
           frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.301, z: rz, w: 0.031, h: 0.603, d: 0.11, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
-          frameDeskBoxes.push({ x: x + 0.223 * k, y: 0.026, z: rz, w: 0.042, h: 0.048, d: 0.40, color: 0x676a6e, roughness: 0.68, metalness: 0.16 });
           frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.37, z: rz + 0.51, w: 0.025, h: 0.74, d: 0.026, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
-          frameDeskBoxes.push({ x: x + 0.153 * k, y: 0.219, z: rz + 0.251, w: 0.025, h: 0.438, d: 0.026, color: 0x868c92, roughness: 0.38, metalness: 0.46 });
         }
       }
     }
@@ -1921,40 +1883,11 @@ function createCorridorPlasterMaterial(tex: ClassroomTextures): T.MeshStandardMa
 
 /** High-contrast speckled mineral terrazzo floor with crisp grazing chips, divider grid & golden sunset sheen (#011/#030). */
 function createCorridorTerrazzoMaterial(tex: ClassroomTextures, isSkywalk = false): T.MeshPhysicalMaterial {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 1024;
-  const ctx = c.getContext('2d')!;
-  const rng = seededRandom(isSkywalk ? 30030 : 11011);
-  ctx.fillStyle = isSkywalk ? '#7f8185' : '#8c8982';
-  ctx.fillRect(0, 0, 1024, 1024);
-  // Subtle blotchy concrete wear beneath aggregate chips
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(48,46,42,0.08)' : 'rgba(222,220,214,0.07)';
-    ctx.beginPath();
-    ctx.ellipse(rng() * 1024, rng() * 1024, 24 + rng() * 58, 18 + rng() * 44, rng() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const chipCols = ['#151412', '#2e2c28', '#524e47', '#d2cdc2', '#eae6de', '#78736a'];
-  for (let i = 0; i < 19000; i++) {
-    ctx.fillStyle = chipCols[Math.floor(rng() * chipCols.length)];
-    const x = rng() * 1024;
-    const y = rng() * 1024;
-    const w = 5.0 + rng() * 11.5;
-    const h = 5.0 + rng() * 11.5;
-    ctx.fillRect(x, y, w, h);
-  }
-  const aggMap = new T.CanvasTexture(c);
-  aggMap.wrapS = T.RepeatWrapping;
-  aggMap.wrapT = T.RepeatWrapping;
-  aggMap.colorSpace = T.SRGBColorSpace;
-  aggMap.anisotropy = 8;
-  aggMap.needsUpdate = true;
-
+  // Reuse the shared procedural mineral terrazzo PBR directly (avoids two 1024x1024 19k-fillRect canvases at boot).
   const mat = new T.MeshPhysicalMaterial({
     color: isSkywalk ? 0xb8b5ae : 0xa89f90,
-    map: aggMap,
-    normalMap: tex.terrazzo.normalMap,
+    map: tex.terrazzoAggregate.map,
+    normalMap: tex.terrazzoAggregate.normalMap ?? tex.terrazzo.normalMap,
     normalScale: new T.Vector2(0.24, 0.24),
     roughnessMap: tex.terrazzo.roughnessMap,
     roughness: isSkywalk ? 0.42 : 0.26,
@@ -3789,24 +3722,25 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     addInstanced(cg.extPlaster, dirtyFacade, bk.t14Ext, true, true);
     addInstanced(cg.extPlaster, creamFacadeT5, bk.t5Ext, true, true);
     addInstanced(cg.tile, tileMat, bk.all, false, true);
-    addInstanced(cg.trim, paintVertexMat, bk.all, true, true);
+    // Interior mullions/trims/desks/lecterns do not need shadow map rasterization; room shells cast building shadows.
+    addInstanced(cg.trim, paintVertexMat, bk.all, false, true);
     addInstanced(cg.glass, glassMat, bk.all, false, false);
     addInstanced(cg.tubes, tubeMat, bk.all, false, false);
-    addInstanced(cg.lectern, lecternMat, bk.all, true, true);
-    addInstanced(cg.openDoorLeaves, enamelBlue, bk.openDoor, true, true);
-    addInstanced(cg.openDoorCasings, paintVertexMat, bk.openDoor, true, true);
-    addInstanced(cg.closedDoorLeaves, enamelBlue, bk.closedDoor, true, true);
-    addInstanced(cg.closedDoorCasings, paintVertexMat, bk.closedDoor, true, true);
+    addInstanced(cg.lectern, lecternMat, bk.all, false, true);
+    addInstanced(cg.openDoorLeaves, enamelBlue, bk.openDoor, false, true);
+    addInstanced(cg.openDoorCasings, paintVertexMat, bk.openDoor, false, true);
+    addInstanced(cg.closedDoorLeaves, enamelBlue, bk.closedDoor, false, true);
+    addInstanced(cg.closedDoorCasings, paintVertexMat, bk.closedDoor, false, true);
     addInstanced(cg.mottoPlaque, mottoPlaqueMat, bk.all, false, true);
     const desks = bk.perBuildingFullDesk.flat();
-    addInstanced(cg.desksWood, woodDeskMat, desks, true, true);
+    addInstanced(cg.desksWood, woodDeskMat, desks, false, true);
     const near = addInstanced(cg.desksFrame, paintVertexMat, desks, false, true);
     const far = addInstanced(cg.desksFar, paintVertexMat, desks, false, true);
     if (near && far) {
       near.userData.deskRange = 'near';
       far.userData.deskRange = 'far';
     }
-    addInstanced(cg.sparseDesksWood, woodDeskMat, bk.sparseDesk, true, true);
+    addInstanced(cg.sparseDesksWood, woodDeskMat, bk.sparseDesk, false, true);
     addInstanced(cg.sparseDesksFrame, paintVertexMat, bk.sparseDesk, false, true);
   }
 
@@ -3823,9 +3757,9 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     [womensGeo, womenRestroomMats],
   ] as const) {
     addInstanced(rGeo.floor, floorMat, rMats, false, true);
-    addInstanced(rGeo.plaster, plasterMat, rMats, true, true);
+    addInstanced(rGeo.plaster, plasterMat, rMats, false, true);
     addInstanced(rGeo.tile, tileMat, rMats, false, true);
-    addInstanced(rGeo.trim, paintVertexMat, rMats, true, true);
+    addInstanced(rGeo.trim, paintVertexMat, rMats, false, true);
     addInstanced(rGeo.tubes, tubeMat, rMats, false, false);
   }
 

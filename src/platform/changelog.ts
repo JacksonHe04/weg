@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.174',
+    date: '2026-12-22',
+    title: '3D 场景初始化与渲染提速',
+    highlight: true,
+    items: [
+      '大幅降低高空俯视、水池中庭与 602 教室的渲染开销，中庭与高空画面更流畅，内存占用明显下降。',
+      '优化停放车辆、远景人群、水池倒影与阴影的按需绘制，加快进校时的材质与光影准备速度。',
+    ],
+  },
+  {
     version: '0.0.167',
     date: '2026-12-22',
     title: '声音与此刻切换',

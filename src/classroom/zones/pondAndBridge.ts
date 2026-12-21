@@ -81,18 +81,17 @@ function makeTriplanarMaterial(mat: T.MeshStandardMaterial, scale: number, finis
  */
 function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
   return makeCanvasTex(
-    1024,
-    1024,
+    512,
+    512,
     (ctx, w, h) => {
       const rng = seededRandom(seed);
       ctx.fillStyle = '#c4c2ba';
       ctx.fillRect(0, 0, w, h);
-      // Multi-scale crisp organic weathering blotches (sharp irregular dabs, not soft blur)
-      for (let i = 0; i < 2400; i++) {
+      for (let i = 0; i < 650; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const rx = 2 + rng() * 14;
-        const ry = 2 + rng() * 10;
+        const rx = 2 + rng() * 9;
+        const ry = 1.5 + rng() * 7;
         const dark = rng() < 0.62;
         const alpha = dark ? 0.05 + rng() * 0.14 : 0.04 + rng() * 0.10;
         ctx.fillStyle = dark ? `rgba(38,40,35,${alpha})` : `rgba(236,234,228,${alpha})`;
@@ -100,8 +99,7 @@ function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
         ctx.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Dense high-frequency sand & aggregate mineral speckle
-      for (let i = 0; i < 46000; i++) {
+      for (let i = 0; i < 4000; i++) {
         const pick = rng();
         const v =
           pick < 0.42
@@ -109,61 +107,17 @@ function makeDirtyConcreteTexture(seed = 17041): T.CanvasTexture {
             : pick < 0.78
               ? 132 + Math.floor(rng() * 42)
               : 196 + Math.floor(rng() * 48);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},${0.18 + rng() * 0.24})`;
-        const sz = 0.8 + rng() * 1.5;
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},${0.22 + rng() * 0.24})`;
+        const sz = 1.2 + rng() * 2.0;
         ctx.fillRect(rng() * w, rng() * h, sz, sz);
       }
-      // Fine hairline surface craze cracks & expansion slab joints
       ctx.strokeStyle = 'rgba(34,33,29,0.28)';
-      ctx.lineWidth = 1.5;
-      for (const y of [256, 512, 768]) {
+      ctx.lineWidth = 1.2;
+      for (const y of [128, 256, 384]) {
         ctx.beginPath();
-        ctx.moveTo(0, y + (rng() - 0.5) * 4);
-        ctx.lineTo(w, y + (rng() - 0.5) * 4);
+        ctx.moveTo(0, y + (rng() - 0.5) * 3);
+        ctx.lineTo(w, y + (rng() - 0.5) * 3);
         ctx.stroke();
-      }
-    },
-    { repeat: [1, 1] },
-  );
-}
-
-/**
- * Crisp fine-grained soot- and lichen-stained concrete handrail top coping texture (#017).
- */
-function makeSootCopingTexture(): T.CanvasTexture {
-  return makeCanvasTex(
-    1024,
-    1024,
-    (ctx, w, h) => {
-      const rng = seededRandom(17999);
-      ctx.fillStyle = '#9a9b95';
-      ctx.fillRect(0, 0, w, h);
-      // Irregular sharp-edged dark soot crusts & pale eroded concrete patches
-      for (let i = 0; i < 3200; i++) {
-        const x = rng() * w;
-        const y = rng() * h;
-        const rx = 2 + rng() * 13;
-        const ry = 1.5 + rng() * 9;
-        const dark = rng() < 0.54;
-        ctx.fillStyle = dark
-          ? `rgba(34,36,32,${0.12 + rng() * 0.24})`
-          : `rgba(228,227,221,${0.10 + rng() * 0.20})`;
-        ctx.beginPath();
-        ctx.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Fine-grain pitted concrete salt-and-pepper noise
-      for (let i = 0; i < 58000; i++) {
-        const pick = rng();
-        const v =
-          pick < 0.48
-            ? 28 + Math.floor(rng() * 46)
-            : pick < 0.78
-              ? 135 + Math.floor(rng() * 38)
-              : 198 + Math.floor(rng() * 48);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},${0.24 + rng() * 0.26})`;
-        const sz = 0.8 + rng() * 1.4;
-        ctx.fillRect(rng() * w, rng() * h, sz, sz);
       }
     },
     { repeat: [1, 1] },
@@ -219,7 +173,7 @@ function makeCloudPostTexture(): T.CanvasTexture {
       ctx.fillStyle = '#b4b5b0';
       ctx.fillRect(0, 0, w, h);
       // Fine salt-and-pepper granite mineral speckle
-      for (let i = 0; i < 24000; i++) {
+      for (let i = 0; i < 4500; i++) {
         const pick = rng();
         const v =
           pick < 0.34
@@ -227,8 +181,8 @@ function makeCloudPostTexture(): T.CanvasTexture {
             : pick < 0.72
               ? 148 + Math.floor(rng() * 36)
               : 212 + Math.floor(rng() * 34);
-        ctx.fillStyle = `rgba(${v},${v},${v - 1},0.42)`;
-        const sz = 1 + rng() * 1.6;
+        ctx.fillStyle = `rgba(${v},${v},${v - 1},0.46)`;
+        const sz = 1.6 + rng() * 2.2;
         ctx.fillRect(rng() * w, rng() * h, sz, sz);
       }
       // Organic overlapping Chinese auspicious cloud reliefs (祥云朵瓣，非同心圆靶心)
@@ -417,7 +371,7 @@ function makeBridgeNameTexture(): T.CanvasTexture {
  * crimson calligraphy (#042) — mapped directly onto the boulder mesh with zero floating plaque.
  */
 function makeYongquanBoulderTexture(): T.CanvasTexture {
-  return makeCanvasTex(1024, 1024, (ctx, w, h) => {
+  return makeCanvasTex(512, 512, (ctx, w, h) => {
     const rng = seededRandom(4201);
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, '#363324');
@@ -427,43 +381,43 @@ function makeYongquanBoulderTexture(): T.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
     // Natural damp moss cap, ochre mineral veins & dark soil splatter
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 700; i++) {
       const x = rng() * w;
       const y = rng() * h;
-      const r = 4 + rng() * 34;
+      const r = 2.5 + rng() * 18;
       const moss = y < h * 0.29 && rng() < 0.68;
       const lightLichen = y > h * 0.25 && rng() < 0.28;
       const warmClay = y > h * 0.5 && rng() < 0.24;
       ctx.fillStyle = moss
-        ? `rgba(44,56,22,${0.12 + rng() * 0.18})`
+        ? `rgba(44,56,22,${0.14 + rng() * 0.18})`
         : lightLichen
-          ? `rgba(164,154,126,${0.09 + rng() * 0.14})`
+          ? `rgba(164,154,126,${0.10 + rng() * 0.14})`
           : warmClay
-            ? `rgba(128,105,68,${0.10 + rng() * 0.14})`
-            : `rgba(38,33,24,${0.08 + rng() * 0.13})`;
+            ? `rgba(128,105,68,${0.11 + rng() * 0.14})`
+            : `rgba(38,33,24,${0.09 + rng() * 0.13})`;
       ctx.beginPath();
       ctx.ellipse(x, y, r, r * (0.6 + rng() * 0.5), rng() * Math.PI, 0, Math.PI * 2);
       ctx.fill();
     }
     // Fine natural granite & sedimentary rock grit
-    for (let i = 0; i < 26000; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(170,160,132,0.20)' : 'rgba(30,26,20,0.20)';
-      ctx.fillRect(rng() * w, rng() * h, 1 + rng() * 2.0, 1 + rng() * 2.0);
+    for (let i = 0; i < 4000; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(170,160,132,0.22)' : 'rgba(30,26,20,0.22)';
+      ctx.fillRect(rng() * w, rng() * h, 1.2 + rng() * 2.0, 1.2 + rng() * 2.0);
     }
     // Deeply engraved crimson-vermilion 「涌 泉 池」 calligraphy integrated straight into rock surface
-    ctx.font = 'bold 144px "Kaiti SC", "STKaiti", "Songti SC", serif';
+    ctx.font = 'bold 72px "Kaiti SC", "STKaiti", "Songti SC", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // Dark recessed chisel shadow + subtle weathered stone bleed around strokes
     ctx.strokeStyle = 'rgba(24,10,8,0.78)';
-    ctx.lineWidth = 7;
-    ctx.strokeText('涌  泉  池', w * 0.5 + 3, h * 0.46 + 4);
+    ctx.lineWidth = 4;
+    ctx.strokeText('涌  泉  池', w * 0.5 + 2, h * 0.46 + 2);
     ctx.fillStyle = 'rgba(30,10,8,0.88)';
-    ctx.fillText('涌  泉  池', w * 0.5 + 3, h * 0.46 + 4);
+    ctx.fillText('涌  泉  池', w * 0.5 + 2, h * 0.46 + 2);
     ctx.fillStyle = '#c93328';
     ctx.fillText('涌  泉  池', w * 0.5, h * 0.46);
     ctx.strokeStyle = '#731612';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 1.4;
     ctx.strokeText('涌  泉  池', w * 0.5, h * 0.46);
   });
 }
@@ -473,18 +427,18 @@ function makeYongquanBoulderTexture(): T.CanvasTexture {
  */
 function makeDirtyPlasterTexture(seed = 4042): T.CanvasTexture {
   return makeCanvasTex(
-    512,
-    512,
+    256,
+    256,
     (ctx, w, h) => {
       const rng = seededRandom(seed);
       ctx.fillStyle = '#cfcdc6';
       ctx.fillRect(0, 0, w, h);
       // Vertical rainwater soot drip streaks
-      for (let i = 0; i < 260; i++) {
+      for (let i = 0; i < 140; i++) {
         const x = rng() * w;
         const y0 = rng() * h * 0.45;
-        const len = 60 + rng() * 240;
-        const wid = 2 + rng() * 10;
+        const len = 30 + rng() * 120;
+        const wid = 1.5 + rng() * 5;
         const g = ctx.createLinearGradient(x, y0, x, y0 + len);
         g.addColorStop(0, `rgba(48,49,44,${0.12 + rng() * 0.16})`);
         g.addColorStop(1, 'rgba(48,49,44,0)');
@@ -492,10 +446,10 @@ function makeDirtyPlasterTexture(seed = 4042): T.CanvasTexture {
         ctx.fillRect(x, y0, wid, len);
       }
       // Subtle plaster mottling & grit
-      for (let i = 0; i < 14000; i++) {
+      for (let i = 0; i < 2500; i++) {
         const v = rng() < 0.5 ? 64 + Math.floor(rng() * 44) : 196 + Math.floor(rng() * 38);
-        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.14)`;
-        ctx.fillRect(rng() * w, rng() * h, 1.3, 1.3);
+        ctx.fillStyle = `rgba(${v},${v},${v - 2},0.16)`;
+        ctx.fillRect(rng() * w, rng() * h, 1.5, 1.5);
       }
     },
     { repeat: [1, 1] },
@@ -548,50 +502,6 @@ function makeMultiPaneWindowTexture(withSecurityGrille: boolean): T.CanvasTextur
       }
     }
   });
-}
-
-/**
- * True 45-degree herringbone dark charcoal concrete brick footpath texture (#042/#055).
- */
-function makeHerringboneBrickTexture(): T.CanvasTexture {
-  return makeCanvasTex(
-    512,
-    512,
-    (ctx, w, h) => {
-      const rng = seededRandom(4255);
-      ctx.fillStyle = '#2c2b29';
-      ctx.fillRect(0, 0, w, h);
-      ctx.save();
-      ctx.translate(w * 0.5, h * 0.5);
-      ctx.rotate(Math.PI * 0.25);
-      const cell = 32;
-      for (let gy = -14; gy < 14; gy++) {
-        for (let gx = -14; gx < 14; gx++) {
-          const horiz = (gx + gy) % 2 === 0;
-          if (!horiz) continue;
-          // Draw pair of interlocking 2:1 pavers
-          for (const [ox, oy, pw, ph] of [
-            [gx * cell, gy * cell, cell * 1.92, cell * 0.92],
-            [gx * cell, (gy + 1) * cell, cell * 0.92, cell * 1.92],
-          ] as const) {
-            const v = 72 + Math.floor((rng() - 0.5) * 20);
-            const warm = Math.floor(rng() * 8);
-            ctx.fillStyle = `rgb(${v + warm},${v + 2},${v})`;
-            ctx.fillRect(ox + 1.5, oy + 1.5, pw - 3, ph - 3);
-          }
-        }
-      }
-      ctx.restore();
-      // Subtle moss & soil weathering in joints
-      for (let i = 0; i < 480; i++) {
-        ctx.fillStyle = rng() < 0.28 ? 'rgba(64,82,42,0.16)' : 'rgba(22,21,20,0.16)';
-        ctx.beginPath();
-        ctx.arc(rng() * w, rng() * h, 3 + rng() * 14, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    },
-    { repeat: [1, 1] },
-  );
 }
 
 /**
@@ -884,28 +794,24 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     fenceIron,
   } = pal;
 
-  // Zone-local weathered procedural textures & matte PBR materials
-  const dirtyConcreteTex = makeDirtyConcreteTexture(17041);
+  // Reuse shared fineConcrete PBR directly (weathering.ts refines these finishes with tex.fineConcrete anyway).
   const dirtyConcreteMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
-      map: dirtyConcreteTex,
-      bumpMap: dirtyConcreteTex,
-      bumpScale: 0.024,
-      roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+      map: tex.fineConcrete.map,
+      normalMap: tex.fineConcrete.normalMap,
+      roughnessMap: tex.fineConcrete.roughnessMap,
       roughness: 0.92,
       metalness: 0.02,
     }),
     2.35,
     'pond-dirty-concrete',
   );
-  const sootCopingTex = makeSootCopingTexture();
   const sootCopingMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
       color: 0xbcbdb7,
-      map: sootCopingTex,
-      bumpMap: sootCopingTex,
-      bumpScale: 0.038,
-      roughnessMap: tex.exteriorBaseConcrete.roughnessMap,
+      map: tex.fineConcrete.map,
+      normalMap: tex.fineConcrete.normalMap,
+      roughnessMap: tex.fineConcrete.roughnessMap,
       roughness: 0.95,
       metalness: 0.02,
     }),
@@ -980,12 +886,12 @@ export function buildPondAndBridgeZone(ctx: CampusZoneContext): void {
     roughness: 0.94,
     metalness: 0.01,
   });
-  const brickPathTex = makeHerringboneBrickTexture();
+  // Reuse shared weatheredHerringbone PBR directly (weathering.ts binds it to pond-herringbone-brick).
   const brickPathMat = makeTriplanarMaterial(
     new T.MeshStandardMaterial({
-      map: brickPathTex,
-      bumpMap: brickPathTex,
-      bumpScale: 0.022,
+      map: tex.weatheredHerringbone.map,
+      normalMap: tex.weatheredHerringbone.normalMap,
+      roughnessMap: tex.weatheredHerringbone.roughnessMap,
       roughness: 0.92,
       metalness: 0.02,
     }),

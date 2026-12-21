@@ -8,7 +8,7 @@ import {
 } from '../campusPlan';
 import type { CampusZoneContext } from '../campusLandmarks3d';
 import { mountBuildingInteriorVisuals } from '../buildingInteriors';
-import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, makePaint, seededRandom } from '../parts';
+import { addBall, addBox, addCollider3D, addCylinder, addObstacle, addRod, batchStaticGroup, makePaint, seededRandom } from '../parts';
 import { edges, grade, locate, unlocate, type SitePoint } from '../site';
 
 export interface CampusElectricGateState {
@@ -429,22 +429,22 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   // Coarse weathered asphalt road overlay (#139 / #054 / #019)
   const makeCoarseAsphaltMat = (): T.MeshStandardMaterial => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
+    c.width = 256;
+    c.height = 256;
     const c2d = c.getContext('2d')!;
     const rng = seededRandom(1392026);
     c2d.fillStyle = '#535860';
-    c2d.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 18000; i++) {
+    c2d.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 3600; i++) {
       const v = 64 + Math.floor(rng() * 54);
       c2d.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
-      c2d.fillRect(rng() * 512, rng() * 512, 1.2 + rng() * 1.8, 1.2 + rng() * 1.8);
+      c2d.fillRect(rng() * 256, rng() * 256, 1.2 + rng() * 1.6, 1.2 + rng() * 1.6);
     }
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     map.wrapS = T.RepeatWrapping;
     map.wrapT = T.RepeatWrapping;
-    map.anisotropy = 8;
+    map.anisotropy = 4;
     return new T.MeshStandardMaterial({
       map,
       normalMap: tex.exteriorBaseConcrete.normalMap,
@@ -457,26 +457,26 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
   // Natural grass slope texture with fallen dry leaves (#054)
   const makeGrassLitterMat = (): T.MeshStandardMaterial => {
     const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 512;
+    c.width = 256;
+    c.height = 256;
     const c2d = c.getContext('2d')!;
     const rng = seededRandom(540026);
     c2d.fillStyle = '#5b7828';
-    c2d.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 9000; i++) {
+    c2d.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2400; i++) {
       const gVal = 96 + Math.floor(rng() * 44);
       c2d.fillStyle = `rgb(${Math.floor(gVal * 0.78)},${gVal},${Math.floor(gVal * 0.34)})`;
-      c2d.fillRect(rng() * 512, rng() * 512, 2 + rng() * 3, 2 + rng() * 4);
+      c2d.fillRect(rng() * 256, rng() * 256, 1.8 + rng() * 2.5, 1.8 + rng() * 3.0);
     }
-    for (let i = 0; i < 480; i++) {
+    for (let i = 0; i < 220; i++) {
       c2d.fillStyle = rng() > 0.35 ? 'rgba(92,66,32,0.52)' : 'rgba(138,104,42,0.48)';
-      c2d.fillRect(rng() * 512, rng() * 512, 2 + rng() * 4, 1.5 + rng() * 2.5);
+      c2d.fillRect(rng() * 256, rng() * 256, 1.8 + rng() * 3, 1.4 + rng() * 2.2);
     }
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     map.wrapS = T.RepeatWrapping;
     map.wrapT = T.RepeatWrapping;
-    map.anisotropy = 8;
+    map.anisotropy = 4;
     return new T.MeshStandardMaterial({
       map,
       roughness: 0.94,
@@ -571,17 +571,16 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     sideSign: -1 | 1,
     statusMat: T.MeshStandardMaterial,
   ): GateAnimLeaf => {
-    const leafRoot = new T.Group();
-    leafRoot.position.set(localX, 0, anchorZ);
+    const rawLeaf = new T.Group();
     const dir = sideSign;
     const h = 1.42;
 
     // Lower motorized trolley base + guide wheels
-    addBox(leafRoot, gateBaseMat, 0, 0.14, dir * fullSpan * 0.5, 0.36, 0.18, fullSpan);
+    addBox(rawLeaf, gateBaseMat, 0, 0.14, dir * fullSpan * 0.5, 0.36, 0.18, fullSpan);
     const wheelCount = Math.max(3, Math.round(fullSpan / 1.4));
     for (let i = 0; i <= wheelCount; i++) {
       const wz = dir * (0.2 + (i / wheelCount) * (fullSpan - 0.4));
-      addCylinder(leafRoot, gateBaseMat, 0, 0.06, wz, 0.06, 0.06, 0.38, 8, 0, 0, Math.PI * 0.5);
+      addCylinder(rawLeaf, gateBaseMat, 0, 0.06, wz, 0.06, 0.06, 0.38, 8, 0, 0, Math.PI * 0.5);
     }
 
     // Telescoping vertical pickets & X scissor cross-bars
@@ -589,20 +588,23 @@ export function buildGatesAndPerimeterZone(ctx: CampusZoneContext): void {
     for (let i = 0; i <= bays; i++) {
       const pz = dir * ((i / bays) * fullSpan);
       const isHead = i === bays;
-      addBox(leafRoot, gateSteelMat, 0, h * 0.5 + 0.12, pz, isHead ? 0.26 : 0.14, h, isHead ? 0.22 : 0.055);
+      addBox(rawLeaf, gateSteelMat, 0, h * 0.5 + 0.12, pz, isHead ? 0.26 : 0.14, h, isHead ? 0.22 : 0.055);
       if (i < bays) {
         const midZ = dir * (((i + 0.5) / bays) * fullSpan);
         const segLen = fullSpan / bays;
         const diagLen = Math.hypot(segLen, h * 0.72);
         const tilt = Math.atan2(segLen, h * 0.72) * dir;
-        addBox(leafRoot, gateSteelMat, 0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, tilt, 0, 0);
-        addBox(leafRoot, gateSteelMat, -0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, -tilt, 0, 0);
+        addBox(rawLeaf, gateSteelMat, 0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, tilt, 0, 0);
+        addBox(rawLeaf, gateSteelMat, -0.04, h * 0.54, midZ, 0.032, diagLen, 0.04, -tilt, 0, 0);
       }
     }
     // Top stainless rail + leading gate-head LED indicator strip
-    addBox(leafRoot, gateSteelMat, 0, h + 0.12, dir * fullSpan * 0.5, 0.22, 0.075, fullSpan);
-    addBox(leafRoot, statusMat, 0, h - 0.06, dir * (fullSpan - 0.06), 0.28, 0.1, 0.14);
+    addBox(rawLeaf, gateSteelMat, 0, h + 0.12, dir * fullSpan * 0.5, 0.22, 0.075, fullSpan);
+    addBox(rawLeaf, statusMat, 0, h - 0.06, dir * (fullSpan - 0.06), 0.28, 0.1, 0.14);
 
+    // Collapse ~25 individual gate bars into 2 draw calls (batched steel + emissive status LED).
+    const leafRoot = batchStaticGroup(rawLeaf);
+    leafRoot.position.set(localX, 0, anchorZ);
     parent.add(leafRoot);
     return { group: leafRoot, anchorZ, fullSpan, sideSign };
   };

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { addBox, addCylinder, addRod, seededRandom } from '../parts';
+import { addBox, addCylinder, addRod, batchStaticGroup, seededRandom } from '../parts';
 import { bay, grade, locate, northern, parapet, planLookYaw, wall, wingWest } from '../site';
 import { plan } from '../plan';
 import type { ClassroomTextures } from '../textures';
@@ -401,7 +401,7 @@ function makeDirtyWinterSnowTexture(): T.CanvasTexture {
     ctx.fill();
   }
   // High-frequency dark earth, dry grass stems & slush specks poking through real winter snow (#121)
-  for (let i = 0; i < 14000; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = rng() * s;
     const y = rng() * s;
     const dark = rng() < 0.26;
@@ -410,7 +410,7 @@ function makeDirtyWinterSnowTexture(): T.CanvasTexture {
         ? `rgba(42,38,32,${0.48 + rng() * 0.36})`
         : `rgba(74,68,54,${0.34 + rng() * 0.34})`
       : `rgba(242,245,248,${0.28 + rng() * 0.34})`;
-    ctx.fillRect(x, y, 1 + rng() * 1.8, 1 + rng() * 1.8);
+    ctx.fillRect(x, y, 1.5 + rng() * 2.2, 1.5 + rng() * 2.2);
   }
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -811,7 +811,8 @@ export function createAtmosphereMoments(
   t1LeafMat.userData.finish = 'canopy';
   disposableMats.push(t1PlazaMat, t1KerbMat, t1TrunkMat, t1LeafMat);
 
-  // Permanent T1 North Brick Plaza (east courtyard north of T1 between C1 skywalk & T1 east stairwell, #106 & Moment #5)
+  // Permanent T1 North Brick Plaza + 6 shade tree trunks batched into 3 draw calls (was 41).
+  const t1StaticRaw = new T.Group();
   const t1PlazaGroup = new T.Group();
   t1PlazaGroup.name = 't1-north-brick-plaza';
   const [px, pz] = locate([163.2, 395.2]);
@@ -829,7 +830,7 @@ export function createAtmosphereMoments(
   ]) {
     addBox(t1PlazaGroup, t1KerbMat, kx, 0.046, kz, kw, 0.08, kd);
   }
-  root.add(t1PlazaGroup);
+  t1StaticRaw.add(t1PlazaGroup);
 
   // Dense camphor/magnolia shade trees framing T1 south brick plaza & behind-board greenbelt (#106)
   const t1TreeGeo = new T.PlaneGeometry(1.52, 1.42);
@@ -840,11 +841,11 @@ export function createAtmosphereMoments(
   const addT1ShadeTree = (pe: number, pv: number, sc: number, crownSpread = 1.0, lowCrown = false) => {
     const [tx, tz] = locate([pe, pv]);
     const th = (lowCrown ? 2.15 : 2.85) * sc;
-    addCylinder(root, t1TrunkMat, tx, grade + th * 0.5, tz, 0.11 * sc, 0.17 * sc, th, 8);
+    addCylinder(t1StaticRaw, t1TrunkMat, tx, grade + th * 0.5, tz, 0.11 * sc, 0.17 * sc, th, 8);
     for (let b = 0; b < 5; b++) {
       const a = b * 1.26 + pe * 0.25;
       addRod(
-        root,
+        t1StaticRaw,
         t1TrunkMat,
         tx,
         grade + th * 0.72,
@@ -883,6 +884,8 @@ export function createAtmosphereMoments(
   ] as const) {
     addT1ShadeTree(pe, pv, sc, sp, low);
   }
+  root.add(batchStaticGroup(t1StaticRaw));
+  t1StaticRaw.clear();
   if (t1TreeMats.length > 0) {
     const t1FoliageInst = new T.InstancedMesh(t1TreeGeo, t1LeafMat, t1TreeMats.length);
     for (let i = 0; i < t1TreeMats.length; i++) {

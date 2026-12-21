@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { SeatAnchor } from './classmates';
 import { CEILING_FANS, DESK_LAYOUT, PLAYER_SEAT, ROOM } from './constants';
-import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, makePaint, seededRandom } from './parts';
+import { addBall, addBox, addCylinder, addObstacle, addRod, addSlab, batchStaticGroup, makePaint, seededRandom } from './parts';
 import type { ClassroomTextures } from './textures';
 
 export interface FanInstance {
@@ -486,8 +486,10 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     addBox(unit, makePaint(0x57534f, 0.92), 0, boxY, -boxD * 0.5 + 0.011, boxW, 0.121, 0.006);
     for (const s of [-1, 1]) {
       addBox(unit, deskFrameMat, s * (boxW * 0.5 - 0.004), boxY, 0.172, 0.019, boxH, 0.017);
-      for (const y of [0.625, 0.686])
-        addCylinder(unit, screw, s * (boxW * 0.5 + 0.007), y, 0.113, 0.006, 0.006, 0.004, 6, 0, 0, Math.PI / 2);
+      if (isHero) {
+        for (const y of [0.625, 0.686])
+          addCylinder(unit, screw, s * (boxW * 0.5 + 0.007), y, 0.113, 0.006, 0.006, 0.004, 6, 0, 0, Math.PI / 2);
+      }
     }
 
     // Tubular steel frame legs (left & right inverted-T legs grounded on rubber glides)
@@ -497,21 +499,23 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       const lxPos = sx * legX;
       // Vertical post
       addBox(unit, deskFrameMat, lxPos, (deskH - 0.02) * 0.5, -0.02, 0.04, deskH - 0.03, 0.063);
-      for (let hole = 0; hole < 6; hole++) {
-        addCylinder(
-          unit,
-          rubberFootMat,
-          lxPos + sx * 0.021,
-          0.25 + hole * 0.037,
-          -0.02,
-          0.004,
-          0.004,
-          0.002,
-          6,
-          0,
-          0,
-          Math.PI / 2,
-        );
+      if (isHero) {
+        for (let hole = 0; hole < 6; hole++) {
+          addCylinder(
+            unit,
+            rubberFootMat,
+            lxPos + sx * 0.021,
+            0.25 + hole * 0.037,
+            -0.02,
+            0.004,
+            0.004,
+            0.002,
+            6,
+            0,
+            0,
+            Math.PI / 2,
+          );
+        }
       }
       // Horizontal floor runner bar
       addBox(unit, deskFrameMat, lxPos, 0.024, 0, 0.028, 0.024, footD);
@@ -538,18 +542,22 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     backMesh.position.set(0, 0.708, 0.169);
     backMesh.castShadow = backMesh.receiveShadow = true;
     chair.add(backMesh);
-    const inset = makePaint(0x1c3563, 0.73);
-    for (let r = 0; r < 3; r++) {
-      for (let c = -4; c <= 4; c++) {
-        const x = c * 0.031,
-          y = 0.661 + r * 0.027 + 0.023 * (x / 0.15) ** 2;
-        addCylinder(chair, inset, x, y, 0.191 - 0.63 * x * x + 0.12 * (y - 0.708), 0.005, 0.005, 0.004, 6, Math.PI / 2);
+    if (isHero) {
+      const inset = makePaint(0x1c3563, 0.73);
+      for (let r = 0; r < 3; r++) {
+        for (let c = -4; c <= 4; c++) {
+          const x = c * 0.031,
+            y = 0.661 + r * 0.027 + 0.023 * (x / 0.15) ** 2;
+          addCylinder(chair, inset, x, y, 0.191 - 0.63 * x * x + 0.12 * (y - 0.708), 0.005, 0.005, 0.004, 6, Math.PI / 2);
+        }
       }
     }
     for (const side of [-1, 1]) {
       addBox(chair, deskFrameMat, side * 0.168, 0.62, 0.165, 0.024, 0.243, 0.026, 0.096);
-      for (const y of [0.655, 0.719])
-        addCylinder(chair, screw, side * 0.168, y, 0.185, 0.0058, 0.0058, 0.008, 8, Math.PI / 2);
+      if (isHero) {
+        for (const y of [0.655, 0.719])
+          addCylinder(chair, screw, side * 0.168, y, 0.185, 0.0058, 0.0058, 0.008, 8, Math.PI / 2);
+      }
     }
     // Four tubular legs + backrest uprights
     const clx = seatW * 0.5 - 0.024;
@@ -761,14 +769,11 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
     // Lower motor canopy collar
     addCylinder(g, fanBodyMat, spec.x, spec.y + 0.08, spec.z, 0.055, 0.075, 0.055, 16);
 
-    // Dynamic spinning rotor assembly
-    const rotor = new T.Group();
-    rotor.position.set(spec.x, spec.y, spec.z);
-    rotor.rotation.y = spec.phase;
-
+    // Dynamic spinning rotor assembly (batched to 1 draw call per fan instead of 8)
+    const rawRotor = new T.Group();
     // Classic flat-round stamped steel motor housing
-    addCylinder(rotor, fanBodyMat, 0, 0.008, 0, 0.135, 0.125, 0.068, 24);
-    addCylinder(rotor, fanAccentMat, 0, -0.028, 0, 0.075, 0.045, 0.016, 18);
+    addCylinder(rawRotor, fanBodyMat, 0, 0.008, 0, 0.135, 0.125, 0.068, 24);
+    addCylinder(rawRotor, fanAccentMat, 0, -0.028, 0, 0.075, 0.045, 0.016, 18);
 
     // 3 vintage sheet-metal blades with slight pitch angle (7 deg) and stamped mounting arms
     for (let b = 0; b < 3; b++) {
@@ -780,9 +785,12 @@ export function buildFurniture(tex: ClassroomTextures): FurnitureBuild {
       const blade = addSlab(bladePivot, fanBladeMat, 0.44, 0.004, 0, 0.5, 0.008, 0.132, 0.003, 0.12, 0, 0);
       blade.castShadow = true;
       blade.receiveShadow = true;
-      rotor.add(bladePivot);
+      rawRotor.add(bladePivot);
     }
 
+    const rotor = batchStaticGroup(rawRotor);
+    rotor.position.set(spec.x, spec.y, spec.z);
+    rotor.rotation.y = spec.phase;
     dyn.add(rotor);
     fans.push({
       id: spec.id,

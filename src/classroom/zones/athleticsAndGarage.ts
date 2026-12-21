@@ -105,9 +105,9 @@ function createGrandstandTileTexture(): T.CanvasTexture {
         }
       }
       // Mineral blotches & subtle vertical rain-wash streaks
-      for (let i = 0; i < 6500; i++) {
-        ctx.fillStyle = rng() > 0.52 ? 'rgba(195,202,210,0.05)' : 'rgba(16,20,24,0.10)';
-        ctx.fillRect(rng() * w, rng() * h, 2 + rng() * 5, 2 + rng() * 4);
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = rng() > 0.52 ? 'rgba(195,202,210,0.06)' : 'rgba(16,20,24,0.11)';
+        ctx.fillRect(rng() * w, rng() * h, 3 + rng() * 6, 3 + rng() * 5);
       }
       for (let s = 0; s < 36; s++) {
         const sx = rng() * w;
@@ -163,9 +163,9 @@ function createWeatheredApronTexture(): T.CanvasTexture {
         ctx.ellipse(cx, cy, rx, ry, rng() * Math.PI, 0, Math.PI * 2);
         ctx.fill();
       }
-      for (let i = 0; i < 11000; i++) {
-        ctx.fillStyle = rng() > 0.5 ? 'rgba(165,168,172,0.055)' : 'rgba(18,20,22,0.095)';
-        ctx.fillRect(rng() * w, rng() * h, 1.5 + rng() * 3.5, 1.5 + rng() * 3.5);
+      for (let i = 0; i < 2400; i++) {
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(165,168,172,0.065)' : 'rgba(18,20,22,0.105)';
+        ctx.fillRect(rng() * w, rng() * h, 2.5 + rng() * 4.5, 2.5 + rng() * 4.5);
       }
     },
     true,
@@ -403,13 +403,13 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
   const northCourtApronMat = makePaint(0xb27a6d, 0.92, 0.0, { finish: 'sport-acrylic' });
   const hoopGreenMat = makePaint(0x2e8050, 0.62, 0.14);
   const autumnGrassTex = makeCanvasTex(
-    512,
-    512,
+    256,
+    256,
     (ctx, w, h) => {
       const rng = seededRandom(4399);
       ctx.fillStyle = '#6b7036';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 9000; i++) {
+      for (let i = 0; i < 2200; i++) {
         const x = rng() * w;
         const y = rng() * h;
         const shade = rng();
@@ -419,16 +419,16 @@ export function buildAthleticsAndGarageZone(ctx: CampusZoneContext): void {
             : shade < 0.72
               ? 'rgba(134,132,68,0.44)'
               : 'rgba(176,162,96,0.36)';
-        ctx.fillRect(x, y, 2 + rng() * 4, 2 + rng() * 3);
+        ctx.fillRect(x, y, 2 + rng() * 3.5, 2 + rng() * 2.5);
       }
-      for (let i = 0; i < 4200; i++) {
+      for (let i = 0; i < 1100; i++) {
         const x = rng() * w;
         const y = rng() * h;
         ctx.strokeStyle = rng() > 0.45 ? 'rgba(62,68,28,0.45)' : 'rgba(178,166,98,0.4)';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x + (rng() - 0.5) * 5, y - 4 - rng() * 6);
+        ctx.lineTo(x + (rng() - 0.5) * 4, y - 3 - rng() * 5);
         ctx.stroke();
       }
     },

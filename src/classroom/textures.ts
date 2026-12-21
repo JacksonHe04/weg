@@ -148,8 +148,8 @@ function makeCanvasTex(
 
 function createWhiteTileSet(): PBRSet {
   const s = PROC_TEX_SCALE;
-  const w = Math.round(1024 * s);
-  const h = Math.round(1024 * s);
+  const w = Math.round(512 * s);
+  const h = Math.round(512 * s);
   const cols = 4;
   const rows = 5;
   const rng = seededRandom(260602);
@@ -180,8 +180,8 @@ function createWhiteTileSet(): PBRSet {
 
   const tw = w / cols;
   const th = h / rows;
-  const grout = Math.max(2, Math.round(6 * s));
-  const bevel = Math.max(2, Math.round(4 * s));
+  const grout = Math.max(2, Math.round(3 * s));
+  const bevel = Math.max(1, Math.round(2 * s));
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -222,11 +222,11 @@ function createWhiteTileSet(): PBRSet {
   }
 
   // Subtle scuffing on glaze
-  const scuffCount = s < 1 ? 220 : 420;
+  const scuffCount = s < 1 ? 100 : 180;
   for (let i = 0; i < scuffCount; i++) {
     const sx = rng() * w;
     const sy = rng() * h;
-    const sr = (8 + rng() * 28) * s;
+    const sr = (4 + rng() * 14) * s;
     rctx.fillStyle = `rgba(110,110,110,${0.06 + rng() * 0.08})`;
     rctx.beginPath();
     rctx.arc(sx, sy, sr, 0, Math.PI * 2);
@@ -240,7 +240,7 @@ function createWhiteTileSet(): PBRSet {
 }
 
 function createBlackboardTex(): T.CanvasTexture {
-  return makeCanvasTex(2048, 768, (ctx, w, h) => {
+  return makeCanvasTex(1024, 384, (ctx, w, h) => {
     const rng = seededRandom(60201);
     // Rich dark Chinese chalkboard green
     const bg = ctx.createLinearGradient(0, 0, w, h);
@@ -251,13 +251,13 @@ function createBlackboardTex(): T.CanvasTexture {
     ctx.fillRect(0, 0, w, h);
 
     // Realistic chalk-dust clouds and horizontal eraser strokes
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 80; i++) {
       const cx = rng() * w;
       const cy = rng() * h;
-      const rx = 50 + rng() * 190;
-      const ry = 18 + rng() * 55;
-      const alpha = 0.014 + rng() * 0.032;
-      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      const rx = 28 + rng() * 95;
+      const ry = 10 + rng() * 28;
+      const alpha = 0.016 + rng() * 0.032;
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
       g.addColorStop(0, `rgba(226,234,225,${alpha})`);
       g.addColorStop(1, 'rgba(226,234,225,0)');
       ctx.save();
@@ -271,11 +271,11 @@ function createBlackboardTex(): T.CanvasTexture {
     }
 
     // Chalk dust accumulation along bottom edge near tray
-    const bot = ctx.createLinearGradient(0, h - 110, 0, h);
+    const bot = ctx.createLinearGradient(0, h - 55, 0, h);
     bot.addColorStop(0, 'rgba(225,232,224,0)');
     bot.addColorStop(1, 'rgba(225,232,224,0.16)');
     ctx.fillStyle = bot;
-    ctx.fillRect(0, h - 110, w, 110);
+    ctx.fillRect(0, h - 55, w, 55);
   });
 }
 
@@ -480,7 +480,7 @@ function createClockFaceTex(): T.CanvasTexture {
 }
 
 function createMottoPlaqueTex(text: string): T.CanvasTexture {
-  const scale = isConstrainedTexDevice ? 0.5 : 0.75;
+  const scale = isConstrainedTexDevice ? 0.35 : 0.5;
   return makeCanvasTex(
     512 * text.length,
     512,
@@ -646,19 +646,19 @@ function createBookCovers(): T.CanvasTexture[] {
 }
 
 function createLeafClusterTex(): T.CanvasTexture {
-  return makeCanvasTex(512, 512, (ctx, w, h) => {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
     const rng = seededRandom(7731);
     ctx.clearRect(0, 0, w, h);
     // Fine branching twigs
     ctx.strokeStyle = '#3b3324';
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(w * 0.5, h * 0.94);
     ctx.quadraticCurveTo(w * 0.47, h * 0.54, w * 0.52, h * 0.14);
     ctx.stroke();
 
     // Airy organic camphor/magnolia leaf sprays with realistic sky gaps
-    for (let i = 0; i < 1020; i++) {
+    for (let i = 0; i < 460; i++) {
       const lobe = Math.floor(rng() * 5);
       const lobeA = (lobe / 5) * Math.PI * 2 + 0.3;
       const lobeDist = w * (0.12 + rng() * 0.14);
@@ -670,17 +670,17 @@ function createLeafClusterTex(): T.CanvasTexture {
       const ly = cy + Math.sin(angle) * dist;
       if (Math.hypot(lx - w * 0.5, ly - h * 0.5) > w * 0.46) continue;
       const rot = angle * 0.42 + (rng() - 0.5) * 2.5;
-      const len = 10 + rng() * 20;
-      const wid = len * (0.31 + rng() * 0.14);
+      const len = 7 + rng() * 13;
+      const wid = len * (0.33 + rng() * 0.14);
       const bright = 0.48 + rng() * 0.68 + 0.28 * (1 - ly / h);
       const warmTint = rng() > 0.72 ? 1.16 : 0.96;
       const r = Math.min(235, Math.round(70 * bright * warmTint + rng() * 20));
       const g = Math.min(242, Math.round(92 * bright + rng() * 32));
       const b = Math.min(180, Math.round(33 * bright + rng() * 14));
 
-      if (i % 16 === 0) {
+      if (i % 14 === 0) {
         ctx.strokeStyle = '#564730';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(w * 0.5, h * 0.54);
         ctx.lineTo(lx, ly);
@@ -695,12 +695,6 @@ function createLeafClusterTex(): T.CanvasTexture {
       ctx.quadraticCurveTo(0, -wid, len * 0.5, 0);
       ctx.quadraticCurveTo(0, wid, -len * 0.5, 0);
       ctx.fill();
-      ctx.strokeStyle = `rgba(186,214,118,0.24)`;
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(-len * 0.4, 0);
-      ctx.lineTo(len * 0.4, 0);
-      ctx.stroke();
       ctx.restore();
     }
   });
@@ -708,17 +702,17 @@ function createLeafClusterTex(): T.CanvasTexture {
 
 function createLawnTex(): T.CanvasTexture {
   const tex = makeCanvasTex(
-    512,
-    512,
+    256,
+    256,
     (ctx, w, h) => {
       const rng = seededRandom(55123);
       ctx.fillStyle = '#4c662e';
       ctx.fillRect(0, 0, w, h);
       // Organic dappled sunlit olive, moss, dry straw & shaded earth patches
-      for (let i = 0; i < 340; i++) {
+      for (let i = 0; i < 140; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const r = 10 + rng() * 38;
+        const r = 6 + rng() * 22;
         const pick = rng();
         ctx.fillStyle =
           pick > 0.66
@@ -733,10 +727,10 @@ function createLawnTex(): T.CanvasTexture {
         ctx.fill();
       }
       // Fine soil humus & moss micro-granules
-      for (let i = 0; i < 2600; i++) {
+      for (let i = 0; i < 800; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const sz = 1 + rng() * 1.8;
+        const sz = 1 + rng() * 1.4;
         ctx.fillStyle =
           rng() > 0.45
             ? `rgba(68, 58, 38, ${0.14 + rng() * 0.16})`
@@ -744,17 +738,17 @@ function createLawnTex(): T.CanvasTexture {
         ctx.fillRect(x, y, sz, sz);
       }
       // Dense layered fine grass blades, tender sprouts & dry straw strokes
-      for (let i = 0; i < 7800; i++) {
+      for (let i = 0; i < 2000; i++) {
         const x = rng() * w;
         const y = rng() * h;
-        const len = 3 + rng() * 7;
+        const len = 2.5 + rng() * 5;
         const ang = (rng() - 0.5) * 1.05;
         const g = Math.round(86 + rng() * 58);
         const pick = rng();
         const straw = pick > 0.80 ? 1.18 : pick > 0.45 ? 0.82 : 0.68;
         const bFactor = pick > 0.80 ? 0.44 : 0.38;
-        ctx.strokeStyle = `rgba(${Math.round(g * straw)},${g},${Math.round(g * bFactor)},${0.36 + rng() * 0.24})`;
-        ctx.lineWidth = 0.9 + rng() * 0.5;
+        ctx.strokeStyle = `rgba(${Math.round(g * straw)},${g},${Math.round(g * bFactor)},${0.38 + rng() * 0.24})`;
+        ctx.lineWidth = 0.85 + rng() * 0.45;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
@@ -919,14 +913,14 @@ function createTurfPBR(): PBRSet {
     ctx.arc(rng() * n, rng() * n, 8 + rng() * 26, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (let i = 0; i < 3200; i++) {
+  for (let i = 0; i < 1200; i++) {
     const x = rng() * n;
     const y = rng() * n;
     const len = 3 + rng() * 6;
     const ang = (rng() - 0.5) * 0.9;
     const g = Math.round(92 + rng() * 58);
-    ctx.strokeStyle = `rgba(${Math.round(g * 0.66)},${g},${Math.round(g * 0.46)},0.46)`;
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = `rgba(${Math.round(g * 0.66)},${g},${Math.round(g * 0.46)},0.48)`;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x + Math.sin(ang) * len, y - Math.cos(ang) * len);
@@ -976,7 +970,7 @@ function createCourtPBR(): PBRSet {
 }
 
 function createLawnPBR(lawnTex: T.CanvasTexture): PBRSet {
-  const n = 256;
+  const n = 128;
   const rng = seededRandom(55129);
   const h = new Float32Array(n * n);
   const r = new Float32Array(n * n);
@@ -1019,7 +1013,7 @@ function createLawnPBR(lawnTex: T.CanvasTexture): PBRSet {
  * Built strictly via ImageData pixel synthesis (zero blurry radial gradient blotches).
  */
 function createFineConcretePBR(): PBRSet {
-  const n = Math.round(512 * PROC_TEX_SCALE);
+  const n = Math.max(128, Math.round(256 * PROC_TEX_SCALE));
   const rng = seededRandom(17078);
   const diff = document.createElement('canvas');
   diff.width = diff.height = n;
@@ -1090,7 +1084,7 @@ function createFineConcretePBR(): PBRSet {
  * Built via fast ImageData pixel loop + normal/roughness maps.
  */
 function createWeatheredHerringbonePBR(): PBRSet {
-  const n = Math.round(512 * PROC_TEX_SCALE);
+  const n = Math.max(128, Math.round(256 * PROC_TEX_SCALE));
   const rng = seededRandom(78042);
   const diff = document.createElement('canvas');
   diff.width = diff.height = n;
@@ -1225,7 +1219,7 @@ function createWeatheredHerringbonePBR(): PBRSet {
  * Dense fine-aggregate mineral terrazzo PBR set (#011 corridor floor).
  */
 function createTerrazzoAggregatePBR(): PBRSet {
-  const n = Math.round(512 * PROC_TEX_SCALE);
+  const n = Math.max(128, Math.round(256 * PROC_TEX_SCALE));
   const rng = seededRandom(11064);
   const diff = document.createElement('canvas');
   diff.width = diff.height = n;
@@ -1348,57 +1342,63 @@ async function buildProceduralTextures() {
   const clockFace = createClockFaceTex();
   await yieldTexFrame();
   const campusSigns = ['格物楼', '艺术楼', '安徽省青阳中学'].map((name, i) =>
-    makeCanvasTex(i === 2 ? 2048 : 1024, 384, (c, w, h) => {
-      const random = seededRandom(307 + i);
-      const relief = i === 2;
-      c.fillStyle = relief ? '#777672' : '#414953';
-      c.fillRect(0, 0, w, h);
-      // Direct pixel buffer speckle replaces 44k fillRect draw calls per sign (<2ms vs ~400ms).
-      const pw = c.canvas.width;
-      const ph = c.canvas.height;
-      const img = c.getImageData(0, 0, pw, ph);
-      const buf = img.data;
-      const dots = Math.round(44000 * (pw / w) * (ph / h));
-      for (let k = 0; k < dots; k++) {
-        const px = Math.floor(random() * pw);
-        const py = Math.floor(random() * ph);
-        const idx = (py * pw + px) * 4;
-        if (random() > 0.5) {
-          buf[idx] = Math.min(255, Math.round(buf[idx] * 0.8 + 224 * 0.2));
-          buf[idx + 1] = Math.min(255, Math.round(buf[idx + 1] * 0.8 + 213 * 0.2));
-          buf[idx + 2] = Math.min(255, Math.round(buf[idx + 2] * 0.8 + 176 * 0.2));
-        } else {
-          buf[idx] = Math.round(buf[idx] * 0.85 + 38 * 0.15);
-          buf[idx + 1] = Math.round(buf[idx + 1] * 0.85 + 37 * 0.15);
-          buf[idx + 2] = Math.round(buf[idx + 2] * 0.85 + 35 * 0.15);
-        }
-      }
-      c.putImageData(img, 0, 0);
-      if (relief) {
-        for (let line = 0; line < 74; line++) {
-          c.strokeStyle = line % 2 ? '#aca69e' : '#494740';
-          c.beginPath();
-          for (let u = 0; u <= w; u += 4) {
-            const v =
-              385 -
-              line * 2.4 -
-              72 * Math.cos(0.011 * u + line * 0.008) -
-              13 * Math.sin(0.057 * u + line * 0.06) -
-              13 * random();
-            c.lineTo(u, v + 167 * Math.sin((u / w) * Math.PI));
+    makeCanvasTex(
+      i === 2 ? 2048 : 1024,
+      384,
+      (c, w, h) => {
+        const random = seededRandom(307 + i);
+        const relief = i === 2;
+        c.fillStyle = relief ? '#777672' : '#414953';
+        c.fillRect(0, 0, w, h);
+        // Direct pixel buffer speckle replaces 44k fillRect draw calls per sign (<2ms vs ~400ms).
+        const pw = c.canvas.width;
+        const ph = c.canvas.height;
+        const img = c.getImageData(0, 0, pw, ph);
+        const buf = img.data;
+        const dots = Math.round(16000 * (pw / w) * (ph / h));
+        for (let k = 0; k < dots; k++) {
+          const px = Math.floor(random() * pw);
+          const py = Math.floor(random() * ph);
+          const idx = (py * pw + px) * 4;
+          if (random() > 0.5) {
+            buf[idx] = Math.min(255, Math.round(buf[idx] * 0.8 + 224 * 0.2));
+            buf[idx + 1] = Math.min(255, Math.round(buf[idx + 1] * 0.8 + 213 * 0.2));
+            buf[idx + 2] = Math.min(255, Math.round(buf[idx + 2] * 0.8 + 176 * 0.2));
+          } else {
+            buf[idx] = Math.round(buf[idx] * 0.85 + 38 * 0.15);
+            buf[idx + 1] = Math.round(buf[idx + 1] * 0.85 + 37 * 0.15);
+            buf[idx + 2] = Math.round(buf[idx + 2] * 0.85 + 35 * 0.15);
           }
-          c.stroke();
         }
-      }
-      c.font = 'bold 233px "Kaiti SC","Songti SC",serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.shadowBlur = 4;
-      c.shadowOffsetY = 6;
-      c.shadowColor = '#191c1f';
-      c.fillStyle = relief ? '#e8d0a2' : '#eee7d5';
-      c.fillText(name, w / 2, h * 0.52, w * 0.85);
-    }),
+        c.putImageData(img, 0, 0);
+        if (relief) {
+          for (let line = 0; line < 74; line++) {
+            c.strokeStyle = line % 2 ? '#aca69e' : '#494740';
+            c.beginPath();
+            for (let u = 0; u <= w; u += 4) {
+              const v =
+                385 -
+                line * 2.4 -
+                72 * Math.cos(0.011 * u + line * 0.008) -
+                13 * Math.sin(0.057 * u + line * 0.06) -
+                13 * random();
+              c.lineTo(u, v + 167 * Math.sin((u / w) * Math.PI));
+            }
+            c.stroke();
+          }
+        }
+        c.font = 'bold 233px "Kaiti SC","Songti SC",serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.shadowBlur = 4;
+        c.shadowOffsetY = 6;
+        c.shadowColor = '#191c1f';
+        c.fillStyle = relief ? '#e8d0a2' : '#eee7d5';
+        c.fillText(name, w / 2, h * 0.52, w * 0.85);
+      },
+      false,
+      isConstrainedTexDevice ? 0.35 : 0.6,
+    ),
   );
   await yieldTexFrame();
   const plaques = ['欲戴王冠', '必承其重', ...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g, '')].map(

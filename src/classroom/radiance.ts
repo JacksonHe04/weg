@@ -322,6 +322,7 @@ function resolveSnowMode(finish: string): SnowSurfaceMode {
     case 'tile':
     case 'floor':
     case 'moment-prop':
+    case 'character':
       return 'none';
     case 'canopy':
     case 'courtyard-canopy':
@@ -521,6 +522,38 @@ export function injectClassroomRadiance(
 }
 
 const bindings = new WeakMap<T.Material, RadianceUniforms>();
+const defaultMatCompile = T.Material.prototype.onBeforeCompile;
+const defaultCacheKey = T.Material.prototype.customProgramCacheKey;
+const compileSourceHashCache = new Map<string, string>();
+function hashCompileSource(fn: Function): string {
+  const src = fn.toString();
+  let tag = compileSourceHashCache.get(src);
+  if (tag) return tag;
+  let h = 2166136261;
+  for (let i = 0; i < src.length; i++) {
+    h ^= src.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  tag = (h >>> 0).toString(36);
+  compileSourceHashCache.set(src, tag);
+  return tag;
+}
+const RADIANCE_PATINA_FINISHES = new Set([
+  'floor',
+  'polymer',
+  'plaster',
+  'ceiling',
+  'tile',
+  'pane',
+  'facade',
+  'wood',
+  'metal',
+  'paint',
+  'hills',
+  'meadow',
+  'canopy',
+  'ground',
+]);
 
 export function applyRadiance(root: T.Object3D, uniforms: RadianceUniforms) {
 
@@ -533,11 +566,26 @@ export function applyRadiance(root: T.Object3D, uniforms: RadianceUniforms) {
 
       const finish = (mat.userData.finish as string | undefined) ?? '';
       const prevCompile = mat.onBeforeCompile;
-      const cacheTag = `classroom-gi-${finish}-${mat.transparent ? 1 : 0}-${mat.userData.organic ? 1 : 0}`;
+      const hasPrevCompile = prevCompile !== defaultMatCompile;
+      const hasCustomKey = mat.customProgramCacheKey !== defaultCacheKey;
+      const snowMode = resolveSnowMode(finish);
+      const patinaTag = RADIANCE_PATINA_FINISHES.has(finish) ? finish : '';
+      // Preserve explicit custom program keys and distinguish custom onBeforeCompile hooks,
+      // while letting standard materials with the same patina/snow branch share one program key.
+      let cacheTag: string;
+      if (hasCustomKey) {
+        cacheTag = `classroom-gi-k-${mat.customProgramCacheKey()}-${patinaTag}-${snowMode}`;
+      } else if (hasPrevCompile) {
+        cacheTag = finish
+          ? `classroom-gi-c-${finish}-${snowMode}`
+          : `classroom-gi-fn-${hashCompileSource(prevCompile)}-${snowMode}`;
+      } else {
+        cacheTag = `classroom-gi-${patinaTag}-${snowMode}`;
+      }
       mat.customProgramCacheKey = () => cacheTag;
 
       mat.onBeforeCompile = (shader, renderer) => {
-        if (prevCompile) prevCompile(shader, renderer);
+        if (hasPrevCompile) prevCompile(shader, renderer);
         Object.assign(shader.uniforms, uniforms);
 
         // Pass world position to fragment shader
