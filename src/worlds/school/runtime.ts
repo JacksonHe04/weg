@@ -35,9 +35,10 @@ import {
   WORLD_TIME_SCALE,
   WorldClock,
 } from '../../classroom/worldTime'
-import { injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
+import { type StartupAssets, injectClassroomRadiance, loadCharacterPrototypes, loadClassroomTextures, probes } from './assets'
 import { blackout, characters, daylight, dusk as duskKey, textures } from './keys'
 import type { MomentProgressSnapshot, School } from './index'
+import { combineSignals, timeoutSignal } from '../../platform/signals'
 import { remoteEnabled } from '../../platform/storage'
 import { first } from '../../moments'
 import {
@@ -142,25 +143,6 @@ window.addEventListener('pagehide', () => {
 
 async function create(): Promise<School> {
   const { signal } = lifetime
-  let assetsReady = 0
-  const assetCount = textures.length + characters.length + 1
-  const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
-  reportProgress(0, 'waiting')
-  const [materials, characterPrototypes, vehiclePrototypes, sunField, moonField] = await Promise.all([
-    loadClassroomTextures(signal, assetReady),
-    loadCharacterPrototypes(signal, assetReady),
-    loadVehiclePrototypes(signal),
-    probes(daylight, false, signal).then(field => { assetReady(); return field }),
-    probes(undefined, true),
-  ])
-  let duskField: T.Data3DTexture | undefined
-  void probes(duskKey, false, signal).then(field => {
-    if (!signal.aborted) duskField = field
-  }).catch(() => {})
-
-  reportProgress(1, 'drawing')
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-  signal.throwIfAborted()
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
   const context = renderer.getContext()
@@ -184,6 +166,34 @@ async function create(): Promise<School> {
     }
     fail()
   }, { signal })
+  // Reserve time inside the host deadline for building the scene and the GPU fence.
+  // Network expiry should select fallbacks, whereas page disposal must cancel the boot.
+  const startup: StartupAssets = {
+    network: combineSignals(signal, timeoutSignal(9_000)),
+    afterPaint: [],
+  }
+  let assetsReady = 0
+  const assetCount = textures.length + characters.length + 1 // suit mask loads separately, vehicles count as one group
+  const assetReady = () => reportProgress(++assetsReady / assetCount, 'waiting')
+  reportProgress(0, 'waiting')
+  const [materials, characterPrototypes, vehiclePrototypes, sunField, moonField] = await Promise.all([
+    loadClassroomTextures(signal, assetReady, startup),
+    loadCharacterPrototypes(signal, assetReady, startup.network),
+    loadVehiclePrototypes(signal, startup.network).then(models => { assetReady(); return models }),
+    probes(daylight, false, startup.network).then(field => { assetReady(); return field }),
+    probes(undefined, true),
+  ])
+  signal.throwIfAborted()
+  let duskField: T.Data3DTexture | undefined
+  void probes(duskKey, false, signal).then(field => {
+    if (!signal.aborted) duskField = field
+  }).catch(() => {})
+
+  document.body.dataset.networkExpired = String(startup.network.aborted)
+  document.body.dataset.deferredTextures = String(startup.afterPaint.length)
+  reportProgress(1, 'drawing')
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  signal.throwIfAborted()
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.type = T.PCFShadowMap
@@ -224,6 +234,8 @@ async function create(): Promise<School> {
   const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes)
   desks.dynamicGroup.add(people.group)
   const { doors, group } = buildDoors(materials)
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  signal.throwIfAborted()
   const campus = buildExterior(materials)
   const skySystem = createDynamicSkySystem(renderer, scene, campus.skyMesh, materials.sky[0])
   const campusCrowd = buildCampusCrowd(characterPrototypes)
@@ -236,9 +248,11 @@ async function create(): Promise<School> {
     rainUniform,
     skySystem.uniforms,
   )
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  signal.throwIfAborted()
   const interior = batchStaticGroup(desks.staticGroup)
   scene.add(...[room.staticGroup, campus.staticGroup, campus.site].map(g => batchStaticGroup(g)),
-    interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
+    interior, desks.dynamicGroup, campusCrowd.group, vehicleSystem.group, campus.grass.group, campus.atmosphereMoments.group, group, campus.skyMesh, lake)
   const sash = room.corridorSash!
   const sashTravel = (CORRIDOR_WINDOW.z1 - CORRIDOR_WINDOW.z0) / 4
   scene.add(sash)
@@ -291,7 +305,7 @@ async function create(): Promise<School> {
     }
   })
   const dust = createSunlitDust(scene, sun)
-  const optics = createOpticsPipeline(renderer, scene, camera, sun)
+  const optics = createOpticsPipeline(renderer, scene, camera, sun, campus.grass.update)
   const resize = () => {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -783,6 +797,10 @@ async function create(): Promise<School> {
       hasDrawn = true
       reportProgress(1, 'done')
       queuePaint()
+      // Do not compete with the cover handoff. The shared queue still limits concurrency.
+      requestAnimationFrame(() => {
+        if (!signal.aborted) void Promise.allSettled(startup.afterPaint.splice(0).map(load => load()))
+      })
       return
     }
     const step = (now - (previous || now)) / 1000
@@ -1129,9 +1147,14 @@ async function create(): Promise<School> {
       if (!started) {
         started = true
         resize()
-        renderer.setAnimationLoop(now => {
-          try { animate(now) } catch { fail() }
-        })
+        reportProgress(1, 'compiling')
+        void optics.prepare().then(() => {
+          if (signal.aborted) return
+          reportProgress(1, 'painting')
+          renderer.setAnimationLoop(now => {
+            try { animate(now) } catch { fail() }
+          })
+        }).catch(() => { if (!signal.aborted) fail() })
       }
       pending?.abort()
       if (currentTimeline === 'moment' && remoteEnabled() && item.id === 'lights-out' && !special) {

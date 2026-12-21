@@ -186,6 +186,7 @@ async function boot(): Promise<void> {
     furn.dynamicGroup,
     campusCrowd.group,
     vehicleSystem.group,
+    ext.grass.group,
     ext.atmosphereMoments.group,
     doorsBuild.group,
     ext.skyMesh,
@@ -279,7 +280,7 @@ async function boot(): Promise<void> {
 
   // 6. Sunlit floating dust motes & Koenji-grade HDR optical post-processing pipeline
   const updateDust = createSunlitDust(scene, sun);
-  const optics = createOpticsPipeline(renderer, scene, camera, sun);
+  const optics = createOpticsPipeline(renderer, scene, camera, sun, ext.grass.update);
   optics.resize(window.innerWidth, window.innerHeight);
 
   // 7. Audio & First-Person Controls

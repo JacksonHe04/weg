@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { ASSET_BY_KEY } from './supabase/manifest.mjs'
 import { resolve, relative } from 'node:path'
@@ -25,7 +26,13 @@ export default defineConfig(({ command, mode, isPreview }) => {
     publicDir: false,
     appType: 'mpa',
     cacheDir: 'node_modules/.vite-platform',
-    define: { __WEG_ASSETS__: JSON.stringify(provider) },
+    define: {
+      __WEG_ASSETS__: JSON.stringify(provider),
+      __WEG_VERSION__: JSON.stringify(JSON.parse(readFileSync(path('package.json'), 'utf8')).version),
+      __WEG_REVISIONS__: JSON.stringify(demo
+        ? Object.fromEntries([...ASSET_BY_KEY].map(([key, asset]) => [key, asset.sha256.slice(0, 16)]))
+        : {}),
+    },
     server: {
       hmr: local ? false : undefined,
       watch: { ignored: ['**/.agents/**', '**/_satellites/**', '**/dist-platform/**', '**/dist-demo/**'] },

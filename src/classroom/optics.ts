@@ -263,6 +263,7 @@ export interface OpticsLightInput {
 }
 
 export interface OpticsPipeline {
+  prepare: () => Promise<void>;
   light: (moment: OpticsLightInput) => void;
   resize: (cssW: number, cssH: number) => void;
   render: (time: number) => void;
@@ -288,12 +289,63 @@ const QUALITY_TIERS: readonly QualityTier[] = [
   { name: 'low', renderScale: 0.55, msaaSamples: 0, bloom: false, shafts: false, ao: false, glare: false, shadowMaxSize: 512 },
 ];
 
+// These static batches span multiple buildings. Compact a copy of the original
+// transforms into the visible prefix; keep the original conservative bounds.
+function detailBatches(scene: T.Scene) {
+  const buffers: Array<(position: T.Vector3) => void> = [];
+  scene.updateMatrixWorld();
+  scene.traverse(obj => {
+    if (!(obj instanceof T.InstancedMesh)) return;
+    const { deskRange, parkingSlots } = obj.userData;
+    if (!deskRange && !parkingSlots) return;
+    const entries = Array.from({ length: obj.count }, (_, i) => {
+      const matrix = new T.Matrix4();
+      obj.getMatrixAt(i, matrix);
+      const center = parkingSlots
+        ? new T.Vector3().copy(parkingSlots[i])
+        : new T.Vector3().setFromMatrixPosition(matrix).applyMatrix4(obj.matrixWorld);
+      const color = obj.instanceColor ? new T.Color() : undefined;
+      if (color) obj.getColorAt(i, color);
+      return { matrix, center, color, selected: true };
+    });
+    buffers.push(position => {
+      let dirty = false;
+      for (const entry of entries) {
+        const d = position.distanceToSquared(entry.center);
+        // Use the same cut for both desk levels so no room loses its furniture.
+        const selected = parkingSlots ? d < 125 ** 2 : (d < 27 ** 2) === (deskRange === 'near');
+        if (selected !== entry.selected) dirty = true;
+        entry.selected = selected;
+      }
+      if (!dirty) return;
+      obj.count = 0;
+      for (const entry of entries) {
+        if (!entry.selected) continue;
+        obj.setMatrixAt(obj.count, entry.matrix);
+        if (entry.color) obj.setColorAt(obj.count, entry.color);
+        obj.count++;
+      }
+      obj.visible = obj.count > 0;
+      obj.instanceMatrix.needsUpdate = true;
+      if (obj.instanceColor) obj.instanceColor.needsUpdate = true;
+    });
+  });
+  const last = new T.Vector3(Infinity, Infinity, Infinity);
+  return (position: T.Vector3) => {
+    if (last.distanceToSquared(position) < 0.25) return;
+    last.copy(position);
+    for (const update of buffers) update(position);
+  };
+}
+
 export function createOpticsPipeline(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   sun: T.DirectionalLight,
+  updateGrass: (position: T.Vector3) => void,
 ): OpticsPipeline {
+  const updateBatches = detailBatches(scene);
   const maxTexSize = Math.max(1024, renderer.capabilities.maxTextureSize || 4096);
   const maxSamples = renderer.capabilities.maxSamples ?? 0;
   const isMobile =
@@ -303,7 +355,7 @@ export function createOpticsPipeline(
   const lowMem = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
   const lowTierDevice = isMobile || lowMem || maxTexSize <= 4096;
   const minTierIndex = lowTierDevice ? 1 : 0;
-  let tierIndex = minTierIndex;
+  let tierIndex = lowTierDevice ? 2 : minTierIndex;
 
   const makeHdrTarget = (samples: number) => {
     const rt = new T.WebGLRenderTarget(1, 1, {
@@ -573,11 +625,25 @@ export function createOpticsPipeline(
     resize(cssW: number, cssH: number) {
       applySize(cssW, cssH);
     },
+    async prepare() {
+      // Submit program links together so the driver can compile in parallel.
+      // Match the HDR pass, including its output color space and scene lights.
+      if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+      const previous = renderer.getRenderTarget();
+      try {
+        renderer.setRenderTarget(hdrTarget);
+        return renderer.compileAsync(scene, camera).then(() => undefined);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    },
     render(time: number) {
       if (contextLost || renderer.getContext().isContextLost()) return;
       if (document.hidden && lastSceneCalls > 0) return;
 
       sampleAdaptiveFrame();
+      updateGrass(camera.position);
+      updateBatches(camera.position);
       const tier = QUALITY_TIERS[tierIndex];
       filmUniforms.uTime.value = time;
       // Compensate for the lower light level under the roof, fading out across

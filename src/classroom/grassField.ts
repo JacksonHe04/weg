@@ -30,8 +30,7 @@ import type { ClassroomTextures } from './textures';
 
 export interface GrassFieldBuild {
   group: T.Group;
-  instanceCount: number;
-  batchCount: number;
+  update: (position: T.Vector3) => void;
 }
 
 const isConstrainedGrassDevice =
@@ -245,6 +244,7 @@ export function buildCampusGrassField(
 
   const excludePoly = (poly: PlanPoly, pad = 0.25) => {
     let pMinE = Infinity, pMaxE = -Infinity, pMinV = Infinity, pMaxV = -Infinity;
+    const edges = [...poly, poly[0]];
     for (const [e, v] of poly) {
       if (e < pMinE) pMinE = e;
       if (e > pMaxE) pMaxE = e;
@@ -259,7 +259,7 @@ export function buildCampusGrassField(
       const pv = minV + (gy + 0.5) * res;
       for (let gx = x0; gx <= x1; gx++) {
         const pe = minE + (gx + 0.5) * res;
-        if (pointInPoly(pe, pv, poly) || (pad > 0 && distToPolyline(pe, pv, [...poly, poly[0]]) <= pad)) {
+        if (pointInPoly(pe, pv, poly) || (pad > 0 && distToPolyline(pe, pv, edges) <= pad)) {
           analExcl[gy * gw + gx] = 1;
         }
       }
@@ -434,12 +434,12 @@ export function buildCampusGrassField(
   rasterizeGroup(site);
   rasterizeGroup(teachingGroup);
 
-  // 3. Populate grass clump matrices grouped into 64m x 64m spatial cells (keeps visible DrawCalls <= 4!)
-  const rand = seededRandom(20261216);
-  const cellSize = 64;
-  const cells = new Map<string, { matrices: T.Matrix4[]; colors: T.Color[] }>();
+  // Pool local tiles instead of creating every tuft on campus at boot.
+  // The shader already collapses blades outside this radius to zero area.
+  const fadeEnd = 46;
+  const tileSize = 12;
   const dummy = new T.Object3D();
-
+  const tint = new T.Color();
   const innerStep = isConstrainedGrassDevice ? 0.44 : 0.27;
   const outerStep = isConstrainedGrassDevice ? 1.15 : 0.86;
   const widthScale = isConstrainedGrassDevice ? 1.24 : 1.04;
@@ -451,9 +451,19 @@ export function buildCampusGrassField(
   const mossVal = (wx: number, wz: number) =>
     Math.sin(wx * 0.31 - wz * 0.27) * 0.5 + Math.cos(wx * 0.11 + wz * 0.29) * 0.5;
 
-  const sampleCells = (step: number, insideCampusOnly: boolean) => {
-    for (let pv = minV + 1; pv < maxV - 1; pv += step) {
-      for (let pe = minE + 1; pe < maxE - 1; pe += step) {
+  const sampleCells = (mesh: T.InstancedMesh, tx: number, tz: number, step: number, insideCampusOnly: boolean) => {
+    // Keep the sample lattice continuous and the jitter stable across tile recycling.
+    const rand = seededRandom(20261216 ^ Math.imul(tx, 73856093) ^ Math.imul(tz, 19349663) ^ Number(insideCampusOnly));
+    const startX = Math.ceil(tx * tileSize / step);
+    const startZ = Math.ceil(tz * tileSize / step);
+    const endX = Math.ceil((tx + 1) * tileSize / step);
+    const endZ = Math.ceil((tz + 1) * tileSize / step);
+    for (let iz = startZ; iz < endZ; iz++) {
+      const pv = minV + 1 + iz * step;
+      if (pv >= maxV - 1) break;
+      for (let ix = startX; ix < endX; ix++) {
+        const pe = minE + 1 + ix * step;
+        if (pe >= maxE - 1) break;
         const jPe = pe + (rand() - 0.5) * step * 0.88;
         const jPv = pv + (rand() - 0.5) * step * 0.88;
         const inCampus = pointInPoly(jPe, jPv, CAMPUS_PERIMETER);
@@ -505,20 +515,12 @@ export function buildCampusGrassField(
         const g = T.MathUtils.lerp(baseG, 0.47, dryMix) * shade;
         const b = T.MathUtils.lerp(baseB, 0.19, dryMix) * shade;
 
-        const key = `${Math.floor(wx / cellSize)}/${Math.floor(wz / cellSize)}`;
-        let bucket = cells.get(key);
-        if (!bucket) {
-          bucket = { matrices: [], colors: [] };
-          cells.set(key, bucket);
-        }
-        bucket.matrices.push(dummy.matrix.clone());
-        bucket.colors.push(new T.Color(r, g, b));
+        mesh.setMatrixAt(mesh.count, dummy.matrix);
+        mesh.setColorAt(mesh.count, tint.setRGB(r, g, b));
+        mesh.count++;
       }
     }
   };
-
-  sampleCells(innerStep, true);
-  sampleCells(outerStep, false);
 
   // 4. Shared grass material with wind sway, softened root transition, tip sunlight & distance fade
   const clumpGeo = createGrassClumpGeometry();
@@ -548,7 +550,7 @@ export function buildCampusGrassField(
            vec4 gAnchorW = modelMatrix * instAnchor;
            vGrassWP = gAnchorW.xyz;
            float camDist = length(cameraPosition - gAnchorW.xyz);
-           float distFade = 1.0 - smoothstep(26.0, 46.0, camDist);
+           float distFade = 1.0 - smoothstep(26.0, ${fadeEnd.toFixed(1)}, camDist);
            transformed *= distFade;
            float windAmp = (0.040 + 0.024 * uGrassWind) * uv.y * uv.y * distFade;
            float gust = sin(uGrassTime * (1.8 + 0.8 * uGrassWind) + gAnchorW.x * 0.42 + gAnchorW.z * 0.36);
@@ -574,22 +576,68 @@ export function buildCampusGrassField(
 
   const group = new T.Group();
   group.name = 'campus-grass-field';
-  let instanceCount = 0;
-
-  for (const bucket of cells.values()) {
-    const inst = new T.InstancedMesh(clumpGeo, grassMat, bucket.matrices.length);
-    for (let i = 0; i < bucket.matrices.length; i++) {
-      inst.setMatrixAt(i, bucket.matrices[i]);
-      inst.setColorAt(i, bucket.colors[i]);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.castShadow = false;
-    inst.receiveShadow = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
-    instanceCount += bucket.matrices.length;
+  const capacity = Math.ceil(tileSize / innerStep) ** 2 + Math.ceil(tileSize / outerStep) ** 2;
+  function makeTile() {
+    const mesh = new T.InstancedMesh(clumpGeo, grassMat, capacity);
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.visible = false;
+    mesh.count = 0;
+    group.add(mesh);
+    return mesh;
   }
 
-  return { group, instanceCount, batchCount: cells.size };
+  // One mesh registers the shared material with the scene's GI shader pass.
+  const spare: T.InstancedMesh[] = [makeTile()];
+  const active = new Map<number, T.InstancedMesh>();
+  const columns = Math.ceil((maxE - minE) / tileSize);
+  const rows = Math.ceil((maxV - minV) / tileSize);
+  const tiles = Array.from({ length: columns * rows }, (_, id) => {
+    const tx = id % columns;
+    const tz = Math.floor(id / columns);
+    const [x, z] = locate([minE + 1 + (tx + 0.5) * tileSize, minV + 1 + (tz + 0.5) * tileSize]);
+    return { id, tx, tz, center: new T.Vector3(x, grade, z), distanceSq: 0 };
+  });
+  const pending: typeof tiles = [];
+  // Allow for jitter at tile edges and the full range of lawn elevations.
+  const radiusSq = (fadeEnd + tileSize * Math.SQRT1_2 + 2) ** 2;
+  const last = new T.Vector3(Infinity, Infinity, Infinity);
+  function update(position: T.Vector3) {
+    if (last.distanceToSquared(position) > 0.25) {
+      last.copy(position);
+      pending.length = 0;
+      for (const tile of tiles) {
+        tile.distanceSq = tile.center.distanceToSquared(position);
+        const mesh = active.get(tile.id);
+        if (tile.distanceSq <= radiusSq) {
+          if (!mesh) pending.push(tile);
+        } else if (mesh) {
+          active.delete(tile.id);
+          mesh.visible = false;
+          spare.push(mesh);
+        }
+      }
+      pending.sort((a, b) => b.distanceSq - a.distanceSq);
+    }
+
+    // Fill nearest ground first. A teleport must not build an entire lawn in one frame.
+    const deadline = performance.now() + 2;
+    while (pending.length) {
+      const { id, tx, tz } = pending.pop()!;
+      const mesh = spare.pop() ?? makeTile();
+      mesh.count = 0;
+      sampleCells(mesh, tx, tz, innerStep, true);
+      sampleCells(mesh, tx, tz, outerStep, false);
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) {
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor!.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        mesh.boundingSphere!.radius += 0.5; // vertex wind displacement
+      }
+      active.set(id, mesh);
+      if (performance.now() >= deadline) break;
+    }
+  }
+  return { group, update };
 }

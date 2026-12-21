@@ -1,3 +1,4 @@
+import { combineSignals } from './signals'
 import { ArrowDown, ArrowUp, Bike, Hand, renderIcon } from './icons'
 import type { MovementModes } from './world'
 
@@ -588,7 +589,7 @@ export function mountMobileControls(opts: MobileControlsOptions): MobileControls
       refreshButtons()
     },
     bindSceneWindow(target, sceneSignal) {
-      const bindSignal = sceneSignal ? AbortSignal.any([signal, sceneSignal]) : signal
+      const bindSignal = sceneSignal ? combineSignals(signal, sceneSignal) : signal
       target.addEventListener('touchstart', activateFromTouch, { passive: true, capture: true, signal: bindSignal })
       syncIframeTouchFlag()
     },

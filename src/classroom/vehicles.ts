@@ -792,7 +792,7 @@ export interface VehicleSystem {
  * Uses WEG `/api/weg-assets/worlds/school/...` via `resource()`, with automatic fallback
  * to `public/classroom/vehicles/*.glb` or clean procedural fallback meshes when offline.
  */
-export async function loadVehiclePrototypes(signal?: AbortSignal): Promise<Map<VehicleKind, T.Group>> {
+export async function loadVehiclePrototypes(signal?: AbortSignal, network = signal): Promise<Map<VehicleKind, T.Group>> {
   const result = new Map<VehicleKind, T.Group>();
   const loader = new GLTFLoader();
   const entries = Object.entries(VEHICLE_ASSET_FILES) as [VehicleKind, string][];
@@ -801,11 +801,11 @@ export async function loadVehiclePrototypes(signal?: AbortSignal): Promise<Map<V
     entries.map(async ([kind, file]) => {
       try {
         let buf: ArrayBuffer | undefined;
-        const blob = await resource(worldKey('school', file), signal);
+        const blob = await resource(worldKey('school', file), network);
         signal?.throwIfAborted();
         if (blob) {
           buf = await blob.arrayBuffer();
-        } else {
+        } else if (network === signal) {
           const baseUrl = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
           const resp = await fetch(`${baseUrl}classroom/${file}`, { signal }).catch(() => null);
           if (resp?.ok) {
@@ -1040,8 +1040,49 @@ function addInstancedScooterPark(
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
+    inst.userData.parkingSlots = slots;
     parent.add(inst);
   });
+}
+
+// Parked rigs reuse the same opaque wheel, frame and trim geometry. Preserve
+// individual paint, lights and sorted glass, and restore articulation on mount.
+function batchParkedParts(parent: T.Group, vehicles: VehicleInstance[]) {
+  type Part = { mesh: T.Mesh; vehicle: VehicleInstance };
+  const parts = new Map<string, Part[]>();
+  for (const vehicle of vehicles) {
+    vehicle.group.traverseVisible(mesh => {
+      if (!(mesh instanceof T.Mesh) || Array.isArray(mesh.material) || mesh.material.transparent) return;
+      const key = mesh.geometry.uuid + '/' + mesh.material.uuid;
+      const bucket = parts.get(key) ?? [];
+      bucket.push({ mesh, vehicle });
+      parts.set(key, bucket);
+    });
+  }
+  const batches: { instances: T.InstancedMesh; bucket: Part[] }[] = [];
+  for (const bucket of parts.values()) {
+    if (bucket.length < 2) continue;
+    const { mesh } = bucket[0];
+    const instances = new T.InstancedMesh(mesh.geometry, mesh.material, bucket.length);
+    instances.castShadow = mesh.castShadow;
+    instances.receiveShadow = mesh.receiveShadow;
+    parent.add(instances);
+    batches.push({ instances, bucket });
+  }
+  function refresh() {
+    for (const vehicle of vehicles) vehicle.group.updateMatrixWorld(true);
+    for (const { instances, bucket } of batches) {
+      instances.count = 0;
+      for (const { mesh, vehicle } of bucket) {
+        mesh.visible = vehicle.mounted;
+        if (!vehicle.mounted) instances.setMatrixAt(instances.count++, mesh.matrixWorld);
+      }
+      instances.instanceMatrix.needsUpdate = true;
+      instances.computeBoundingSphere();
+    }
+  }
+  refresh();
+  return refresh;
 }
 
 export interface CreateVehicleSystemOptions {
@@ -1073,6 +1114,7 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
     return inst;
   });
 
+  const refreshParkedParts = batchParkedParts(group, vehicles);
   const parkedScooters = opts.spawns ? [] : buildParkedScooterSlots();
   addInstancedScooterPark(group, resolvedProtos.scooter, parkedScooters);
 
@@ -1171,6 +1213,7 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
     }
     mountedVehicle = vehicle;
     vehicle.mounted = true;
+    refreshParkedParts();
     const pose = vehicle.getSeatPose();
     opts.onMountChange?.(vehicle, pose);
     return pose;
@@ -1220,6 +1263,7 @@ export function createVehicleSystem(opts: CreateVehicleSystemOptions = {}): Vehi
     v.braking = false;
     v.roll = 0;
     v.syncTransform(0);
+    refreshParkedParts();
     mountedVehicle = null;
     activeBeam.intensity = 0;
     const exitPos = findSafeExitPoint(v, collisionCheck);

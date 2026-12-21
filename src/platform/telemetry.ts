@@ -71,6 +71,8 @@ export interface TelemetryController {
     outcome: 'ok' | 'timeout' | 'error'
     loadedTextures?: number
     loadedCharacters?: number
+    networkExpired?: boolean
+    deferredTextures?: number
     message?: string
   }) => void
   trackFirstFrame: (durationMs: number, payload?: Record<string, unknown>) => void
@@ -341,6 +343,8 @@ export function createTelemetry(): TelemetryController {
             outcome: data.outcome,
             loadedTextures: data.loadedTextures,
             loadedCharacters: data.loadedCharacters,
+            networkExpired: data.networkExpired,
+            deferredTextures: data.deferredTextures,
           },
         }),
         true,

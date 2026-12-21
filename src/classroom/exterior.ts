@@ -18,7 +18,7 @@ export interface ExteriorBuild {
   foliageUniforms: { time: { value: number }; wind: { value: number } };
   nightLights: CampusNightLights;
   atmosphereMoments: AtmosphereMomentsController;
-  grassStats: { instanceCount: number; batchCount: number };
+  grass: ReturnType<typeof buildCampusGrassField>;
 }
 
 function createSkyDome(tex: ClassroomTextures) {
@@ -325,7 +325,7 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
   // Upgrade zone/teaching-building materials & populate full-campus 3D volumetric grass field
   refineCampusZoneMaterials(g, site, tex);
   const grassBuild = buildCampusGrassField(site, g, tex, foliageUniforms);
-  site.add(grassBuild.group);
+
 
   return {
     staticGroup: g,
@@ -334,6 +334,6 @@ export function buildExterior(tex: ClassroomTextures): ExteriorBuild {
     foliageUniforms,
     nightLights,
     atmosphereMoments,
-    grassStats: { instanceCount: grassBuild.instanceCount, batchCount: grassBuild.batchCount },
+    grass: grassBuild,
   };
 }

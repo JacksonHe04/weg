@@ -1,4 +1,5 @@
-export const APP_VERSION = '0.0.148'
+declare const __WEG_VERSION__: string
+export const APP_VERSION = __WEG_VERSION__
 
 export interface ChangelogEntry {
   readonly version: string
@@ -10,10 +11,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
-    version: APP_VERSION,
+    version: '0.0.152',
+    date: '2026-12-22',
+    title: '弱网进校与校园漫游优化',
+    highlight: true,
+    items: [
+      '网络较慢时先用基础材质和简化模型进入校园，部分贴图会在首帧后补齐。',
+      '加载页会显示搭建校园、准备光影和绘制第一帧的进度。',
+      '草坪跟随视野附近的区域分批生成，远处教室和停放车辆减少重复绘制。',
+    ],
+  },
+  {
+    version: '0.0.148',
     date: '2026-12-16',
     title: '全校畅游、校园记忆与手机零重叠精修',
-    highlight: true,
     items: [
       '首屏加载大幅减负，自动适配设备画质与内存，手机与轻量电脑都能稳稳进入校园。',
       '全校 369 扇门与电动伸缩校门均可推开进出，地下车库斜坡、操场西看台内廊与全部楼栋彻底贯通。',

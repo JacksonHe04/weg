@@ -93,21 +93,46 @@ async function decode(data: Blob, maxEdge: number) {
   finally { URL.revokeObjectURL(url) }
 }
 
-export async function loadClassroomTextures(signal?: AbortSignal, settled?: () => void) {
+export interface StartupAssets {
+  network: AbortSignal
+  afterPaint: Array<() => Promise<void>>
+}
+
+// Keep the material and sampler bindings stable while late textures arrive.
+// The first frame uses neutral normals/roughness and the existing offline palette.
+export async function loadClassroomTextures(signal?: AbortSignal, settled?: () => void, startup?: StartupAssets) {
   let distributed = 0
   const allowed = new Set<string>(textures)
   const result = await build(async url => {
     const file = url.slice((import.meta.env.BASE_URL + 'classroom/').length)
     if (!allowed.has(file)) throw Error('Unexpected school texture')
-    const data = await resource(shared(file), signal)
-    signal?.throwIfAborted()
     const isSky = file.includes('cloudy') || file.includes('sunrise')
     const maxEdge = isSky ? (lowMemDevice ? 1024 : 2048) : (lowMemDevice ? 512 : 1024)
-    const texture = data && await decode(data, maxEdge)
-    if (texture) distributed++
-    signal?.throwIfAborted()
+    const read = async (request?: AbortSignal) => {
+      const data = await resource(shared(file), request)
+      signal?.throwIfAborted()
+      const texture = data && await decode(data, maxEdge)
+      signal?.throwIfAborted()
+      if (texture) document.body.dataset.loadedTextures = String(++distributed)
+      return texture
+    }
+    const detail = /_(nor|rough)\.webp$/.test(file)
+    const texture = startup && detail ? undefined : await read(startup?.network ?? signal)
     settled?.()
-    return texture ?? paint(file)
+    if (texture) return texture
+    const placeholder: T.Texture = paint(file)
+    if (startup && (detail || startup.network.aborted)) {
+      startup.afterPaint.push(async () => {
+        const late = await read(signal)
+        if (!late) return
+        // Reallocate the GPU texture when dimensions change, retaining UV and color settings.
+        placeholder.dispose()
+        placeholder.source = late.source
+        placeholder.flipY = late.flipY
+        placeholder.needsUpdate = true
+      })
+    }
+    return placeholder
   })
   document.body.dataset.loadedTextures = String(distributed)
   return result
@@ -135,6 +160,7 @@ export const loadOfflineProbes = (time = 'daylight') => probes(time === 'dusk' ?
 export async function loadCharacterPrototypes(
   signal?: AbortSignal,
   settled?: () => void,
+  network = signal,
 ): Promise<Map<string, T.Group>> {
   const result = new Map<string, T.Group>()
   const gltfLoader = new GLTFLoader()
@@ -165,7 +191,7 @@ export async function loadCharacterPrototypes(
     characters.map(async file => {
       const id = file.slice('characters/'.length, -'.glb'.length)
       try {
-        const blob = await resource(shared(file), signal)
+        const blob = await resource(shared(file), network)
         signal?.throwIfAborted()
         if (blob) {
           const buf = await blob.arrayBuffer()

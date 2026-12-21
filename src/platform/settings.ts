@@ -1,3 +1,4 @@
+import { combineSignals } from './signals'
 import { APP_VERSION, renderChangelogHtml } from './changelog'
 import type { SchoolHostHandle } from '../worlds/school'
 import {
@@ -545,7 +546,7 @@ export function mountSettingsPanel(opts: SettingsPanelOptions): SettingsPanelCon
       setPanelOpen(false)
     },
     bindSceneWindow(target: Window, sceneSignal?: AbortSignal) {
-      const bindSignal = sceneSignal ? AbortSignal.any([signal, sceneSignal]) : signal
+      const bindSignal = sceneSignal ? combineSignals(signal, sceneSignal) : signal
       target.addEventListener(
         'keydown',
         e => {

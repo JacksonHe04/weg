@@ -392,8 +392,16 @@ function scaleAndShiftUnitBoxPiece(
 function applyMeshCutouts(obj: T.Mesh): T.Mesh[] {
   if (obj.userData.interiorGenerated || obj.userData.noCutout) return [obj];
   if (doorwayCutouts.length > 0 && obj.geometry === unitBox) {
+    // Most boxes are nowhere near a doorway. Reject using a rotation-independent
+    // bound before allocating piece lists or projecting onto individual door axes.
+    const m = obj.matrixWorld.elements;
+    const radius = (Math.hypot(m[0], m[2]) + Math.hypot(m[8], m[10])) * 0.5;
+    const halfHeight = Math.hypot(m[4], m[5], m[6]) * 0.5;
     let pieces: T.Mesh[] = [obj];
     for (const cut of doorwayCutouts) {
+      const reach = radius + cut.halfW + cut.halfD;
+      if (Math.abs(m[12] - cut.x) > reach || Math.abs(m[14] - cut.z) > reach ||
+          m[13] - halfHeight >= cut.maxY - 0.02 || m[13] + halfHeight <= cut.minY + 0.02) continue;
       const nextPieces: T.Mesh[] = [];
       for (const piece of pieces) {
         const e = piece.matrixWorld.elements;
@@ -594,7 +602,7 @@ export function batchStaticGroup(root: T.Group): T.Group {
         positions[o3 + 1] = v.y;
         positions[o3 + 2] = v.z;
 
-        v.fromBufferAttribute(norm, i).applyNormalMatrix(nm).normalize();
+        v.fromBufferAttribute(norm, i).applyNormalMatrix(nm);
         normals[o3] = v.x;
         normals[o3 + 1] = v.y;
         normals[o3 + 2] = v.z;

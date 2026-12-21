@@ -962,6 +962,7 @@ interface CanonicalClassroomGeos {
   lectern: T.BufferGeometry;
   desksWood: T.BufferGeometry;
   desksFrame: T.BufferGeometry;
+  desksFar: T.BufferGeometry;
   sparseDesksWood: T.BufferGeometry;
   sparseDesksFrame: T.BufferGeometry;
   openDoorLeaves: T.BufferGeometry;
@@ -1220,6 +1221,7 @@ function createCanonicalClassroomGeos(northWinCount: 2 | 3 = 2): CanonicalClassr
   // 4. 56-seat Updated Oak Wood-Grain Desks & Grey Molded Chairs + Lived-In Gaokao Books (#003/#090/#126!)
   const woodDeskBoxes: BoxSpec[] = [];
   const frameDeskBoxes: BoxSpec[] = [];
+  const farDeskBoxes: BoxSpec[] = [];
   frameDeskBoxes.push({ x: -0.62, y: 0.955, z: -3.72, w: 0.34, h: 0.08, d: 0.26, ry: 0.12, color: 0xf4efe5, roughness: 0.9, metalness: 0.0 });
   frameDeskBoxes.push({ x: -0.58, y: 1.005, z: -3.70, w: 0.26, h: 0.025, d: 0.21, ry: -0.08, color: 0x8f342d, roughness: 0.74, metalness: 0.0 });
   frameDeskBoxes.push({ x: -0.18, y: 0.935, z: -3.68, w: 0.28, h: 0.04, d: 0.24, ry: -0.08, color: 0x3b638f, roughness: 0.72, metalness: 0.0 });
@@ -1237,6 +1239,12 @@ function createCanonicalClassroomGeos(northWinCount: 2 | 3 = 2): CanonicalClassr
         // Cool grey molded ergonomic chair seat & curved backrest (#003)
         frameDeskBoxes.push({ x, y: 0.452, z: rz + 0.391, w: 0.378, h: 0.038, d: 0.348, color: 0x9aa0a6, roughness: 0.58, metalness: 0.06 });
         frameDeskBoxes.push({ x, y: 0.70, z: rz + 0.545, w: 0.372, h: 0.20, d: 0.032, color: 0x9aa0a6, roughness: 0.58, metalness: 0.06 });
+        // Reduced silhouette for distant windows. Keep the full wooden desktops.
+        farDeskBoxes.push(
+          { x, y: deskH - 0.115, z: rz, w: deskW - 0.04, h: 0.16, d: deskD - 0.06, color: 0x8d9399 },
+          { x, y: deskH + 0.09, z: rz, w: 0.29, h: 0.18, d: 0.22, color: 0xefeadd },
+          { x, y: 0.69, z: rz + 0.55, w: 0.38, h: 0.18, d: 0.04, color: 0x385574 },
+        );
         // Grey steel open-front bookbox + lower wire rack + grey steel H-legs
         frameDeskBoxes.push({ x, y: deskH - 0.104, z: rz - 0.025, w: deskW - 0.044, h: 0.136, d: deskD - 0.06, color: 0x8d9399, roughness: 0.56, metalness: 0.32 });
         frameDeskBoxes.push({ x, y: 0.22, z: rz - 0.02, w: deskW - 0.08, h: 0.016, d: deskD - 0.1, color: 0x7b8187, roughness: 0.46, metalness: 0.48 });
@@ -1396,6 +1404,7 @@ function createCanonicalClassroomGeos(northWinCount: 2 | 3 = 2): CanonicalClassr
     lectern,
     desksWood: mergeBoxes(woodDeskBoxes),
     desksFrame: mergeBoxes(frameDeskBoxes, true),
+    desksFar: mergeBoxes(farDeskBoxes, true),
     sparseDesksWood: mergeBoxes(sparseWoodBoxes),
     sparseDesksFrame: mergeBoxes(sparseFrameBoxes, true),
     openDoorLeaves: mergeBoxes(doorLeafBoxes),
@@ -3770,6 +3779,7 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     im.receiveShadow = receiveShadow;
     im.computeBoundingSphere();
     root.add(im);
+    return im;
   };
 
   for (const bk of [bucket2, bucket3]) {
@@ -3788,10 +3798,13 @@ export function buildTeachingBuildings(tex: ClassroomTextures): T.Group {
     addInstanced(cg.closedDoorLeaves, enamelBlue, bk.closedDoor, true, true);
     addInstanced(cg.closedDoorCasings, paintVertexMat, bk.closedDoor, true, true);
     addInstanced(cg.mottoPlaque, mottoPlaqueMat, bk.all, false, true);
-    for (let bi = 0; bi < BUILDING_SPECS.length; bi++) {
-      const matsList = bk.perBuildingFullDesk[bi];
-      addInstanced(cg.desksWood, woodDeskMat, matsList, true, true);
-      addInstanced(cg.desksFrame, paintVertexMat, matsList, false, true);
+    const desks = bk.perBuildingFullDesk.flat();
+    addInstanced(cg.desksWood, woodDeskMat, desks, true, true);
+    const near = addInstanced(cg.desksFrame, paintVertexMat, desks, false, true);
+    const far = addInstanced(cg.desksFar, paintVertexMat, desks, false, true);
+    if (near && far) {
+      near.userData.deskRange = 'near';
+      far.userData.deskRange = 'far';
     }
     addInstanced(cg.sparseDesksWood, woodDeskMat, bk.sparseDesk, true, true);
     addInstanced(cg.sparseDesksFrame, paintVertexMat, bk.sparseDesk, false, true);

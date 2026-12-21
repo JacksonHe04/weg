@@ -588,6 +588,7 @@ async function start() {
   const loadStartMs = performance.now()
   let assetsRecorded = false
   let firstFrameRecorded = false
+  const stages: Record<string, number> = {}
   const readAssetCounts = () => {
     const body = root.querySelector('iframe')?.contentDocument?.body
     const tex = Number(body?.dataset.loadedTextures)
@@ -595,6 +596,8 @@ async function start() {
     return {
       loadedTextures: Number.isFinite(tex) ? tex : undefined,
       loadedCharacters: Number.isFinite(chars) ? chars : undefined,
+      networkExpired: body?.dataset.networkExpired === 'true',
+      deferredTextures: Number(body?.dataset.deferredTextures) || 0,
     }
   }
   root.inert = true
@@ -616,7 +619,7 @@ async function start() {
       ...readAssetCounts(),
       message,
     })
-    telemetry.trackError('scene_load_fail', message)
+    telemetry.trackError('scene_load_fail', message, { phase: loading.dataset.picture, stages })
     leave()
     loading.hidden = false
     loading.dataset.state = 'error'
@@ -638,7 +641,12 @@ async function start() {
         if (signal.aborted || loading.hidden) return
         sceneProgress.value = scene
         loading.dataset.picture = picture
-        if (picture === 'drawing') {
+        stages[picture] ??= Math.round(performance.now() - loadStartMs)
+        if (picture === 'compiling' || picture === 'painting') {
+          loadingLabel.textContent = picture === 'compiling' ? '正在准备光影' : '正在绘制第一帧'
+          pictureProgress.removeAttribute('value')
+        } else if (picture === 'drawing') {
+          loadingLabel.textContent = '正在搭建校园'
           pictureProgress.removeAttribute('value')
           if (!assetsRecorded) {
             assetsRecorded = true
@@ -684,6 +692,7 @@ async function start() {
           const sample = collectSample()
           telemetry.trackFirstFrame(performance.now() - loadStartMs, {
             gpuRenderer: iframeWin?.__wegGpuRenderer,
+            stages,
             timeline,
             momentId: timeline === 'moment' ? active.id : undefined,
           })

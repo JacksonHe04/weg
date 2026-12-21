@@ -1,8 +1,11 @@
+import { combineSignals, timeoutSignal } from './signals.ts'
+
 export const endpoint = '/api/weg-assets/'
 export type ResourceKey = `worlds/${string}/${string}` | `moments/${string}/${string}`
 export const worldKey = (id: string, file: string): ResourceKey => `worlds/${id}/${file}`
 export const momentKey = (id: string, file: string): ResourceKey => `moments/${id}/${file}`
 
+declare const __WEG_REVISIONS__: Record<string, string>
 declare const __WEG_ASSETS__: 'local' | 'demo' | 'supabase' | 'off'
 
 const MAX_BYTES = 8 * 1024 * 1024
@@ -20,11 +23,12 @@ let activeCount = 0
 const inflightRequests = new Map<ResourceKey, Promise<Blob | undefined>>()
 
 function assetPriority(key: ResourceKey): number {
-  if (key.endsWith('-probes.bin')) return 0
-  if (key.includes('/textures/')) return 1
-  if (key.includes('/vehicles/')) return 2
-  if (key.includes('/characters/accessories/')) return 3
-  if (key.endsWith('/fatguga.glb')) return 4
+  // Secure a usable avatar, classroom and sky before optional variants on slow links.
+  if (key.endsWith('-probes.bin') || key.endsWith('/fatguga.glb')) return 0
+  if (/\/(teacher_male_senior|student_girl_ponytail_uniform|walk_student_boy_crew_tee)\.glb$/.test(key)) return 1
+  if (key.includes('/textures/')) return 2
+  if (key.includes('/vehicles/')) return 3
+  if (key.includes('/characters/accessories/')) return 4
   return 5
 }
 
@@ -127,14 +131,16 @@ function waitBackoff(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 async function fetchOnce(key: ResourceKey, url: string, timeoutMs: number, signal?: AbortSignal): Promise<{ blob?: Blob; permanent?: boolean }> {
-  const timeout = AbortSignal.timeout(timeoutMs)
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+  const timeout = timeoutSignal(timeoutMs)
+  const combined = signal ? combineSignals(signal, timeout) : timeout
   const sameOrigin = isSameOriginUrl(url)
-  const response = await fetch(url, {
+  // Only reviewed, versioned demo assets can bypass revalidation on repeat visits.
+  const revision = __WEG_ASSETS__ === 'demo' && __WEG_REVISIONS__[key]
+  const response = await fetch(revision ? url + '?v=' + revision : url, {
     signal: combined,
     mode: sameOrigin ? 'same-origin' : 'cors',
     credentials: sameOrigin ? 'same-origin' : 'omit',
-    cache: __WEG_ASSETS__ === 'demo' ? 'default' : 'no-store',
+    cache: revision ? 'force-cache' : 'no-store',
     redirect: sameOrigin ? 'error' : 'follow',
   })
   if (!response.ok) {
@@ -160,17 +166,18 @@ async function fetchWithRetry(key: ResourceKey, signal?: AbortSignal): Promise<B
   const baseTimeoutMs = key.endsWith('/fatguga.glb') ? 12_000 : 8_000
 
   for (const url of urls) {
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const attempts = url === urls[0] && urls.length > 1 ? 1 : MAX_ATTEMPTS
+    for (let attempt = 0; attempt < attempts; attempt++) {
       if (signal?.aborted) return undefined
       try {
-        const res = await fetchOnce(key, url, baseTimeoutMs + attempt * 2_000, signal)
+        const res = await fetchOnce(key, url, attempts === 1 ? 4_000 : baseTimeoutMs + attempt * 2_000, signal)
         if (res.blob) return res.blob
         if (res.permanent) break
       } catch (err) {
         if (signal?.aborted) return undefined
         void err
       }
-      if (attempt < MAX_ATTEMPTS - 1) {
+      if (attempt < attempts - 1) {
         const delayMs = 220 * Math.pow(2, attempt) + Math.floor(Math.random() * 120)
         try {
           await waitBackoff(delayMs, signal)

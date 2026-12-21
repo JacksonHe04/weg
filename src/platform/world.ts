@@ -68,7 +68,7 @@ export interface Stage {
 
 export interface LoadProgress {
   scene: number
-  picture: 'waiting' | 'drawing' | 'done'
+  picture: 'waiting' | 'drawing' | 'compiling' | 'painting' | 'done'
 }
 
 export interface HostHud {
