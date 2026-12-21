@@ -1,12 +1,13 @@
 import css from '../platform/style.css?inline'
 import mapCss from '../classroom/campusMap.css?inline'
 import { worlds } from '../worlds'
+import { adjacent, momentView } from './navigation/moments'
+import { momentUrl, writeHistory, type HistoryChange } from './navigation/history'
 import { find, first, inWorld, liked, toggle } from '../moments'
 import {
   ArrowDownToLine,
   Bird,
   Camera,
-  ChevronUp,
   CornerUpRight,
   Eye,
   ScanEye,
@@ -35,7 +36,8 @@ const PRESENT_STORAGE_KEY = 'weg.school.present.v1'
 
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const root = el('#stage')
-const heart = el('#heart')
+const pad = el('nav')
+const caption = el('#caption')
 const minimapMount = el('#hud-minimap')
 const modalMount = el('#hud-modal')
 const hudToolbar = el('#hud-toolbar')
@@ -65,7 +67,8 @@ const landmarkArrival = el('#landmark-arrival')
 const landmarkArrivalEyebrow = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-eyebrow')!
 const landmarkArrivalTitle = landmarkArrival.querySelector<HTMLElement>('.landmark-arrival-title')!
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-const arrows = document.querySelectorAll<HTMLButtonElement>('nav [data-axis]')
+let drawNavigation: ((view: ReturnType<typeof momentView>) => void) | undefined
+let manualReturn = false
 
 const initialParams = new URLSearchParams(location.search)
 const hudHidden = initialParams.get('hud') === '0'
@@ -212,21 +215,20 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
     if (timeline === 'returning') return
     timeline = 'returning'
     applyTimelineUI('returning', true)
-    updateArrows()
+    updateNavigation()
     return
   }
   if (nextTimeline === 'present') {
     const wasReturning = timeline === 'returning'
     const wasMoment = timeline === 'moment'
     timeline = 'present'
-    history.replaceState(null, '', linkForCurrent())
+    writeHistory(manualReturn ? 'push' : 'replace', momentUrl(initialParams, world.id))
+    manualReturn = false
     document.title = world.name + ' · 无限月读'
     applyTimelineUI('present', false)
-    updateCaption()
-    updateHeart()
-    updateArrows()
+    updateNavigation()
     if ((wasReturning || wasMoment) && !reducedMotion.matches) {
-      el('#caption').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], {
+      caption.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], {
         duration: 520,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       })
@@ -235,14 +237,13 @@ function handleTimelineChange(nextTimeline: TimelineMode, _reason?: TimelineExit
   }
   timeline = 'moment'
   applyTimelineUI('moment', false)
-  updateCaption()
-  updateHeart()
-  updateArrows()
+  updateNavigation()
 }
 
 function requestReturnToPresent() {
   const stage = sessions.stage
   if (timeline === 'present' || timeline === 'returning') return
+  manualReturn = true
   if (customReturnPresent) {
     customReturnPresent()
     return
@@ -510,26 +511,8 @@ function hideToast() {
   }, 240)
 }
 
-// Chronological timeline rail for the current world:
-// [oldest past moment (2022.05.28), ..., newest past moment (2022.06.05), present (rightmost)]
 function pastRail(worldId: string): Moment[] {
   return [...inWorld(worldId)].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
-}
-
-type RailStop = { timeline: 'present' } | { timeline: 'moment'; moment: Moment }
-
-function adjacentTimeline(step: number): RailStop | undefined {
-  const rail = pastRail(world.id)
-  if (timeline === 'present' || timeline === 'returning') {
-    if (step < 0 && rail.length > 0) return { timeline: 'moment', moment: rail[rail.length - 1] }
-    return undefined
-  }
-  const idx = rail.indexOf(active)
-  if (idx < 0) return step > 0 ? { timeline: 'present' } : undefined
-  const nextIdx = idx + step
-  if (nextIdx === rail.length) return { timeline: 'present' }
-  if (nextIdx >= 0 && nextIdx < rail.length) return { timeline: 'moment', moment: rail[nextIdx] }
-  return undefined
 }
 
 const move: Move = (axis, step) => {
@@ -537,7 +520,7 @@ const move: Move = (axis, step) => {
     notice('没有新的世界')
     return
   }
-  const stop = adjacentTimeline(step)
+  const stop = adjacent(pastRail(world.id), active, timeline, step)
   if (!stop) {
     notice(step > 0 ? '已在最新的现实世界' : '已是最早的此刻')
     return
@@ -547,15 +530,16 @@ const move: Move = (axis, step) => {
 }
 
 const bind = navigation(
-  move, el('nav'), () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden,
+  move, pad, () => mapModalOpen || Boolean(settingsPanel?.isOpen()), () => !loading.hidden,
   () => sessions.capabilities.getSnapshot().mute === 'ready', toggleMute,
 )
 bind(window)
-for (const arrow of arrows) {
-  const { axis, step } = arrow.dataset
-  renderIcon(arrow, ChevronUp, 24, 1.7)
-  arrow.onclick = () => move(axis as Parameters<Move>[0], Number(step))
-}
+// Register keyboard, wheel and swipe handling before loading the view.
+// Rendering always reads the current selection, even if the user navigated during import.
+void import('./navigation/mount').then(({ mountNavigation }) => {
+  drawNavigation = mountNavigation(pad, caption, move, toggleLike)
+  updateNavigation()
+}, () => notice('此刻工具加载失败，请刷新重试'))
 
 function leave(preservePreload = false) {
   sessions.leave()
@@ -712,73 +696,11 @@ async function start() {
 }
 retry.onclick = () => void start()
 
-function linkForCurrent() {
-  const base = timeline === 'moment'
-    ? '/?world=' + active.world + '&moment=' + active.id
-    : '/?world=' + world.id
-  const extras: string[] = []
-  if (hudHidden) extras.push('hud=0')
-  if (openingSuppressed) extras.push('opening=0')
-  if (initialParams.get('cdn') === '0') extras.push('cdn=0')
-  const weather = initialParams.get('weather')
-  if (weather) extras.push('weather=' + encodeURIComponent(weather))
-  return extras.length ? base + '&' + extras.join('&') : base
+function updateNavigation() {
+  drawNavigation?.(momentView(world.name, pastRail(world.id), active, timeline, timeline !== 'present' && liked(active)))
 }
 
-function updateHeart() {
-  heart.hidden = timeline !== 'moment'
-  if (timeline === 'moment') {
-    heart.setAttribute('aria-pressed', String(liked(active)))
-  }
-}
-
-function updateArrows() {
-  for (const arrow of arrows) {
-    const { axis, step } = arrow.dataset
-    if (axis === 'world') {
-      arrow.setAttribute('aria-disabled', 'true')
-      arrow.title = '没有新的世界'
-      continue
-    }
-    const next = adjacentTimeline(Number(step))
-    arrow.setAttribute('aria-disabled', String(!next))
-    if (!next) {
-      arrow.title = Number(step) > 0 ? '已在最新的现实世界' : '已是最早的此刻'
-    } else if (next.timeline === 'present') {
-      arrow.title = '回到现在 · ' + world.name
-    } else {
-      arrow.title = (next.moment.date ? next.moment.date + ' · ' : '') + next.moment.title
-    }
-  }
-}
-
-function updateCaption() {
-  const rail = pastRail(world.id)
-  if (timeline === 'present') {
-    el('#meta').textContent = '现实世界'
-    el('h1').textContent = world.name
-  } else if (timeline === 'moment') {
-    const idx = rail.indexOf(active)
-    const spaceLabel = active.spaceBounds?.label && !active.title.includes(active.spaceBounds.label)
-      ? active.spaceBounds.label
-      : undefined
-    const prefix = [active.date, spaceLabel].filter(Boolean).join(' · ')
-    const counter = rail.length > 1 && idx >= 0 ? '　/　' + (idx + 1) + ' of ' + rail.length : ''
-    el('#meta').textContent = (prefix || active.creator) + counter
-    el('h1').textContent = active.title
-  }
-  const dots = rail.map(m => {
-    const dot = document.createElement('i')
-    if (timeline === 'moment' && m === active) dot.className = 'current'
-    return dot
-  })
-  const liveDot = document.createElement('i')
-  liveDot.className = timeline === 'present' ? 'live current' : 'live'
-  dots.push(liveDot)
-  el('#dots').replaceChildren(...dots)
-}
-
-function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Moment, push: boolean) {
+function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Moment, change: HistoryChange) {
   const hadSession = mountedOnce
   const previousWorld = world
   const previousTimeline = timeline
@@ -790,8 +712,8 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
   timeline = nextTimeline
   active = nextMoment
 
-  if (push) history.pushState(null, '', linkForCurrent())
-  else history.replaceState(null, '', linkForCurrent())
+  manualReturn = false
+  writeHistory(change, momentUrl(initialParams, world.id, timeline === 'moment' ? active.id : undefined))
 
   document.title = timeline === 'moment'
     ? active.title + ' · ' + world.name + ' · 无限月读'
@@ -803,9 +725,7 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
     : world.name + ' · 现实世界'
 
   applyTimelineUI(timeline)
-  updateCaption()
-  updateHeart()
-  updateArrows()
+  updateNavigation()
 
   if (hadSession && changed) {
     opening = false
@@ -824,7 +744,7 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
       notice((active.date ? active.date + ' · ' : '过去此刻 · ') + active.title)
     }
     if (!reducedMotion.matches) {
-      el('#caption').animate([{ opacity: 0, transform: 'translateX(15px)' }, {}], 400)
+      caption.animate([{ opacity: 0, transform: 'translateX(15px)' }, {}], 400)
     }
   }
 
@@ -835,39 +755,38 @@ function renderView(nextWorld: World, nextTimeline: TimelineMode, nextMoment: Mo
   }
 }
 
-function showPresent(targetWorld: World, push = true) {
+function showPresent(targetWorld: World, change: HistoryChange = 'push') {
   const defaultMoment = inWorld(targetWorld.id)[0] ?? first
-  renderView(targetWorld, 'present', defaultMoment, push)
+  renderView(targetWorld, 'present', defaultMoment, change)
 }
 
-function showMoment(item: Moment, push = true) {
+function showMoment(item: Moment, change: HistoryChange = 'push') {
   const targetWorld = worlds.find(w => w.id === item.world) ?? worlds[0]
-  renderView(targetWorld, 'moment', item, push)
+  renderView(targetWorld, 'moment', item, change)
 }
 
-function route() {
+function route(event?: PopStateEvent) {
+  const change = event ? 'restore' : 'replace'
   const params = new URLSearchParams(location.search)
   const id = params.get('moment')
   if (id) {
     const target = find(id)
     if (target) {
-      showMoment(target, false)
+      showMoment(target, change)
       return
     }
-    showPresent(worlds[0], false)
+    showPresent(worlds[0], 'replace')
     notice('未找到该此刻，已回到现实世界')
     return
   }
-  const requestedWorld = worlds.find(w => w.id === params.get('world')) ?? worlds[0]
-  if (hasSavedPresent()) {
-    showPresent(requestedWorld, false)
-  } else {
-    showMoment(inWorld(requestedWorld.id)[0] ?? first, false)
-  }
+  // An explicit world URL always identifies the present, even before the first save.
+  const requestedWorld = worlds.find(w => w.id === params.get('world'))
+  if (requestedWorld || hasSavedPresent()) showPresent(requestedWorld ?? worlds[0], change)
+  else showMoment(first, change)
 }
 
 window.addEventListener('popstate', route)
-window.addEventListener('storage', updateHeart)
+window.addEventListener('storage', updateNavigation)
 window.addEventListener('pagehide', () => {
   opening = false
   telemetry.flushPageHide(collectSample())
@@ -895,13 +814,14 @@ window.setInterval(() => {
   telemetry.trackHeartbeat(collectSample())
 }, 15_000)
 
-heart.onclick = () => {
+function toggleLike() {
   if (timeline !== 'moment') return
   try {
     toggle(active)
-    updateHeart()
-    telemetry.trackAction('moment_like', { momentId: active.id, liked: liked(active) }, collectSample())
-    notice(liked(active) ? '已收藏到本机' : '已取消收藏')
+    const saved = liked(active)
+    updateNavigation()
+    telemetry.trackAction('moment_like', { momentId: active.id, liked: saved }, collectSample())
+    notice(saved ? '已收藏到本机' : '已取消收藏')
   } catch { notice('浏览器未允许保存') }
 }
 

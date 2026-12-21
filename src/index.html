@@ -96,20 +96,8 @@
       <button id="btn-settings" class="hud-icon-btn" type="button" hidden title="设置" aria-label="设置" aria-pressed="false" aria-expanded="false"></button>
     </div>
   </div>
-  <section id="caption">
-    <small id="meta"></small>
-    <h1></h1>
-    <div id="dots"></div>
-  </section>
-  <nav aria-label="切换区，左右换此刻，上下暂无新世界">
-    <button data-axis="world" data-step="-1" aria-label="上个世界（没有新的世界）" aria-disabled="true" title="没有新的世界"></button>
-    <button data-axis="moment" data-step="-1" aria-label="上个此刻"></button>
-    <button id="heart" title="喜欢并收藏到本机" aria-label="喜欢并收藏" aria-pressed="false">
-      <svg viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5A5.5 5.5 0 0 1 12 5a5.5 5.5 0 0 1 10 3.5C22 15 12 21 12 21Z"/></svg>
-    </button>
-    <button data-axis="moment" data-step="1" aria-label="下个此刻"></button>
-    <button data-axis="world" data-step="1" aria-label="下个世界（没有新的世界）" aria-disabled="true" title="没有新的世界"></button>
-  </nav>
+  <section id="caption" aria-live="polite" aria-atomic="true"></section>
+  <nav aria-label="切换区，左右换此刻，上下暂无新世界"></nav>
   <div id="loading" data-state="boot" data-picture="waiting">
     <div class="loading-window" aria-hidden="true"></div>
     <div class="loading-copy">
@@ -150,7 +138,7 @@
         momentEl.textContent = '2021.10.01 · 国庆黄昏 · 满校红旗';
       } else if (moment === 'gaokao-eve') {
         momentEl.textContent = '2022.06.06 · 六月六日 · 高考前夜';
-      } else if (!moment && hasPresent) {
+      } else if (!moment && (hasPresent || params.get('world') === 'school')) {
         momentEl.textContent = '青阳中学 · 现实世界';
       } else if (!moment) {
         momentEl.textContent = '2022.06.04 · 傍晚醒来 · 602 教室';
