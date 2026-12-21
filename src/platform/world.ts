@@ -1,3 +1,5 @@
+import type { MapModel, MapOptions, MapView } from './world/map.ts'
+
 export type TimelineMode = 'present' | 'moment' | 'returning'
 export type TimelineExitReason = 'space' | 'time' | 'manual'
 export type WeatherId = 'sunny' | 'partly-cloudy' | 'overcast' | 'rain' | 'storm' | 'snow'
@@ -63,6 +65,7 @@ export interface WorldControls {
     setWeather(id: WeatherId, options?: { rare?: RarePhenomenonId; immediate?: boolean }): void
   }
   map?: {
+    model: MapModel
     openMap(): void
     closeMap(): void
     isMapOpen(): boolean
@@ -99,8 +102,7 @@ export interface LoadProgress {
 }
 
 export interface HostHud {
-  minimapMount: HTMLElement
-  modalMount: HTMLElement
+  mountMap(options: MapOptions): MapView
   setClock(formatted: string, phase: string, onCycle?: () => void, meta?: ClockMeta): void
   clearClock(): void
   setHasMinimap(active: boolean): void

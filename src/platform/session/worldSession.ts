@@ -130,8 +130,12 @@ export function createWorldSession(timeoutMs = 30_000) {
     }
 
     const hud: HostHud = {
-      minimapMount: view.hud.minimapMount,
-      modalMount: view.hud.modalMount,
+      mountMap(options) {
+        if (signal.aborted) throw new Error('Cannot mount a map after leaving its world')
+        const map = view.hud.mountMap(options)
+        signal.addEventListener('abort', () => map.dispose(), { once: true })
+        return map
+      },
       setMovementModes(state) {
         if (signal.aborted || current.stage?.onMovementModeChange) return
         if (!current.stage) pendingMovement = state

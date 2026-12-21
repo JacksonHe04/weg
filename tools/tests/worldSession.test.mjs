@@ -12,7 +12,7 @@ function setup(t, timeout) {
   const start = mock => session.start(mock.world, moment, 'moment', {
     root: {}, opening: false,
     hud: {
-      minimapMount: {}, modalMount: {},
+      mountMap() { throw new Error('This mock world has no map') },
       setClock: log('clock'), clearClock: log('clear'),
       setHasMinimap: log('map'), setMapModalOpen: log('modal'),
       setMovementModes: log('movement'), setTimeline: log('timeline'),

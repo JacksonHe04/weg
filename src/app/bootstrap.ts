@@ -1,6 +1,6 @@
 import { prepareWelcome } from './welcome'
 import css from '../platform/style.css?inline'
-import { mapCss } from '../features/minimap'
+import { createMapHost, mapCss } from '../features/minimap'
 import clockCss from '../shared/ui/worldClock.css?inline'
 import { worlds } from '../worlds'
 import { adjacent, momentView } from './navigation/moments'
@@ -28,8 +28,7 @@ const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.q
 const root = el('#stage')
 const pad = el('nav')
 const caption = el('#caption')
-const minimapMount = el('#hud-minimap')
-const modalMount = el('#hud-modal')
+const mapHost = createMapHost()
 const hudToolbar = el('#hud-toolbar')
 const hudRetry = el<HTMLButtonElement>('#hud-retry')
 const settingsBtn = el<HTMLButtonElement>('#btn-settings')
@@ -272,8 +271,7 @@ const muteControl = {
   toggle: toggleMute,
 }
 const hud: HostHud = {
-  minimapMount,
-  modalMount,
+  mountMap: mapHost.mountMap,
   setClock(_formatted, _phase, onCycle) {
     clockCycle = onCycle
   },
@@ -281,7 +279,6 @@ const hud: HostHud = {
     clockCycle = undefined
   },
   setHasMinimap(activeMap) {
-    minimapMount.hidden = !activeMap
     document.body.classList.toggle('has-minimap', activeMap)
   },
   setControlsReady(ready) {
@@ -389,6 +386,7 @@ async function prepareHud() {
       returnToPresent: requestReturnToPresent,
       toggleElevation, toggleFly, toggleBoost, toggleCameraMode, triggerScreenshot,
     },
+    map: { host: mapHost, visible: sessions.minimap },
     clockSlot: el('#hud-clock'),
     clock: {
       clock: sessions.clock,
@@ -416,8 +414,6 @@ function leave(preservePreload = false) {
   hud.setMapModalOpen(false)
   mobileControls?.setSceneReady(false)
   applyMovementModes(initialMovement)
-  minimapMount.replaceChildren()
-  modalMount.replaceChildren()
   if (!preservePreload) root.replaceChildren()
 }
 

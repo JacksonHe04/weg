@@ -9,7 +9,7 @@ import type {
   TimelineMode,
 } from '../../platform/world'
 import type { WorldPersonaMode } from '../../classroom/characterRoster'
-import { createCampusMapUI, type CampusMapController } from '../../classroom/campusMap'
+import { schoolMap } from './campus/map'
 import type { CameraStateSnapshot } from '../../classroom/controls'
 import { CAMPUS_LANDMARKS } from '../../classroom/landmarks'
 import type { WorldTimeSnapshot } from '../../classroom/worldTime'
@@ -219,9 +219,8 @@ export function mount(host: Host): Stage {
     }
   }
 
-  const mapUI: CampusMapController = createCampusMapUI({
-    minimapMount: host.hud.minimapMount,
-    modalMount: host.hud.modalMount,
+  const mapUI = host.hud.mountMap({
+    model: schoolMap,
     onTeleport(landmark) {
       if (!school) return
       if (school.teleportTo(landmark.id)) {
@@ -237,6 +236,7 @@ export function mount(host: Host): Stage {
       if (!open) refocus()
     },
   })
+  mapUI.setVisible(false)
   host.hud.setHasMinimap(false)
   host.hud.setControlsReady?.(false)
 
@@ -447,7 +447,13 @@ export function mount(host: Host): Stage {
   return {
     time: controls,
     weather: controls,
-    map: controls,
+    map: {
+      model: schoolMap,
+      openMap: controls.openMap,
+      closeMap: controls.closeMap,
+      isMapOpen: controls.isMapOpen,
+      teleportTo: controls.teleportTo,
+    },
     releasePointerLock: controls.releasePointerLock,
     enter(item, options) {
       const nextTimeline: TimelineMode = options?.timeline ?? 'present'
@@ -496,7 +502,6 @@ export function mount(host: Host): Stage {
       unsubSchoolArrival = undefined
       modeListeners.clear()
       timelineListeners.clear()
-      mapUI.dispose()
       host.hud.setHasMinimap(false)
       host.hud.setControlsReady?.(false)
       host.hud.clearClock()
