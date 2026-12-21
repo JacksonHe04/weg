@@ -21,6 +21,8 @@ Vite 以仓库根下的 src 为页面根，配置、命令、资源白名单和�
 
 [世界会话](../src/platform/session/worldSession.ts)统一管理加载、重试、切换和销毁。回访读取本机资料。切换同一世界的此刻时复用 iframe。页面从缓存恢复时，已经离场的过渡动画会结算为现实世界，旧会话不能再改动 UI。场景控制器确认可用并且遮罩消失后，才启用触控。
 
+**多指输入**　平台在当前场景文档里挂载[触控组件](../src/features/controls/MobileControls.tsx)，让摇杆、动作键和画布接收同一组触点。跨文档手势可能只在第一根手指所在的文档内分发，见 [Touch Events §5.2](https://www.w3.org/TR/touch-events/#touchevent-implementer-s-note)。每个控件只释放自己持有的指针。父页面提供安全区边距，切换场景时跟随会话移除控件与监听。平台的方向键、滚轮和工具栏仍由外层页面管理。
+
 <a id="world-registration"></a>
 
 ### 1.2 注册另一个世界

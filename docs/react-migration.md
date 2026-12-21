@@ -365,7 +365,7 @@ features/settings/
 
 #### M4A　工具栏与时钟
 
-- [x] M4A.1 依次迁移俯瞰与落地、飞行、加速、视角和截图，保留桌面快捷键、移动端提示、禁用态和无能力时的隐藏规则 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 工具栏与独立命令接线，含无能力隐藏和截图效果
+- [x] M4A.1 依次迁移俯瞰与落地、飞行、加速、视角和截图，保留桌面快捷键、移动端提示、禁用态和无能力时的隐藏规则 · [cb592b8](https://github.com/JacksonHe04/weg/commit/cb592b896629aa8d3ff08099abf1e069178d2163) 每条命令单独判断就绪和可用状态。仅提供状态、只提供一个动作和完整操作三类适配器均有验证
 - [x] M4A.2 迁移实时时钟、过去此刻日期、快进状态与回到现在按钮，确认秒值变化只刷新时钟区域 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 六次时钟更新只刷新时钟订阅者
 - [x] M4A.3 迁移到达提示、轻提示和错误提示。清理旧定时器，验证快速到达两个地标不会被上一条提示提前关闭 · [a429a5e](https://github.com/JacksonHe04/weg/commit/a429a5e65ee0613e21899e23f6ed2e7ba0980b0a) 连发到达通知取消旧计时器，加载异常保留原生重试
 - [x] M4A.4 在飞行、游泳、乘车、落座和恢复存档后核对图标与实际运动状态，检查窄屏无遮挡 · [d828e2c](https://github.com/JacksonHe04/weg/commit/d828e2c8635c89f83bf0a74aaf09978de6c7698a) 飞行、上浮下潜、上车刹车、落座和位姿恢复已验证，模拟横竖屏操作区没有互相遮盖
@@ -391,10 +391,14 @@ features/settings/
 
 #### M4D　键鼠和移动端
 
+**真机复测顺序**　从现实世界的空旷场地开始。先按住摇杆加速，另一指连续左右转向，再交换按下顺序。分别松开左手、右手，确认另一指继续生效。再试移动、转向与跳跃三指同时操作。重复横屏、竖屏、切换此刻和锁屏恢复，记录系统、浏览器、版本与是否在应用内打开。
+
+[浏览器用例](../tools/tests/e2e/entries.spec.mjs)检查摇杆与画布共用同一文档、输入中断后的位移和箭头点击位置。双指注入只在 Chromium 上执行。WebKit 与 Firefox 的补充检查使用合成指针事件，验证部分松手、继续转向与三指操作，不能代替手机验收。
+
 - [x] M4D.1 将 [输入路由](../src/platform/input.ts) 与 [触控控制器](../src/platform/mobileControls.ts) 的事件处理从视图中分离，明确弹窗、编辑、游戏、导航的优先级 · [d828e2c](https://github.com/JacksonHe04/weg/commit/d828e2c8635c89f83bf0a74aaf09978de6c7698a) 触控视图与输入状态分离，按键及指针释放通过模拟检查
-- [x] M4D.2 触控摇杆直接写入输入控制器，React 只显示模式变化。验证双指移动与转向、按住加速、上升下降、跳跃和游泳 · [65b85f5](https://github.com/JacksonHe04/weg/commit/65b85f5fe62f8c819d328eb50603e2fa9514179d) 双指模拟实测加速中转向，取消后可重新转向。上升、下降、跳跃、下潜与上浮均改变了实际位置
-- [ ] M4D.3 覆盖指针取消、拖出区域、浏览器失焦、锁屏恢复、转屏和切换 iframe。所有持续按键和触摸向量能归零 · [65b85f5](https://github.com/JacksonHe04/weg/commit/65b85f5fe62f8c819d328eb50603e2fa9514179d) 已检查取消、失焦、模拟转屏与切换 iframe。还需 iOS 与 Android 真机锁屏恢复后检查按键与摇杆归零
-- [ ] M4D.4 桌面检查指针锁、输入法组合、滚轮惯性与方向键长按。手机横竖屏检查安全区、系统手势与控制区重叠 · [49add28](https://github.com/JacksonHe04/weg/commit/49add289b76d1338a59a86c9f21c68a4dc8384f4) 三浏览器输入法组合事件通过。Firefox 获取指针锁后滚轮不切场，解锁后惯性滚轮和方向键长按各增加一条历史。仍需确认真机系统手势、安全区与横竖屏控制区
+- [ ] M4D.2 触控摇杆直接写入输入控制器，React 只显示模式变化。验证双指移动与转向、按住加速、上升下降、跳跃和游泳 · [7d0e0cb](https://github.com/JacksonHe04/weg/commit/7d0e0cb529d3ef3b046cb67040fb8d6a0f2d5f82) 0.0.226 真机反馈仍无法同时移动和转向，重新打开此项。已将触控移入场景，Chromium 多点注入通过两种顺序与取消重试，待真机复测
+- [ ] M4D.3 覆盖指针取消、拖出区域、浏览器失焦、锁屏恢复、转屏和切换 iframe。所有持续按键和触摸向量能归零 · [9027554](https://github.com/JacksonHe04/weg/commit/9027554e71f8975bad2a5242866dc9cdf9469ff4) 已复现并修复转屏、隐藏、窗口缩放后仍在移动的问题。复用 iframe 切换此刻会释放摇杆，尚需真机锁屏与恢复验证
+- [ ] M4D.4 桌面检查指针锁、输入法组合、滚轮惯性与方向键长按。手机横竖屏检查安全区、系统手势与控制区重叠 · [e897165](https://github.com/JacksonHe04/weg/commit/e8971655de0c8d414110e9546a54646d5543cc03) 已修复横屏上方世界箭头被工具栏遮挡的问题。Firefox 指针锁、惯性滚轮和方向键长按及三浏览器输入法事件通过。待真机核对安全区与系统手势
 
 #### M4E　地图与传送
 
@@ -474,7 +478,7 @@ features/settings/
 - [x] M7.4 统一拟新增的 pnpm typecheck、lint、test、test:e2e、check:boundaries、check:bundle 命令。先实现脚本再写入快速开始，保持现有脚本兼容 · [a8867b2](https://github.com/JacksonHe04/weg/commit/a8867b25afa2643250a9dcc512faebb9dab0cce5) 工程脚本已接入本地与持续集成
 - [x] M7.5 CI 从干净检出和冻结锁文件安装开始。并行跑静态检查与纯逻辑测试，分别构建并审计两个输出，再对产物执行关键交互与分包检查 · [a85cee0](https://github.com/JacksonHe04/weg/commit/a85cee07984c1140d40f0330bc41d1ab36adfff1) GitHub Actions 已验证静态检查、测试、产物及三个浏览器的基础路径
 - [x] M7.6 给 About 两种输出加独立构建检查。前端、Worker 与数据迁移的任务按路径划分，公共契约改动触发双方检查。外部贡献的检查不需要生产凭据 · [a85cee0](https://github.com/JacksonHe04/weg/commit/a85cee07984c1140d40f0330bc41d1ab36adfff1) 导览与独立版分别验收，服务工作流验证空库迁移、健康响应与隐私偏好
-- [x] M7.7 引入按入口统计的包体差异报告。对新增首屏依赖、重复 React 或 Three.js、意外加载校园的导览页、丢失动态分包给出具体导入路径 · [b84b3f4](https://github.com/JacksonHe04/weg/commit/b84b3f40cee6306ce57e5d22e4e83deecb62e067) 读取真实模块依赖区分首屏和异步脚本，保留五入口与独立版报告
+- [x] M7.7 引入按入口统计的包体差异报告。对新增首屏依赖、重复 React 或 Three.js、意外加载校园的导览页、丢失动态分包给出具体导入路径 · [554263d](https://github.com/JacksonHe04/weg/commit/554263d0845e1f74e531bb04bcdbe93349b9fb7e) 新增桌面揭幕前的脚本合计，覆盖宿主、校园、工具栏和适配器。提前引入设置、丢失启动模块及内联超限反例均已拦截
 - [x] M7.8 独立验证 TypeScript、Three.js、pnpm 与 React Compiler 的候选升级。每次只改变一组相互依赖的工具，记录版本、兼容性、性能结果与回退点 · [8aeb838](https://github.com/JacksonHe04/weg/commit/8aeb838f13c975d29e8c4ba83587e05fe103d679) 逐项验证版本与构建限制，详见技术栈记录
 - [x] M7.9 用同一项小功能比较首次启动、改动到可见、最小验证和完整 CI 用时，以及改动跨越的目录数。记录实际改善与剩余瓶颈 · [a85cee0](https://github.com/JacksonHe04/weg/commit/a85cee07984c1140d40f0330bc41d1ab36adfff1) 对照五次属性修改、开发启动、最小验证耗时与一次完整工作流，详见实测记录
 

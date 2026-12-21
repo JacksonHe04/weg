@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.230',
+    date: '2026-12-22',
+    title: '双指移动与转向',
+    items: [
+      '调整手机上的双指操作，让摇杆和镜头分别跟随各自的手指。',
+      '调整横屏按钮位置，避免工具栏挡住切换箭头。转屏或切换此刻时会松开摇杆。',
+    ],
+  },
+  {
     version: '0.0.224',
     date: '2026-12-22',
     title: '边走边转向',
