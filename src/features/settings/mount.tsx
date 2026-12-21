@@ -1,7 +1,7 @@
 import { createRef } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { isLocalDebugAllowed, type LocalDebugSectionHandle, type LocalDebugSectionOptions } from '../../platform/localDebug'
+import { isLocalDebugAllowed, type LocalDebugSectionHandle, type LocalDebugSectionOptions } from './localDebug'
 import { createChannel, sameFields } from '../../platform/session/snapshot'
 import { combineSignals } from '../../platform/signals'
 import type { Moment, TimelineMode } from '../../platform/world'

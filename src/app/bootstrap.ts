@@ -912,9 +912,7 @@ mobileControls = mountMobileControls({
 })
 
 async function prepareSettings() {
-  const [{ mountSettingsPanel }, { mountLocalDebugSection }] = await Promise.all([
-    import('../features/settings'), import('../platform/localDebug'),
-  ])
+  const { mountSettingsPanel, mountLocalDebugSection } = await import('../features/settings')
   settingsPanel = mountSettingsPanel({
     settingsBtn,
     subscribeClock: sessions.clock.subscribe,
