@@ -1,3 +1,4 @@
+import { yieldTask } from '../../engine/assets/yieldTask'
 import * as T from 'three'
 import { createParseQueue } from '../../engine/assets/parseQueue'
 import { decodeTexture as decode } from '../../engine/assets/textureDecode'
@@ -15,18 +16,6 @@ const isMobileLike =
 const lowMemDevice =
   typeof navigator !== 'undefined' &&
   (isMobileLike || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4)
-
-const yieldFrame = () => {
-  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve()
-  if (typeof MessageChannel !== 'undefined') {
-    return new Promise<void>(resolve => {
-      const ch = new MessageChannel()
-      ch.port1.onmessage = () => resolve()
-      ch.port2.postMessage(null)
-    })
-  }
-  return new Promise<void>(resolve => setTimeout(resolve, 0))
-}
 
 function paint(file: string) {
   const canvas = document.createElement('canvas')
@@ -130,7 +119,7 @@ export async function loadCharacterPrototypes(
   result = new Map<string, T.Group>(),
 ): Promise<Map<string, T.Group>> {
   const gltfLoader = new GLTFLoader()
-  const runParse = createParseQueue(3, 28, yieldFrame)
+  const runParse = createParseQueue(3, 28, yieldTask)
 
   await Promise.all(
     files.map(async file => {

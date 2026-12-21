@@ -1,3 +1,4 @@
+import { yieldTask } from '../../../engine/assets/yieldTask';
 import * as T from 'three';
 import { encodeRoughness, encodeTiledNormals } from '../../../engine/rendering/materialMaps';
 import { seededRandom } from '../campus/parts';
@@ -61,18 +62,6 @@ const isConstrainedTexDevice =
 
 const PROC_TEX_SCALE = isConstrainedTexDevice ? 0.5 : 1;
 const DEFAULT_ANISOTROPY = isConstrainedTexDevice ? 4 : 8;
-const yieldTexFrame = () => {
-  if (typeof document !== 'undefined' && document.hidden) return Promise.resolve();
-  if (typeof MessageChannel !== 'undefined') {
-    return new Promise<void>((resolve) => {
-      const ch = new MessageChannel();
-      ch.port1.onmessage = () => resolve();
-      ch.port2.postMessage(null);
-    });
-  }
-  return new Promise<void>((resolve) => setTimeout(resolve, 0));
-};
-
 const defaultQueue: Array<() => void> = [];
 let defaultInFlight = 0;
 function loadWithBoundedConcurrency(url: string): Promise<T.Texture> {
@@ -1296,18 +1285,18 @@ async function buildProceduralTextures() {
   const whiteTile = createWhiteTileSet();
   const rubberTrack = createRubberTrackPBR();
   const turf = createTurfPBR();
-  await yieldTexFrame();
+  await yieldTask();
   const court = createCourtPBR();
   const lawn = createLawnPBR(lawnTex);
   const fineConcrete = createFineConcretePBR();
-  await yieldTexFrame();
+  await yieldTask();
   const weatheredHerringbone = createWeatheredHerringbonePBR();
   const terrazzoAggregate = createTerrazzoAggregatePBR();
   const blackboard = createBlackboardTex();
   const rearBlackboard = createRearBlackboardTex();
   const examPaper = createExamPaperTex();
   const clockFace = createClockFaceTex();
-  await yieldTexFrame();
+  await yieldTask();
   const campusSigns = ['格物楼', '艺术楼', '安徽省青阳中学'].map((name, i) =>
     makeCanvasTex(
       i === 2 ? 2048 : 1024,
@@ -1367,7 +1356,7 @@ async function buildProceduralTextures() {
       isConstrainedTexDevice ? 0.35 : 0.6,
     ),
   );
-  await yieldTexFrame();
+  await yieldTask();
   const plaques = ['欲戴王冠', '必承其重', ...'层楼终究误少年，自由早晚乱余生。'.replace(/[，。]/g, '')].map(
     createMottoPlaqueTex,
   );
@@ -1377,7 +1366,7 @@ async function buildProceduralTextures() {
   const roomPlates = ['602', '601', '603', '604', '605'].map(createClassPlaqueTex);
   const wingSigns = ['教师办公室', '卫生间'].map(createClassPlaqueTex);
   const bookCovers = createBookCovers();
-  await yieldTexFrame();
+  await yieldTask();
   const leafCluster = createLeafClusterTex();
   const pavingTex = createPavingTex();
   const patinaNoise = createPatinaNoise();
