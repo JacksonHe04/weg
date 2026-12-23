@@ -1,6 +1,9 @@
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_BATCH_EVENTS = 50
+const STATS_CACHE_TTL_MS = 60_000
 const ALLOWED_EXACT_ORIGINS = new Set(['https://weg.inon.space'])
+
+const statsCache = new Map<string, { expiresAt: number; payload: unknown }>()
 
 interface IncomingEvent {
   visitorId?: unknown
@@ -277,7 +280,33 @@ async function updatePreference(request: Request, env: Env): Promise<Response> {
   } else {
     await env.DB.prepare('DELETE FROM weg_opt_out WHERE visitor_id=?').bind(input.visitorId).run()
   }
+  statsCache.clear()
   return jsonResponse(request, { ok: true })
+}
+
+interface SessionSummaryRow {
+  session_id: string
+  visitor_id: string
+  user_tag: string | null
+  app_version: string | null
+  device_type: string | null
+  os: string | null
+  browser: string | null
+  ip: string | null
+  country: string | null
+  region: string | null
+  city: string | null
+  isp: string | null
+  started_at: number
+  last_event_at: number
+  first_received_at: string
+  last_received_at: string
+  active_seconds: number
+  event_count: number
+  error_count: number
+  reached_first_frame: number
+  first_frame_ms: number | null
+  zones_visited: string | null
 }
 
 async function handleGetStats(request: Request, env: Env): Promise<Response> {
@@ -290,53 +319,56 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
   const days = Math.min(90, Math.max(1, Number(url.searchParams.get('days')) || 7))
   const sessionLimit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 30))
   const filterSessionId = strOrNull(url.searchParams.get('sessionId'), 80)
-  const sinceMs = Date.now() - days * 86_400_000
+  const fresh = url.searchParams.get('fresh') === '1'
+  const cacheKey = `${days}:${sessionLimit}:${filterSessionId ?? ''}`
+  const now = Date.now()
+  if (!fresh) {
+    const cached = statsCache.get(cacheKey)
+    if (cached && cached.expiresAt > now) {
+      return jsonResponse(request, cached.payload)
+    }
+  }
 
-  const [overviewRes, regionsRes, devicesRes, zonesRes, actionsRes, errorsRes, sessionsRes] = await Promise.all([
-    env.DB.prepare(
-      `SELECT
-        COUNT(DISTINCT visitor_id) AS total_visitors,
-        COUNT(*) AS total_sessions,
-        COALESCE(SUM(event_count), 0) AS total_events,
-        ROUND(AVG(active_seconds), 1) AS avg_active_seconds,
-        ROUND(AVG(CASE WHEN first_frame_ms > 0 THEN first_frame_ms END), 0) AS avg_first_frame_ms,
-        SUM(reached_first_frame) AS first_frame_sessions,
-        SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS error_sessions
-      FROM weg_report_sessions
-      WHERE last_event_at >= ?`,
-    )
-      .bind(sinceMs)
-      .first(),
+  const sinceMs = now - days * 86_400_000
+  const sinceIso = new Date(sinceMs).toISOString()
 
-    env.DB.prepare(
-      `SELECT
-        COALESCE(country, 'UNKNOWN') AS country,
-        COALESCE(region, 'UNKNOWN') AS region,
-        COALESCE(city, 'UNKNOWN') AS city,
-        COUNT(*) AS sessions,
-        COUNT(DISTINCT visitor_id) AS visitors
-      FROM weg_report_sessions
-      WHERE last_event_at >= ?
-      GROUP BY country, region, city
-      ORDER BY sessions DESC
-      LIMIT 40`,
-    )
-      .bind(sinceMs)
+  // Query time-bounded weg_report_events once via idx_weg_events_received_at instead of
+  // four separate full-table scans over weg_report_sessions.
+  const sessionSelect = `SELECT
+      session_id,
+      visitor_id,
+      MAX(user_tag) AS user_tag,
+      MAX(app_version) AS app_version,
+      MAX(device_type) AS device_type,
+      MAX(os) AS os,
+      MAX(browser) AS browser,
+      MAX(ip) AS ip,
+      MAX(country) AS country,
+      MAX(region) AS region,
+      MAX(city) AS city,
+      MAX(isp) AS isp,
+      MIN(event_ts) AS started_at,
+      MAX(event_ts) AS last_event_at,
+      MIN(received_at) AS first_received_at,
+      MAX(received_at) AS last_received_at,
+      MAX(COALESCE(active_seconds, 0)) AS active_seconds,
+      COUNT(*) AS event_count,
+      SUM(CASE WHEN event_type = 'runtime_error' THEN 1 ELSE 0 END) AS error_count,
+      MAX(CASE WHEN event_type = 'first_frame_ready' THEN 1 ELSE 0 END) AS reached_first_frame,
+      MIN(CASE WHEN event_type = 'first_frame_ready' THEN duration_ms END) AS first_frame_ms,
+      GROUP_CONCAT(DISTINCT zone_name) AS zones_visited
+    FROM weg_report_events`
+
+  const [allSessionsRes, filteredSessionRes, zonesRes, actionsRes, errorsRes] = await Promise.all([
+    env.DB.prepare(`${sessionSelect} WHERE received_at >= ? GROUP BY session_id, visitor_id ORDER BY last_event_at DESC`)
+      .bind(sinceIso)
       .all(),
 
-    env.DB.prepare(
-      `SELECT
-        COALESCE(device_type, 'unknown') AS device_type,
-        COALESCE(browser, 'unknown') AS browser,
-        COUNT(*) AS sessions
-      FROM weg_report_sessions
-      WHERE last_event_at >= ?
-      GROUP BY device_type, browser
-      ORDER BY sessions DESC
-      LIMIT 20`,
-    )
-      .bind(sinceMs)
-      .all(),
+    filterSessionId
+      ? env.DB.prepare(`${sessionSelect} WHERE session_id = ? GROUP BY session_id, visitor_id LIMIT 1`)
+          .bind(filterSessionId)
+          .all()
+      : Promise.resolve(null),
 
     env.DB.prepare(
       `SELECT
@@ -381,17 +413,68 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
     )
       .bind(sinceMs)
       .all(),
-
-    filterSessionId
-      ? env.DB.prepare(`SELECT * FROM weg_report_sessions WHERE session_id = ? LIMIT 1`).bind(filterSessionId).all()
-      : env.DB.prepare(
-          `SELECT * FROM weg_report_sessions WHERE last_event_at >= ? ORDER BY last_event_at DESC LIMIT ?`,
-        )
-          .bind(sinceMs, sessionLimit)
-          .all(),
   ])
 
-  const sessions = sessionsRes.results as Array<Record<string, unknown>>
+  const windowSessions = allSessionsRes.results as unknown as SessionSummaryRow[]
+  const visitorSet = new Set<string>()
+  const regionMap = new Map<string, { country: string; region: string; city: string; sessions: number; visitors: Set<string> }>()
+  const deviceMap = new Map<string, { device_type: string; browser: string; sessions: number }>()
+  let totalEvents = 0
+  let activeSum = 0
+  let firstFrameSum = 0
+  let firstFrameSamples = 0
+  let firstFrameSessions = 0
+  let errorSessions = 0
+
+  for (const s of windowSessions) {
+    visitorSet.add(s.visitor_id)
+    totalEvents += Number(s.event_count ?? 0)
+    activeSum += Number(s.active_seconds ?? 0)
+    const ffMs = Number(s.first_frame_ms ?? 0)
+    if (ffMs > 0) {
+      firstFrameSum += ffMs
+      firstFrameSamples++
+    }
+    if (Number(s.reached_first_frame ?? 0) > 0) firstFrameSessions++
+    if (Number(s.error_count ?? 0) > 0) errorSessions++
+
+    const country = s.country ?? 'UNKNOWN'
+    const region = s.region ?? 'UNKNOWN'
+    const city = s.city ?? 'UNKNOWN'
+    const rKey = `${country}\0${region}\0${city}`
+    let rEntry = regionMap.get(rKey)
+    if (!rEntry) {
+      rEntry = { country, region, city, sessions: 0, visitors: new Set() }
+      regionMap.set(rKey, rEntry)
+    }
+    rEntry.sessions++
+    rEntry.visitors.add(s.visitor_id)
+
+    const deviceType = s.device_type ?? 'unknown'
+    const browser = s.browser ?? 'unknown'
+    const dKey = `${deviceType}\0${browser}`
+    let dEntry = deviceMap.get(dKey)
+    if (!dEntry) {
+      dEntry = { device_type: deviceType, browser, sessions: 0 }
+      deviceMap.set(dKey, dEntry)
+    }
+    dEntry.sessions++
+  }
+
+  const regions = [...regionMap.values()]
+    .sort((a, b) => b.sessions - a.sessions)
+    .slice(0, 40)
+    .map(({ country, region, city, sessions, visitors }) => ({
+      country,
+      region,
+      city,
+      sessions,
+      visitors: visitors.size,
+    }))
+  const devices = [...deviceMap.values()].sort((a, b) => b.sessions - a.sessions).slice(0, 20)
+  const sessions = filterSessionId
+    ? ((filteredSessionRes?.results ?? []) as unknown as SessionSummaryRow[])
+    : windowSessions.slice(0, sessionLimit)
   const sessionIds = sessions.map(s => String(s.session_id)).filter(Boolean)
   const timelinesBySession = new Map<string, Array<Record<string, unknown>>>()
 
@@ -419,24 +502,21 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
     }
   }
 
-  const totalSessions = Number(overviewRes?.total_sessions ?? 0)
-  const firstFrameSessions = Number(overviewRes?.first_frame_sessions ?? 0)
-  const errorSessions = Number(overviewRes?.error_sessions ?? 0)
-
-  return jsonResponse(request, {
+  const totalSessions = windowSessions.length
+  const payload = {
     ok: true,
     windowDays: days,
     overview: {
-      totalVisitors: Number(overviewRes?.total_visitors ?? 0),
+      totalVisitors: visitorSet.size,
       totalSessions,
-      totalEvents: Number(overviewRes?.total_events ?? 0),
-      avgActiveSeconds: Number(overviewRes?.avg_active_seconds ?? 0),
-      avgFirstFrameMs: Number(overviewRes?.avg_first_frame_ms ?? 0),
+      totalEvents,
+      avgActiveSeconds: totalSessions > 0 ? Math.round((activeSum / totalSessions) * 10) / 10 : 0,
+      avgFirstFrameMs: firstFrameSamples > 0 ? Math.round(firstFrameSum / firstFrameSamples) : 0,
       firstFrameRate: totalSessions > 0 ? +(firstFrameSessions / totalSessions).toFixed(4) : 0,
       errorSessionRate: totalSessions > 0 ? +(errorSessions / totalSessions).toFixed(4) : 0,
     },
-    regions: regionsRes.results,
-    devices: devicesRes.results,
+    regions,
+    devices,
     hotZones: zonesRes.results,
     topActions: actionsRes.results,
     recentErrors: errorsRes.results,
@@ -444,7 +524,11 @@ async function handleGetStats(request: Request, env: Env): Promise<Response> {
       ...session,
       timeline: timelinesBySession.get(String(session.session_id)) ?? [],
     })),
-  })
+  }
+
+  if (statsCache.size >= 32) statsCache.clear()
+  statsCache.set(cacheKey, { expiresAt: now + STATS_CACHE_TTL_MS, payload })
+  return jsonResponse(request, payload)
 }
 
 export default {

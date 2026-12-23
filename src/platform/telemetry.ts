@@ -237,6 +237,7 @@ export function createTelemetry(): TelemetryController {
   const queue: TelemetryEventRecord[] = []
   const history: TelemetryEventRecord[] = []
   const recentErrors = new Map<string, number>()
+  const recentActions = new Map<string, number>()
 
   let activeAccumMs = 0
   let visibleSince: number | null = document.visibilityState === 'visible' ? performance.now() : null
@@ -466,6 +467,12 @@ export function createTelemetry(): TelemetryController {
       )
     },
     trackAction(action, payload, coords) {
+      if (action === 'jump' || action === 'fly_vertical') {
+        const now = Date.now()
+        const prev = recentActions.get(action)
+        if (prev && now - prev < 5000) return
+        recentActions.set(action, now)
+      }
       enqueue(
         buildEvent('action', {
           action,

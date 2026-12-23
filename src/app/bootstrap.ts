@@ -706,7 +706,7 @@ window.addEventListener('weg:school-error', ev => {
 window.setInterval(() => {
   if (!loading.hidden) return
   telemetry.trackHeartbeat(collectSample())
-}, 15_000)
+}, 60_000)
 
 function toggleLike() {
   if (timeline !== 'moment') return
