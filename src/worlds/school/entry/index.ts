@@ -92,7 +92,7 @@ export function mountEntry(
   readyBadge.dataset.ready = 'false';
   const readyDot = el('span', 'weg-entry-ready-dot');
   readyDot.setAttribute('aria-hidden', 'true');
-  const readyText = el('span', undefined, '校园准备中');
+  const readyText = el('span', undefined, document.documentElement.hasAttribute('data-qq') ? '选好后进入校园' : '校园准备中');
   readyBadge.append(readyDot, readyText);
   brand.append(brandLeft, readyBadge);
 

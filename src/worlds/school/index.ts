@@ -174,6 +174,7 @@ export function mount(host: Host): Stage {
   const preloaded = host.root.querySelector<HTMLIFrameElement>('iframe[data-preload]')
   const frame = preloaded ?? document.createElement('iframe')
   frame.title = '青阳中学 · 602'
+  if (document.documentElement.dataset.qq) frame.dataset.compact = 'true'
   if (!preloaded) frame.src = '/school/'
   frame.removeAttribute('data-preload')
   let current: Moment | undefined
@@ -405,7 +406,14 @@ export function mount(host: Host): Stage {
     const { signal } = host
     const view = frame.contentWindow
     if (!view || signal.aborted || listening) return
-    const fail = () => host.fail('无法加载 602 教室，请检查 WebGL 支持后重试')
+    const fail = () => {
+      const code = frame.contentDocument?.body?.dataset.failureCode
+      const message = code === 'webgl2' ? '此浏览器无法启动 WebGL 2，请换用系统浏览器'
+        : code === 'context_lost' ? '图形资源已释放，请关闭其他页面后重试'
+        : code === 'module' ? '校园程序下载失败，请检查网络后重试'
+        : '校园场景加载失败，请重试'
+      host.fail(message)
+    }
     try {
       if (!view.document.body || view.location.pathname !== '/school/') return
       listening = true

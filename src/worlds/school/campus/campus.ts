@@ -266,6 +266,7 @@ export function lakeSurface(
     const camPos = camera.position;
     const dist = camPos.distanceTo(lakeCenter);
     const farSkip =
+      renderer.domElement.hasAttribute('data-compact') ||
       camPos.y > 72 ||
       dist > 145 ||
       (tier === 'low' && (camPos.y > 38 || dist > 78)) ||

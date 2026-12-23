@@ -364,8 +364,9 @@ export function createOpticsPipeline(
     (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
       (navigator.maxTouchPoints > 1 && Math.min(window.innerWidth, window.innerHeight) < 900));
   const lowMem = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-  const lowTierDevice = isMobile || lowMem || maxTexSize <= 4096;
-  const minTierIndex = lowTierDevice ? 1 : 0;
+  const compact = renderer.domElement.hasAttribute('data-compact');
+  const lowTierDevice = compact || isMobile || lowMem || maxTexSize <= 4096;
+  const minTierIndex = compact ? 3 : lowTierDevice ? 1 : 0;
   // Avoid allocating multisampled HDR buffers before measuring the device.
   let tierIndex = lowTierDevice ? 3 : 2;
 
@@ -374,7 +375,7 @@ export function createOpticsPipeline(
       depthBuffer: true,
       samples: Math.min(samples, maxSamples),
       format: T.RGBAFormat,
-      type: T.HalfFloatType,
+      type: compact ? T.UnsignedByteType : T.HalfFloatType,
     });
     rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
     return rt;
@@ -484,7 +485,7 @@ export function createOpticsPipeline(
     lastCssH = cssH;
     if (contextLost) return;
     const tier = QUALITY_TIERS[tierIndex];
-    const maxDpr = isMobile ? 1.5 : 2.0;
+    const maxDpr = compact ? 1.2 : isMobile ? 1.5 : 2.0;
     const pixelBudget = isMobile ? 921600 : 1382400;
     const baseDpr = Math.min(maxDpr, window.devicePixelRatio || 1, Math.sqrt(pixelBudget / Math.max(1, cssW * cssH)));
     const maxRenderDim = Math.min(maxTexSize, 4096);
@@ -590,7 +591,7 @@ export function createOpticsPipeline(
     async prepare() {
       // Submit program links together so the driver can compile in parallel.
       // Match the HDR pass, including its output color space and scene lights.
-      if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+      if (compact || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
       const previous = renderer.getRenderTarget();
       try {
         renderer.setRenderTarget(hdrTarget);

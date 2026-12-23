@@ -1,7 +1,7 @@
 import { thumbHashToRGBA } from 'thumbhash'
 import type { TelemetryController } from '../platform/telemetry'
 import { readEntryProfile } from '../platform/entry/profile'
-import { loadEntry } from './boot/loadEntry'
+import { loadEntry, refreshFailedModule } from './boot/loadEntry'
 import type { EntryLoader } from '../worlds'
 import './welcome.css'
 
@@ -20,6 +20,7 @@ function paintPlaceholder() {
 
 export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryController, loadPreview?: EntryLoader) {
   const documentRoot = document.documentElement
+  const serial = documentRoot.hasAttribute('data-qq')
   const placeholder = loadPreview ? paintPlaceholder() : undefined
   const panel = document.createElement('div')
   panel.id = 'welcome-panel'
@@ -39,6 +40,7 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
     documentRoot.dataset.welcome = 'loading'
     try {
       const { mountEntry } = await loadEntry(loadPreview)
+      try { sessionStorage.removeItem('weg.entry.retry') } catch { /* optional */ }
       shownAt = performance.now()
       widget = mountEntry(panel, profile => {
         if (submittedAt) return
@@ -62,18 +64,30 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
       documentRoot.dataset.welcome = 'editing'
       telemetry.trackEntry('entry_view')
     } catch (error) {
+      telemetry.trackError('entry_init', error)
+      if (serial && refreshFailedModule(error)) return
       // An unavailable optional preview must not leave the campus inaccessible.
       delete documentRoot.dataset.welcome
       panel.replaceChildren()
-      telemetry.trackError('entry_init', error)
     }
   })()
+
+  // Do not start the school's deadline during registration. The QQ webview
+  // must release the preview context before the iframe can request WebGL 2.
+  const beforeScene = serial ? ready.then(async () => {
+    if (!widget) return
+    await submitted
+    try { widget.destroy() } catch (error) { telemetry.trackError('entry_dispose', error) }
+    documentRoot.dataset.welcome = 'progress'
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  }) : undefined
 
   function reset() {
     delete loading.dataset.painted
   }
 
   return {
+    beforeScene,
     reset,
     finish() { delete documentRoot.dataset.welcome },
     get busy() { return !!documentRoot.dataset.welcome },
@@ -83,7 +97,7 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
       if (signal.aborted) return
       if (widget) {
         loading.dataset.painted = 'true'
-        widget.setReady()
+        if (!serial) widget.setReady()
         telemetry.trackEntry('scene_ready', {durationMs: Math.round(sceneMs)})
         await submitted
         if (signal.aborted) return
@@ -96,7 +110,7 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
         }
         if (signal.aborted) return
         telemetry.trackEntry('entry_reveal', { durationMs: Math.round(handoff - submittedAt) })
-        widget.destroy()
+        if (!serial) widget.destroy()
         widget = undefined
       }
       panel.remove()

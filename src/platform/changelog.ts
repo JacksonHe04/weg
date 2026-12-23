@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.237',
+    date: '2026-12-23',
+    title: 'QQ 内进场适配',
+    items: [
+      '在 QQ 内打开时，先选形象，再加载校园，减少同时运行两个 3D 画面的压力。',
+      '修复部分浏览器绘制校园标牌时中断加载的问题。遇到加载失败时，可以重试或在系统浏览器里打开。',
+    ],
+  },
+  {
     version: '0.0.233',
     date: '2026-12-22',
     title: '慢网络下的摇杆切换',

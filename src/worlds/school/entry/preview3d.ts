@@ -117,10 +117,11 @@ export function createAvatarPreview(
   camera.position.set(0, 0.72, 2.38);
   camera.lookAt(0, 0.52, 0);
 
+  const compact = document.documentElement.hasAttribute('data-qq');
   let renderer: T.WebGLRenderer | null = null;
   try {
     renderer = new T.WebGLRenderer({
-      antialias: true,
+      antialias: !compact,
       alpha: true,
       powerPreference: 'default',
     });
@@ -138,7 +139,7 @@ export function createAvatarPreview(
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.75));
   const canvas = renderer.domElement;
   canvas.className = 'weg-entry-canvas';
   canvas.setAttribute('aria-label', '3D 角色预览，可左右拖拽旋转');

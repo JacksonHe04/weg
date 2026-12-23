@@ -23,6 +23,15 @@
   <div id="move-hint" role="status">
     可以自由走动了<span class="keys-hint"> · 用 WASD 移动</span><span class="touch-hint"> · 拖动左下角摇杆</span>
   </div>
+  <script>
+    window.addEventListener('error', event => {
+      if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+        document.body.dataset.failed = 'true'
+        document.body.dataset.failureCode = 'module'
+        window.dispatchEvent(new Event('school-failed'))
+      }
+    }, true)
+  </script>
   <script type="module" src="/worlds/school/runtime.ts"></script>
 </body>
 </html>

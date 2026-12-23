@@ -11,3 +11,17 @@ export async function loadEntry<T>(load: () => Promise<T>, timeoutMs = 30_000): 
     clearTimeout(timer)
   }
 }
+
+// An import failure can remain cached in this document's module map. Only
+// reload before input, and at most once, even if the new document also fails.
+export function refreshFailedModule(error: unknown) {
+  if (!(error instanceof Error) || !/dynamically imported module|module script|importing a module/i.test(error.message)) return false
+  try {
+    if (!navigator.onLine || sessionStorage.getItem('weg.entry.retry')) return false
+    sessionStorage.setItem('weg.entry.retry', '1')
+    location.reload()
+    return true
+  } catch {
+    return false
+  }
+}

@@ -191,8 +191,10 @@ export function createWorldSession(timeoutMs = 30_000) {
       },
     }
 
+    let loaded = false
     try {
       const adapter = await world.load()
+      loaded = true
       if (signal.aborted) return
       const stage = adapter.mount({
         root: view.root, opening: view.opening, hud, signal, fail,
@@ -235,7 +237,7 @@ export function createWorldSession(timeoutMs = 30_000) {
       refreshMovement()
       stage.enter(current.moment, { timeline: current.timeline })
     } catch {
-      fail('未能打开场景，请重试')
+      fail(loaded ? '未能打开场景，请重试' : '校园程序下载失败，请刷新重试')
     }
   }
 

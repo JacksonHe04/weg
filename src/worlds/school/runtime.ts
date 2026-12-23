@@ -121,7 +121,14 @@ function reportProgress(scene: number, picture: LoadProgress['picture']) {
   window.dispatchEvent(new Event('school-progress'))
 }
 
-function fail() {
+function fail(reason?: unknown) {
+  if (lifetime.signal.aborted || document.body.dataset.failed) return
+  const step = document.body.dataset.bootStep ?? 'startup'
+  // Report a bounded phase and exception class, never an asset URL or stack.
+  const kind = reason instanceof TypeError ? 'type' : reason instanceof RangeError ? 'range'
+    : reason instanceof DOMException ? 'dom' : 'error'
+  document.body.dataset.failureCode = typeof reason === 'string' && ['context_lost', 'fence', 'render'].includes(reason)
+    ? reason : step === 'context' ? 'webgl2' : step + '_' + kind
   document.body.dataset.failed = 'true'
   window.dispatchEvent(new Event('school-failed'))
 }
@@ -145,12 +152,17 @@ async function create(): Promise<School> {
     signal.throwIfAborted()
   }
   const canvas = document.querySelector('canvas')!
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  const compact = !!window.frameElement?.hasAttribute('data-compact')
+  document.body.dataset.bootStep = 'context'
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: compact ? 'default' : 'high-performance' })
   // Skip synchronous gl.getProgramInfoLog / getShaderInfoLog pipeline stalls in production builds.
   renderer.debug.checkShaderErrors = Boolean(import.meta.env.DEV)
   const context = renderer.getContext()
-  if (!(context instanceof WebGL2RenderingContext)) throw Error('WebGL 2 unavailable')
+  if (!('fenceSync' in context) || typeof context.fenceSync !== 'function') throw Error('WebGL 2 unavailable')
   const gl = context
+  const hdr = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+  canvas.toggleAttribute('data-compact', compact || !hdr)
+  document.body.dataset.bootStep = 'assets'
   try {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info')
     const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : ''
@@ -167,7 +179,7 @@ async function create(): Promise<School> {
     } catch {
       /* ignore */
     }
-    fail()
+    fail('context_lost')
   }, { signal })
   // Reserve time inside the host deadline for building the scene and the GPU fence.
   // Network expiry should select fallbacks, whereas page disposal must cancel the boot.
@@ -200,12 +212,13 @@ async function create(): Promise<School> {
   // neither delay the first view nor get cancelled and re-downloaded on landing.
   const vehicles = loadVehiclePrototypes(signal, startup.network).then(models => { assetReady(); return models })
   let available: Map<string, T.Group> | undefined
-  const cast = loadCharacterPrototypes(signal, flyIn ? undefined : assetReady, flyIn ? signal : startup.network, primary)
+  // Avoid decoding the entire seated class while campus geometry is being allocated.
+  const cast = loadCharacterPrototypes(signal, flyIn ? undefined : assetReady, flyIn ? signal : startup.network, compact && flyIn ? [] : primary)
     .then(models => (available = models))
   // If navigation cancels the environment first, these promises still have handlers.
   void Promise.allSettled([cast, vehicles])
   const [materials, sunField, moonField] = await environment
-  performance.mark('school-materials')
+  performance.mark?.('school-materials')
   signal.throwIfAborted()
   let duskField: T.Data3DTexture | undefined
   void probes(duskKey, false, signal).then(field => {
@@ -236,21 +249,24 @@ async function create(): Promise<School> {
   roomNightFill.position.set(0, 3.15, 0)
   scene.add(camera, sun, sun.target, fill, roomNightFill, ...streetLights)
 
+  document.body.dataset.bootStep = 'room'
   const { room, desks } = buildRoom(materials, true)
   const { doors, group } = buildDoors(materials)
   await nextFrame()
-  performance.mark('school-room')
+  performance.mark?.('school-room')
+  document.body.dataset.bootStep = 'campus'
   const { campus, skySystem } = buildCampus(renderer, scene, materials)
-  performance.mark('school-exterior')
+  performance.mark?.('school-exterior')
   const vehiclePrototypes = await vehicles
   const initialCast = flyIn ? available : await cast
   const characterPrototypes = initialCast ?? new Map<string, T.Group>()
   document.body.dataset.loadedCharacters = String(characterPrototypes.size)
   document.body.dataset.deferredCharacters = String(characters.length - characterPrototypes.size)
-  performance.mark('school-models')
+  performance.mark?.('school-models')
   signal.throwIfAborted()
   document.body.dataset.networkExpired = String(startup.network.aborted)
   document.body.dataset.deferredTextures = String(startup.afterPaint.length)
+  document.body.dataset.bootStep = 'assembly'
   reportProgress(1, 'drawing')
   const initialPersona: WorldPersonaMode = past ? 'moment' : 'present'
   const people = buildClassroomPeople(desks.seatAnchors, characterPrototypes, initialPersona)
@@ -748,8 +764,9 @@ async function create(): Promise<School> {
       if (status === gl.TIMEOUT_EXPIRED) return
       gl.deleteSync(firstFrame)
       firstFrame = null
-      if (status === gl.WAIT_FAILED || gl.isContextLost()) return fail()
+      if (status === gl.WAIT_FAILED || gl.isContextLost()) return fail(gl.isContextLost() ? 'context_lost' : 'fence')
       hasDrawn = true
+      document.body.dataset.bootStep = 'running'
       reportProgress(1, 'done')
       queuePaint()
       // Do not compete with the cover handoff. The shared queue still limits concurrency.
@@ -927,9 +944,9 @@ async function create(): Promise<School> {
     dust(elapsed)
     optics.render(elapsed)
     if (!hasDrawn) {
-      if (gl.isContextLost() || !optics.getSceneRenderInfo().calls) return fail()
+      if (gl.isContextLost() || !optics.getSceneRenderInfo().calls) return fail(gl.isContextLost() ? 'context_lost' : 'render')
       firstFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-      if (!firstFrame) return fail()
+      if (!firstFrame) return fail('fence')
       gl.flush()
     } else queuePaint()
   }
@@ -1110,14 +1127,16 @@ async function create(): Promise<School> {
       if (!started) {
         started = true
         resize()
+        document.body.dataset.bootStep = 'compiling'
         reportProgress(1, 'compiling')
         void optics.prepare().then(() => {
           if (signal.aborted) return
+          document.body.dataset.bootStep = 'painting'
           reportProgress(1, 'painting')
           renderer.setAnimationLoop(now => {
-            try { animate(now) } catch { fail() }
+            try { animate(now) } catch (error) { fail(error) }
           })
-        }).catch(() => { if (!signal.aborted) fail() })
+        }).catch(fail)
       }
       pending?.abort()
       if (currentTimeline === 'moment' && remoteEnabled() && item.id === 'lights-out' && !special) {

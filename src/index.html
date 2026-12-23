@@ -47,6 +47,9 @@
     #loading[data-state="boot"] #loading-picture,
     #loading[data-state="loading"][data-picture="waiting"] #loading-picture { opacity: .57 }
     #loading[data-state="error"] :is(.loading-progress, #loading-audio, #loading-moment) { display: none }
+    #browser-help { display: none; line-height: 1.6; pointer-events: auto; }
+    html[data-qq] #loading[data-state="error"] #browser-help { display: block }
+    #browser-help input { display:block; width:100%; margin-top:8px; padding:8px; user-select:text; font-size:16px; color:#182522; background:#fff; border:0; border-radius:5px }
     #loading :is(#retry, #loading-audio) {
       pointer-events: auto; margin-top: 24px; padding: 6px 12px; border: 1px solid #f6e5b270;
       border-radius: 5px; background: #26332a8c; color: inherit; font: inherit; cursor: pointer;
@@ -84,6 +87,9 @@
     <div class="loading-copy">
       <p id="loading-moment">2022.06.04 · 傍晚醒来 · 602 教室</p>
       <p id="loading-label" role="status">正在进入青阳中学</p>
+      <div id="browser-help">可以点 QQ 右上角菜单，选择「浏览器打开」，或长按复制链接到系统浏览器。
+        <input aria-label="校园链接" readonly>
+      </div>
       <div class="loading-progress">
         <label>场景素材 <progress id="loading-scene" max="1" aria-label="场景素材"></progress></label>
         <label>首帧画面 <progress id="loading-picture" max="1" value="0" aria-label="首帧画面"></progress></label>
@@ -101,7 +107,14 @@
       const retry = document.getElementById('retry');
       const params = new URLSearchParams(location.search);
       const moment = params.get('moment');
-      if (!params.get('world') || params.get('world') === 'school') {
+      // QQ shares a limited GPU budget between the host and embedded scene.
+      const qq = /QQ\/|MQQBrowser|Qzone\//i.test(navigator.userAgent) && !/MicroMessenger/i.test(navigator.userAgent);
+      if (qq) {
+        document.documentElement.dataset.qq = 'true';
+        const link = document.querySelector('#browser-help input');
+        link.value = location.origin + location.pathname;
+        link.onclick = () => link.select();
+      } else if (!params.get('world') || params.get('world') === 'school') {
         const frame = document.createElement('iframe');
         frame.title = '青阳中学 · 602';
         frame.src = '/school/';

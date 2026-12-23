@@ -60,7 +60,8 @@ let timeline: TimelineMode = 'present'
 let active: Moment = first
 let world: RegisteredWorld = worlds[0]
 let mountedOnce = false
-const sessions = createWorldSession()
+const qq = document.documentElement.hasAttribute('data-qq')
+const sessions = createWorldSession(qq ? 55_000 : undefined)
 let fade: Animation | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
@@ -412,9 +413,16 @@ function leave(preservePreload = false) {
   if (!preservePreload) root.replaceChildren()
 }
 
+let pendingStart = 0
 async function start() {
+  const ticket = ++pendingStart
   const target = world
   leave(!sessions.active && target.id === 'school' && !!root.querySelector('[data-preload]'))
+  if (welcome.beforeScene) {
+    loading.dataset.state = 'loading'
+    await welcome.beforeScene
+    if (ticket !== pendingStart) return
+  }
   const loadStartMs = performance.now()
   let assetsRecorded = false
   let firstFrameRecorded = false
@@ -448,11 +456,16 @@ async function start() {
       ...readAssetCounts(),
       message,
     })
-    telemetry.trackError('scene_load_fail', message, { phase: loading.dataset.picture, stages })
+    const detail = root.querySelector('iframe')?.contentDocument?.body?.dataset
+    const cause = detail?.failureCode
+    telemetry.trackError('scene_load_fail', cause ? cause + ' · ' + message : message, {
+      phase: loading.dataset.picture, stages, cause, step: detail?.bootStep, serial: qq,
+    })
     leave()
     loading.hidden = false
     loading.dataset.state = 'error'
     loadingLabel.textContent = message
+    retry.onclick = message.includes('刷新重试') ? () => location.reload() : resumeWorld
     retry.hidden = false
   }
   return sessions.start(target, active, timeline, {
@@ -661,6 +674,7 @@ function route(event?: PopStateEvent) {
 window.addEventListener('popstate', route)
 window.addEventListener('storage', updateNavigation)
 window.addEventListener('pagehide', () => {
+  ++pendingStart
   opening = false
   telemetry.flushPageHide(collectSample())
   leave()

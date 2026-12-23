@@ -729,8 +729,8 @@ export function createDynamicSkySystem(
     uniforms.panorama.value = photoSkyTex;
   }
 
-  const pmrem = new T.PMREMGenerator(renderer);
-  pmrem.compileCubemapShader();
+  const pmrem = renderer.domElement.hasAttribute('data-compact') ? null : new T.PMREMGenerator(renderer);
+  pmrem?.compileCubemapShader();
 
   const probeScene = new T.Scene();
   const probeUniforms: SkyAtmosphereUniforms = {
@@ -781,6 +781,7 @@ export function createDynamicSkySystem(
   const boltRand = seededRandom(994127);
 
   function rebuildEnvironment(nowMs: number) {
+    if (!pmrem) return;
     const groundCol = probeGroundMat.color;
     groundCol.copy(uniforms.uSkyGround.value);
     const nightW = uniforms.uNight.value;
@@ -949,7 +950,7 @@ export function createDynamicSkySystem(
       probeSkyMat.dispose();
       probeGroundGeo.dispose();
       probeGroundMat.dispose();
-      pmrem.dispose();
+      pmrem?.dispose();
     },
   };
 }

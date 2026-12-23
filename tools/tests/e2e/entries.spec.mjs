@@ -320,3 +320,52 @@ test('two fingers move and turn together in either order after cancellation @sce
     await expectStop(frame)
   }
 })
+
+test.describe('QQ embedded browser', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/121.0.0.0 Mobile Safari/537.36 TBS/1 MQQBrowser/12 QQ/9.1',
+    viewport: {width:390,height:844}, hasTouch:true, reducedMotion:'no-preference',
+  })
+
+  test('registration releases the preview before campus WebGL and tolerates missing roundRect @scene', async ({ page, builds }) => {
+    test.setTimeout(120_000)
+    await page.addInitScript(() => {
+      delete globalThis.CanvasRenderingContext2D.prototype.roundRect
+      if (globalThis === globalThis.top) return
+      const get = globalThis.HTMLCanvasElement.prototype.getContext
+      globalThis.HTMLCanvasElement.prototype.getContext = function(type, ...options) {
+        if (type === 'webgl2' && globalThis.parent.document.querySelector('.weg-entry-canvas')) return null
+        return get.call(this, type, ...options)
+      }
+    })
+    await page.goto(builds.site + '/?entry=1&telemetry=0&cdn=0&moment=evening-wake')
+    await expect(page.locator('.weg-entry-canvas')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('#stage iframe')).toHaveCount(0)
+    await page.locator('[name=name]').fill('测试')
+    await page.locator('[name=entryYear]').fill('2019')
+    await page.getByText('QQ空间', { exact:true }).click()
+    await page.getByRole('button', {name:'进入世界'}).click()
+    await expect(page.locator('.weg-entry-canvas')).toHaveCount(0)
+    await expect(page.locator('#loading')).toBeHidden({timeout:70_000})
+    await expect(page.frameLocator('#stage iframe').locator('#scene')).toHaveAttribute('data-compact','')
+    const events=await page.evaluate(()=>globalThis.__wegTelemetry.getDispatchedEvents().map(e=>e.type))
+    expect(events.indexOf('entry_submit')).toBeGreaterThan(-1)
+    expect(events.indexOf('scene_ready')).toBeGreaterThan(events.indexOf('entry_submit'))
+    expect(events.filter(t=>t==='first_frame_ready')).toHaveLength(1)
+    expect(events).not.toContain('runtime_error')
+  })
+
+  test('missing WebGL 2 offers a usable link and retry',async ({page,builds})=>{
+    await page.addInitScript(()=>{
+      const get = globalThis.HTMLCanvasElement.prototype.getContext
+      globalThis.HTMLCanvasElement.prototype.getContext=function(type,...options){
+        return type==='webgl2'?null:get.call(this,type,...options)
+      }
+    })
+    await page.goto(builds.site+entry)
+    await expect(page.locator('#loading-label')).toContainText('WebGL 2')
+    await expect(page.getByRole('button',{name:'重新加载'})).toBeVisible()
+    await expect(page.getByLabel('校园链接')).toHaveValue(builds.site+'/')
+    await expect(page.getByLabel('校园链接')).toBeVisible()
+  })
+})

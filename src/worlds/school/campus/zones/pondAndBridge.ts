@@ -577,7 +577,15 @@ function makePondSafetySignTexture(): T.CanvasTexture {
     ctx.strokeStyle = '#9e7518';
     ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.roundRect(14, 18, w - 28, h - 36, 48);
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(14, 18, w - 28, h - 36, 48);
+    else {
+      ctx.moveTo(62, 18);
+      ctx.arcTo(w - 14, 18, w - 14, h - 18, 48);
+      ctx.arcTo(w - 14, h - 18, 14, h - 18, 48);
+      ctx.arcTo(14, h - 18, 14, 18, 48);
+      ctx.arcTo(14, 18, w - 14, 18, 48);
+      ctx.closePath();
+    }
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#5c2112';
