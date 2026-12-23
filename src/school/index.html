@@ -32,6 +32,7 @@
       window.addEventListener('error', event => {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
           try {
+            if (document.documentElement.dataset.jsCdn === '1') sessionStorage.setItem('weg.js.origin', '1')
             if (navigator.onLine && !sessionStorage.getItem(retryKey)) {
               sessionStorage.setItem(retryKey, '1')
               setTimeout(() => location.replace(location.href), 700)

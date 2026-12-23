@@ -1,5 +1,4 @@
-declare const __WEG_VERSION__: string
-export const APP_VERSION = __WEG_VERSION__
+export { APP_VERSION } from './version'
 
 export interface ChangelogEntry {
   readonly version: string
@@ -11,10 +10,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.241',
+    date: '2026-12-24',
+    title: '脚本国内加速与旧内核兼容',
+    highlight: true,
+    items: [
+      '页面脚本与样式切换至国内边缘加速节点并附带完整性校验，显著缩短晚间高峰的首次加载与分包等待时间；节点异常时自动无缝回退原站。',
+      '修复部分旧版内置浏览器因缺少信号中断校验方法导致资源阶段报错的问题。',
+    ],
+  },
+  {
     version: '0.0.240',
     date: '2026-12-23',
     title: '首访提速与微信 / iOS 稳定化',
-    highlight: true,
     items: [
       '首次进校表单不再等待 3D 预览资源即可立即显示，网络波动时自动重试，预览暂不可用时仍可直接选角入校。',
       '将串行选角与轻量渲染模式扩展至微信与 iOS 浏览器，大幅降低移动端与平板显存占用，减少图形上下文丢失。',

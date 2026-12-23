@@ -465,7 +465,14 @@ async function start() {
     loading.hidden = false
     loading.dataset.state = 'error'
     loadingLabel.textContent = message
-    retry.onclick = message.includes('刷新重试') ? () => location.reload() : resumeWorld
+    retry.onclick = message.includes('刷新重试')
+      ? () => {
+        if (document.documentElement.dataset.jsCdn === '1') {
+          try { sessionStorage.setItem('weg.js.origin', '1') } catch { /* optional */ }
+        }
+        location.reload()
+      }
+      : resumeWorld
     retry.hidden = false
   }
   return sessions.start(target, active, timeline, {

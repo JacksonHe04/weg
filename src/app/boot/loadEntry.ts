@@ -40,6 +40,7 @@ export async function loadEntry<T>(load: () => Promise<T>, timeoutMs = 30_000): 
 export function refreshFailedModule(error: unknown) {
   if (!(error instanceof Error) || !TRANSIENT_IMPORT_RE.test(error.message)) return false
   try {
+    if (document.documentElement.dataset.jsCdn === '1') sessionStorage.setItem('weg.js.origin', '1')
     if (!navigator.onLine || sessionStorage.getItem('weg.entry.retry')) return false
     sessionStorage.setItem('weg.entry.retry', '1')
     location.reload()

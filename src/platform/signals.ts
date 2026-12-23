@@ -1,3 +1,10 @@
+// Older Android WebViews (e.g. Chrome 97 / Baidu App) lack AbortSignal.prototype.throwIfAborted.
+if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.prototype.throwIfAborted !== 'function') {
+  AbortSignal.prototype.throwIfAborted = function throwIfAborted() {
+    if (this.aborted) throw this.reason ?? new DOMException('Aborted', 'AbortError')
+  }
+}
+
 // In-app browsers can lack AbortSignal.any even when fetch supports cancellation.
 export function combineSignals(a: AbortSignal, b: AbortSignal): AbortSignal {
   if (a.aborted) return a

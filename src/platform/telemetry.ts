@@ -1,4 +1,4 @@
-import { APP_VERSION } from './changelog'
+import { APP_VERSION } from './version'
 
 import { VISITOR_STORAGE_KEY, OPT_OUT, TELEMETRY_ORIGIN } from './traffic'
 export const DEFAULT_TELEMETRY_ENDPOINT = TELEMETRY_ORIGIN + '/api/events'

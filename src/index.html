@@ -150,21 +150,24 @@
       }
       const fail = () => {
         if (loading.dataset.state !== 'boot') return;
+        if (document.documentElement.dataset.jsCdn === '1') {
+          try { sessionStorage.setItem('weg.js.origin', '1'); } catch {}
+        }
         loading.dataset.state = 'error';
         label.textContent = '页面加载失败，请重试';
         retry.hidden = false;
         document.querySelector('#stage iframe[data-preload]')?.remove();
       };
-      const entry = document.querySelector('script[type="module"][src]');
       const recoveryKey = 'weg.boot.retry';
-      entry?.addEventListener('load', () => {
+      window.addEventListener('load', () => {
         try { sessionStorage.removeItem(recoveryKey); } catch {}
-      });
+      }, { once: true });
       window.addEventListener('error', event => {
-        if (event.target !== entry || loading.dataset.state !== 'boot') return;
+        if (!(event.target instanceof HTMLScriptElement && event.target.type === 'module') || loading.dataset.state !== 'boot') return;
         // An old document can outlive its hashed entry file during a release.
         // Retry once per tab until a module loads, even if the next URL changes.
         try {
+          if (document.documentElement.dataset.jsCdn === '1') sessionStorage.setItem('weg.js.origin', '1');
           if (navigator.onLine && !sessionStorage.getItem(recoveryKey)) {
             sessionStorage.setItem(recoveryKey, '1');
             label.textContent = '正在重新获取页面…';

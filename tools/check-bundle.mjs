@@ -148,7 +148,11 @@ function check(dir) {
   console.log(dir + ' gzip bytes (-> static, ~> lazy)')
   for (const page of expected) {
     const html = readFileSync(resolve(folder, page), 'utf8')
-    const roots = [...html.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=["']\/(assets\/[^"']+\.(?:js|css))["']/g)].map(m => m[1])
+    const boot = html.match(/<script\b[^>]*\bid=["']weg-boot["'][^>]*>([\s\S]*?)<\/script\s*>/i)?.[1] ?? ''
+    const roots = [...new Set([
+      ...[...html.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)=["']\/(assets\/[^"']+\.(?:js|css))["']/g)].map(m => m[1]),
+      ...[...boot.matchAll(/["']\/(assets\/[\w.-]+\.(?:js|css))["']/g)].map(m => m[1]),
+    ])]
     if (!roots.some(file => file.endsWith('.js'))) throw Error('Missing JS entry ' + page)
     const initial = reachable(files, page, roots, false)
     entries.set(page, { initial, inline: inlineBytes(html) })

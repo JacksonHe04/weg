@@ -71,11 +71,18 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       },
     },
+    experimental: {
+      renderBuiltUrl(_filename, { hostType }) {
+        // Keep JS chunk preloads relative to import.meta.url so chunks follow whichever origin served the entry module.
+        if (hostType === 'js') return { relative: true }
+        return { relative: false }
+      },
+    },
     plugins: [bundleReport(), react(), {
       name: 'weg-boundary',
       enforce: 'pre',
       transformIndexHtml(_, context) {
-        if (!cdn || context.path !== '/index.html') return
+        if (!cdn || (context.path !== '/index.html' && context.path !== '/school/index.html')) return
         return [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(cdn).origin, crossorigin: 'anonymous' }, injectTo: 'head-prepend' }]
       },
       async buildStart() {
@@ -136,6 +143,57 @@ export default defineConfig(({ command, mode, isPreview }) => {
           deny()
         })
       },
-    }],
+    }, ...(demo && cdn ? [{
+      name: 'weg-cdn-chunks',
+      enforce: 'post',
+      generateBundle: {
+        order: 'post',
+        handler(_, bundle) {
+          const cdnOrigin = new URL(cdn).origin
+          const sri = file => {
+            const item = bundle[file]
+            if (!item) throw Error('Missing bundle entry for SRI: ' + file)
+            const data = item.type === 'chunk' ? item.code : item.source
+            return 'sha256-' + createHash('sha256').update(data).digest('base64')
+          }
+          const hostCheck = cdnOrigin === 'https://weg-cdn.inon.space'
+            ? 'location.hostname==="weg.inon.space"'
+            : 'location.protocol==="https:"'
+          for (const [name, asset] of Object.entries(bundle)) {
+            if (asset.type !== 'asset' || !name.endsWith('.html') || typeof asset.source !== 'string') continue
+            const scripts = []
+            const preloads = []
+            const styles = []
+            const stripped = asset.source
+              .replace(/\s*<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["'](\/assets\/[^"']+\.js)["'][^>]*><\/script>/g, (_, href) => {
+                scripts.push([href, sri(href.slice(1))])
+                return ''
+              })
+              .replace(/\s*<link\b[^>]*\brel=["']modulepreload["'][^>]*\bhref=["'](\/assets\/[^"']+\.js)["'][^>]*>/g, (_, href) => {
+                preloads.push(href)
+                return ''
+              })
+              .replace(/\s*<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["'](\/assets\/[^"']+\.css)["'][^>]*>/g, (_, href) => {
+                styles.push(href)
+                return ''
+              })
+            if (!scripts.length) continue
+            const [entryPath, entrySri] = scripts[0]
+            const boot = `{const d=document,r=d.documentElement,k="weg.js.origin",q=s=>/(?:^|[?&])cdn=0(?:&|$)/.test(s);`
+              + `let u=${hostCheck};`
+              + `try{if(q(location.search)||(parent!==self&&(q(parent.location.search)||parent.document.documentElement.dataset.jsCdn==="0"))||sessionStorage.getItem(k))u=0}catch{}`
+              + `const b=u?${JSON.stringify(cdnOrigin)}:"",a=(t,p)=>{const e=d.createElement(t);e.crossOrigin="";return d.head.appendChild(Object.assign(e,p))};`
+              + `r.dataset.jsCdn=u?"1":"0";`
+              + `for(const p of ${JSON.stringify(styles)}){const l=a("link",{rel:"stylesheet",href:b+p});if(u)l.onerror=()=>{l.onerror=null;l.href=p}}`
+              + `for(const p of ${JSON.stringify(preloads)})a("link",{rel:"modulepreload",href:b+p});`
+              + `const[m,n]=${JSON.stringify([entryPath, entrySri])};let s=a("script",{type:"module",src:b+m,integrity:n});`
+              + `if(u){const f=e=>{if(e.target!==s)return;e.stopImmediatePropagation();removeEventListener("error",f,true);`
+              + `try{sessionStorage.setItem(k,"1")}catch{}r.dataset.jsCdn="0";s.remove();`
+              + `s=a("script",{type:"module",src:m,integrity:n})};addEventListener("error",f,true)}}`
+            asset.source = stripped.replace('</head>', `  <script id="weg-boot">${boot}</script>\n</head>`)
+          }
+        },
+      },
+    }] : [])],
   }
 })
