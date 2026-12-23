@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: '0.0.240',
+    date: '2026-12-23',
+    title: '首访提速与微信 / iOS 稳定化',
+    highlight: true,
+    items: [
+      '首次进校表单不再等待 3D 预览资源即可立即显示，网络波动时自动重试，预览暂不可用时仍可直接选角入校。',
+      '将串行选角与轻量渲染模式扩展至微信与 iOS 浏览器，大幅降低移动端与平板显存占用，减少图形上下文丢失。',
+      '简化中低画质与开场首帧的渲染管线，缩短首次进入时的着色器准备时间，并为静态脚本开启长期浏览器缓存。',
+    ],
+  },
+  {
     version: '0.0.237',
     date: '2026-12-23',
     title: 'QQ 内进场适配',

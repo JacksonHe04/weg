@@ -154,7 +154,17 @@ async function create(): Promise<School> {
   const canvas = document.querySelector('canvas')!
   const compact = !!window.frameElement?.hasAttribute('data-compact')
   document.body.dataset.bootStep = 'context'
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: compact ? 'default' : 'high-performance' })
+  let renderer: T.WebGLRenderer
+  try {
+    renderer = new T.WebGLRenderer({ canvas, powerPreference: compact ? 'default' : 'high-performance' })
+  } catch {
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'default',
+      failIfMajorPerformanceCaveat: false,
+    })
+  }
   // Skip synchronous gl.getProgramInfoLog / getShaderInfoLog pipeline stalls in production builds.
   renderer.debug.checkShaderErrors = Boolean(import.meta.env.DEV)
   const context = renderer.getContext()
@@ -237,7 +247,8 @@ async function create(): Promise<School> {
   const sun = new T.DirectionalLight(day.sunColor, day.sunIntensity)
   sun.position.copy(day.sunDir).multiplyScalar(29)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  const initShadowSize = compact ? 512 : 1024
+  sun.shadow.mapSize.set(initShadowSize, initShadowSize)
   Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 60 })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = .008
@@ -509,6 +520,7 @@ async function create(): Promise<School> {
   let hasDrawn = false
   let started = false
   let firstFrame: WebGLSync | null = null
+  let firstFrameStartedAt = 0
   let lastSavedAt = 0
   let lastSavedSig = ''
 
@@ -761,14 +773,18 @@ async function create(): Promise<School> {
   function animate(now: number) {
     if (firstFrame) {
       const status = gl.clientWaitSync(firstFrame, 0, 0)
-      if (status === gl.TIMEOUT_EXPIRED) return
+      if (status === gl.TIMEOUT_EXPIRED && performance.now() - firstFrameStartedAt < 3500) return
       gl.deleteSync(firstFrame)
       firstFrame = null
-      if (status === gl.WAIT_FAILED || gl.isContextLost()) return fail(gl.isContextLost() ? 'context_lost' : 'fence')
+      if (gl.isContextLost() || status === gl.WAIT_FAILED) {
+        return fail(gl.isContextLost() ? 'context_lost' : 'fence')
+      }
       hasDrawn = true
       document.body.dataset.bootStep = 'running'
       reportProgress(1, 'done')
       queuePaint()
+      // Ensure shadows render on the next frame if deferred during aerial opening Frame 1.
+      renderer.shadowMap.needsUpdate = true
       // Do not compete with the cover handoff. The shared queue still limits concurrency.
       requestAnimationFrame(() => {
         if (!signal.aborted) void Promise.allSettled(startup.afterPaint.splice(0).map(load => load()))
@@ -936,7 +952,8 @@ async function create(): Promise<School> {
     const shadowInterval = outdoor
       ? (tierName === 'low' ? 1.5 : tierName === 'balanced' ? 1.0 : 0.55)
       : (speed > 0.01 ? (tierName === 'low' ? 0.65 : tierName === 'balanced' ? 0.45 : 0.28) : 999)
-    if (fastForward || elapsed - lastShadow > shadowInterval) {
+    const deferAerialFirstShadow = !hasDrawn && Boolean(opening)
+    if (!deferAerialFirstShadow && (fastForward || elapsed - lastShadow > shadowInterval)) {
       lastShadow = elapsed
       renderer.shadowMap.needsUpdate = true
     }
@@ -946,6 +963,7 @@ async function create(): Promise<School> {
     if (!hasDrawn) {
       if (gl.isContextLost() || !optics.getSceneRenderInfo().calls) return fail(gl.isContextLost() ? 'context_lost' : 'render')
       firstFrame = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      firstFrameStartedAt = performance.now()
       if (!firstFrame) return fail('fence')
       gl.flush()
     } else queuePaint()
@@ -1121,7 +1139,14 @@ async function create(): Promise<School> {
       }
       document.body.classList.toggle('ready', !opening)
       outdoor = Math.abs(camera.position.x) > 8.5 || Math.abs(camera.position.z) > 9.5 || camera.position.y > 4.2
-      frameShadow(camera.position.x, camera.position.z, camera.position.y)
+      // Sync visibility before compileAsync / Frame 1 so invisible 602 interior, grass, vehicles or pond shaders do not block first paint.
+      const { x: cx, y: cy, z: cz } = camera.position
+      interior.visible = desks.dynamicGroup.visible = Math.abs(cx) < 26 && Math.abs(cz) < 20 && cy < 18
+      vehicleSystem.visualsGroup.visible = outdoor || !!opening
+      lake.visible = Math.hypot(cx + 34, cz + 100) < 240 && (outdoor || !!opening)
+      campus.grass.update(camera.position)
+      frameShadow(cx, cz, cy)
+      if (opening) renderer.shadowMap.needsUpdate = false
       power(false)
       if (currentTimeline === 'present') light(savedLamp)
       if (!started) {
@@ -1134,9 +1159,13 @@ async function create(): Promise<School> {
           document.body.dataset.bootStep = 'painting'
           reportProgress(1, 'painting')
           renderer.setAnimationLoop(now => {
-            try { animate(now) } catch (error) { fail(error) }
+            try {
+              animate(now)
+            } catch (error) {
+              fail(gl.isContextLost() ? 'context_lost' : error)
+            }
           })
-        }).catch(fail)
+        }).catch(error => fail(gl.isContextLost() ? 'context_lost' : error))
       }
       pending?.abort()
       if (currentTimeline === 'moment' && remoteEnabled() && item.id === 'lights-out' && !special) {

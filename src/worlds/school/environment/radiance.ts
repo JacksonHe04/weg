@@ -109,34 +109,6 @@ const PROBE_FIELD_GLSL = /* glsl */ `
 
   ${SHARED_ATMOS_GLSL}
 
-  float rainRipple(vec2 p, float t) {
-    vec2 id = floor(p);
-    vec2 f = fract(p);
-    vec3 h = fract(vec3(id.x * 0.1031, id.y * 0.1030, (id.x + id.y) * 0.0973));
-    h += dot(h, h.yzx + 33.33);
-    h = fract((h.xxy + h.yzz) * h.zyx);
-    vec2 d = f - mix(vec2(0.24), vec2(0.76), h.xy);
-    float r = length(d);
-    float age = fract(t + h.z);
-    float dr = r - age * 0.34;
-    float w = smoothstep(-0.12, -0.05, dr) * (1.0 - smoothstep(-0.015, 0.02, dr)) * (1.0 - age) * smoothstep(0.0, 0.18, age);
-    return cos(dr * 95.0) * w;
-  }
-
-  float wetGGX(vec3 N, vec3 V, vec3 L, float a) {
-    vec3 H = normalize(L + V);
-    float nl = max(dot(N, L), 0.0);
-    float nv = max(dot(N, V), 0.004);
-    float nh = clamp(dot(N, H), 0.0, 1.0);
-    float a2 = a * a;
-    float denom = nh * nh * (a2 - 1.0) + 1.0;
-    float D = a2 / max(0.00001, denom * denom);
-    float G = 0.5 / (nl * mix(nv, 1.0, a) + nv * mix(nl, 1.0, a) + 0.0002);
-    float vh = clamp(dot(V, H), 0.0, 1.0);
-    float F = 0.025 + 0.975 * pow(1.0 - vh, 5.0);
-    return D * G * nl * F;
-  }
-
   vec3 sampleProbeLobe(vec3 uv, float face) {
     uv.x = (face + uv.x) / 6.0;
     return texture(uProbeField, uv).rgb;
@@ -229,6 +201,36 @@ const PROBE_FIELD_GLSL = /* glsl */ `
     indoor*=1.-.21*uDusk;
     indoor+=uDusk*vec3(.055,.027,.009)*(.75-.25*n.x)*(1.0 - 0.8 * uNight);
     return 3.14159265 * mix(indoor, exterior, outdoors);
+  }
+`;
+
+const GROUND_WET_HELPERS_GLSL = /* glsl */ `
+  float rainRipple(vec2 p, float t) {
+    vec2 id = floor(p);
+    vec2 f = fract(p);
+    vec3 h = fract(vec3(id.x * 0.1031, id.y * 0.1030, (id.x + id.y) * 0.0973));
+    h += dot(h, h.yzx + 33.33);
+    h = fract((h.xxy + h.yzz) * h.zyx);
+    vec2 d = f - mix(vec2(0.24), vec2(0.76), h.xy);
+    float r = length(d);
+    float age = fract(t + h.z);
+    float dr = r - age * 0.34;
+    float w = smoothstep(-0.12, -0.05, dr) * (1.0 - smoothstep(-0.015, 0.02, dr)) * (1.0 - age) * smoothstep(0.0, 0.18, age);
+    return cos(dr * 95.0) * w;
+  }
+
+  float wetGGX(vec3 N, vec3 V, vec3 L, float a) {
+    vec3 H = normalize(L + V);
+    float nl = max(dot(N, L), 0.0);
+    float nv = max(dot(N, V), 0.004);
+    float nh = clamp(dot(N, H), 0.0, 1.0);
+    float a2 = a * a;
+    float denom = nh * nh * (a2 - 1.0) + 1.0;
+    float D = a2 / max(0.00001, denom * denom);
+    float G = 0.5 / (nl * mix(nv, 1.0, a) + nv * mix(nl, 1.0, a) + 0.0002);
+    float vh = clamp(dot(V, H), 0.0, 1.0);
+    float F = 0.025 + 0.975 * pow(1.0 - vh, 5.0);
+    return D * G * nl * F;
   }
 `;
 
@@ -747,11 +749,15 @@ export function applyRadiance(root: T.Object3D, uniforms: RadianceUniforms) {
             float skyFres = 0.06 + 0.94 * pow(1.0 - max(dot(Nw, Vw), 0.0), 3.8);
             totalEmissiveRadiance += wetSkyRefl * skyFres * mix(0.18, 0.96, puddle) * damp;
           }`;
-        const snowCode = buildSnowInjectionGLSL(resolveSnowMode(finish));
+        const snowMode = resolveSnowMode(finish);
+        const snowCode = buildSnowInjectionGLSL(snowMode);
+        const needSnowMask = snowMode === 'ground' || snowMode === 'arch';
+        const needGroundWet = finish === 'ground';
         shader.fragmentShader =
           PROBE_FIELD_GLSL +
           '\n' +
-          (snowCode ? getSnowMaskHelpersGLSL() + '\n' : '') +
+          (needGroundWet ? GROUND_WET_HELPERS_GLSL + '\n' : '') +
+          (needSnowMask ? getSnowMaskHelpersGLSL() + '\n' : '') +
           shader.fragmentShader
             .replace(
               '#include <normal_fragment_maps>',
