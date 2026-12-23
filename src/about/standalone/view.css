@@ -9,7 +9,8 @@ output { font-family: var(--mono); color: var(--cinnabar); }
 .measurements p { margin-bottom: 20px; color: var(--muted); }
 .measurements div { padding: 16px 0; border-top: 1px solid var(--line); }
 .definition-body h3 { margin: 2em 0 .6em; font: 600 1.5rem/1.5 var(--serif); }
-.filing { display: inline-block; margin-top: 1.25rem; text-decoration: underline; text-underline-offset: 4px; }
+.filings { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1.25rem; }
+.filings a { display: inline-flex; align-items: center; gap: .4rem; font-size: .875rem; text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 760px) {
   .hero h1 { font-size: min(12.5vw, 4rem); }
   .hero-scroll { font-size: .82rem; letter-spacing: normal; }
