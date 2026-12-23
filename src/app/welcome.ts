@@ -20,7 +20,7 @@ function paintPlaceholder() {
 
 export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryController, loadPreview?: EntryLoader) {
   const documentRoot = document.documentElement
-  const serial = documentRoot.hasAttribute('data-qq')
+  const serial = documentRoot.hasAttribute('data-serial') || documentRoot.hasAttribute('data-qq')
   const placeholder = loadPreview ? paintPlaceholder() : undefined
   const panel = document.createElement('div')
   panel.id = 'welcome-panel'
@@ -65,21 +65,22 @@ export function prepareWelcome(loading: HTMLElement, telemetry: TelemetryControl
       telemetry.trackEntry('entry_view')
     } catch (error) {
       telemetry.trackError('entry_init', error)
-      if (serial && refreshFailedModule(error)) return
+      if (refreshFailedModule(error)) return
       // An unavailable optional preview must not leave the campus inaccessible.
       delete documentRoot.dataset.welcome
       panel.replaceChildren()
     }
   })()
 
-  // Do not start the school's deadline during registration. The QQ webview
-  // must release the preview context before the iframe can request WebGL 2.
+  // Do not start the school's deadline during registration. Mobile in-app and iOS
+  // WebKit views must release the preview context before the iframe requests WebGL 2.
   const beforeScene = serial ? ready.then(async () => {
     if (!widget) return
     await submitted
     try { widget.destroy() } catch (error) { telemetry.trackError('entry_dispose', error) }
     documentRoot.dataset.welcome = 'progress'
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    // Give WebKit/TBS two frames to reclaim the lost preview WebGL context before iframe boot.
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
   }) : undefined
 
   function reset() {

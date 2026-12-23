@@ -60,8 +60,8 @@ let timeline: TimelineMode = 'present'
 let active: Moment = first
 let world: RegisteredWorld = worlds[0]
 let mountedOnce = false
-const qq = document.documentElement.hasAttribute('data-qq')
-const sessions = createWorldSession(qq ? 55_000 : undefined)
+const serial = document.documentElement.hasAttribute('data-serial') || document.documentElement.hasAttribute('data-qq')
+const sessions = createWorldSession(serial ? 55_000 : undefined)
 let fade: Animation | undefined
 let mapModalOpen = false
 let clockCycle: (() => void) | undefined
@@ -459,7 +459,7 @@ async function start() {
     const detail = root.querySelector('iframe')?.contentDocument?.body?.dataset
     const cause = detail?.failureCode
     telemetry.trackError('scene_load_fail', cause ? cause + ' · ' + message : message, {
-      phase: loading.dataset.picture, stages, cause, step: detail?.bootStep, serial: qq,
+      phase: loading.dataset.picture, stages, cause, step: detail?.bootStep, serial,
     })
     leave()
     loading.hidden = false

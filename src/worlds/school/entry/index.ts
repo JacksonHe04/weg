@@ -12,7 +12,7 @@ import {
   type AvatarSpecies,
   type ParsedAvatarSelection,
 } from './catalog';
-import { createAvatarPreview, type AvatarPreviewHandle } from './preview3d';
+import type { AvatarPreviewHandle, AvatarPreviewStatus } from './preview3d';
 import {
   AVATAR_CHANGED_EVENT,
   ENTRY_YEAR_MAX,
@@ -92,7 +92,9 @@ export function mountEntry(
   readyBadge.dataset.ready = 'false';
   const readyDot = el('span', 'weg-entry-ready-dot');
   readyDot.setAttribute('aria-hidden', 'true');
-  const readyText = el('span', undefined, document.documentElement.hasAttribute('data-qq') ? '选好后进入校园' : '校园准备中');
+  const serialMode =
+    document.documentElement.hasAttribute('data-serial') || document.documentElement.hasAttribute('data-qq');
+  const readyText = el('span', undefined, serialMode ? '选好后进入校园' : '校园准备中');
   readyBadge.append(readyDot, readyText);
   brand.append(brandLeft, readyBadge);
 
@@ -282,32 +284,71 @@ export function mountEntry(
   root.appendChild(shell);
   container.appendChild(root);
 
-  // --- Mount 3D preview ---
-  let preview: AvatarPreviewHandle | null = createAvatarPreview(stage, {
-    initialAvatar: formatAvatarSelection(selection),
-    onStatus(status) {
-      if (destroyed) return;
-      if (status.state === 'loading') {
-        statusOverlay.hidden = false;
-        spinner.hidden = false;
-        retryBtn.hidden = true;
-        statusMsg.textContent = '正在加载形象';
-      } else if (status.state === 'error') {
-        statusOverlay.hidden = false;
-        spinner.hidden = true;
-        retryBtn.hidden = false;
-        statusMsg.textContent = status.message ?? '形象加载失败';
-      } else {
-        statusOverlay.hidden = true;
+  // --- Mount 3D preview lazily so the form is interactive without waiting for Three.js ---
+  let preview: AvatarPreviewHandle | null = null;
+  let previewLoading = false;
+
+  function applyPreviewStatus(status: AvatarPreviewStatus) {
+    if (destroyed) return;
+    if (status.state === 'loading') {
+      statusOverlay.hidden = false;
+      spinner.hidden = false;
+      retryBtn.hidden = true;
+      statusMsg.textContent = '正在加载形象';
+    } else if (status.state === 'error') {
+      statusOverlay.hidden = false;
+      spinner.hidden = true;
+      retryBtn.hidden = false;
+      statusMsg.textContent = status.message ?? '形象加载失败';
+    } else {
+      statusOverlay.hidden = true;
+    }
+  }
+
+  async function mountPreview() {
+    if (destroyed || preview || previewLoading) return;
+    previewLoading = true;
+    applyPreviewStatus({ state: 'loading' });
+    try {
+      let mod: typeof import('./preview3d') | undefined;
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (destroyed) return;
+        try {
+          mod = await import('./preview3d');
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) await new Promise((resolve) => window.setTimeout(resolve, 500 * (attempt + 1)));
+        }
       }
-    },
-    onInteract() {
-      dragHint.dataset.hidden = 'true';
-    },
-  });
+      if (!mod) throw lastErr ?? new Error('Preview module unavailable');
+      if (destroyed) return;
+      const handle = mod.createAvatarPreview(stage, {
+        initialAvatar: formatAvatarSelection(selection),
+        onStatus: applyPreviewStatus,
+        onInteract() {
+          dragHint.dataset.hidden = 'true';
+        },
+      });
+      if (destroyed) {
+        handle.dispose();
+        return;
+      }
+      preview = handle;
+      preview.setAvatar(formatAvatarSelection(selection));
+    } catch {
+      applyPreviewStatus({ state: 'error', message: '3D 预览暂未加载，仍可直接选角并进入校园' });
+    } finally {
+      previewLoading = false;
+    }
+  }
+
+  void mountPreview();
 
   retryBtn.addEventListener('click', () => {
-    preview?.retry();
+    if (preview) preview.retry();
+    else void mountPreview();
   });
 
   // --- Sync helpers ---

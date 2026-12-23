@@ -117,7 +117,9 @@ export function createAvatarPreview(
   camera.position.set(0, 0.72, 2.38);
   camera.lookAt(0, 0.52, 0);
 
-  const compact = document.documentElement.hasAttribute('data-qq');
+  const compact =
+    document.documentElement.hasAttribute('data-serial') ||
+    document.documentElement.hasAttribute('data-qq');
   let renderer: T.WebGLRenderer | null = null;
   try {
     renderer = new T.WebGLRenderer({
@@ -486,6 +488,9 @@ export function createAvatarPreview(
       if (renderer) {
         renderer.dispose();
         renderer.forceContextLoss();
+        // Zero backing-store dimensions immediately so iOS WebKit reclaims VRAM before iframe boot.
+        canvas.width = 0;
+        canvas.height = 0;
         canvas.remove();
         renderer = null;
       }

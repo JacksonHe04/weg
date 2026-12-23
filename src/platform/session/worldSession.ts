@@ -193,7 +193,27 @@ export function createWorldSession(timeoutMs = 30_000) {
 
     let loaded = false
     try {
-      const adapter = await world.load()
+      const loadAdapter = async () => {
+        let lastError: unknown
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (signal.aborted) throw lastError ?? new DOMException('Aborted', 'AbortError')
+          try {
+            return await world.load()
+          } catch (error) {
+            lastError = error
+            if (attempt === 2 || signal.aborted) throw error
+            await new Promise<void>(resolve => {
+              const timer = setTimeout(resolve, 450 * (attempt + 1))
+              signal.addEventListener('abort', () => {
+                clearTimeout(timer)
+                resolve()
+              }, { once: true })
+            })
+          }
+        }
+        throw lastError
+      }
+      const adapter = await loadAdapter()
       loaded = true
       if (signal.aborted) return
       const stage = adapter.mount({

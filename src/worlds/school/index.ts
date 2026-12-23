@@ -174,7 +174,7 @@ export function mount(host: Host): Stage {
   const preloaded = host.root.querySelector<HTMLIFrameElement>('iframe[data-preload]')
   const frame = preloaded ?? document.createElement('iframe')
   frame.title = '青阳中学 · 602'
-  if (document.documentElement.dataset.qq) frame.dataset.compact = 'true'
+  if (document.documentElement.dataset.qq || document.documentElement.dataset.serial) frame.dataset.compact = 'true'
   if (!preloaded) frame.src = '/school/'
   frame.removeAttribute('data-preload')
   let current: Moment | undefined

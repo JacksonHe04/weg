@@ -48,7 +48,7 @@
     #loading[data-state="loading"][data-picture="waiting"] #loading-picture { opacity: .57 }
     #loading[data-state="error"] :is(.loading-progress, #loading-audio, #loading-moment) { display: none }
     #browser-help { display: none; line-height: 1.6; pointer-events: auto; }
-    html[data-qq] #loading[data-state="error"] #browser-help { display: block }
+    html:is([data-qq], [data-inapp]) #loading[data-state="error"] #browser-help { display: block }
     #browser-help input { display:block; width:100%; margin-top:8px; padding:8px; user-select:text; font-size:16px; color:#182522; background:#fff; border:0; border-radius:5px }
     #loading :is(#retry, #loading-audio) {
       pointer-events: auto; margin-top: 24px; padding: 6px 12px; border: 1px solid #f6e5b270;
@@ -87,7 +87,7 @@
     <div class="loading-copy">
       <p id="loading-moment">2022.06.04 · 傍晚醒来 · 602 教室</p>
       <p id="loading-label" role="status">正在进入青阳中学</p>
-      <div id="browser-help">可以点 QQ 右上角菜单，选择「浏览器打开」，或长按复制链接到系统浏览器。
+      <div id="browser-help">可以点右上角菜单，选择「在浏览器打开」，或长按复制链接到系统浏览器。
         <input aria-label="校园链接" readonly>
       </div>
       <div class="loading-progress">
@@ -107,13 +107,22 @@
       const retry = document.getElementById('retry');
       const params = new URLSearchParams(location.search);
       const moment = params.get('moment');
-      // QQ shares a limited GPU budget between the host and embedded scene.
-      const qq = /QQ\/|MQQBrowser|Qzone\//i.test(navigator.userAgent) && !/MicroMessenger/i.test(navigator.userAgent);
-      if (qq) {
-        document.documentElement.dataset.qq = 'true';
+      // QQ, WeChat and iOS WebKit share a tight GPU/WebGL context budget between host and iframe.
+      const ua = navigator.userAgent;
+      const wechat = /MicroMessenger/i.test(ua);
+      const qq = /QQ\/|MQQBrowser|Qzone\//i.test(ua) && !wechat;
+      const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const inApp = qq || wechat;
+      const serial = inApp || ios;
+      if (qq) document.documentElement.dataset.qq = 'true';
+      if (inApp) {
+        document.documentElement.dataset.inapp = 'true';
         const link = document.querySelector('#browser-help input');
         link.value = location.origin + location.pathname;
         link.onclick = () => link.select();
+      }
+      if (serial) {
+        document.documentElement.dataset.serial = 'true';
       } else if (!params.get('world') || params.get('world') === 'school') {
         const frame = document.createElement('iframe');
         frame.title = '青阳中学 · 602';
